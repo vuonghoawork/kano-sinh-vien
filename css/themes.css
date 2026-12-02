@@ -1,0 +1,1359 @@
+/* ==========================================================================
+   KANO SINH VIÊN — UNIFIED 12-THEME DESIGN TOKEN ENGINE
+   Fixed layout & muscle memory across all 12 themes:
+   default | minimal | bento | glass | clay | skeuo | lofi | brutal | pixel | cyber | wuxia | retro
+   ========================================================================== */
+
+:root {
+  --theme-font-display: 'Inter', system-ui, -apple-system, sans-serif;
+  --theme-font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --theme-accent: #2563eb;
+  --theme-accent-2: #4f46e5;
+  --theme-accent-contrast: #ffffff;
+  --theme-accent-soft: rgba(37, 99, 235, 0.12);
+  /* Unified Floating Thin Auto-Hide Scrollbar Tokens (macOS-style) */
+  --scroll-track: transparent;
+  --scroll-thumb: rgba(148, 163, 184, 0.45);
+  --scroll-thumb-hover: rgba(100, 116, 139, 0.72);
+  --scroll-size: 6px;
+  --scroll-radius: 9999px;
+}
+
+html.dark {
+  --scroll-track: transparent;
+  --scroll-thumb: rgba(148, 163, 184, 0.34);
+  --scroll-thumb-hover: rgba(148, 163, 184, 0.62);
+}
+
+/* Global Floating Thin Auto-Hide Scrollbars (Chrome/Edge/Safari + Firefox) */
+*:not(.no-scrollbar) {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*:not(.no-scrollbar):hover,
+*:not(.no-scrollbar).is-scrolling {
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+*:not(.no-scrollbar)::-webkit-scrollbar {
+  width: var(--scroll-size);
+  height: var(--scroll-size);
+  background: transparent;
+}
+*:not(.no-scrollbar)::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: var(--scroll-radius);
+}
+*:not(.no-scrollbar)::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: var(--scroll-radius);
+  border: 1px solid transparent;
+  background-clip: content-box;
+  transition: background-color 0.2s ease;
+}
+*:not(.no-scrollbar):hover::-webkit-scrollbar-thumb,
+*:not(.no-scrollbar).is-scrolling::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb);
+}
+*:not(.no-scrollbar)::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+*:not(.no-scrollbar)::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Smooth transitions when switching themes */
+body,
+header,
+aside,
+footer,
+nav.mobile-bottom-nav,
+.kanban-col,
+.task-card,
+.modal-sheet {
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.2s ease, box-shadow 0.25s ease, border-radius 0.2s ease;
+}
+
+body {
+  font-family: var(--theme-font-body);
+}
+
+h1, h2, h3, .theme-display-font {
+  font-family: var(--theme-font-display);
+}
+
+/* Generous hover & touch hit-zone for task completion checkboxes */
+.task-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem;
+  margin: -0.45rem -0.25rem -0.45rem -0.45rem;
+  border-radius: 0.75rem;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.14s ease;
+}
+.task-check-wrap:hover {
+  background-color: color-mix(in srgb, var(--theme-accent) 14%, transparent);
+}
+.task-check-wrap:active {
+  transform: scale(0.92);
+}
+
+/* Shared Theme-Synchronized Accent Elements */
+#sidebarBrandIcon,
+.theme-accent-gradient {
+  background: linear-gradient(135deg, var(--theme-accent), var(--theme-accent-2)) !important;
+  color: var(--theme-accent-contrast) !important;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  background: var(--theme-accent) !important;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--theme-accent) 45%, transparent) !important;
+}
+
+nav.mobile-bottom-nav .mnav-btn.text-blue-600 {
+  color: var(--theme-accent) !important;
+}
+
+#focusPlayPauseBtn,
+#zenPlayPauseBtn {
+  background-color: var(--theme-accent) !important;
+  color: var(--theme-accent-contrast) !important;
+}
+
+.focus-mode-btn.bg-indigo-500,
+#zenFocusOverlay button.bg-indigo-500 {
+  background-color: var(--theme-accent) !important;
+  color: var(--theme-accent-contrast) !important;
+}
+
+/* ==========================================================================
+   1. MINIMAL (Tối giản tinh gọn — Editorial Monochrome)
+   ========================================================================== */
+html[data-theme='minimal'] {
+  --theme-font-display: 'Be Vietnam Pro', 'Inter', sans-serif;
+  --theme-font-body: 'Be Vietnam Pro', 'Inter', sans-serif;
+  --theme-accent: #18181b;
+  --theme-accent-2: #3f3f46;
+  --theme-accent-contrast: #ffffff;
+}
+html[data-theme='minimal'].dark {
+  --theme-accent: #f4f4f5;
+  --theme-accent-2: #d4d4d8;
+  --theme-accent-contrast: #09090b;
+}
+
+html[data-theme='minimal'] body {
+  background-color: #fafafa;
+  color: #18181b;
+}
+html[data-theme='minimal'].dark body {
+  background-color: #09090b;
+  color: #f4f4f5;
+}
+
+html[data-theme='minimal'] .bg-white,
+html[data-theme='minimal'] .bg-white\/95,
+html[data-theme='minimal'] header,
+html[data-theme='minimal'] aside,
+html[data-theme='minimal'] nav.mobile-bottom-nav {
+  background-color: #ffffff !important;
+  box-shadow: none !important;
+  border-color: #e4e4e7 !important;
+}
+html[data-theme='minimal'].dark .bg-white,
+html[data-theme='minimal'].dark .bg-white\/95,
+html[data-theme='minimal'].dark header,
+html[data-theme='minimal'].dark aside,
+html[data-theme='minimal'].dark nav.mobile-bottom-nav {
+  background-color: #111113 !important;
+  border-color: #27272a !important;
+}
+
+html[data-theme='minimal'] .kanban-col {
+  background-color: #f4f4f5 !important;
+  border-color: #e4e4e7 !important;
+  border-radius: 0.75rem !important;
+}
+html[data-theme='minimal'].dark .kanban-col {
+  background-color: #18181b !important;
+  border-color: #27272a !important;
+}
+
+html[data-theme='minimal'] .rounded-2xl {
+  border-radius: 0.75rem;
+}
+
+html[data-theme='minimal'] .bg-blue-600 {
+  background-color: #18181b !important;
+  color: #ffffff !important;
+}
+html[data-theme='minimal'] .hover\:bg-blue-700:hover {
+  background-color: #27272a !important;
+}
+html[data-theme='minimal'].dark .bg-blue-600 {
+  background-color: #f4f4f5 !important;
+  color: #09090b !important;
+}
+html[data-theme='minimal'].dark .bg-blue-600 * {
+  color: #09090b !important;
+}
+html[data-theme='minimal'] .text-blue-600,
+html[data-theme='minimal'] .text-blue-700 {
+  color: #18181b !important;
+}
+html[data-theme='minimal'].dark .text-blue-600,
+html[data-theme='minimal'].dark .text-blue-700 {
+  color: #e4e4e7 !important;
+}
+
+/* ==========================================================================
+   2. GLASSMORPHISM (Kính mờ hiện đại — Translucent Aurora)
+   ========================================================================== */
+html[data-theme='glass'] {
+  --theme-font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  --theme-font-body: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  --theme-accent: #4f46e5;
+  --theme-accent-2: #9333ea;
+  --theme-accent-contrast: #ffffff;
+}
+
+html[data-theme='glass'] body {
+  background: radial-gradient(circle at 12% 15%, #c7d2fe 0%, transparent 42%),
+              radial-gradient(circle at 88% 18%, #fbcfe8 0%, transparent 40%),
+              radial-gradient(circle at 50% 90%, #bae6fd 0%, transparent 45%),
+              #eef2ff;
+  background-attachment: fixed;
+}
+
+html[data-theme='glass'].dark body {
+  background: radial-gradient(circle at 15% 15%, rgba(79, 70, 229, 0.36) 0%, transparent 45%),
+              radial-gradient(circle at 85% 20%, rgba(219, 39, 119, 0.25) 0%, transparent 42%),
+              radial-gradient(circle at 50% 88%, rgba(14, 165, 233, 0.25) 0%, transparent 45%),
+              #050816;
+  background-attachment: fixed;
+}
+
+html[data-theme='glass'] .bg-white,
+html[data-theme='glass'] .bg-white\/95,
+html[data-theme='glass'] header,
+html[data-theme='glass'] aside,
+html[data-theme='glass'] footer,
+html[data-theme='glass'] nav.mobile-bottom-nav {
+  background-color: rgba(255, 255, 255, 0.66) !important;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  box-shadow: 0 8px 30px rgba(79, 70, 229, 0.08) !important;
+}
+
+html[data-theme='glass'].dark .bg-white,
+html[data-theme='glass'].dark .bg-white\/95,
+html[data-theme='glass'].dark header,
+html[data-theme='glass'].dark aside,
+html[data-theme='glass'].dark footer,
+html[data-theme='glass'].dark nav.mobile-bottom-nav {
+  background-color: rgba(15, 23, 42, 0.62) !important;
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border-color: rgba(148, 163, 184, 0.22) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35) !important;
+}
+
+html[data-theme='glass'] .kanban-col {
+  background-color: rgba(255, 255, 255, 0.44) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(255, 255, 255, 0.6) !important;
+}
+html[data-theme='glass'].dark .kanban-col {
+  background-color: rgba(15, 23, 42, 0.44) !important;
+  border-color: rgba(148, 163, 184, 0.18) !important;
+}
+
+html[data-theme='glass'] .task-card {
+  background-color: rgba(255, 255, 255, 0.8) !important;
+  border-color: rgba(255, 255, 255, 0.78) !important;
+}
+html[data-theme='glass'].dark .task-card {
+  background-color: rgba(30, 41, 59, 0.7) !important;
+  border-color: rgba(148, 163, 184, 0.22) !important;
+}
+
+/* ==========================================================================
+   3. CLAYMORPHISM (Đất sét 3D mềm mịn — Soft Puffy Tactile)
+   ========================================================================== */
+html[data-theme='clay'] {
+  --theme-font-display: 'Quicksand', 'Inter', sans-serif;
+  --theme-font-body: 'Quicksand', 'Inter', sans-serif;
+  --theme-accent: #7c3aed;
+  --theme-accent-2: #a855f7;
+  --theme-accent-contrast: #ffffff;
+}
+
+html[data-theme='clay'] body {
+  background-color: #f3effb;
+  color: #2e1065;
+}
+html[data-theme='clay'].dark body {
+  background-color: #161126;
+  color: #f5f3ff;
+}
+
+html[data-theme='clay'] .rounded-2xl {
+  border-radius: 1.5rem !important;
+}
+html[data-theme='clay'] .rounded-xl {
+  border-radius: 1.1rem !important;
+}
+
+html[data-theme='clay'] .bg-white,
+html[data-theme='clay'] .bg-white\/95 {
+  background-color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow:
+    8px 10px 22px rgba(109, 40, 217, 0.10),
+    inset -4px -4px 10px rgba(109, 40, 217, 0.08),
+    inset 4px 4px 10px rgba(255, 255, 255, 0.95) !important;
+}
+
+html[data-theme='clay'].dark .bg-white,
+html[data-theme='clay'].dark .bg-white\/95 {
+  background-color: #221b38 !important;
+  border: 1px solid rgba(167, 139, 250, 0.18) !important;
+  box-shadow:
+    8px 10px 22px rgba(0, 0, 0, 0.45),
+    inset -3px -3px 8px rgba(0, 0, 0, 0.35),
+    inset 3px 3px 8px rgba(167, 139, 250, 0.14) !important;
+}
+
+html[data-theme='clay'] .kanban-col {
+  background-color: #ebe4f9 !important;
+  border: none !important;
+  box-shadow:
+    inset 4px 4px 10px rgba(109, 40, 217, 0.12),
+    inset -4px -4px 10px rgba(255, 255, 255, 0.8) !important;
+}
+html[data-theme='clay'].dark .kanban-col {
+  background-color: #1c152e !important;
+  box-shadow:
+    inset 4px 4px 10px rgba(0, 0, 0, 0.45),
+    inset -3px -3px 8px rgba(167, 139, 250, 0.08) !important;
+}
+
+html[data-theme='clay'] .bg-blue-600 {
+  background: linear-gradient(145deg, #8b5cf6, #6d28d9) !important;
+  box-shadow:
+    4px 6px 14px rgba(109, 40, 217, 0.32),
+    inset 2px 2px 5px rgba(255, 255, 255, 0.35),
+    inset -2px -2px 5px rgba(76, 29, 149, 0.35) !important;
+}
+html[data-theme='clay'] .text-blue-600,
+html[data-theme='clay'] .text-blue-700 {
+  color: #7c3aed !important;
+}
+html[data-theme='clay'].dark .text-blue-600,
+html[data-theme='clay'].dark .text-blue-700 {
+  color: #c4b5fd !important;
+}
+
+/* ==========================================================================
+   4. PIXEL 2D / 8-BIT GAMEPLAY (Arcade Retro 2D)
+   ========================================================================== */
+html[data-theme='pixel'] {
+  --theme-font-display: 'Chakra Petch', 'Inter', monospace;
+  --theme-font-body: 'Chakra Petch', 'Inter', sans-serif;
+  --theme-accent: #16a34a;
+  --theme-accent-2: #0284c7;
+  --theme-accent-contrast: #ffffff;
+}
+html[data-theme='pixel'].dark {
+  --theme-accent: #22c55e;
+  --theme-accent-2: #38bdf8;
+  --theme-accent-contrast: #052e16;
+}
+
+html[data-theme='pixel'] body {
+  background-color: #e6f4ea;
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.05) 1px, transparent 1px);
+  background-size: 16px 16px;
+  color: #0f172a;
+}
+
+html[data-theme='pixel'].dark body {
+  background-color: #0b1020;
+  background-image:
+    linear-gradient(rgba(56, 189, 248, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.07) 1px, transparent 1px);
+  background-size: 16px 16px;
+  color: #f8fafc;
+}
+
+html[data-theme='pixel'] .rounded-2xl,
+html[data-theme='pixel'] .rounded-xl,
+html[data-theme='pixel'] .rounded-lg,
+html[data-theme='pixel'] .rounded-t-3xl {
+  border-radius: 0px !important;
+}
+
+html[data-theme='pixel'] .bg-white,
+html[data-theme='pixel'] .bg-white\/95 {
+  background-color: #fffef5 !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 4px 4px 0px #0f172a !important;
+}
+
+html[data-theme='pixel'].dark .bg-white,
+html[data-theme='pixel'].dark .bg-white\/95 {
+  background-color: #161e35 !important;
+  border: 2.5px solid #38bdf8 !important;
+  box-shadow: 4px 4px 0px #0284c7 !important;
+}
+
+html[data-theme='pixel'] header,
+html[data-theme='pixel'] aside,
+html[data-theme='pixel'] nav.mobile-bottom-nav {
+  border-width: 2.5px !important;
+  border-color: #0f172a !important;
+  box-shadow: none !important;
+}
+html[data-theme='pixel'].dark header,
+html[data-theme='pixel'].dark aside,
+html[data-theme='pixel'].dark nav.mobile-bottom-nav {
+  border-color: #38bdf8 !important;
+}
+
+html[data-theme='pixel'] .kanban-col {
+  background-color: #dbeafe !important;
+  border: 2.5px solid #0f172a !important;
+  box-shadow: 4px 4px 0px #0f172a !important;
+}
+html[data-theme='pixel'].dark .kanban-col {
+  background-color: #11182d !important;
+  border: 2.5px solid #475569 !important;
+  box-shadow: 4px 4px 0px #000000 !important;
+}
+
+html[data-theme='pixel'] .bg-blue-600 {
+  background-color: #16a34a !important;
+  border: 2px solid #0f172a !important;
+  box-shadow: 3px 3px 0px #0f172a !important;
+  color: #ffffff !important;
+}
+html[data-theme='pixel'] .bg-blue-600:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #0f172a !important;
+}
+html[data-theme='pixel'].dark .bg-blue-600 {
+  background-color: #22c55e !important;
+  color: #052e16 !important;
+  border-color: #bbf7d0 !important;
+  box-shadow: 3px 3px 0px #14532d !important;
+}
+html[data-theme='pixel'].dark .bg-blue-600 * {
+  color: #052e16 !important;
+}
+html[data-theme='pixel'] .text-blue-600,
+html[data-theme='pixel'] .text-blue-700 {
+  color: #15803d !important;
+}
+html[data-theme='pixel'].dark .text-blue-600,
+html[data-theme='pixel'].dark .text-blue-700 {
+  color: #4ade80 !important;
+}
+
+/* ==========================================================================
+   5. KIẾM HIỆP CỔ TRANG (Wuxia — Long Vân Rồng Trung Hoa · Chu Sa · Hoàng Kim)
+   ========================================================================== */
+html[data-theme='wuxia'] {
+  --theme-font-display: 'Noto Serif', Georgia, serif;
+  --theme-font-body: 'Lora', 'Noto Serif', Georgia, serif;
+  --theme-accent: #991b1b;
+  --theme-accent-2: #d4af37;
+  --theme-accent-contrast: #fef3c7;
+}
+
+/* Ornate Chinese Dragon & Auspicious Cloud SVG Watermark (Light: Crimson-Gold on Silk) */
+html[data-theme='wuxia'] body {
+  background-color: #f6ebd4;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Cg fill='none' stroke='%23991b1b' stroke-opacity='0.09' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M45 310 C 80 245, 145 255, 170 205 C 195 155, 140 120, 185 80 C 225 45, 290 60, 325 105 C 345 130, 330 165, 298 168 C 272 170, 260 148, 275 132'/%3E%3Cpath d='M185 80 C 172 62, 182 44, 200 48 M215 62 C 218 42, 236 38, 245 52 M325 105 C 345 96, 362 108, 355 126 M298 168 C 318 182, 314 205, 292 208'/%3E%3Cpath d='M95 270 C 115 282, 138 278, 152 260 M135 232 C 155 244, 178 238, 192 218 M168 175 C 188 185, 208 176, 218 158'/%3E%3Cpath d='M55 110 C 70 95, 95 95, 108 110 C 122 98, 142 104, 145 120 C 130 124, 115 124, 98 124 C 80 124, 65 122, 55 110 Z'/%3E%3Cpath d='M255 320 C 272 302, 300 302, 315 318 C 332 305, 356 312, 360 330 C 342 336, 320 336, 298 336 C 278 336, 265 332, 255 320 Z'/%3E%3Ccircle cx='305' cy='115' r='5' fill='%23b45309' fill-opacity='0.14'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(circle at 88% 12%, rgba(185, 28, 28, 0.14) 0%, transparent 42%),
+    radial-gradient(circle at 10% 88%, rgba(212, 175, 55, 0.18) 0%, transparent 45%);
+  background-attachment: fixed;
+  color: #291212;
+}
+
+/* Dark Wuxia: Obsidian Imperial Lacquer + Glowing Gold Dragon Watermark */
+html[data-theme='wuxia'].dark body {
+  background-color: #140809;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' viewBox='0 0 420 420'%3E%3Cg fill='none' stroke='%23d4af37' stroke-opacity='0.13' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M45 310 C 80 245, 145 255, 170 205 C 195 155, 140 120, 185 80 C 225 45, 290 60, 325 105 C 345 130, 330 165, 298 168 C 272 170, 260 148, 275 132'/%3E%3Cpath d='M185 80 C 172 62, 182 44, 200 48 M215 62 C 218 42, 236 38, 245 52 M325 105 C 345 96, 362 108, 355 126 M298 168 C 318 182, 314 205, 292 208'/%3E%3Cpath d='M95 270 C 115 282, 138 278, 152 260 M135 232 C 155 244, 178 238, 192 218 M168 175 C 188 185, 208 176, 218 158'/%3E%3Cpath d='M55 110 C 70 95, 95 95, 108 110 C 122 98, 142 104, 145 120 C 130 124, 115 124, 98 124 C 80 124, 65 122, 55 110 Z'/%3E%3Cpath d='M255 320 C 272 302, 300 302, 315 318 C 332 305, 356 312, 360 330 C 342 336, 320 336, 298 336 C 278 336, 265 332, 255 320 Z'/%3E%3Ccircle cx='305' cy='115' r='5' fill='%23f59e0b' fill-opacity='0.22'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(circle at 86% 12%, rgba(185, 28, 28, 0.24) 0%, transparent 45%),
+    radial-gradient(circle at 12% 88%, rgba(212, 175, 55, 0.14) 0%, transparent 45%);
+  background-attachment: fixed;
+  color: #fdf6e3;
+}
+
+html[data-theme='wuxia'] .bg-white,
+html[data-theme='wuxia'] .bg-white\/95,
+html[data-theme='wuxia'] header,
+html[data-theme='wuxia'] aside,
+html[data-theme='wuxia'] footer,
+html[data-theme='wuxia'] nav.mobile-bottom-nav {
+  background-color: rgba(253, 247, 233, 0.94) !important;
+  border: 1.5px solid #c9a24b !important;
+  box-shadow: 0 4px 16px rgba(127, 29, 29, 0.08), inset 0 0 0 2px rgba(153, 27, 27, 0.08) !important;
+}
+
+html[data-theme='wuxia'].dark .bg-white,
+html[data-theme='wuxia'].dark .bg-white\/95,
+html[data-theme='wuxia'].dark header,
+html[data-theme='wuxia'].dark aside,
+html[data-theme='wuxia'].dark footer,
+html[data-theme='wuxia'].dark nav.mobile-bottom-nav {
+  background-color: rgba(29, 13, 14, 0.94) !important;
+  border: 1.5px solid rgba(212, 175, 55, 0.45) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(185, 28, 28, 0.35) !important;
+}
+
+html[data-theme='wuxia'] .kanban-col {
+  background-color: rgba(244, 229, 198, 0.85) !important;
+  border: 1.5px solid #c9a24b !important;
+  box-shadow: inset 0 0 0 1px rgba(153, 27, 27, 0.12) !important;
+}
+html[data-theme='wuxia'].dark .kanban-col {
+  background-color: rgba(24, 10, 11, 0.88) !important;
+  border: 1.5px solid rgba(212, 175, 55, 0.35) !important;
+}
+
+html[data-theme='wuxia'] .bg-blue-600 {
+  background: linear-gradient(135deg, #991b1b, #7f1d1d) !important;
+  border: 1.5px solid #d4af37 !important;
+  color: #fef3c7 !important;
+  box-shadow: 0 3px 10px rgba(153, 27, 27, 0.28) !important;
+}
+html[data-theme='wuxia'] .bg-blue-600:hover {
+  background: linear-gradient(135deg, #b91c1c, #991b1b) !important;
+}
+html[data-theme='wuxia'] .text-blue-600,
+html[data-theme='wuxia'] .text-blue-700 {
+  color: #991b1b !important;
+}
+html[data-theme='wuxia'].dark .text-blue-600,
+html[data-theme='wuxia'].dark .text-blue-700 {
+  color: #fbbf24 !important;
+}
+
+/* ==========================================================================
+   6. HOÀI CỔ (Retro 90s Classic OS — Xanh Rêu Cổ Điển & Bạc Bevel 3D)
+   Completely distinct from Wuxia: Cool Silver-Grey + Retro Teal + Classic Bevel
+   ========================================================================== */
+html[data-theme='retro'] {
+  --theme-font-display: 'IBM Plex Mono', 'Chakra Petch', monospace;
+  --theme-font-body: 'IBM Plex Mono', 'Inter', monospace;
+  --theme-accent: #0f766e;
+  --theme-accent-2: #1e3a8a;
+  --theme-accent-contrast: #ffffff;
+}
+
+html[data-theme='retro'] body {
+  background-color: #008080;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.10) 1px, transparent 1px);
+  background-size: 14px 14px;
+  color: #111827;
+}
+
+html[data-theme='retro'].dark body {
+  background-color: #0d2b2b;
+  background-image:
+    radial-gradient(rgba(94, 234, 212, 0.08) 1px, transparent 1px);
+  background-size: 14px 14px;
+  color: #e5e7eb;
+}
+
+html[data-theme='retro'] .rounded-2xl,
+html[data-theme='retro'] .rounded-xl {
+  border-radius: 4px !important;
+}
+
+html[data-theme='retro'] .bg-white,
+html[data-theme='retro'] .bg-white\/95,
+html[data-theme='retro'] header,
+html[data-theme='retro'] aside,
+html[data-theme='retro'] footer,
+html[data-theme='retro'] nav.mobile-bottom-nav {
+  background-color: #e5e3dc !important;
+  border: 2px solid #808080 !important;
+  box-shadow: inset 1.5px 1.5px 0px #ffffff, inset -1.5px -1.5px 0px #6b7280, 3px 3px 0px rgba(0, 0, 0, 0.25) !important;
+}
+
+html[data-theme='retro'].dark .bg-white,
+html[data-theme='retro'].dark .bg-white\/95,
+html[data-theme='retro'].dark header,
+html[data-theme='retro'].dark aside,
+html[data-theme='retro'].dark footer,
+html[data-theme='retro'].dark nav.mobile-bottom-nav {
+  background-color: #1f2933 !important;
+  border: 2px solid #4b5563 !important;
+  box-shadow: inset 1.5px 1.5px 0px #374151, inset -1.5px -1.5px 0px #111827, 3px 3px 0px rgba(0, 0, 0, 0.45) !important;
+}
+
+html[data-theme='retro'] .kanban-col {
+  background-color: #d6d3cb !important;
+  border: 2px solid #6b7280 !important;
+  box-shadow: inset 1.5px 1.5px 0px #9ca3af, inset -1.5px -1.5px 0px #ffffff !important;
+}
+html[data-theme='retro'].dark .kanban-col {
+  background-color: #172026 !important;
+  border: 2px solid #374151 !important;
+}
+
+html[data-theme='retro'] .bg-blue-600 {
+  background: linear-gradient(90deg, #1e3a8a, #0f766e) !important;
+  color: #ffffff !important;
+  border: 1.5px solid #0f172a !important;
+  box-shadow: inset 1px 1px 0px rgba(255, 255, 255, 0.4), 2px 2px 0px rgba(0, 0, 0, 0.35) !important;
+}
+html[data-theme='retro'] .text-blue-600,
+html[data-theme='retro'] .text-blue-700 {
+  color: #0f766e !important;
+}
+html[data-theme='retro'].dark .text-blue-600,
+html[data-theme='retro'].dark .text-blue-700 {
+  color: #5eead4 !important;
+}
+
+/* ==========================================================================
+   7. LOFI ĐÈN BÀN (Warm Night Study Café — Inherently Dark Warm Surface)
+   ========================================================================== */
+html[data-theme='lofi'] {
+  --theme-font-display: 'Lora', 'Noto Serif', Georgia, serif;
+  --theme-font-body: 'Lora', 'Inter', serif;
+  --theme-accent: #d97706;
+  --theme-accent-2: #b45309;
+  --theme-accent-contrast: #191411;
+}
+
+html[data-theme='lofi'] body {
+  background-color: #191411 !important;
+  background-image: radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.14) 0%, transparent 52%);
+  color: #f4ebe1 !important;
+}
+
+html[data-theme='lofi'] .bg-white,
+html[data-theme='lofi'] .bg-white\/95,
+html[data-theme='lofi'] header,
+html[data-theme='lofi'] aside,
+html[data-theme='lofi'] footer,
+html[data-theme='lofi'] nav.mobile-bottom-nav {
+  background-color: #241d18 !important;
+  border-color: #3d3128 !important;
+  color: #f4ebe1 !important;
+}
+
+html[data-theme='lofi'] .bg-slate-50,
+html[data-theme='lofi'] .bg-slate-50\/50,
+html[data-theme='lofi'] .bg-slate-100,
+html[data-theme='lofi'] .bg-slate-100\/75,
+html[data-theme='lofi'] .kanban-col {
+  background-color: #2c231d !important;
+  border-color: #42352b !important;
+}
+html[data-theme='lofi'] .bg-slate-200 {
+  background-color: #45372d !important;
+}
+html[data-theme='lofi'] .hover\:bg-slate-100:hover,
+html[data-theme='lofi'] .hover\:bg-slate-200:hover {
+  background-color: #382d25 !important;
+}
+
+html[data-theme='lofi'] .text-slate-900,
+html[data-theme='lofi'] .text-slate-800 {
+  color: #faf3ea !important;
+}
+html[data-theme='lofi'] .text-slate-700,
+html[data-theme='lofi'] .text-slate-600,
+html[data-theme='lofi'] .text-slate-500 {
+  color: #cbbba8 !important;
+}
+html[data-theme='lofi'] .text-blue-600,
+html[data-theme='lofi'] .text-blue-700 {
+  color: #fbbf24 !important;
+}
+html[data-theme='lofi'] .bg-blue-600 {
+  background-color: #d97706 !important;
+  color: #191411 !important;
+}
+html[data-theme='lofi'] .bg-blue-600 * {
+  color: #191411 !important;
+}
+html[data-theme='lofi'] input,
+html[data-theme='lofi'] select,
+html[data-theme='lofi'] textarea {
+  background-color: #1c1612 !important;
+  border-color: #4a3b30 !important;
+  color: #faf3ea !important;
+  color-scheme: dark;
+}
+html[data-theme='lofi'] input[type='range']::-webkit-slider-runnable-track {
+  background: #42352b;
+}
+
+/* ==========================================================================
+   8. NEOBRUTALISM (Tân Thô Mộc — Năng lượng cao, sắc nét kiểu Gumroad/Figma)
+   ========================================================================== */
+html[data-theme='brutal'] {
+  --theme-font-display: 'Space Grotesk', 'Inter', sans-serif;
+  --theme-font-body: 'Space Grotesk', 'Inter', sans-serif;
+  --theme-accent: #ec4899;
+  --theme-accent-2: #f97316;
+  --theme-accent-contrast: #ffffff;
+}
+
+html[data-theme='brutal'] body {
+  background-color: #fef9c3;
+  background-image: radial-gradient(rgba(9, 9, 11, 0.11) 1.25px, transparent 1.25px);
+  background-size: 20px 20px;
+  color: #09090b;
+}
+html[data-theme='brutal'].dark body {
+  background-color: #18181b;
+  background-image: radial-gradient(rgba(250, 204, 21, 0.12) 1.25px, transparent 1.25px);
+  background-size: 20px 20px;
+  color: #fafafa;
+}
+
+html[data-theme='brutal'] .rounded-2xl {
+  border-radius: 0.75rem !important;
+}
+html[data-theme='brutal'] .bg-white,
+html[data-theme='brutal'] .bg-white\/95 {
+  background-color: #ffffff !important;
+  border: 2.5px solid #09090b !important;
+  box-shadow: 4px 4px 0px #09090b !important;
+}
+html[data-theme='brutal'].dark .bg-white,
+html[data-theme='brutal'].dark .bg-white\/95 {
+  background-color: #27272a !important;
+  border: 2.5px solid #fde047 !important;
+  box-shadow: 4px 4px 0px #fde047 !important;
+}
+
+html[data-theme='brutal'] .kanban-col {
+  background-color: #fffbeb !important;
+  border: 2.5px solid #09090b !important;
+  box-shadow: 5px 5px 0px #09090b !important;
+}
+html[data-theme='brutal'].dark .kanban-col {
+  background-color: #1f1f23 !important;
+  border: 2.5px solid #f472b6 !important;
+  box-shadow: 5px 5px 0px #f472b6 !important;
+}
+
+html[data-theme='brutal'] .bg-blue-600 {
+  background-color: #ec4899 !important;
+  border: 2.5px solid #09090b !important;
+  box-shadow: 3px 3px 0px #09090b !important;
+  color: #ffffff !important;
+}
+html[data-theme='brutal'] .bg-blue-600:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #09090b !important;
+}
+html[data-theme='brutal'] .task-card:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0px #09090b !important;
+}
+html[data-theme='brutal'].dark .task-card:hover {
+  box-shadow: 5px 5px 0px #fde047 !important;
+}
+
+/* ==========================================================================
+   10. BENTO GRID LAYOUT (Khối Mô-đun Apple / Linear — Gọn gàng, sắc sảo)
+   ========================================================================== */
+html[data-theme='bento'] {
+  --theme-font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  --theme-font-body: 'Inter', 'Be Vietnam Pro', sans-serif;
+  --theme-accent: #2563eb;
+  --theme-accent-2: #0ea5e9;
+  --theme-accent-contrast: #ffffff;
+}
+
+html[data-theme='bento'] body {
+  background-color: #eef2f6;
+  color: #0f172a;
+}
+html[data-theme='bento'].dark body {
+  background-color: #090c14;
+  color: #f1f5f9;
+}
+
+html[data-theme='bento'] header,
+html[data-theme='bento'] aside {
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  backdrop-filter: blur(16px);
+  border-color: rgba(15, 23, 42, 0.07) !important;
+}
+html[data-theme='bento'].dark header,
+html[data-theme='bento'].dark aside {
+  background-color: rgba(17, 22, 34, 0.9) !important;
+  border-color: rgba(148, 163, 184, 0.12) !important;
+}
+
+html[data-theme='bento'] .rounded-2xl {
+  border-radius: 1.5rem !important;
+}
+html[data-theme='bento'] .rounded-xl {
+  border-radius: 1rem !important;
+}
+
+html[data-theme='bento'] .bg-white,
+html[data-theme='bento'] .bg-white\/95 {
+  background-color: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, 0.06) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+html[data-theme='bento'].dark .bg-white,
+html[data-theme='bento'].dark .bg-white\/95 {
+  background-color: #121826 !important;
+  border: 1px solid rgba(148, 163, 184, 0.12) !important;
+  box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+
+html[data-theme='bento'] .kanban-col {
+  border-radius: 1.5rem !important;
+  border: 1px solid rgba(15, 23, 42, 0.07) !important;
+  box-shadow: 0 6px 20px -10px rgba(15, 23, 42, 0.1) !important;
+}
+html[data-theme='bento'] .task-card {
+  border-radius: 1.15rem !important;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease !important;
+}
+html[data-theme='bento'] .task-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -12px rgba(37, 99, 235, 0.22) !important;
+}
+
+html[data-theme='bento'] .bg-blue-600 {
+  background: linear-gradient(135deg, #2563eb, #0284c7) !important;
+  border-radius: 0.9rem !important;
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.5) !important;
+}
+
+/* ==========================================================================
+   11. SKEUOMORPHISM (Giả lập Vật lý — Giấy nhám, nút nổi 3D, ánh sáng chân thực)
+   ========================================================================== */
+html[data-theme='skeuo'] {
+  --theme-font-display: 'Lora', 'Noto Serif', Georgia, serif;
+  --theme-font-body: 'Be Vietnam Pro', 'Inter', sans-serif;
+  --theme-accent: #b45309;
+  --theme-accent-2: #d97706;
+  --theme-accent-contrast: #ffffff;
+}
+
+html[data-theme='skeuo'] body {
+  background-color: #e7e1d5;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(120, 100, 75, 0.03) 0px, rgba(120, 100, 75, 0.03) 1px, transparent 1px, transparent 3px),
+    repeating-linear-gradient(90deg, rgba(120, 100, 75, 0.025) 0px, rgba(120, 100, 75, 0.025) 1px, transparent 1px, transparent 4px);
+  color: #29221a;
+}
+html[data-theme='skeuo'].dark body {
+  background-color: #1c1814;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 240, 215, 0.025) 0px, rgba(255, 240, 215, 0.025) 1px, transparent 1px, transparent 3px);
+  color: #f3ece2;
+}
+
+html[data-theme='skeuo'] header,
+html[data-theme='skeuo'] aside {
+  background: linear-gradient(180deg, #faf7f0 0%, #ede6d8 100%) !important;
+  border-color: #cbbda6 !important;
+  box-shadow: 0 2px 8px rgba(41, 34, 26, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+html[data-theme='skeuo'].dark header,
+html[data-theme='skeuo'].dark aside {
+  background: linear-gradient(180deg, #2a241e 0%, #201b16 100%) !important;
+  border-color: #44392e !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+
+html[data-theme='skeuo'] .bg-white,
+html[data-theme='skeuo'] .bg-white\/95 {
+  background: linear-gradient(180deg, #fffdf8 0%, #f5efe3 100%) !important;
+  border: 1px solid #d1c5b0 !important;
+  box-shadow:
+    0 4px 10px rgba(41, 34, 26, 0.11),
+    0 1px 2px rgba(41, 34, 26, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(168, 146, 114, 0.22) !important;
+}
+html[data-theme='skeuo'].dark .bg-white,
+html[data-theme='skeuo'].dark .bg-white\/95 {
+  background: linear-gradient(180deg, #2e2822 0%, #241f1a 100%) !important;
+  border: 1px solid #4a3e33 !important;
+  box-shadow:
+    0 6px 14px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4) !important;
+}
+
+html[data-theme='skeuo'] .kanban-col {
+  background: linear-gradient(180deg, #f3ede0 0%, #e9e0cf 100%) !important;
+  border: 1px solid #cbbda6 !important;
+  box-shadow: inset 0 2px 6px rgba(41, 34, 26, 0.09), 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+html[data-theme='skeuo'].dark .kanban-col {
+  background: linear-gradient(180deg, #231e19 0%, #1d1915 100%) !important;
+  border: 1px solid #3f352b !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.5) !important;
+}
+
+html[data-theme='skeuo'] .bg-blue-600 {
+  background: linear-gradient(180deg, #d97706 0%, #b45309 55%, #92400e 100%) !important;
+  border: 1px solid #78350f !important;
+  color: #fffbeb !important;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.28);
+  box-shadow:
+    0 3px 6px rgba(120, 53, 15, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.22) !important;
+}
+html[data-theme='skeuo'] .bg-blue-600:active {
+  background: linear-gradient(180deg, #92400e 0%, #b45309 100%) !important;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.4) !important;
+}
+html[data-theme='skeuo'] .text-blue-600,
+html[data-theme='skeuo'] .text-blue-700 {
+  color: #b45309 !important;
+}
+html[data-theme='skeuo'].dark .text-blue-600,
+html[data-theme='skeuo'].dark .text-blue-700 {
+  color: #fbbf24 !important;
+}
+html[data-theme='skeuo'] input[type='text'],
+html[data-theme='skeuo'] input[type='number'],
+html[data-theme='skeuo'] input[type='date'],
+html[data-theme='skeuo'] select,
+html[data-theme='skeuo'] textarea {
+  box-shadow: inset 0 2px 4px rgba(41, 34, 26, 0.12), 0 1px 0 rgba(255, 255, 255, 0.75) !important;
+}
+html[data-theme='brutal'] .text-blue-600,
+html[data-theme='brutal'] .text-blue-700 {
+  color: #db2777 !important;
+}
+html[data-theme='brutal'].dark .text-blue-600,
+html[data-theme='brutal'].dark .text-blue-700 {
+  color: #f472b6 !important;
+}
+
+/* ==========================================================================
+   9. CYBER TERMINAL (Dev / Neon — Inherently Dark Terminal Surface)
+   ========================================================================== */
+html[data-theme='cyber'] {
+  --theme-font-display: 'JetBrains Mono', 'Chakra Petch', monospace;
+  --theme-font-body: 'JetBrains Mono', 'Inter', monospace;
+  --theme-accent: #10b981;
+  --theme-accent-2: #06b6d4;
+  --theme-accent-contrast: #022c22;
+}
+
+html[data-theme='cyber'] body {
+  background-color: #040b0e !important;
+  background-image:
+    linear-gradient(rgba(16, 185, 129, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(6, 182, 212, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+  color: #d1fae5 !important;
+}
+
+html[data-theme='cyber'] .bg-white,
+html[data-theme='cyber'] .bg-white\/95,
+html[data-theme='cyber'] header,
+html[data-theme='cyber'] aside,
+html[data-theme='cyber'] footer,
+html[data-theme='cyber'] nav.mobile-bottom-nav {
+  background-color: rgba(8, 19, 25, 0.94) !important;
+  border-color: rgba(16, 185, 129, 0.35) !important;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.08) !important;
+  color: #ecfdf5 !important;
+}
+
+html[data-theme='cyber'] .bg-slate-50,
+html[data-theme='cyber'] .bg-slate-50\/50,
+html[data-theme='cyber'] .bg-slate-100,
+html[data-theme='cyber'] .bg-slate-100\/75,
+html[data-theme='cyber'] .kanban-col {
+  background-color: #0a1921 !important;
+  border-color: rgba(6, 182, 212, 0.3) !important;
+}
+html[data-theme='cyber'] .bg-slate-200 {
+  background-color: #16303d !important;
+}
+html[data-theme='cyber'] .hover\:bg-slate-100:hover,
+html[data-theme='cyber'] .hover\:bg-slate-200:hover {
+  background-color: #112631 !important;
+}
+
+html[data-theme='cyber'] .text-slate-900,
+html[data-theme='cyber'] .text-slate-800 {
+  color: #ecfdf5 !important;
+}
+html[data-theme='cyber'] .text-slate-700,
+html[data-theme='cyber'] .text-slate-600,
+html[data-theme='cyber'] .text-slate-500 {
+  color: #94a3b8 !important;
+}
+html[data-theme='cyber'] .text-blue-600,
+html[data-theme='cyber'] .text-blue-700 {
+  color: #34d399 !important;
+}
+html[data-theme='cyber'] .bg-blue-600 {
+  background-color: #10b981 !important;
+  color: #022c22 !important;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.4) !important;
+}
+html[data-theme='cyber'] .bg-blue-600 * {
+  color: #022c22 !important;
+}
+html[data-theme='cyber'] input,
+html[data-theme='cyber'] select,
+html[data-theme='cyber'] textarea {
+  background-color: #040b0e !important;
+  border-color: rgba(16, 185, 129, 0.4) !important;
+  color: #ecfdf5 !important;
+  color-scheme: dark;
+}
+html[data-theme='cyber'] input[type='range']::-webkit-slider-runnable-track {
+  background: #16303d;
+}
+
+/* ==========================================================================
+   SEMANTIC SOFT SURFACES FOR INHERENTLY DARK THEMES (LOFI & CYBER)
+   Prevents bright pastel flash when user is in Light Mode + selects Lofi/Cyber
+   ========================================================================== */
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-100,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200\/80,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200\/70,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-300 {
+  border-color: rgba(148, 163, 184, 0.25) !important;
+}
+
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-50 { background-color: rgba(234, 88, 12, 0.16) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-100 { background-color: rgba(234, 88, 12, 0.26) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200\/70 { border-color: rgba(251, 146, 60, 0.35) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-700,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-800,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-950 { color: #fdba74 !important; }
+
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50\/70,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50\/40 { background-color: rgba(37, 99, 235, 0.18) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-100 { background-color: rgba(37, 99, 235, 0.28) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-100,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200\/70 { border-color: rgba(96, 165, 250, 0.35) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-blue-800,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-blue-900 { color: #93c5fd !important; }
+
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.16) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.26) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200\/70,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200\/80 { border-color: rgba(52, 211, 153, 0.35) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-700,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-800,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-900 { color: #6ee7b7 !important; }
+
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/30,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/50 { background-color: rgba(245, 158, 11, 0.16) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-100 { background-color: rgba(245, 158, 11, 0.26) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200\/70,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200\/80,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-300 { border-color: rgba(251, 191, 36, 0.38) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-700,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-800,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-900 { color: #fcd34d !important; }
+
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-50 { background-color: rgba(225, 29, 72, 0.18) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-100 { background-color: rgba(225, 29, 72, 0.28) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-rose-200 { border-color: rgba(251, 113, 133, 0.38) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-700,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-800,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-900 { color: #fda4af !important; }
+
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-50,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-50\/50 { background-color: rgba(99, 102, 241, 0.18) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-100 { background-color: rgba(99, 102, 241, 0.28) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200\/70,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200\/80 { border-color: rgba(129, 140, 248, 0.38) !important; }
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-indigo-700,
+:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-indigo-800 { color: #a5b4fc !important; }
+
+/* ==========================================================================
+   CELEBRATION & MICRO-FX ANIMATIONS
+   ========================================================================== */
+#themeFxLayer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 90;
+  overflow: hidden;
+}
+
+.fx-particle {
+  position: absolute;
+  will-change: transform, opacity;
+  animation: fxBurst 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fxBurst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.6) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx), var(--ty)) scale(1.15) rotate(var(--rot));
+  }
+}
+
+.fx-banner {
+  position: fixed;
+  top: 5.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 95;
+  pointer-events: none;
+  animation: fxPopBanner 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes fxPopBanner {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 14px) scale(0.85);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, 0px) scale(1.03);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -22px) scale(0.96);
+  }
+}
+
+.wuxia-seal {
+  border: 3px solid #b91c1c;
+  color: #b91c1c;
+  background: rgba(251, 248, 239, 0.96);
+  font-family: 'Noto Serif', Georgia, serif;
+  letter-spacing: 0.12em;
+  box-shadow: 0 6px 24px rgba(185, 28, 28, 0.25), inset 0 0 0 2px rgba(185, 28, 28, 0.35);
+}
+
+.pixel-banner {
+  border: 3px solid #0f172a;
+  background: #fde047;
+  color: #0f172a;
+  font-family: 'Chakra Petch', monospace;
+  box-shadow: 4px 4px 0 #0f172a;
+}
+
+/* ==========================================================================
+   REFINED MICRO-INTERACTIONS (Tactile Press, Checkbox Pop & Progress Ring)
+   ========================================================================== */
+button:not(:disabled) {
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: 150ms;
+}
+
+html:not([data-theme='pixel']):not([data-theme='brutal']) button:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+input[type='checkbox'] {
+  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+input[type='checkbox']:checked {
+  animation: checkPop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes checkPop {
+  0% { transform: scale(0.82); }
+  55% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+#zenProgressRing {
+  stroke: var(--theme-accent);
+  transition: stroke-dashoffset 0.85s linear, stroke 0.25s ease;
+}
+
+#focusMiniProgressBar {
+  background-color: var(--theme-accent);
+  transition: width 0.85s linear, background-color 0.25s ease;
+}
+
+/* ==========================================================================
+   PROGRESSIVE DISCLOSURE ON HOVER (Laptop/Desktop only — Keeps Mobile Touch Safe)
+   Dramatically reduces visual clutter & cognitive overload on dense boards
+   ========================================================================== */
+@media (hover: hover) and (pointer: fine) {
+  .hover-card .hover-reveal-inline {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    transform: translateX(4px);
+  }
+  .hover-card:hover .hover-reveal-inline,
+  .hover-card:focus-within .hover-reveal-inline {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(0);
+  }
+
+  .hover-card .hover-reveal-row {
+    max-height: 0;
+    opacity: 0;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    border-top-color: transparent !important;
+    overflow: hidden;
+    pointer-events: none;
+    transition: max-height 0.2s ease, opacity 0.18s ease, margin-top 0.18s ease, padding-top 0.18s ease;
+  }
+  .hover-card:hover .hover-reveal-row,
+  .hover-card:focus-within .hover-reveal-row {
+    max-height: 56px;
+    opacity: 1;
+    margin-top: 0.625rem !important;
+    padding-top: 0.5rem !important;
+    border-top-color: rgba(148, 163, 184, 0.22) !important;
+    pointer-events: auto;
+  }
+}
+
+/* ==========================================================================
+   TIME-OF-DAY ATMOSPHERIC DISPLAY (Sáng · Trưa · Tối · Khuya)
+   Subtle header top-accent & ambient sky tint that harmonizes with active themes
+   ========================================================================== */
+html[data-time-of-day='morning'] header {
+  border-top: 2px solid rgba(245, 158, 11, 0.55);
+  background-image: linear-gradient(90deg, rgba(254, 243, 199, 0.32) 0%, transparent 45%) !important;
+}
+html[data-time-of-day='noon'] header {
+  border-top: 2px solid rgba(14, 165, 233, 0.5);
+  background-image: linear-gradient(90deg, rgba(224, 242, 254, 0.34) 0%, transparent 45%) !important;
+}
+html[data-time-of-day='evening'] header {
+  border-top: 2px solid rgba(168, 85, 247, 0.55);
+  background-image: linear-gradient(90deg, rgba(243, 232, 255, 0.32) 0%, rgba(254, 215, 170, 0.16) 28%, transparent 55%) !important;
+}
+html[data-time-of-day='late'] header {
+  border-top: 2px solid rgba(99, 102, 241, 0.65);
+  background-image: linear-gradient(90deg, rgba(99, 102, 241, 0.14) 0%, transparent 48%) !important;
+}
+
+/* Dark / inherently dark themes: keep atmospheric header tint subtle & legible */
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='morning'] header {
+  background-image: linear-gradient(90deg, rgba(245, 158, 11, 0.14) 0%, transparent 45%) !important;
+}
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='noon'] header {
+  background-image: linear-gradient(90deg, rgba(56, 189, 248, 0.12) 0%, transparent 45%) !important;
+}
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='evening'] header {
+  background-image: linear-gradient(90deg, rgba(168, 85, 247, 0.16) 0%, transparent 48%) !important;
+}
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='late'] header {
+  background-image: linear-gradient(90deg, rgba(99, 102, 241, 0.2) 0%, transparent 50%) !important;
+}
+
+/* Subtle page-level atmospheric glow for default / minimal / bento light themes */
+:is(html[data-theme='default'], html[data-theme='minimal'], html[data-theme='bento']):not(.dark)[data-time-of-day='morning'] body {
+  background-image: radial-gradient(circle at 12% 0%, rgba(251, 191, 36, 0.11), transparent 42%);
+}
+:is(html[data-theme='default'], html[data-theme='minimal'], html[data-theme='bento']):not(.dark)[data-time-of-day='noon'] body {
+  background-image: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.09), transparent 45%);
+}
+:is(html[data-theme='default'], html[data-theme='minimal'], html[data-theme='bento']):not(.dark)[data-time-of-day='evening'] body {
+  background-image: radial-gradient(circle at 85% 0%, rgba(168, 85, 247, 0.1), transparent 44%), radial-gradient(circle at 15% 0%, rgba(251, 146, 60, 0.08), transparent 38%);
+}
+:is(html[data-theme='default'], html[data-theme='minimal'], html[data-theme='bento']):not(.dark)[data-time-of-day='late'] body {
+  background-image: radial-gradient(circle at 80% 0%, rgba(99, 102, 241, 0.13), transparent 48%);
+}
+
+/* Time-of-Day Header Pill */
+.tod-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+.tod-pill:hover {
+  transform: translateY(-0.5px);
+}
+.tod-pill[data-tod='morning'] {
+  background-color: rgba(254, 243, 199, 0.9);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #b45309;
+}
+.tod-pill[data-tod='noon'] {
+  background-color: rgba(224, 242, 254, 0.9);
+  border-color: rgba(14, 165, 233, 0.35);
+  color: #0369a1;
+}
+.tod-pill[data-tod='evening'] {
+  background-color: rgba(243, 232, 255, 0.9);
+  border-color: rgba(168, 85, 247, 0.35);
+  color: #7e22ce;
+}
+.tod-pill[data-tod='late'] {
+  background-color: rgba(224, 231, 255, 0.92);
+  border-color: rgba(99, 102, 241, 0.38);
+  color: #3730a3;
+}
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .tod-pill[data-tod='morning'] {
+  background-color: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .tod-pill[data-tod='noon'] {
+  background-color: rgba(14, 165, 233, 0.18);
+  color: #7dd3fc;
+}
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .tod-pill[data-tod='evening'] {
+  background-color: rgba(168, 85, 247, 0.2);
+  color: #d8b4fe;
+}
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .tod-pill[data-tod='late'] {
+  background-color: rgba(99, 102, 241, 0.24);
+  color: #c7d2fe;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

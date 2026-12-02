@@ -1,0 +1,805 @@
+// ============================================================================
+// KANO SINH VIÊN — STUDENT PROFILE, DUAL-LAYER HEXAGON RADAR & DAILY METRICS
+// Features:
+// 1. Editable Profile Info & Avatar
+// 2. 6-Question Self-Assessment (Baseline Layer) vs Live Action Layer Radar
+// 3. Smart Weakest-Axis Coaching Tip
+// 4. Real-Time Daily Metrics (Study Time, Focus, Water, Sleep, Exercise, App Usage)
+// ============================================================================
+
+const PROFILE_KEY = 'kano_sv_profile_v1';
+const DAILY_METRICS_KEY = 'kano_sv_daily_metrics_v1';
+const HEX_HUD_KEY = 'kano_sv_hex_hud_v1';
+
+let isHexHudEnabled = true;
+
+let userProfile = {
+  name: 'Sinh viên Kano',
+  major: 'Công nghệ thông tin',
+  year: 'Năm 2',
+  motto: 'Kỷ luật 40-40-20 mỗi ngày — Tích lũy hôm nay, bứt phá ngày mai.',
+  avatarEmoji: '🎓',
+  baselineScores: null, // { time, study, health, finance, discipline, focus } (0..100)
+};
+
+let dailyMetrics = {
+  date: '',
+  appUsageSeconds: 0,
+  studyMinutes: 0,
+  focusSessionsToday: 0,
+};
+
+let profileRadarChart = null;
+let profileModalMode = 'view'; // 'view' | 'edit' | 'assess'
+
+const AVATAR_OPTIONS = ['🎓', '🚀', '⚔️', '🐉', '🧠', '💻', '📚', '🔥', '🌿', '⭐'];
+
+const ASSESSMENT_QUESTIONS = [
+  {
+    key: 'time',
+    label: 'Quản lý thời gian',
+    question: 'Bạn có thường xuyên lên kế hoạch 40-40-20 và tránh trì hoãn deadline không?',
+  },
+  {
+    key: 'study',
+    label: 'Kỹ năng tự học',
+    question: 'Bạn có chủ động tự nhớ lại (Active Recall / Feynman) thay vì chỉ đọc lướt slide không?',
+  },
+  {
+    key: 'health',
+    label: 'Quản lý sức khỏe',
+    question: 'Bạn có duy trì ngủ đủ 7–8h, uống đủ nước và vận động đều đặn mỗi ngày không?',
+  },
+  {
+    key: 'finance',
+    label: 'Quản lý tài chính',
+    question: 'Bạn có kiểm soát chi tiêu trong hạn mức và dành tiền cho học tập / dự phòng không?',
+  },
+  {
+    key: 'discipline',
+    label: 'Kỷ luật & Thói quen',
+    question: 'Bạn có giữ được chuỗi thói quen tích cực ngay cả những ngày mệt hoặc lười không?',
+  },
+  {
+    key: 'focus',
+    label: 'Mức độ tập trung',
+    question: 'Bạn có thể tập trung liên tục 25–50 phút không chạm vào điện thoại / mạng xã hội không?',
+  },
+];
+
+// ============================================================================
+// PERSISTENCE & LIVE DAILY TRACKERS (App Usage + Study Time)
+// ============================================================================
+function loadUserProfile() {
+  try {
+    const raw = localStorage.getItem(PROFILE_KEY);
+    if (raw) userProfile = { ...userProfile, ...JSON.parse(raw) };
+  } catch (e) {}
+
+  const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+  try {
+    const rawM = localStorage.getItem(DAILY_METRICS_KEY);
+    if (rawM) {
+      const parsed = JSON.parse(rawM);
+      if (parsed.date === today) {
+        dailyMetrics = { ...dailyMetrics, ...parsed };
+      } else {
+        dailyMetrics = { date: today, appUsageSeconds: 0, studyMinutes: 0, focusSessionsToday: 0 };
+      }
+    } else {
+      dailyMetrics.date = today;
+    }
+  } catch (e) {
+    dailyMetrics.date = today;
+  }
+
+  try {
+    const rawHud = localStorage.getItem(HEX_HUD_KEY);
+    isHexHudEnabled = rawHud === null ? true : rawHud === '1';
+  } catch (e) {
+    isHexHudEnabled = true;
+  }
+
+  updateProfileHeaderChips();
+  startDailyUsageTracker();
+  renderFloatingHexHud();
+}
+
+function toggleFloatingHexHud() {
+  isHexHudEnabled = !isHexHudEnabled;
+  try { localStorage.setItem(HEX_HUD_KEY, isHexHudEnabled ? '1' : '0'); } catch (e) {}
+  renderFloatingHexHud();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  if (typeof showToast === 'function') {
+    showToast(isHexHudEnabled ? 'Đã bật Sơ đồ Lục giác nổi theo dõi ngày' : 'Đã tắt Sơ đồ Lục giác nổi');
+  }
+}
+
+function renderFloatingHexHud() {
+  const hud = document.getElementById('floatingHexHud');
+  const headerToggle = document.getElementById('headerHexHudToggle');
+
+  if (headerToggle) {
+    headerToggle.className = isHexHudEnabled
+      ? 'inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/80 transition shrink-0'
+      : 'inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-400 transition shrink-0';
+  }
+
+  if (!hud) return;
+  if (!isHexHudEnabled) {
+    hud.classList.add('hidden');
+    return;
+  }
+
+  hud.classList.remove('hidden');
+  const { axes, overall } = computeHexagonStats();
+  const pack = typeof getCurrentThemePack === 'function' ? getCurrentThemePack() : { previewAccent: '#2563eb' };
+  const accent = pack.previewAccent || '#2563eb';
+
+  const cx = 56;
+  const cy = 56;
+  const maxR = 38;
+
+  const getPt = (idx, ratio) => {
+    const angle = (-Math.PI / 2) + (idx * Math.PI * 2) / 6;
+    return [
+      (cx + Math.cos(angle) * maxR * ratio).toFixed(1),
+      (cy + Math.sin(angle) * maxR * ratio).toFixed(1),
+    ];
+  };
+
+  const ringPoints = (ratio) => Array.from({ length: 6 }, (_, i) => getPt(i, ratio).join(',')).join(' ');
+  const dataPoints = axes.map((a, i) => getPt(i, Math.max(0.12, (a.score || 0) / 100)).join(',')).join(' ');
+  const spokes = Array.from({ length: 6 }, (_, i) => {
+    const [x, y] = getPt(i, 1);
+    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="currentColor" stroke-opacity="0.14" stroke-width="1" />`;
+  }).join('');
+
+  const shortLabels = ['TG', 'TH', 'SK', 'TC', 'KL', 'TT'];
+  const labelNodes = shortLabels
+    .map((lbl, i) => {
+      const [x, y] = getPt(i, 1.24);
+      return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="7.5" font-weight="700" fill="currentColor" opacity="0.65">${lbl}</text>`;
+    })
+    .join('');
+
+  hud.innerHTML = `
+    <div class="hover-card relative bg-white/80 backdrop-blur-md border border-slate-200/80 rounded-2xl p-2 shadow-lg cursor-grab active:cursor-grabbing touch-none opacity-60 hover:opacity-100 transition-opacity duration-200 select-none"
+      onclick="if (document.getElementById('floatingHexHud')?.dataset.justDragged === '1') return; openProfileModal();"
+      title="Sơ đồ lục giác hôm nay (${overall}/100 điểm) — Kéo để di chuyển, bấm để mở Hồ sơ">
+      <button type="button" onclick="event.stopPropagation(); toggleFloatingHexHud();" title="Ẩn sơ đồ lục giác nổi"
+        class="hover-reveal-inline absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-800 text-white text-[10px] font-bold flex items-center justify-center shadow-xs hover:bg-rose-600 transition">
+        ×
+      </button>
+      <svg viewBox="0 0 112 112" class="w-24 h-24 sm:w-28 sm:h-28 text-slate-700 pointer-events-none">
+        <polygon points="${ringPoints(1)}" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="1" />
+        <polygon points="${ringPoints(0.66)}" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="0.9" />
+        <polygon points="${ringPoints(0.33)}" fill="none" stroke="currentColor" stroke-opacity="0.10" stroke-width="0.8" />
+        ${spokes}
+        <polygon points="${dataPoints}" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="2" stroke-linejoin="round" />
+        ${labelNodes}
+        <circle cx="${cx}" cy="${cy}" r="11" fill="white" fill-opacity="0.85" />
+        <text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="800" fill="${accent}">${overall}</text>
+      </svg>
+    </div>
+  `;
+
+  if (typeof initDraggableHexHud === 'function') initDraggableHexHud();
+  if (typeof positionFloatingHexHud === 'function') {
+    requestAnimationFrame(() => positionFloatingHexHud(false));
+  }
+}
+
+function saveUserProfile() {
+  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(userProfile)); } catch (e) {}
+  updateProfileHeaderChips();
+}
+
+function saveDailyMetrics() {
+  try { localStorage.setItem(DAILY_METRICS_KEY, JSON.stringify(dailyMetrics)); } catch (e) {}
+}
+
+let usageTrackerStarted = false;
+function startDailyUsageTracker() {
+  if (usageTrackerStarted) return;
+  usageTrackerStarted = true;
+
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+      if (dailyMetrics.date !== today) {
+        dailyMetrics = { date: today, appUsageSeconds: 0, studyMinutes: 0, focusSessionsToday: 0 };
+      }
+      dailyMetrics.appUsageSeconds += 15;
+      saveDailyMetrics();
+    }
+  }, 15000);
+}
+
+function addDailyStudyMinutes(mins = 1, isSessionComplete = false) {
+  const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+  if (dailyMetrics.date !== today) {
+    dailyMetrics = { date: today, appUsageSeconds: 0, studyMinutes: 0, focusSessionsToday: 0 };
+  }
+  dailyMetrics.studyMinutes += mins;
+  if (isSessionComplete) dailyMetrics.focusSessionsToday += 1;
+  saveDailyMetrics();
+}
+
+function formatDurationMinutes(totalMins) {
+  const m = Math.max(0, Math.round(totalMins));
+  if (m < 60) return `${m} phút`;
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return rem > 0 ? `${h}g ${rem}p` : `${h} giờ`;
+}
+
+function updateProfileHeaderChips() {
+  const headerAvatar = document.getElementById('headerProfileAvatar');
+  if (headerAvatar) headerAvatar.textContent = userProfile.avatarEmoji || '🎓';
+}
+
+// ============================================================================
+// COMPUTE 6-AXIS HEXAGON SCORES (0..100) FROM LIVE APP DATA
+// ============================================================================
+function computeHexagonStats() {
+  // 1. Thời gian
+  let timeScore = 50;
+  if (typeof tasks !== 'undefined' && Array.isArray(tasks) && tasks.length > 0) {
+    const doneRatio = tasks.filter((t) => t.completed).length / tasks.length;
+    const totalH = tasks.reduce((s, t) => s + (Number(t.hours) || 0), 0);
+    const wastedH = tasks
+      .filter((t) => t.category === 'indiff' || t.category === 'rev')
+      .reduce((s, t) => s + (Number(t.hours) || 0), 0);
+    const cleanRatio = totalH > 0 ? Math.max(0, 1 - (wastedH / totalH) * 2) : 1;
+    timeScore = Math.min(100, Math.round(30 + doneRatio * 40 + cleanRatio * 30));
+  }
+
+  // 2. Tự học
+  let studyScore = 40;
+  if (typeof studyLogs !== 'undefined' && Array.isArray(studyLogs)) {
+    const countPart = Math.min(40, studyLogs.length * 10);
+    const masteredPart = Math.min(30, studyLogs.filter((l) => l.mastered).length * 15);
+    const actionsPart = typeof gamificationState !== 'undefined' ? Math.min(30, (gamificationState.studyActions || 0) * 6) : 0;
+    studyScore = Math.min(100, Math.max(25, countPart + masteredPart + actionsPart));
+  }
+
+  // 3. Sức khỏe
+  let healthScore = 55;
+  if (typeof healthState !== 'undefined') {
+    const sleepOk = healthState.sleepHours >= 7;
+    const waterPct = Math.min(100, Math.round((healthState.waterCups / (healthState.waterGoal || 8)) * 100));
+    const exPct = Math.min(100, Math.round((healthState.exerciseMins / (healthState.exerciseGoal || 30)) * 100));
+    healthScore = Math.min(100, Math.round(((sleepOk ? 1 : healthState.sleepHours / 7) * 40) + (waterPct * 0.3) + (exPct * 0.3)));
+  }
+
+  // 4. Tài chính
+  let financeScore = 60;
+  if (typeof financeState !== 'undefined' && Array.isArray(financeState.transactions)) {
+    let totalExp = 0, impulseExp = 0, investSaving = 0;
+    financeState.transactions.forEach((tx) => {
+      if (tx.type !== 'income') {
+        const amt = Number(tx.amount) || 0;
+        totalExp += amt;
+        if (tx.category === 'impulse') impulseExp += amt;
+        if (tx.category === 'invest' || tx.category === 'saving') investSaving += amt;
+      }
+    });
+    const underBudget = totalExp <= (financeState.monthlyBudget || 3500000) ? 45 : 20;
+    const lowImpulse = totalExp > 0 ? Math.max(0, 30 - Math.round((impulseExp / totalExp) * 100)) : 25;
+    const investBonus = totalExp > 0 ? Math.min(25, Math.round((investSaving / totalExp) * 50)) : 15;
+    financeScore = Math.min(100, underBudget + lowImpulse + investBonus);
+  }
+
+  // 5. Kỷ luật
+  let disciplineScore = 45;
+  if (typeof mindsetState !== 'undefined' && Array.isArray(mindsetState.habits) && mindsetState.habits.length > 0) {
+    const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+    const doneToday = mindsetState.habits.filter((h) => (h.dates || []).includes(today)).length;
+    const habitRatio = doneToday / mindsetState.habits.length;
+    const streakBonus = typeof gamificationState !== 'undefined' ? Math.min(35, (gamificationState.streak || 1) * 7) : 7;
+    disciplineScore = Math.min(100, Math.round(25 + habitRatio * 40 + streakBonus));
+  }
+
+  // 6. Tập trung
+  let focusScore = 40;
+  if (typeof gamificationState !== 'undefined') {
+    const dwPart = Math.min(50, (gamificationState.deepWorkCount || 0) * 15);
+    const taskPart = Math.min(35, (gamificationState.tasksCompleted || 0) * 5);
+    const studyTodayBonus = Math.min(15, Math.round((dailyMetrics.studyMinutes || 0) / 4));
+    focusScore = Math.min(100, Math.max(30, 20 + dwPart + taskPart + studyTodayBonus));
+  }
+
+  const axes = [
+    { key: 'time', label: 'Thời gian', score: timeScore, target: 'dashboard', tip: 'Hoàn thành các việc Sống còn & cắt giảm việc Cần loại bỏ để tăng điểm Thời gian.' },
+    { key: 'study', label: 'Tự học', score: studyScore, target: 'study', tip: 'Tạo thêm ghi chép Feynman và ôn tập đúng hạn 1–3–7–14 ngày ở mục Tự học.' },
+    { key: 'health', label: 'Sức khỏe', score: healthScore, target: 'health', tip: 'Cập nhật giấc ngủ ≥7h, uống đủ 8 ly nước và vận động 30p ở mục Sức khỏe.' },
+    { key: 'finance', label: 'Tài chính', score: financeScore, target: 'finance', tip: 'Giữ chi tiêu trong hạn mức tháng và hạn chế khoản chi cảm tính dưới 10%.' },
+    { key: 'discipline', label: 'Kỷ luật', score: disciplineScore, target: 'mindset', tip: 'Tick đủ các thói quen hàng ngày và duy trì chuỗi Streak liên tiếp.' },
+    { key: 'focus', label: 'Tập trung', score: focusScore, target: 'focus', tip: 'Khởi động não 30s rồi chạy ít nhất 1 phiên Deep Work 25p trong Zen Mode.' },
+  ];
+
+  const overall = Math.round(axes.reduce((s, a) => s + a.score, 0) / axes.length);
+  const weakest = [...axes].sort((a, b) => a.score - b.score)[0];
+  const byKey = {};
+  axes.forEach((a) => { byKey[a.key] = a.score; });
+  return { axes, byKey, overall, weakest };
+}
+
+function navigateFromProfileAxis(target) {
+  closeProfileModal();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  if (target === 'focus') {
+    if (typeof openFocusWidget === 'function') openFocusWidget();
+  } else if (typeof switchTab === 'function') {
+    switchTab(target);
+  }
+}
+
+function getModuleScore(key) {
+  const { byKey } = computeHexagonStats();
+  return byKey[key] !== undefined ? byKey[key] : 0;
+}
+
+function syncProfileScoresLive() {
+  const { byKey } = computeHexagonStats();
+
+  const map = [
+    ['timeModuleScoreVal', byKey.time],
+    ['studyModuleScoreVal', byKey.study],
+    ['healthModuleScoreVal', byKey.health],
+    ['financeModuleScoreVal', byKey.finance],
+    ['mindsetModuleScoreVal', byKey.discipline],
+  ];
+  map.forEach(([id, val]) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = `${val}<span class="text-xs text-slate-400">/100</span>`;
+  });
+
+  if (typeof renderLifePulseStrip === 'function') renderLifePulseStrip();
+  if (typeof renderGamificationWidgets === 'function') renderGamificationWidgets();
+  renderFloatingHexHud();
+  const profModal = document.getElementById('profileModal');
+  if (profModal && !profModal.classList.contains('hidden') && profileModalMode === 'view') {
+    renderProfileModal();
+  }
+}
+
+// ============================================================================
+// OPEN / CLOSE / MODES / ASSESSMENT FORM
+// ============================================================================
+function openProfileModal(mode = 'view') {
+  if (typeof closeSidebar === 'function') closeSidebar();
+  profileModalMode = mode;
+  const modal = document.getElementById('profileModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  renderProfileModal();
+  lucide.createIcons();
+}
+
+function closeProfileModal() {
+  const modal = document.getElementById('profileModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function setProfileMode(mode) {
+  profileModalMode = mode;
+  renderProfileModal();
+}
+
+function selectProfileAvatar(emoji) {
+  userProfile.avatarEmoji = emoji;
+  const inp = document.getElementById('profileAvatarHidden');
+  if (inp) inp.value = emoji;
+  document.querySelectorAll('.prof-avatar-btn').forEach((b) => {
+    const active = b.getAttribute('data-emoji') === emoji;
+    b.className = active
+      ? 'prof-avatar-btn w-9 h-9 rounded-xl border-2 border-blue-600 bg-blue-50 text-lg flex items-center justify-center'
+      : 'prof-avatar-btn w-9 h-9 rounded-xl border border-slate-200 bg-white text-lg flex items-center justify-center hover:border-blue-400';
+  });
+}
+
+function submitProfileEdit(e) {
+  e.preventDefault();
+  userProfile.name = document.getElementById('profileNameInput').value.trim() || 'Sinh viên Kano';
+  userProfile.major = document.getElementById('profileMajorInput').value.trim() || 'Đại học';
+  userProfile.year = document.getElementById('profileYearInput').value;
+  userProfile.motto = document.getElementById('profileMottoInput').value.trim();
+  const av = document.getElementById('profileAvatarHidden');
+  if (av && av.value) userProfile.avatarEmoji = av.value;
+
+  saveUserProfile();
+  profileModalMode = 'view';
+  renderProfileModal();
+  if (typeof showToast === 'function') showToast('Đã cập nhật hồ sơ cá nhân!');
+}
+
+function submitAssessmentForm(e) {
+  e.preventDefault();
+  const scores = {};
+  ASSESSMENT_QUESTIONS.forEach((q) => {
+    const sel = document.getElementById(`assess-${q.key}`);
+    scores[q.key] = sel ? parseInt(sel.value, 10) : 60;
+  });
+  userProfile.baselineScores = scores;
+  saveUserProfile();
+  profileModalMode = 'view';
+  renderProfileModal();
+  if (typeof triggerHaptic === 'function') triggerHaptic(15);
+  if (typeof showToast === 'function') showToast('Đã lưu khung năng lực tự đánh giá (Lớp nét đứt)!');
+}
+
+// ============================================================================
+// DUAL-LAYER HEXAGON RADAR CHART (Baseline Dashed + Live Action Solid)
+// ============================================================================
+function renderProfileRadarChart(axes) {
+  const canvas = document.getElementById('profileRadarCanvas');
+  if (!canvas || typeof Chart === 'undefined') return;
+
+  if (profileRadarChart) {
+    profileRadarChart.destroy();
+    profileRadarChart = null;
+  }
+
+  const dark = typeof isDarkMode === 'function' ? isDarkMode() : false;
+  const pack = typeof getCurrentThemePack === 'function' ? getCurrentThemePack() : { previewAccent: '#2563eb' };
+  const accentHex = pack.previewAccent || '#2563eb';
+
+  const hexToRgba = (hex, alpha) => {
+    const clean = hex.replace('#', '');
+    if (clean.length !== 6) return `rgba(37, 99, 235, ${alpha})`;
+    const r = parseInt(clean.substring(0, 2), 16);
+    const g = parseInt(clean.substring(2, 4), 16);
+    const b = parseInt(clean.substring(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  };
+
+  const datasets = [
+    {
+      label: 'Năng lực thực tế (Hành động)',
+      data: axes.map((a) => a.score),
+      backgroundColor: hexToRgba(accentHex, dark ? 0.30 : 0.22),
+      borderColor: accentHex,
+      borderWidth: 2.5,
+      pointBackgroundColor: accentHex,
+      pointBorderColor: dark ? '#0f172a' : '#ffffff',
+      pointBorderWidth: 2,
+      pointRadius: 4.5,
+      pointHoverRadius: 6,
+    },
+  ];
+
+  if (userProfile.baselineScores) {
+    datasets.push({
+      label: 'Tự đánh giá (Khung chuẩn)',
+      data: axes.map((a) => userProfile.baselineScores[a.key] || 60),
+      backgroundColor: 'rgba(245, 158, 11, 0.08)',
+      borderColor: '#f59e0b',
+      borderWidth: 2,
+      borderDash: [5, 4],
+      pointBackgroundColor: '#f59e0b',
+      pointRadius: 3,
+    });
+  }
+
+  profileRadarChart = new Chart(canvas.getContext('2d'), {
+    type: 'radar',
+    data: {
+      labels: axes.map((a) => a.label),
+      datasets,
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          display: Boolean(userProfile.baselineScores),
+          position: 'bottom',
+          labels: {
+            color: dark ? '#cbd5e1' : '#475569',
+            boxWidth: 12,
+            font: { family: 'Inter, sans-serif', size: 11, weight: '600' },
+          },
+        },
+        tooltip: {
+          backgroundColor: 'rgba(15, 23, 42, 0.92)',
+          callbacks: {
+            label: (ctx) => ` ${ctx.dataset.label}: ${ctx.raw}/100`,
+          },
+        },
+      },
+      scales: {
+        r: {
+          min: 0,
+          max: 100,
+          ticks: { stepSize: 25, display: false },
+          grid: { color: dark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(15, 23, 42, 0.10)' },
+          angleLines: { color: dark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(15, 23, 42, 0.10)' },
+          pointLabels: {
+            color: dark ? '#e2e8f0' : '#1e293b',
+            font: { family: 'Inter, sans-serif', size: 12, weight: '700' },
+          },
+        },
+      },
+    },
+  });
+}
+
+// ============================================================================
+// RENDER PROFILE MODAL (VIEW / EDIT / 6-QUESTION ASSESSMENT)
+// ============================================================================
+function renderProfileModal() {
+  const body = document.getElementById('profileModalBody');
+  if (!body) return;
+
+  // Mode: 6-Question Self-Assessment
+  if (profileModalMode === 'assess') {
+    const currentBase = userProfile.baselineScores || {
+      time: 60, study: 60, health: 60, finance: 60, discipline: 60, focus: 60,
+    };
+
+    body.innerHTML = `
+      <form onsubmit="submitAssessmentForm(event)" class="space-y-4">
+        <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+          <strong>Đánh giá khung năng lực (6 câu · 45 giây):</strong> Trả lời trung thực mức hiện tại của bạn để vẽ <strong>Lớp nét đứt (Tự đánh giá)</strong> đối chiếu trực tiếp với <strong>Lớp màu thực tế</strong> trên sơ đồ mạng nhện!
+        </div>
+        <div class="space-y-3">
+          ${ASSESSMENT_QUESTIONS.map(
+            (q, idx) => `
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-slate-900">${idx + 1}. ${q.label}</span>
+                <span id="assess-val-${q.key}" class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[11px] font-extrabold">${currentBase[q.key]}/100</span>
+              </div>
+              <p class="text-xs text-slate-600">${q.question}</p>
+              <input type="range" id="assess-${q.key}" min="20" max="100" step="20" value="${currentBase[q.key]}"
+                oninput="document.getElementById('assess-val-${q.key}').textContent = this.value + '/100'" class="w-full" />
+              <div class="flex justify-between text-[10px] text-slate-400 font-medium">
+                <span>20 (Yếu)</span>
+                <span>40</span>
+                <span>60 (Khá)</span>
+                <span>80</span>
+                <span>100 (Xuất sắc)</span>
+              </div>
+            </div>
+          `
+          ).join('')}
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="setProfileMode('view')" class="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Quay lại</button>
+          <button type="submit" class="min-h-[42px] px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold shadow-sm">Lưu &amp; Vẽ sơ đồ 2 lớp</button>
+        </div>
+      </form>
+    `;
+    lucide.createIcons();
+    return;
+  }
+
+  const { axes, overall, weakest } = computeHexagonStats();
+  const levelInfo = typeof getLevelInfo === 'function' ? getLevelInfo() : { level: 1, xp: 0, nextCeil: 60, progressPct: 0, rankTitle: 'Tân binh' };
+  const streak = typeof gamificationState !== 'undefined' ? gamificationState.streak || 1 : 1;
+
+  // Daily Measured Metrics (Real-time today)
+  const sleepH = typeof healthState !== 'undefined' ? healthState.sleepHours : 7;
+  const waterC = typeof healthState !== 'undefined' ? healthState.waterCups : 0;
+  const waterG = typeof healthState !== 'undefined' ? healthState.waterGoal : 8;
+  const exM = typeof healthState !== 'undefined' ? healthState.exerciseMins : 0;
+  const exG = typeof healthState !== 'undefined' ? healthState.exerciseGoal : 30;
+  const appMins = Math.max(1, Math.round((dailyMetrics.appUsageSeconds || 0) / 60));
+  const studyMins = dailyMetrics.studyMinutes || 0;
+  const focusAxis = axes.find((a) => a.key === 'focus');
+  const focusPct = focusAxis ? focusAxis.score : 40;
+
+  const profileHeaderHtml =
+    profileModalMode === 'edit'
+      ? `
+        <form onsubmit="submitProfileEdit(event)" class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-slate-800">Chỉnh sửa thông tin cá nhân</span>
+            <button type="button" onclick="setProfileMode('view')" class="text-xs font-semibold text-slate-500 hover:underline">Hủy</button>
+          </div>
+          <input type="hidden" id="profileAvatarHidden" value="${userProfile.avatarEmoji}" />
+          <div class="flex flex-wrap gap-1.5">
+            ${AVATAR_OPTIONS.map(
+              (em) => `
+              <button type="button" data-emoji="${em}" onclick="selectProfileAvatar('${em}')"
+                class="prof-avatar-btn w-9 h-9 rounded-xl ${userProfile.avatarEmoji === em ? 'border-2 border-blue-600 bg-blue-50' : 'border border-slate-200 bg-white'} text-lg flex items-center justify-center">
+                ${em}
+              </button>
+            `
+            ).join('')}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input type="text" id="profileNameInput" value="${escapeHtml(userProfile.name)}" required placeholder="Họ tên / Biệt danh"
+              class="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold" />
+            <input type="text" id="profileMajorInput" value="${escapeHtml(userProfile.major)}" placeholder="Ngành học"
+              class="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 text-base sm:text-xs" />
+            <select id="profileYearInput" class="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold">
+              ${['Năm 1', 'Năm 2', 'Năm 3', 'Năm 4', 'Sau ĐH'].map((y) => `<option value="${y}" ${userProfile.year === y ? 'selected' : ''}>${y}</option>`).join('')}
+            </select>
+          </div>
+          <input type="text" id="profileMottoInput" value="${escapeHtml(userProfile.motto)}" placeholder="Châm ngôn / Mục tiêu học kỳ..."
+            class="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 text-base sm:text-xs" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">Lưu hồ sơ</button>
+        </form>
+      `
+      : `
+        <div class="theme-accent-gradient p-4 sm:p-5 rounded-2xl text-white space-y-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3.5 min-w-0">
+              <div class="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-xs border border-white/30 flex items-center justify-center text-3xl shrink-0 shadow-sm">
+                ${userProfile.avatarEmoji || '🎓'}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h4 class="text-base sm:text-lg font-extrabold truncate">${escapeHtml(userProfile.name)}</h4>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-white/20">Lv.${levelInfo.level} · ${levelInfo.rankTitle}</span>
+                </div>
+                <p class="text-xs opacity-90 truncate">${escapeHtml(userProfile.major)} · ${escapeHtml(userProfile.year)}</p>
+                ${userProfile.motto ? `<p class="text-[11px] opacity-80 italic mt-1 line-clamp-2">"${escapeHtml(userProfile.motto)}"</p>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="setProfileMode('assess')" title="Đánh giá 6 câu hỏi năng lực"
+                class="px-2.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 hover:bg-amber-300 text-xs font-extrabold flex items-center gap-1 transition">
+                <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Test 6 câu</span>
+              </button>
+              <button type="button" onclick="setProfileMode('edit')" title="Chỉnh sửa hồ sơ"
+                class="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold flex items-center gap-1 transition">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px] font-semibold opacity-90">
+              <span>🔥 Chuỗi ${streak} ngày · Điểm lục giác hôm nay: <strong>${overall}/100</strong></span>
+              <span>Tích lũy: ${levelInfo.xp} / ${levelInfo.nextCeil} điểm</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-white/20 overflow-hidden">
+              <div class="h-full bg-amber-300 rounded-full transition-all duration-300" style="width:${overall}%"></div>
+            </div>
+          </div>
+        </div>
+      `;
+
+  const achListHtml =
+    typeof ACHIEVEMENT_DEFS !== 'undefined' && typeof gamificationState !== 'undefined'
+      ? ACHIEVEMENT_DEFS.map((def) => {
+          const done = gamificationState.unlockedAchievements.includes(def.id);
+          return `
+            <div class="p-2.5 rounded-xl border flex items-center gap-2.5 ${
+              done ? 'bg-emerald-50 border-emerald-200' : 'bg-slate-50 border-slate-200/80 opacity-65'
+            }">
+              <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                done ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-500'
+              }">
+                <i data-lucide="${def.icon}" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs font-bold text-slate-900 truncate">${getAchievementDisplayName(def)}</span>
+                  <span class="text-[10px] font-extrabold text-emerald-700 shrink-0">+${def.xp} điểm</span>
+                </div>
+                <p class="text-[10px] text-slate-500 truncate">${def.desc}</p>
+              </div>
+            </div>
+          `;
+        }).join('')
+      : '';
+
+  body.innerHTML = `
+    <div class="space-y-4">
+      ${profileHeaderHtml}
+
+      <!-- 6 Real-Time Daily Measured Metrics -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <h4 class="text-xs sm:text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+            <i data-lucide="activity" class="w-4 h-4 text-emerald-600"></i>
+            Chỉ số đo lường hôm nay
+          </h4>
+          <span class="text-[11px] font-semibold text-slate-400">Cập nhật tự động theo ngày</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <div class="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200/70">
+            <div class="text-[10px] font-bold text-blue-700">Học tập</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${formatDurationMinutes(studyMins)}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200/70">
+            <div class="text-[10px] font-bold text-indigo-700">Mức tập trung</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${focusPct}%</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-cyan-50/70 border border-blue-200/70">
+            <div class="text-[10px] font-bold text-blue-700">Uống nước</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${waterC}/${waterG} ly</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
+            <div class="text-[10px] font-bold text-amber-800">Giấc ngủ</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${sleepH}h ${sleepH >= 7 ? '✓' : '⚠'}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+            <div class="text-[10px] font-bold text-emerald-700">Vận động</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${exM}/${exG}p</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-100 border border-slate-200/80">
+            <div class="text-[10px] font-bold text-slate-600">Dùng app</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${formatDurationMinutes(appMins)}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dual-Layer Hexagon Radar Chart + Smart Coaching Tip -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+        <div class="lg:col-span-7 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="text-xs sm:text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="hexagon" class="w-4 h-4 text-blue-600"></i>
+              Sơ đồ mạng nhện 6 chỉ số năng lực
+            </h4>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800">Toàn diện: ${overall}/100</span>
+          </div>
+          <div class="relative w-full h-[260px] sm:h-[280px]">
+            <canvas id="profileRadarCanvas"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 space-y-2.5">
+          <div class="grid grid-cols-2 gap-2">
+            ${axes
+              .map((a) => {
+                const base = userProfile.baselineScores ? userProfile.baselineScores[a.key] : null;
+                return `
+                  <button type="button" onclick="navigateFromProfileAxis('${a.target}')" title="Bấm để mở mục ${a.label} và nâng điểm"
+                    class="text-left p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200/80 hover:border-blue-400 transition group">
+                    <div class="flex items-center justify-between text-[11px] font-bold text-slate-700 group-hover:text-blue-700">
+                      <span class="truncate">${a.label}</span>
+                      <span class="text-[10px] text-blue-600 shrink-0">→</span>
+                    </div>
+                    <div class="flex items-baseline justify-between mt-0.5">
+                      <span class="text-base font-extrabold text-slate-900">${a.score}<span class="text-[10px] font-semibold text-slate-400">/100 điểm</span></span>
+                      ${base ? `<span class="text-[9px] text-amber-600 font-bold">MT ${base}</span>` : ''}
+                    </div>
+                    <div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1">
+                      <div class="h-full bg-blue-600 rounded-full" style="width:${a.score}%"></div>
+                    </div>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+
+          <!-- Smart Coaching Recommendation (Clickable to jump straight to weakest module) -->
+          <button type="button" onclick="navigateFromProfileAxis('${weakest.target}')"
+            class="w-full text-left p-3 rounded-xl bg-amber-50 hover:bg-amber-100/70 border border-amber-200 text-xs text-amber-900 space-y-1 transition">
+            <div class="font-extrabold flex items-center justify-between gap-1.5">
+              <span class="flex items-center gap-1.5">
+                <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
+                <span>Ưu tiên nâng điểm: ${weakest.label} (${weakest.score}/100)</span>
+              </span>
+              <span class="text-[11px] font-bold text-amber-700 shrink-0">Đi tới →</span>
+            </div>
+            <p class="text-[11px] leading-relaxed">${weakest.tip}</p>
+          </button>
+        </div>
+      </div>
+
+      <!-- Achievements Collection -->
+      <div class="space-y-2">
+        <h4 class="text-xs sm:text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+          <i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i>
+          Bộ sưu tập Thành tựu (${typeof gamificationState !== 'undefined' ? gamificationState.unlockedAchievements.length : 0}/${typeof ACHIEVEMENT_DEFS !== 'undefined' ? ACHIEVEMENT_DEFS.length : 0})
+        </h4>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${achListHtml}</div>
+      </div>
+    </div>
+  `;
+
+  lucide.createIcons();
+  setTimeout(() => renderProfileRadarChart(axes), 30);
+}
