@@ -1,13 +1,13 @@
 {
-  "name": "Kano Sinh Viên — Tối ưu Công việc & Tự học",
-  "short_name": "Kano SV",
+  "name": "Kano Sinh Viên",
+  "short_name": "Kano Sinh Viên",
   "description": "Hệ thống quản lý quỹ thời gian 40-40-20, bảng Kanban Kano, Deep Work và kỹ năng tự học chủ động cho sinh viên.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f8fafc",
-  "theme_color": "#2563eb",
+  "background_color": "#020617",
+  "theme_color": "#020617",
   "lang": "vi",
   "categories": ["education", "productivity"],
   "icons": [

@@ -1,0 +1,430 @@
+// ============================================================================
+// KANO SINH VIÊN — SELF-STUDY, CHECKLIST 60S & SPACED REPETITION MODULE
+// ============================================================================
+
+// =========================================================================
+// 7. SELF-STUDY TAB (FEYNMAN, ACTIVE RECALL, SPACED REPETITION)
+// =========================================================================
+function updatePreStudyProgress() {
+  const checks = document.querySelectorAll('.pre-study-check');
+  const total = checks.length;
+  const checked = Array.from(checks).filter((c) => c.checked).length;
+  const allDone = total > 0 && checked === total;
+
+  const prog = document.getElementById('preStudyProgress');
+  if (prog) {
+    prog.textContent = `${checked}/${total}`;
+    prog.className = allDone
+      ? 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-300'
+      : 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-indigo-200';
+  }
+
+  const warmupBtn = document.getElementById('preStudyWarmupBtn');
+  const deepWorkBtn = document.getElementById('preStudyDeepWorkBtn');
+  const hint = document.getElementById('preStudyLockHint');
+  if (warmupBtn) {
+    warmupBtn.disabled = !allDone;
+    warmupBtn.title = allDone ? 'Khởi động não 30 giây trước khi học' : `Cần tick đủ ${total}/${total} mục để mở khóa`;
+  }
+  if (deepWorkBtn) {
+    deepWorkBtn.disabled = !allDone;
+    deepWorkBtn.title = allDone ? 'Bắt đầu phiên Deep Work ngay' : `Cần tick đủ ${total}/${total} mục để mở khóa`;
+  }
+  if (hint) {
+    hint.className = allDone
+      ? 'text-[11px] font-semibold text-emerald-300 flex items-center gap-1.5'
+      : 'text-[11px] font-semibold text-amber-300/95 flex items-center gap-1.5';
+    hint.innerHTML = allDone
+      ? '<i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0"></i><span>Đã sẵn sàng 4/4! Bạn có thể bấm Khởi động não hoặc vào Deep Work.</span>'
+      : `<i data-lucide="lock" class="w-3.5 h-3.5 shrink-0"></i><span>Tick chọn đủ ${total}/${total} mục trên để mở khóa 2 nút khởi động bên dưới (${checked}/${total}).</span>`;
+    lucide.createIcons();
+  }
+}
+
+function startPreStudyDeepWork(customTitle = 'Phiên tự học chủ động (Active Recall)') {
+  const checks = document.querySelectorAll('.pre-study-check');
+  const checked = Array.from(checks).filter((c) => c.checked).length;
+  if (checks.length > 0 && checked < checks.length) {
+    const prog = document.getElementById('preStudyProgress');
+    if (prog) prog.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showToast(`Hãy tick chọn đủ ${checks.length}/${checks.length} mục trong Checklist 60 giây trước khi vào Deep Work!`);
+    return;
+  }
+  openFocusWidget(null, customTitle);
+  setFocusMode(25);
+  if (!focusState.running) toggleFocusTimer();
+}
+
+function renderStudyTab() {
+  renderStudyMethods();
+  populateStudySyncSelect();
+  renderStudyLogs();
+  updateStudyNavBadge();
+  updatePreStudyProgress();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+  lucide.createIcons();
+}
+
+const expandedStudyMethodIds = new Set();
+
+function toggleStudyMethodExpand(methodId) {
+  if (expandedStudyMethodIds.has(methodId)) {
+    expandedStudyMethodIds.delete(methodId);
+  } else {
+    expandedStudyMethodIds.add(methodId);
+  }
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+  renderStudyMethods();
+  lucide.createIcons();
+}
+
+function renderStudyMethods() {
+  const filterWrap = document.getElementById('studyMethodsFilter');
+  const grid = document.getElementById('studyMethodsGrid');
+
+  const filters = [
+    { id: 'all', label: 'Tất cả' },
+    { id: 'must', label: 'Sống còn' },
+    { id: 'perf', label: 'Tích lũy' },
+    { id: 'attr', label: 'Đột phá' },
+    { id: 'avoid', label: 'Cần tránh' },
+  ];
+
+  filterWrap.innerHTML = filters
+    .map((f) => {
+      const active = studyMethodFilter === f.id;
+      return `
+        <button type="button" onclick="setStudyMethodFilter('${f.id}')"
+          class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition ${active
+          ? 'bg-blue-600 text-white shadow-sm'
+          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+        }">
+          ${f.label}
+        </button>
+      `;
+    })
+    .join('');
+
+  const list = STUDY_METHODS.filter((m) => {
+    if (studyMethodFilter === 'all') return true;
+    if (studyMethodFilter === 'avoid') return m.cat === 'indiff' || m.cat === 'rev';
+    return m.cat === studyMethodFilter;
+  });
+
+  grid.innerHTML = list
+    .map((m) => {
+      const cat = KANO_CATEGORIES[m.cat];
+      const isAvoid = m.cat === 'indiff' || m.cat === 'rev';
+      const isOpen = expandedStudyMethodIds.has(m.id);
+      return `
+        <div class="rounded-2xl border ${cat.borderSoft} ${cat.bgSoft} p-4 flex flex-col justify-between gap-2 self-start">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${cat.badgeBg}">${cat.name}</span>
+              <span class="text-[11px] font-semibold text-slate-500">~${m.hours}h/phiên</span>
+            </div>
+            <h4 class="text-sm font-bold text-slate-900 leading-snug">${escapeHtml(m.name)}</h4>
+            ${
+              isOpen
+                ? `<div class="mt-2 space-y-2.5">
+                    <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(m.desc)}</p>
+                    <p class="text-[11px] text-slate-700 pt-2 border-t border-slate-200/70">
+                      <strong>Mẹo:</strong> ${escapeHtml(m.tip)}
+                    </p>
+                    ${
+                      !isAvoid
+                        ? `<button type="button" onclick="addStudyMethodToKanban('${m.id}')"
+                            class="w-full min-h-[38px] py-2 px-3 rounded-xl bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                            <span>Đưa vào Kanban (${cat.name})</span>
+                          </button>`
+                        : `<div class="text-[11px] font-bold text-rose-700 flex items-center gap-1.5">
+                            <i data-lucide="ban" class="w-3.5 h-3.5"></i>
+                            <span>Không xếp vào lịch tuần — hãy loại bỏ</span>
+                          </div>`
+                    }
+                  </div>`
+                : `<div class="study-method-peek mt-1.5 select-none">
+                    <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(m.desc)}</p>
+                  </div>`
+            }
+          </div>
+          <button type="button" onclick="toggleStudyMethodExpand('${m.id}')"
+            class="w-full py-1 px-2 rounded-lg text-xs font-bold text-slate-600 hover:text-blue-700 flex items-center justify-center gap-1 transition">
+            <span>${isOpen ? 'Thu gọn' : 'Xem thêm'}</span>
+            <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function setStudyMethodFilter(filterId) {
+  studyMethodFilter = filterId;
+  renderStudyMethods();
+  lucide.createIcons();
+}
+
+function addStudyMethodToKanban(methodId) {
+  const m = STUDY_METHODS.find((x) => x.id === methodId);
+  if (!m) return;
+  tasks.unshift({
+    id: 't_' + Date.now(),
+    title: `Tự học: ${m.name}`,
+    hours: m.hours,
+    category: m.cat,
+    deadline: getOffsetDateStr(2),
+    completed: false,
+  });
+  saveTasks();
+  renderDashboard();
+  showToast(`Đã đưa "${m.name}" vào cột ${KANO_CATEGORIES[m.cat].name}`);
+}
+
+function populateStudySyncSelect() {
+  const select = document.getElementById('studySyncTaskSelect');
+  const eligible = tasks.filter((t) => !t.completed && ['must', 'perf', 'attr'].includes(t.category));
+  select.innerHTML =
+    '<option value="">-- Tự nhập chủ đề mới --</option>' +
+    eligible
+      .map((t) => `<option value="${escapeHtml(t.title)}">[${KANO_CATEGORIES[t.category].name}] ${escapeHtml(t.title)}</option>`)
+      .join('');
+}
+
+function syncTaskToStudyInput() {
+  const val = document.getElementById('studySyncTaskSelect').value;
+  if (val) {
+    document.getElementById('studyTopicInput').value = val;
+  }
+}
+
+function openStudyLogForTask(taskId) {
+  const task = tasks.find((t) => t.id === taskId);
+  switchTab('study');
+  if (task) {
+    openStudyAddModal(task.title);
+    showToast('Đã đồng bộ công việc sang khung ghi chép tự học');
+  }
+}
+
+document.getElementById('studyLogForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const topic = document.getElementById('studyTopicInput').value.trim();
+  const method = document.getElementById('studyMethodSelect').value;
+  const summary = document.getElementById('studySummaryInput').value.trim();
+  const gap = document.getElementById('studyGapInput').value.trim();
+  if (!topic || !summary) return;
+
+  studyLogs.unshift({
+    id: 's_' + Date.now(),
+    topic,
+    method,
+    summary,
+    gap,
+    stage: 0,
+    nextReviewDate: getOffsetDateStr(SPACED_INTERVALS[0]),
+    mastered: false,
+  });
+  saveStudyLogs();
+  e.target.reset();
+  closeStudyAddModal();
+  renderStudyTab();
+  if (typeof addDailyStudyMinutes === 'function') {
+    addDailyStudyMinutes(10, false);
+  }
+  if (typeof recordGamificationEvent === 'function') {
+    recordGamificationEvent('study_log');
+  }
+  const sScore = typeof getModuleScore === 'function' ? getModuleScore('study') : null;
+  showToast(sScore !== null ? `Đã lưu ghi chép! Tự học: ${sScore}/100 điểm` : 'Đã lưu ghi chép & tạo lịch ôn tập sau 1 ngày!');
+});
+
+function toggleRevealLog(logId) {
+  if (revealedLogIds.has(logId)) {
+    revealedLogIds.delete(logId);
+  } else {
+    revealedLogIds.add(logId);
+  }
+  renderStudyLogs();
+}
+
+function advanceStudyStage(logId) {
+  const log = studyLogs.find((l) => l.id === logId);
+  if (!log) return;
+  if (log.stage < SPACED_INTERVALS.length - 1) {
+    log.stage += 1;
+    log.nextReviewDate = getOffsetDateStr(SPACED_INTERVALS[log.stage]);
+    showToast(`Tuyệt vời! Hẹn ôn lại sau ${SPACED_INTERVALS[log.stage]} ngày.`);
+  } else {
+    log.mastered = true;
+    showToast(`Chúc mừng! Bạn đã thông thạo chủ đề "${log.topic}".`);
+  }
+  revealedLogIds.delete(logId);
+  saveStudyLogs();
+  renderStudyTab();
+  if (typeof addDailyStudyMinutes === 'function') {
+    addDailyStudyMinutes(15, false);
+  }
+  if (typeof recordGamificationEvent === 'function') {
+    recordGamificationEvent('study_review');
+  }
+}
+
+function resetStudyStage(logId) {
+  const log = studyLogs.find((l) => l.id === logId);
+  if (!log) return;
+  log.stage = 0;
+  log.mastered = false;
+  log.nextReviewDate = getOffsetDateStr(1);
+  revealedLogIds.delete(logId);
+  saveStudyLogs();
+  renderStudyTab();
+  showToast('Đã đặt lại lịch ôn sau 1 ngày để củng cố trí nhớ.');
+}
+
+function pushStudyToKanban(logId) {
+  const log = studyLogs.find((l) => l.id === logId);
+  if (!log) return;
+  tasks.unshift({
+    id: 't_' + Date.now(),
+    title: `Ôn tập (${log.method}): ${log.topic}`,
+    hours: 1,
+    category: 'perf',
+    deadline: log.nextReviewDate,
+    completed: false,
+  });
+  saveTasks();
+  renderDashboard();
+  showToast('Đã đẩy lịch ôn tập vào cột Tích lũy trên Kanban!');
+}
+
+function deleteStudyLog(logId) {
+  studyLogs = studyLogs.filter((l) => l.id !== logId);
+  saveStudyLogs();
+  renderStudyTab();
+  showToast('Đã xóa chủ đề ôn tập');
+}
+
+function renderStudyLogs() {
+  const listEl = document.getElementById('studyLogsList');
+  const hintEl = document.getElementById('studyScrollHint');
+  const isRecallMode = document.getElementById('activeRecallModeToggle').checked;
+  const todayStr = getOffsetDateStr(0);
+
+  const totalCount = studyLogs.length;
+  const dueCount = studyLogs.filter((l) => !l.mastered && l.nextReviewDate <= todayStr).length;
+  const masteredCount = studyLogs.filter((l) => l.mastered).length;
+
+  document.getElementById('studyStatsTotal').textContent = totalCount;
+  document.getElementById('studyStatsDue').textContent = dueCount;
+  document.getElementById('studyStatsMastered').textContent = masteredCount;
+  updateStudyNavBadge();
+
+  if (studyLogs.length === 0) {
+    listEl.innerHTML = `
+      <div class="py-10 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">
+        Chưa có chủ đề tự học nào. Hãy ghi chép ở mục bên cạnh để bắt đầu chu kỳ 1–3–7–14 ngày!
+      </div>
+    `;
+    hintEl.classList.add('hidden');
+    return;
+  }
+
+  hintEl.classList.toggle('hidden', studyLogs.length <= 2);
+
+  const sorted = [...studyLogs].sort((a, b) => {
+    if (a.mastered !== b.mastered) return a.mastered ? 1 : -1;
+    const cmp = a.nextReviewDate.localeCompare(b.nextReviewDate);
+    if (cmp !== 0) return cmp;
+    return getItemTimestamp(b) - getItemTimestamp(a);
+  });
+
+  listEl.innerHTML = sorted
+    .map((log) => {
+      const isDue = !log.mastered && log.nextReviewDate <= todayStr;
+      const stageDays = SPACED_INTERVALS[log.stage] || 14;
+      const hiddenContent = isRecallMode && !revealedLogIds.has(log.id);
+
+      return `
+        <div class="hover-card rounded-2xl border p-4 transition ${log.mastered
+          ? 'bg-emerald-50 border-emerald-200'
+          : isDue
+            ? 'bg-amber-50/30 border-amber-300'
+            : 'bg-slate-50/50 border-slate-200/80'
+        }">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-800">${escapeHtml(log.method)}</span>
+                ${log.mastered
+          ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">Đã thông thạo</span>'
+          : isDue
+            ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800">Đến hạn ôn (Mốc ${stageDays}d)</span>`
+            : `<span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-200 text-slate-700">Mốc ${stageDays}d · Ôn ngày ${formatShortDate(log.nextReviewDate)}</span>`
+        }
+              </div>
+              <h4 class="text-sm font-bold text-slate-900 break-words">${escapeHtml(log.topic)}</h4>
+            </div>
+            <button type="button" onclick="deleteStudyLog('${log.id}')" title="Xóa"
+              class="hover-reveal-inline p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <div class="mt-2.5 text-xs text-slate-700">
+            ${hiddenContent
+          ? `<button type="button" onclick="toggleRevealLog('${log.id}')"
+                    class="w-full py-3 px-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/50 text-indigo-700 font-semibold flex items-center justify-center gap-1.5 hover:bg-indigo-100 transition">
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                    <span>Tự nhẩm lại kiến thức rồi bấm xem đáp án</span>
+                  </button>`
+          : `<div class="p-2.5 rounded-xl bg-white border border-slate-200/70 space-y-1.5">
+                    <p class="leading-relaxed"><strong>Diễn đạt:</strong> ${escapeHtml(log.summary)}</p>
+                    ${log.gap ? `<p class="text-amber-800"><strong>Lỗ hổng:</strong> ${escapeHtml(log.gap)}</p>` : ''}
+                    ${isRecallMode
+            ? `<button type="button" onclick="toggleRevealLog('${log.id}')" class="text-[11px] font-semibold text-indigo-600 hover:underline pt-1">Ẩn lại đáp án</button>`
+            : ''
+          }
+                  </div>`
+        }
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200/70">
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="startPreStudyDeepWork('Ôn tập: ${escapeHtml(log.topic)}')"
+                class="px-2.5 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center gap-1 transition">
+                <i data-lucide="play" class="w-3 h-3"></i>
+                <span>Deep Work</span>
+              </button>
+              <button type="button" onclick="pushStudyToKanban('${log.id}')"
+                class="px-2.5 py-2 rounded-lg bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 text-[11px] font-bold flex items-center gap-1 transition">
+                <i data-lucide="calendar-plus" class="w-3 h-3"></i>
+                <span>Đẩy Kanban</span>
+              </button>
+            </div>
+            ${!log.mastered
+          ? `<div class="flex items-center gap-1.5">
+                    <button type="button" onclick="resetStudyStage('${log.id}')"
+                      class="px-2.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition">
+                      Quên (1d)
+                    </button>
+                    <button type="button" onclick="advanceStudyStage('${log.id}')"
+                      class="px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition">
+                      <i data-lucide="check" class="w-3 h-3"></i>
+                      <span>Nhớ tốt</span>
+                    </button>
+                  </div>`
+          : `<button type="button" onclick="resetStudyStage('${log.id}')"
+                    class="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 text-[11px] font-semibold transition">
+                    Ôn lại từ đầu
+                  </button>`
+        }
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  lucide.createIcons();
+}

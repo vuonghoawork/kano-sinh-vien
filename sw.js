@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kano-sv-pwa-v59';
+const CACHE_NAME = 'kano-sv-pwa-v69';
 const APP_SHELL = [
   './',
   './index.html',
@@ -9,6 +9,9 @@ const APP_SHELL = [
   './js/life-modules.js',
   './js/warmup-games.js',
   './js/profile.js',
+  './js/tasks.js',
+  './js/floating-ui.js',
+  './js/study.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

@@ -814,8 +814,8 @@ function applyThemePack(themeId, silent = false) {
       `<strong class="text-rose-600">0% ${getCategoryDisplayName('rev')}</strong>`;
   }
 
-  // Sync Kano category <select> options in Quick Add & Edit modals
-  ['quickTaskCategory', 'editTaskCategory'].forEach((selId) => {
+  // Sync Kano category <select> options in unified Add/Edit Task modal
+  ['quickTaskCategory'].forEach((selId) => {
     const sel = document.getElementById(selId);
     if (!sel) return;
     const metas = {

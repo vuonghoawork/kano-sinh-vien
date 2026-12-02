@@ -1357,6 +1357,14 @@ html[data-time-of-day='late'] header {
   color: #c7d2fe;
 }
 
+/* Peek-and-fade mask for Study Method cards (works seamlessly on all 12 themes & Dark mode) */
+.study-method-peek {
+  max-height: 2.75rem;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 25%, transparent 100%);
+}
+
 /* Unified Kanban Column Jump Highlight (wins across ALL 12 themes, Light & Dark) */
 @keyframes kanbanBorderGlowAll {
   0% {
