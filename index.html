@@ -137,6 +137,49 @@
       animation: slideUpSheet 0.2s ease-out;
     }
 
+    /* Single crisp thin outer border glow over 1.5s with gradual fade-out */
+    @keyframes kanbanBorderGlow {
+      0% {
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--kanban-glow, #2563eb) 75%, transparent), 0 0 8px color-mix(in srgb, var(--kanban-glow, #2563eb) 28%, transparent);
+      }
+      15% {
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--kanban-glow, #2563eb) 85%, transparent), 0 0 14px color-mix(in srgb, var(--kanban-glow, #2563eb) 36%, transparent);
+      }
+      55% {
+        box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--kanban-glow, #2563eb) 55%, transparent), 0 0 10px color-mix(in srgb, var(--kanban-glow, #2563eb) 22%, transparent);
+      }
+      100% {
+        box-shadow: 0 0 0 0 transparent, 0 0 0 transparent;
+      }
+    }
+    .kanban-highlight-pulse {
+      animation: kanbanBorderGlow 2s linear forwards !important;
+    }
+
+    /* Active "In Progress" (Đang thực hiện) Task Card Breathing Glow */
+    @keyframes activeTaskBreathing {
+      0%, 100% {
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent, #2563eb) 35%, transparent), 0 4px 14px -4px color-mix(in srgb, var(--theme-accent, #2563eb) 28%, transparent);
+      }
+      50% {
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent, #2563eb) 65%, transparent), 0 6px 20px -4px color-mix(in srgb, var(--theme-accent, #2563eb) 42%, transparent);
+      }
+    }
+    .task-card-active {
+      border-color: var(--theme-accent, #2563eb) !important;
+      background-image: linear-gradient(135deg, color-mix(in srgb, var(--theme-accent, #2563eb) 6%, transparent), transparent 65%);
+      animation: activeTaskBreathing 2.4s ease-in-out infinite;
+    }
+
+    /* Hide custom HTML splash in installed PWA mode (OS already renders native splash from manifest) */
+    @media (display-mode: standalone),
+    (display-mode: fullscreen),
+    (display-mode: minimal-ui) {
+      #appSplash {
+        display: none !important;
+      }
+    }
+
     /* Hide scrollbar for mobile horizontal strips */
     .no-scrollbar::-webkit-scrollbar {
       display: none;
@@ -418,6 +461,12 @@
     <div class="text-lg font-extrabold tracking-tight">Kano Sinh Viên</div>
     <div class="text-xs text-slate-400">Hệ thống 5 Phân hệ Tối ưu Học tập &amp; Cuộc sống</div>
   </div>
+  <script>
+    if (window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches) {
+      var _sp = document.getElementById('appSplash');
+      if (_sp) _sp.remove();
+    }
+  </script>
 
   <!-- ==================== MOBILE SIDEBAR BACKDROP ==================== -->
   <div id="sidebarBackdrop" onclick="closeSidebar()"
@@ -788,17 +837,6 @@
                 <i data-lucide="plus" class="w-4 h-4"></i>
                 <span id="toolbarAddTaskLabel">Thêm việc nhanh</span>
               </button>
-              <button type="button" onclick="openFocusWidget()"
-                class="min-h-[40px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
-                <i data-lucide="timer" class="w-4 h-4"></i>
-                <span id="toolbarDeepWorkLabel">Deep Work</span>
-              </button>
-              <button type="button" onclick="openBrainWarmupModal('schulte')"
-                title="Khởi động não 30 giây trước khi học"
-                class="min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
-                <i data-lucide="zap" class="w-4 h-4"></i>
-                <span class="hidden sm:inline">Khởi động não</span>
-              </button>
               <button type="button" onclick="openQuickClassifierModal()" title="Phân vân việc này thuộc nhóm Kano nào?"
                 class="min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
                 <i data-lucide="sparkles" class="w-4 h-4"></i>
@@ -856,12 +894,6 @@
                   class="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 text-base sm:text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition" />
               </div>
               <div class="flex items-center gap-3 flex-wrap">
-                <label
-                  class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
-                  <input type="checkbox" id="sortByDeadlineToggle" checked onchange="renderActiveDashboardView()"
-                    class="rounded text-blue-600 focus:ring-blue-500 w-4 h-4" />
-                  <span>Ưu tiên gần hạn</span>
-                </label>
                 <label class="flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer select-none">
                   <input type="checkbox" id="hideCompletedToggle" onchange="renderActiveDashboardView()"
                     class="rounded text-blue-600 focus:ring-blue-500 w-4 h-4" />
@@ -1510,8 +1542,27 @@
           <label for="quickTaskTitle" class="block text-xs font-semibold text-slate-700 mb-1.5">
             Tên công việc <span class="text-red-500">*</span>
           </label>
-          <input type="text" id="quickTaskTitle" required placeholder="VD: Ôn thi giữa kỳ, làm bài lab..."
+          <input type="text" id="quickTaskTitle" required oninput="syncQuickPlanSection()"
+            placeholder="VD: Ôn thi giữa kỳ, làm bài lab..."
             class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition" />
+        </div>
+
+        <!-- Expandable Step-by-Step Plan (auto-reveals after entering task title) -->
+        <div id="quickPlanWrap" class="hidden p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-2.5">
+          <div>
+            <span class="text-xs font-extrabold text-blue-900 flex items-center gap-1.5">
+              <i data-lucide="list-checks" class="w-3.5 h-3.5 text-blue-600"></i>
+              Lên kế hoạch từng bước
+            </span>
+            <p class="text-[11px] text-slate-500 leading-snug mt-0.5">
+              Chia nhỏ thành từng bước cụ thể giúp giảm trì hoãn và bắt tay làm ngay.
+            </p>
+          </div>
+          <div id="quickPlanStepsList" class="space-y-1.5"></div>
+          <button type="button" onclick="addPlanStepRow('quickPlanStepsList', '', false, true)"
+            class="w-full py-1.5 px-3 rounded-lg bg-white hover:bg-blue-100 text-blue-700 border border-dashed border-blue-300 text-[11px] font-bold flex items-center justify-center gap-1 transition">
+            <span>+ Thêm bước</span>
+          </button>
         </div>
 
         <div class="space-y-3">
@@ -1536,12 +1587,8 @@
             </div>
           </div>
 
-          <!-- 1-Tap Smart Deadline Chips (None | Today | +1d | +5d | +7d) -->
+          <!-- 1-Tap Smart Deadline Chips (Today | +1d | +5d | +7d; Clear appears only when a date is set) -->
           <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="adjustTaskDeadline('quickTaskDeadline', 'quickDeadlinePreview', 'none')"
-              class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold transition">
-              Không hạn
-            </button>
             <button type="button" onclick="adjustTaskDeadline('quickTaskDeadline', 'quickDeadlinePreview', 'today')"
               class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/70 text-[11px] font-bold transition">
               Hôm nay
@@ -1558,6 +1605,11 @@
               class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 text-[11px] font-bold transition">
               +7 ngày
             </button>
+            <button type="button" data-clear-for="quickTaskDeadline"
+              onclick="adjustTaskDeadline('quickTaskDeadline', 'quickDeadlinePreview', 'none')"
+              class="hidden px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-[11px] font-bold transition">
+              × Bỏ hạn
+            </button>
           </div>
         </div>
 
@@ -1572,7 +1624,7 @@
               Phân loại 2 câu hỏi
             </button>
           </div>
-          <select id="quickTaskCategory"
+          <select id="quickTaskCategory" onchange="syncQuickConsequenceUI()"
             class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition">
             <option value="must">🔴 Sống còn (Must-be) — Mục tiêu 40%</option>
             <option value="perf" selected>🔵 Tích lũy (Performance) — Mục tiêu 40%</option>
@@ -1582,13 +1634,35 @@
           </select>
         </div>
 
+        <!-- Mandatory Consequence Section for Must-be (Sống còn) tasks -->
+        <div id="quickConsequenceWrap" class="hidden p-3.5 rounded-xl bg-orange-50/80 border border-orange-200 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="quickConsequenceLevel" class="text-xs font-extrabold text-orange-900 flex items-center gap-1.5">
+              <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-orange-600"></i>
+              Hậu quả nếu KHÔNG thực hiện <span class="text-red-500">*</span>
+            </label>
+            <select id="quickConsequenceLevel"
+              class="px-2 py-1 rounded-lg border border-orange-200 bg-white text-[11px] font-bold text-orange-900">
+              <option value="medium">🟡 Trung bình</option>
+              <option value="high" selected>🟠 Nghiêm trọng</option>
+              <option value="critical">🔴 Rất nghiêm trọng</option>
+            </select>
+          </div>
+          <textarea id="quickTaskConsequence" rows="2" oninput="syncQuickConsequenceUI()"
+            placeholder="VD: Bị trừ 20% điểm quá trình, mất uy tín nhóm, hoặc bị cấm thi cuối kỳ..."
+            class="w-full px-3 py-2 rounded-xl border border-orange-200 bg-white text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-orange-400/40 resize-none"></textarea>
+          <p id="quickConsequenceHint" class="text-[11px] font-semibold text-orange-800">
+            Điền rõ hậu quả nếu bỏ qua để tăng nhận thức và kích hoạt nút Thêm công việc.
+          </p>
+        </div>
+
         <div class="pt-2 flex justify-end gap-2">
           <button type="button" onclick="closeQuickAddModal()"
             class="min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
             Hủy
           </button>
-          <button type="submit"
-            class="min-h-[42px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-sm shadow-blue-600/20 flex items-center gap-1.5 transition">
+          <button type="submit" id="quickAddSubmitBtn"
+            class="min-h-[42px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-blue-600 text-white font-semibold text-xs shadow-sm shadow-blue-600/20 flex items-center gap-1.5 transition">
             <i data-lucide="plus" class="w-4 h-4"></i>
             Thêm công việc
           </button>
@@ -1718,7 +1792,8 @@
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <label for="finTypeSelect" class="block text-xs font-semibold text-slate-700 mb-1">Loại</label>
-            <select id="finTypeSelect" class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-bold">
+            <select id="finTypeSelect"
+              class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-bold">
               <option value="expense">Khoản chi (-)</option>
               <option value="income">Khoản thu (+)</option>
             </select>
@@ -1735,8 +1810,10 @@
             class="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 text-base sm:text-sm" />
         </div>
         <div>
-          <label for="finCategorySelect" class="block text-xs font-semibold text-slate-700 mb-1">Nhóm phân bổ Kano</label>
-          <select id="finCategorySelect" class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold">
+          <label for="finCategorySelect" class="block text-xs font-semibold text-slate-700 mb-1">Nhóm phân bổ
+            Kano</label>
+          <select id="finCategorySelect"
+            class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold">
             <option value="essential">🔴 Thiết yếu (Sống còn — 50%)</option>
             <option value="invest">🔵 Học tập &amp; Công cụ (Tích lũy — 20%)</option>
             <option value="saving">🟢 Tiết kiệm / Dự phòng (Đột phá — 20%)</option>
@@ -1773,8 +1850,10 @@
       </div>
       <form onsubmit="addNewHabit(event)" class="space-y-3.5">
         <div>
-          <label for="newHabitInput" class="block text-xs font-semibold text-slate-700 mb-1">Tên thói quen hàng ngày</label>
-          <input type="text" id="newHabitInput" required placeholder="VD: Đọc sách 20 phút, Không lướt điện thoại sau 23h..."
+          <label for="newHabitInput" class="block text-xs font-semibold text-slate-700 mb-1">Tên thói quen hàng
+            ngày</label>
+          <input type="text" id="newHabitInput" required
+            placeholder="VD: Đọc sách 20 phút, Không lướt điện thoại sau 23h..."
             class="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 text-base sm:text-sm" />
         </div>
         <div class="pt-1 flex justify-end gap-2">
@@ -1886,6 +1965,19 @@
             class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition" />
         </div>
 
+        <!-- Step-by-Step Plan Editor -->
+        <div id="editPlanWrap" class="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-2">
+          <span class="text-xs font-extrabold text-blue-900 flex items-center gap-1.5">
+            <i data-lucide="list-checks" class="w-3.5 h-3.5 text-blue-600"></i>
+            Kế hoạch từng bước
+          </span>
+          <div id="editPlanStepsList" class="space-y-1.5"></div>
+          <button type="button" onclick="addPlanStepRow('editPlanStepsList', '', false, true)"
+            class="w-full py-1.5 px-3 rounded-lg bg-white hover:bg-blue-100 text-blue-700 border border-dashed border-blue-300 text-[11px] font-bold flex items-center justify-center gap-1 transition">
+            <span>+ Thêm bước</span>
+          </button>
+        </div>
+
         <div class="space-y-3">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -1909,9 +2001,6 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="adjustTaskDeadline('editTaskDeadline', 'editDeadlinePreview', 'none')"
-              class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold transition">Không
-              hạn</button>
             <button type="button" onclick="adjustTaskDeadline('editTaskDeadline', 'editDeadlinePreview', 'today')"
               class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/70 text-[11px] font-bold transition">Hôm
               nay</button>
@@ -1924,6 +2013,10 @@
             <button type="button" onclick="adjustTaskDeadline('editTaskDeadline', 'editDeadlinePreview', 'add', 7)"
               class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 text-[11px] font-bold transition">+7
               ngày</button>
+            <button type="button" data-clear-for="editTaskDeadline"
+              onclick="adjustTaskDeadline('editTaskDeadline', 'editDeadlinePreview', 'none')"
+              class="hidden px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-[11px] font-bold transition">×
+              Bỏ hạn</button>
           </div>
         </div>
 
@@ -1931,7 +2024,7 @@
           <label for="editTaskCategory" class="block text-xs font-semibold text-slate-700 mb-1.5">
             Nhóm Kano
           </label>
-          <select id="editTaskCategory"
+          <select id="editTaskCategory" onchange="syncEditConsequenceUI()"
             class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition">
             <option value="must">🔴 Sống còn (Must-be) — Mục tiêu 40%</option>
             <option value="perf">🔵 Tích lũy (Performance) — Mục tiêu 40%</option>
@@ -1941,13 +2034,34 @@
           </select>
         </div>
 
+        <div id="editConsequenceWrap" class="hidden p-3.5 rounded-xl bg-orange-50/80 border border-orange-200 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="editConsequenceLevel" class="text-xs font-extrabold text-orange-900 flex items-center gap-1.5">
+              <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-orange-600"></i>
+              Hậu quả nếu KHÔNG thực hiện <span class="text-red-500">*</span>
+            </label>
+            <select id="editConsequenceLevel"
+              class="px-2 py-1 rounded-lg border border-orange-200 bg-white text-[11px] font-bold text-orange-900">
+              <option value="medium">🟡 Trung bình</option>
+              <option value="high">🟠 Nghiêm trọng</option>
+              <option value="critical">🔴 Rất nghiêm trọng</option>
+            </select>
+          </div>
+          <textarea id="editTaskConsequence" rows="2" oninput="syncEditConsequenceUI()"
+            placeholder="VD: Bị trừ điểm quá trình, cấm thi, mất uy tín nhóm..."
+            class="w-full px-3 py-2 rounded-xl border border-orange-200 bg-white text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-orange-400/40 resize-none"></textarea>
+          <p id="editConsequenceHint" class="text-[11px] font-semibold text-orange-800">
+            Nhóm Sống còn yêu cầu ghi rõ hậu quả nếu bỏ qua trước khi lưu.
+          </p>
+        </div>
+
         <div class="pt-2 flex justify-end gap-2">
           <button type="button" onclick="closeEditTaskModal()"
             class="min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
             Hủy
           </button>
-          <button type="submit"
-            class="min-h-[42px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-sm flex items-center gap-1.5 transition">
+          <button type="submit" id="editTaskSubmitBtn"
+            class="min-h-[42px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-blue-600 text-white font-semibold text-xs shadow-sm flex items-center gap-1.5 transition">
             <i data-lucide="save" class="w-4 h-4"></i>
             Lưu thay đổi
           </button>
@@ -3189,11 +3303,167 @@
       }, 2600);
     }
 
+    const CONSEQUENCE_LEVELS = {
+      medium: {
+        label: 'Mức Trung bình',
+        short: 'Trung bình',
+        badgeCls: 'bg-amber-100 text-amber-800 border-amber-200',
+        boxCls: 'bg-amber-50/85 border-amber-200 text-amber-950',
+        pillCls: 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200/80',
+      },
+      high: {
+        label: 'Mức Nghiêm trọng',
+        short: 'Nghiêm trọng',
+        badgeCls: 'bg-orange-100 text-orange-800 border-orange-200',
+        boxCls: 'bg-orange-50/90 border-orange-200 text-orange-950',
+        pillCls: 'bg-orange-50 hover:bg-orange-100 text-orange-800 border-orange-200/80',
+      },
+      critical: {
+        label: 'Mức Rất nghiêm trọng',
+        short: 'Rất nghiêm trọng',
+        badgeCls: 'bg-rose-100 text-rose-800 border-rose-200',
+        boxCls: 'bg-rose-50/90 border-rose-200 text-rose-950',
+        pillCls: 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200/80',
+      },
+    };
+    const expandedConsequenceIds = new Set();
+    const expandedPlanIds = new Set();
+
+    function toggleTaskConsequence(taskId) {
+      if (expandedConsequenceIds.has(taskId)) {
+        expandedConsequenceIds.delete(taskId);
+      } else {
+        expandedConsequenceIds.add(taskId);
+      }
+      if (typeof triggerHaptic === 'function') triggerHaptic(8);
+      renderActiveDashboardView();
+    }
+
+    function toggleTaskPlanView(taskId) {
+      if (expandedPlanIds.has(taskId)) {
+        expandedPlanIds.delete(taskId);
+      } else {
+        expandedPlanIds.add(taskId);
+      }
+      if (typeof triggerHaptic === 'function') triggerHaptic(8);
+      renderActiveDashboardView();
+    }
+
+    function toggleTaskStep(taskId, stepIdx) {
+      const task = tasks.find((t) => t.id === taskId);
+      if (!task || !Array.isArray(task.steps) || !task.steps[stepIdx]) return;
+      task.steps[stepIdx].done = !task.steps[stepIdx].done;
+      saveTasks();
+      if (typeof triggerHaptic === 'function') triggerHaptic(10);
+      renderActiveDashboardView();
+    }
+
+    function renderTaskPlanBlock(t) {
+      if (!Array.isArray(t.steps) || t.steps.length === 0) return '';
+      const total = t.steps.length;
+      const done = t.steps.filter((s) => s.done).length;
+      const allDone = done === total;
+      const isOpen = expandedPlanIds.has(t.id);
+      const pillCls = allDone
+        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200/80'
+        : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200/80';
+
+      return `
+        <div class="mt-2" onmousedown="event.stopPropagation()">
+          <button type="button" onclick="toggleTaskPlanView('${t.id}')"
+            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition ${pillCls}">
+            <span>📋 Kế hoạch · ${done}/${total} bước</span>
+            <span>${isOpen ? '▴' : '▾'}</span>
+          </button>
+          ${
+            isOpen
+              ? `<div class="mt-1.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                  ${t.steps
+                    .map(
+                      (s, idx) => `
+                    <label class="flex items-start gap-2 cursor-pointer text-[11px] leading-snug select-none">
+                      <input type="checkbox" ${s.done ? 'checked' : ''} onchange="toggleTaskStep('${t.id}', ${idx})"
+                        class="mt-0.5 w-3.5 h-3.5 rounded text-blue-600 focus:ring-blue-500 shrink-0" />
+                      <span class="${s.done ? 'line-through text-slate-400' : 'text-slate-700 font-medium'}">${idx + 1}. ${escapeHtml(s.text)}</span>
+                    </label>
+                  `
+                    )
+                    .join('')}
+                </div>`
+              : ''
+          }
+        </div>
+      `;
+    }
+
+    function renderMustConsequenceBlock(t) {
+      if (t.category !== 'must') return '';
+      const lvl = CONSEQUENCE_LEVELS[t.consequenceLevel] || CONSEQUENCE_LEVELS.high;
+      const isOpen = expandedConsequenceIds.has(t.id);
+      const hasText = Boolean(t.consequence && t.consequence.trim());
+      return `
+        <div class="mt-2" onmousedown="event.stopPropagation()">
+          <button type="button" onclick="toggleTaskConsequence('${t.id}')"
+            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition ${lvl.pillCls}">
+            <span>⚠ Hậu quả nếu bỏ qua · ${lvl.short}</span>
+            <span>${isOpen ? '▴' : '▾'}</span>
+          </button>
+          ${
+            isOpen
+              ? `<div class="mt-1.5 p-2.5 rounded-xl border text-[11px] leading-relaxed space-y-1.5 ${lvl.boxCls}">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold ${lvl.badgeCls}">${lvl.label}</span>
+                    <button type="button" onclick="openEditTaskModal('${t.id}')" class="text-[10px] font-bold underline opacity-80 hover:opacity-100">Chỉnh sửa</button>
+                  </div>
+                  <p class="font-medium">${
+                    hasText
+                      ? escapeHtml(t.consequence)
+                      : 'Chưa ghi hậu quả cụ thể — hãy bấm <strong>Chỉnh sửa</strong> để tự nhắc rõ rủi ro nếu bỏ qua nhiệm vụ Sống còn này.'
+                  }</p>
+                </div>`
+              : ''
+          }
+        </div>
+      `;
+    }
+
     function getSampleTasks() {
       return [
-        { id: 't_1', title: 'Nộp bài Lab Cơ sở dữ liệu tuần 6', hours: 4, category: 'must', deadline: getOffsetDateStr(1), completed: false },
-        { id: 't_2', title: 'Hoàn thành slide phần việc đồ án nhóm', hours: 5, category: 'must', deadline: getOffsetDateStr(2), completed: false },
-        { id: 't_3', title: 'Đi học đầy đủ & tổng hợp ghi chú cuối tuần', hours: 3, category: 'must', deadline: getOffsetDateStr(4), completed: true },
+        {
+          id: 't_1',
+          title: 'Nộp bài Lab Cơ sở dữ liệu tuần 6',
+          hours: 4,
+          category: 'must',
+          deadline: getOffsetDateStr(1),
+          completed: false,
+          consequenceLevel: 'high',
+          consequence: 'Trễ hạn sẽ bị 0 điểm bài Lab tuần này và giảm trực tiếp điểm quá trình điều kiện dự thi.',
+          steps: [
+            { text: 'Đọc đề bài Lab & chuẩn bị sẵn schema SQL mẫu', done: true },
+            { text: 'Viết và chạy thử các truy vấn JOIN / GROUP BY', done: false },
+            { text: 'Xuất file báo cáo và nộp lên hệ thống trước hạn', done: false },
+          ],
+        },
+        {
+          id: 't_2',
+          title: 'Hoàn thành slide phần việc đồ án nhóm',
+          hours: 5,
+          category: 'must',
+          deadline: getOffsetDateStr(2),
+          completed: false,
+          consequenceLevel: 'critical',
+          consequence: 'Kéo chậm tiến độ thuyết trình cả nhóm, mất uy tín với thành viên và nguy cơ bị trừ điểm đóng góp.',
+        },
+        {
+          id: 't_3',
+          title: 'Đi học đầy đủ & tổng hợp ghi chú cuối tuần',
+          hours: 3,
+          category: 'must',
+          deadline: getOffsetDateStr(4),
+          completed: true,
+          consequenceLevel: 'medium',
+          consequence: 'Bỏ lỡ kiến thức nền trên lớp và thiếu điểm chuyên cần cuối học kỳ.',
+        },
         { id: 't_4', title: 'Tự giải 10 bài Cấu trúc dữ liệu & Giải thuật', hours: 6, category: 'perf', deadline: getOffsetDateStr(3), completed: false },
         { id: 't_5', title: 'Luyện nghe & từ vựng IELTS (1h/ngày)', hours: 6, category: 'perf', deadline: getOffsetDateStr(6), completed: false },
         { id: 't_6', title: 'Xây dựng Mini-project Portfolio cá nhân', hours: 6, category: 'attr', deadline: getOffsetDateStr(7), completed: false },
@@ -3564,20 +3834,24 @@
 
         if (pct > 0) {
           const seg = document.createElement('div');
-          seg.className = `${cat.barBg} h-full transition-all duration-300`;
+          seg.className = `${cat.barBg} h-full transition-all duration-300 cursor-pointer hover:brightness-110`;
           seg.style.width = `${pct}%`;
-          seg.title = `${cat.name}: ${hrs}h (${pct}%)`;
+          seg.title = `${cat.name}: ${hrs}h (${pct}%) — Bấm để đi tới cột Kanban`;
+          seg.onclick = () => jumpToKanbanCategory(catId);
           barEl.appendChild(seg);
         }
 
-        const card = document.createElement('div');
-        card.className = `p-2.5 rounded-xl border ${cat.borderSoft} ${cat.bgSoft} flex flex-col justify-between`;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.onclick = () => jumpToKanbanCategory(catId);
+        card.title = `Bấm để đi tới cột ${cat.name} trên bảng Kanban`;
+        card.className = `text-left p-2.5 rounded-xl border ${cat.borderSoft} ${cat.bgSoft} hover:shadow-sm hover:-translate-y-0.5 active:scale-[0.98] flex flex-col justify-between transition cursor-pointer`;
         card.innerHTML = `
-          <div class="flex items-center justify-between gap-1">
+          <div class="flex items-center justify-between gap-1 w-full">
             <span class="text-xs font-bold ${cat.textDark} truncate">${cat.name}</span>
             <span class="text-[10px] font-semibold text-slate-500">MT ${cat.targetRatio}%</span>
           </div>
-          <div class="mt-1 flex items-baseline justify-between">
+          <div class="mt-1 flex items-baseline justify-between w-full">
             <span class="text-base font-extrabold text-slate-900">${pct}%</span>
             <span class="text-xs font-semibold text-slate-600">${hrs}h</span>
           </div>
@@ -4060,11 +4334,104 @@
       setInterval(updateLiveClock, 10000);
     }
 
+    function getItemTimestamp(item) {
+      if (!item) return 0;
+      if (typeof item.createdAt === 'number') return item.createdAt;
+      const m = String(item.id || '').match(/_(\d+)$/);
+      return m ? Number(m[1]) : 0;
+    }
+
+    function compareTasksSmart(a, b, byDeadline = true) {
+      if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1;
+      if (!a.completed && Boolean(a.inProgress) !== Boolean(b.inProgress)) return a.inProgress ? -1 : 1;
+      if (byDeadline) {
+        const da = a.deadline || '9999-12-31';
+        const db = b.deadline || '9999-12-31';
+        const cmp = da.localeCompare(db);
+        if (cmp !== 0) return cmp;
+      }
+      return getItemTimestamp(b) - getItemTimestamp(a);
+    }
+
+    function getTaskElapsedSec(t) {
+      if (!t) return 0;
+      const base = Number(t.elapsedSec) || 0;
+      if (t.inProgress && !t.completed && t.startedAt) {
+        return base + Math.max(0, Math.floor((Date.now() - Number(t.startedAt)) / 1000));
+      }
+      return base;
+    }
+
+    function formatTaskElapsed(totalSec) {
+      let rem = Math.max(0, Math.floor(totalSec));
+      if (rem === 0) return '0 giây';
+      const units = [
+        { label: 'năm', secs: 365 * 86400 },
+        { label: 'tháng', secs: 30 * 86400 },
+        { label: 'tuần', secs: 7 * 86400 },
+        { label: 'ngày', secs: 86400 },
+        { label: 'giờ', secs: 3600 },
+        { label: 'phút', secs: 60 },
+        { label: 'giây', secs: 1 },
+      ];
+      const parts = [];
+      for (const u of units) {
+        if (rem >= u.secs) {
+          const val = Math.floor(rem / u.secs);
+          rem %= u.secs;
+          parts.push(`${val} ${u.label}`);
+          if (parts.length === 2) break;
+        }
+      }
+      return parts.join(' ');
+    }
+
+    function tickActiveTaskTimers() {
+      const nodes = document.querySelectorAll('[data-task-timer]');
+      if (!nodes.length) return;
+      nodes.forEach((el) => {
+        const tid = el.getAttribute('data-task-timer');
+        const task = tasks.find((x) => x.id === tid);
+        if (task && task.inProgress && !task.completed) {
+          el.textContent = formatTaskElapsed(getTaskElapsedSec(task));
+        }
+      });
+    }
+
+    function renderInProgressBadge(t) {
+      const elapsed = getTaskElapsedSec(t);
+      if (t.inProgress && !t.completed) {
+        return `
+          <button type="button" onclick="event.stopPropagation(); toggleTaskInProgress('${t.id}')" onmousedown="event.stopPropagation()"
+            title="Đang thực hiện — Bấm để tạm dừng đếm giờ"
+            class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white shadow-xs transition hover:opacity-90">
+            <span class="relative flex h-2 w-2">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+            </span>
+            <span>Đang thực hiện</span>
+            <span class="opacity-60">·</span>
+            <span data-task-timer="${t.id}" class="font-mono tabular-nums">${formatTaskElapsed(elapsed)}</span>
+          </button>
+        `;
+      }
+      if (elapsed > 0) {
+        return `
+          <span title="Thời gian đã thực hiện"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70 font-mono tabular-nums">
+            ⏱ ${formatTaskElapsed(elapsed)}
+          </span>
+        `;
+      }
+      return '';
+    }
+
     function renderCompactTaskRow(t) {
       const cat = KANO_CATEGORIES[t.category] || KANO_CATEGORIES.perf;
       const dl = getDeadlineMeta(t.deadline, t.completed);
+      const isActive = Boolean(t.inProgress && !t.completed);
       return `
-        <div class="hover-card bg-white rounded-xl border border-slate-200/80 p-3 flex items-center justify-between gap-3 hover:border-blue-300 transition ${t.completed ? 'opacity-65' : ''}">
+        <div class="hover-card bg-white rounded-xl border ${isActive ? 'task-card-active' : 'border-slate-200/80 hover:border-blue-300'} p-3 flex items-center justify-between gap-3 transition ${t.completed ? 'opacity-65' : ''}">
           <div class="flex items-start gap-2.5 min-w-0 flex-1">
             <label class="task-check-wrap shrink-0" title="Đánh dấu hoàn thành">
               <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTaskComplete('${t.id}')"
@@ -4075,17 +4442,24 @@
                 ${escapeHtml(t.title)}
               </p>
               <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                ${renderInProgressBadge(t)}
                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${cat.badgeBg}">${cat.name}</span>
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">${t.hours}h</span>
                 ${dl ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border ${dl.cls}">${dl.label}</span>` : ''}
               </div>
+              ${renderMustConsequenceBlock(t)}
+              ${renderTaskPlanBlock(t)}
             </div>
           </div>
           <div class="hover-reveal-inline flex items-center gap-1 shrink-0">
-            <button type="button" onclick="startFocusForTask('${t.id}')" title="Chạy Deep Work"
-              class="p-2 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition">
-              <i data-lucide="play" class="w-3.5 h-3.5"></i>
-            </button>
+            ${
+              !t.completed
+                ? `<button type="button" onclick="toggleTaskInProgress('${t.id}')" title="${isActive ? 'Tạm dừng thực hiện' : 'Chuyển sang Đang thực hiện'}"
+                    class="p-2 rounded-lg ${isActive ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600 hover:bg-blue-100'} transition">
+                    <i data-lucide="${isActive ? 'pause' : 'play-circle'}" class="w-3.5 h-3.5"></i>
+                  </button>`
+                : ''
+            }
             <button type="button" onclick="openEditTaskModal('${t.id}')" title="Sửa"
               class="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition">
               <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
@@ -4106,11 +4480,16 @@
         (t) => (!hideCompleted || !t.completed) && (!searchQuery || t.title.toLowerCase().includes(searchQuery))
       );
 
-      const urgentToday = filtered.filter((t) => !t.completed && t.deadline && t.deadline <= todayStr);
-      const dueStudies = studyLogs.filter((l) => !l.mastered && l.nextReviewDate <= todayStr);
+      const urgentToday = filtered
+        .filter((t) => !t.completed && t.deadline && t.deadline <= todayStr)
+        .sort((a, b) => compareTasksSmart(a, b, true));
+      const dueStudies = studyLogs
+        .filter((l) => !l.mastered && l.nextReviewDate <= todayStr)
+        .sort((a, b) => a.nextReviewDate.localeCompare(b.nextReviewDate) || getItemTimestamp(b) - getItemTimestamp(a));
       const todayClasses = typeof getTodayTimetableClasses === 'function' ? getTodayTimetableClasses() : [];
       const suggestedFocus = filtered
         .filter((t) => !t.completed && !urgentToday.includes(t) && (t.category === 'attr' || t.category === 'perf'))
+        .sort((a, b) => compareTasksSmart(a, b, true))
         .slice(0, 3);
 
       const todayClassesHtml =
@@ -4195,8 +4574,6 @@
                           </div>
                         </div>
                         <div class="flex items-center justify-end gap-1.5">
-                          <button type="button" onclick="openFocusWidget(null, 'Ôn tập: ${escapeHtml(log.topic)}')"
-                            class="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-bold">Deep Work</button>
                           <button type="button" onclick="advanceStudyStage('${log.id}'); renderTodayView();"
                             class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">Đã ôn xong ✓</button>
                         </div>
@@ -4251,6 +4628,10 @@
         }
       });
 
+      groups.forEach((g) => {
+        g.items.sort((a, b) => compareTasksSmart(a, b, true));
+      });
+
       const nonEmpty = groups.filter((g) => g.items.length > 0);
       if (nonEmpty.length === 0) {
         wrap.innerHTML = `<div class="bg-white rounded-2xl border border-dashed border-slate-300 py-10 text-center text-xs text-slate-400">Không tìm thấy công việc phù hợp.</div>`;
@@ -4275,12 +4656,42 @@
       lucide.createIcons();
     }
 
+    function jumpToKanbanCategory(catId) {
+      if (!KANO_CATEGORIES[catId]) return;
+      if (typeof triggerHaptic === 'function') triggerHaptic(10);
+
+      if (currentActiveTab !== 'dashboard') {
+        switchTab('dashboard');
+      }
+      if (currentDashboardView !== 'kanban') {
+        setDashboardView('kanban');
+      }
+      if (window.innerWidth < 1024 && mobileKanbanFilter !== 'all' && mobileKanbanFilter !== catId) {
+        mobileKanbanFilter = catId;
+        renderMobileKanbanPills();
+        renderKanbanBoard();
+      }
+
+      requestAnimationFrame(() => {
+        const col = document.querySelector(`#kanbanBoard .kanban-col[data-category="${catId}"]`);
+        if (!col) return;
+        col.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        col.style.setProperty('--kanban-glow', KANO_CATEGORIES[catId].colorHex || '#2563eb');
+        col.classList.remove('kanban-highlight-pulse');
+        void col.offsetWidth;
+        col.classList.add('kanban-highlight-pulse');
+        clearTimeout(col._glowTimer);
+        col._glowTimer = setTimeout(() => {
+          col.classList.remove('kanban-highlight-pulse');
+        }, 2050);
+      });
+    }
+
     function renderKanbanBoard() {
       renderMobileKanbanFilterBar();
 
       const board = document.getElementById('kanbanBoard');
       const hideCompleted = document.getElementById('hideCompletedToggle').checked;
-      const sortByDeadline = document.getElementById('sortByDeadlineToggle') ? document.getElementById('sortByDeadlineToggle').checked : false;
       const searchQuery = document.getElementById('searchTaskInput') ? document.getElementById('searchTaskInput').value.trim().toLowerCase() : '';
       const isSmallScreen = window.innerWidth < 1024;
       board.innerHTML = '';
@@ -4292,20 +4703,14 @@
         }
 
         const cat = KANO_CATEGORIES[catId];
-        let colTasks = tasks.filter(
-          (t) =>
-            t.category === catId &&
-            (!hideCompleted || !t.completed) &&
-            (!searchQuery || t.title.toLowerCase().includes(searchQuery))
-        );
-        if (sortByDeadline) {
-          colTasks = [...colTasks].sort((a, b) => {
-            if (a.completed !== b.completed) return a.completed ? 1 : -1;
-            const da = a.deadline || '9999-12-31';
-            const db = b.deadline || '9999-12-31';
-            return da.localeCompare(db);
-          });
-        }
+        let colTasks = tasks
+          .filter(
+            (t) =>
+              t.category === catId &&
+              (!hideCompleted || !t.completed) &&
+              (!searchQuery || t.title.toLowerCase().includes(searchQuery))
+          )
+          .sort((a, b) => compareTasksSmart(a, b, true));
         const allCatTasks = tasks.filter((t) => t.category === catId);
         const colHours = Math.round(allCatTasks.reduce((acc, t) => acc + (Number(t.hours) || 0), 0) * 10) / 10;
 
@@ -4356,11 +4761,12 @@
                 (cid) => `<option value="${cid}" ${cid === t.category ? 'selected' : ''}>${KANO_CATEGORIES[cid].name}</option>`
               ).join('');
 
+              const isActive = Boolean(t.inProgress && !t.completed);
               return `
                 <div draggable="true" data-task-id="${t.id}"
                   ondragstart="handleDragStart(event, '${t.id}')"
                   ondragend="handleDragEnd(event)"
-                  class="task-card hover-card group bg-white rounded-xl border border-slate-200/80 p-3 shadow-xs hover:border-blue-300 hover:shadow transition lg:cursor-grab lg:active:cursor-grabbing ${t.completed ? 'opacity-65' : ''}">
+                  class="task-card hover-card group bg-white rounded-xl border ${isActive ? 'task-card-active' : 'border-slate-200/80 hover:border-blue-300'} p-3 shadow-xs hover:shadow transition lg:cursor-grab lg:active:cursor-grabbing ${t.completed ? 'opacity-65' : ''}">
                   <div class="flex items-start gap-2.5">
                     <label class="task-check-wrap shrink-0" title="Đánh dấu hoàn thành" onmousedown="event.stopPropagation()">
                       <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTaskComplete('${t.id}')"
@@ -4371,6 +4777,7 @@
                         ${escapeHtml(t.title)}
                       </p>
                       <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                        ${renderInProgressBadge(t)}
                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
                           <i data-lucide="clock" class="w-3 h-3 text-slate-400"></i>
                           ${t.hours}h
@@ -4383,6 +4790,8 @@
                   : ''
                 }
                       </div>
+                      ${renderMustConsequenceBlock(t)}
+                      ${renderTaskPlanBlock(t)}
                     </div>
                   </div>
                   <div class="hover-reveal-row mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
@@ -4392,10 +4801,17 @@
                       ${moveOptions}
                     </select>
                     <div class="flex items-center gap-0.5">
-                      <button type="button" onclick="startFocusForTask('${t.id}')" title="Chạy Deep Work"
-                        class="p-2 rounded-lg text-indigo-600 hover:bg-indigo-50 transition">
-                        <i data-lucide="play" class="w-3.5 h-3.5"></i>
-                      </button>
+                      ${
+                        !t.completed
+                          ? `<button type="button" onclick="toggleTaskInProgress('${t.id}')" title="${isActive ? 'Tạm dừng thực hiện' : 'Chuyển sang Đang thực hiện'}"
+                              class="px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition ${
+                                isActive ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                              }">
+                              <i data-lucide="${isActive ? 'pause' : 'play-circle'}" class="w-3.5 h-3.5"></i>
+                              <span class="hidden sm:inline">${isActive ? 'Tạm dừng' : 'Bắt đầu'}</span>
+                            </button>`
+                          : ''
+                      }
                       ${showStudyBtn
                   ? `<button type="button" onclick="openStudyLogForTask('${t.id}')" title="Ghi chép tự học"
                               class="p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 transition">
@@ -4429,12 +4845,11 @@
               <div class="grid grid-cols-2 gap-2">
                 <input type="number" id="inline-hours-${catId}" required min="0.5" max="100" step="0.5" value="2" placeholder="Số giờ"
                   class="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
-                <input type="date" id="inline-deadline-${catId}" onchange="updateDeadlinePreview('inline-deadline-${catId}', 'inline-dl-preview-${catId}')"
+                <input type="date" id="inline-deadline-${catId}"
+                  onchange="updateDeadlinePreview('inline-deadline-${catId}', 'inline-dl-preview-${catId}')"
                   class="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
               </div>
               <div class="flex flex-wrap items-center gap-1">
-                <button type="button" onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'none')"
-                  class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 text-[10px] font-bold">Không hạn</button>
                 <button type="button" onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'today')"
                   class="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-bold">Hôm nay</button>
                 <button type="button" onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'add', 1)"
@@ -4443,13 +4858,33 @@
                   class="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold">+5</button>
                 <button type="button" onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'add', 7)"
                   class="px-2 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold">+7</button>
+                <button type="button" data-clear-for="inline-deadline-${catId}"
+                  onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'none')"
+                  class="hidden px-2 py-1 rounded-md bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-[10px] font-bold">× Bỏ</button>
                 <span id="inline-dl-preview-${catId}" class="ml-auto text-[10px] font-bold text-slate-400">Không hạn</span>
               </div>
+              ${
+                catId === 'must'
+                  ? `<div class="p-2.5 rounded-lg bg-orange-50/85 border border-orange-200 space-y-1.5">
+                      <div class="flex items-center justify-between gap-1.5">
+                        <span class="text-[10px] font-extrabold text-orange-900">⚠ Hậu quả nếu bỏ qua *</span>
+                        <select id="inline-cons-level-must" class="px-1.5 py-0.5 rounded border border-orange-200 bg-white text-[10px] font-bold text-orange-900">
+                          <option value="medium">🟡 Trung bình</option>
+                          <option value="high" selected>🟠 Nghiêm trọng</option>
+                          <option value="critical">🔴 Rất nghiêm trọng</option>
+                        </select>
+                      </div>
+                      <input type="text" id="inline-cons-must" required oninput="syncInlineMustSubmit()"
+                        placeholder="Nhập hậu quả cụ thể để mở khóa nút Lưu..."
+                        class="w-full min-h-[34px] px-2.5 py-1 rounded-lg border border-orange-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-orange-400/40" />
+                    </div>`
+                  : ''
+              }
               <div class="flex items-center justify-end gap-1.5">
                 <button type="button" onclick="closeInlineForm()"
                   class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Hủy</button>
-                <button type="submit"
-                  class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Lưu</button>
+                <button type="submit" ${catId === 'must' ? 'id="inline-submit-must" disabled' : ''}
+                  class="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold">Lưu</button>
               </div>
             </form>
           `;
@@ -4492,6 +4927,13 @@
       renderKanbanBoard();
     }
 
+    function syncInlineMustSubmit() {
+      const btn = document.getElementById('inline-submit-must');
+      const inp = document.getElementById('inline-cons-must');
+      if (!btn || !inp) return;
+      btn.disabled = !inp.value.trim();
+    }
+
     function submitInlineTask(e, catId) {
       e.preventDefault();
       const titleEl = document.getElementById(`inline-title-${catId}`);
@@ -4501,6 +4943,19 @@
       const hours = parseFloat(hoursEl.value) || 1;
       if (!title) return;
 
+      let consequence = '';
+      let consequenceLevel = 'high';
+      if (catId === 'must') {
+        const consInp = document.getElementById('inline-cons-must');
+        const lvlSel = document.getElementById('inline-cons-level-must');
+        consequence = consInp ? consInp.value.trim() : '';
+        consequenceLevel = lvlSel ? lvlSel.value : 'high';
+        if (!consequence) {
+          showToast('Hãy điền hậu quả nếu bỏ qua cho nhiệm vụ Sống còn!');
+          return;
+        }
+      }
+
       tasks.unshift({
         id: 't_' + Date.now(),
         title,
@@ -4508,6 +4963,7 @@
         category: catId,
         deadline: dlEl.value || '',
         completed: false,
+        ...(catId === 'must' ? { consequence, consequenceLevel } : {}),
       });
       saveTasks();
       openInlineFormCat = null;
@@ -4534,10 +4990,37 @@
       showToast(`Đã chuyển sang nhóm ${KANO_CATEGORIES[newCat].name}`);
     }
 
+    function toggleTaskInProgress(taskId) {
+      const task = tasks.find((t) => t.id === taskId);
+      if (!task) return;
+      if (task.inProgress) {
+        task.elapsedSec = getTaskElapsedSec(task);
+        task.startedAt = null;
+        task.inProgress = false;
+      } else {
+        task.inProgress = true;
+        task.completed = false;
+        task.startedAt = Date.now();
+      }
+      saveTasks();
+      if (typeof triggerHaptic === 'function') triggerHaptic(12);
+      renderDashboard();
+      showToast(
+        task.inProgress
+          ? `Đang thực hiện: "${task.title}"`
+          : `Đã tạm dừng (${formatTaskElapsed(task.elapsedSec || 0)}): "${task.title}"`
+      );
+    }
+
     function toggleTaskComplete(taskId) {
       const task = tasks.find((t) => t.id === taskId);
       if (!task) return;
       task.completed = !task.completed;
+      if (task.completed && task.inProgress) {
+        task.elapsedSec = getTaskElapsedSec(task);
+        task.startedAt = null;
+        task.inProgress = false;
+      }
       saveTasks();
       renderDashboard();
       if (task.completed && typeof recordGamificationEvent === 'function') {
@@ -4555,21 +5038,31 @@
       showToast('Đã xóa công việc');
     }
 
-    // Smart Deadline Chips Helper (None / Today / Incremental +N days)
+    // Smart Deadline Chips Helper (Today / Incremental +N days / Clear)
     function updateDeadlinePreview(inputId, previewId) {
       const input = document.getElementById(inputId);
       const preview = document.getElementById(previewId);
       if (!input || !preview) return;
+      const clearBtn = document.querySelector(`[data-clear-for="${inputId}"]`);
       const val = input.value;
+      if (clearBtn) clearBtn.classList.toggle('hidden', !val);
       if (!val) {
-        preview.textContent = 'Không hạn chót';
+        preview.textContent = previewId.startsWith('inline-') ? 'Không hạn' : 'Không hạn chót';
         preview.className = 'text-[11px] font-bold text-slate-400';
         return;
       }
-      const meta = getDeadlineMeta(val, false);
-      const shortDate = formatShortDate(val);
-      preview.textContent = meta ? `${meta.label} (${shortDate})` : shortDate;
-      preview.className = 'text-[11px] font-bold text-blue-600';
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const target = new Date(val + 'T00:00:00');
+      const diffDays = Math.round((target - today) / 86400000);
+      let relLabel = '';
+      if (diffDays < 0) relLabel = `Trễ ${Math.abs(diffDays)} ngày`;
+      else if (diffDays === 0) relLabel = 'Hôm nay';
+      else if (diffDays === 1) relLabel = 'Ngày mai';
+      else relLabel = `Còn ${diffDays} ngày`;
+
+      preview.textContent = relLabel;
+      preview.className = diffDays < 0 ? 'text-[11px] font-bold text-rose-600' : 'text-[11px] font-bold text-blue-600';
     }
 
     function adjustTaskDeadline(inputId, previewId, mode, deltaDays = 1) {
@@ -4595,12 +5088,108 @@
       updateDeadlinePreview(inputId, previewId);
     }
 
+    function syncQuickConsequenceUI() {
+      const cat = document.getElementById('quickTaskCategory')?.value;
+      const wrap = document.getElementById('quickConsequenceWrap');
+      const inp = document.getElementById('quickTaskConsequence');
+      const btn = document.getElementById('quickAddSubmitBtn');
+      const hint = document.getElementById('quickConsequenceHint');
+      const isMust = cat === 'must';
+      if (wrap) wrap.classList.toggle('hidden', !isMust);
+      const hasVal = Boolean(inp && inp.value.trim());
+      if (btn) btn.disabled = isMust && !hasVal;
+      if (hint) {
+        hint.textContent = hasVal
+          ? '✓ Đã nhận diện rõ hậu quả — bạn có thể bấm Thêm công việc.'
+          : 'Điền rõ hậu quả nếu bỏ qua để tăng nhận thức và kích hoạt nút Thêm công việc.';
+        hint.className = hasVal ? 'text-[11px] font-semibold text-emerald-700' : 'text-[11px] font-semibold text-orange-800';
+      }
+    }
+
+    function syncEditConsequenceUI() {
+      const cat = document.getElementById('editTaskCategory')?.value;
+      const wrap = document.getElementById('editConsequenceWrap');
+      const inp = document.getElementById('editTaskConsequence');
+      const btn = document.getElementById('editTaskSubmitBtn');
+      const isMust = cat === 'must';
+      if (wrap) wrap.classList.toggle('hidden', !isMust);
+      const hasVal = Boolean(inp && inp.value.trim());
+      if (btn) btn.disabled = isMust && !hasVal;
+    }
+
+    function addPlanStepRow(listId, textVal = '', doneVal = false, autoFocus = false) {
+      const list = document.getElementById(listId);
+      if (!list) return;
+      const idx = list.children.length + 1;
+      const row = document.createElement('div');
+      row.className = 'flex items-center gap-1.5 plan-step-row';
+      row.dataset.done = doneVal ? '1' : '0';
+      row.innerHTML = `
+        <span class="text-[11px] font-extrabold text-blue-600 w-5 text-center shrink-0">${idx}.</span>
+        <input type="text" value="${escapeHtml(textVal)}" placeholder="Bước ${idx} (VD: Đọc yêu cầu, làm phần 1...)"
+          onkeydown="if(event.key==='Enter'){event.preventDefault(); addPlanStepRow('${listId}', '', false, true);}"
+          class="flex-1 min-w-0 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-blue-200/80 bg-white text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+        <button type="button" onclick="this.parentElement.remove(); renumberPlanSteps('${listId}');" title="Xóa bước"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-xs font-bold shrink-0">×</button>
+      `;
+      list.appendChild(row);
+      if (autoFocus) {
+        const inp = row.querySelector('input');
+        if (inp) {
+          inp.focus();
+          inp.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+    }
+
+    function renumberPlanSteps(listId) {
+      const list = document.getElementById(listId);
+      if (!list) return;
+      Array.from(list.children).forEach((row, i) => {
+        const badge = row.querySelector('span');
+        const inp = row.querySelector('input');
+        if (badge) badge.textContent = `${i + 1}.`;
+        if (inp) inp.placeholder = `Bước ${i + 1} (VD: Đọc yêu cầu, làm phần 1...)`;
+      });
+    }
+
+    function collectPlanSteps(listId) {
+      const list = document.getElementById(listId);
+      if (!list) return [];
+      const result = [];
+      Array.from(list.querySelectorAll('.plan-step-row')).forEach((row) => {
+        const inp = row.querySelector('input');
+        const txt = inp ? inp.value.trim() : '';
+        if (txt) {
+          result.push({ text: txt, done: row.dataset.done === '1' });
+        }
+      });
+      return result;
+    }
+
+    function syncQuickPlanSection() {
+      const title = document.getElementById('quickTaskTitle')?.value.trim() || '';
+      const wrap = document.getElementById('quickPlanWrap');
+      const list = document.getElementById('quickPlanStepsList');
+      if (!wrap || !list) return;
+      const show = title.length > 0;
+      wrap.classList.toggle('hidden', !show);
+      if (show && list.children.length === 0) {
+        addPlanStepRow('quickPlanStepsList');
+        addPlanStepRow('quickPlanStepsList');
+      }
+    }
+
     // Quick Add Modal
     function openQuickAddModal() {
       const modal = document.getElementById('quickAddModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
+      const list = document.getElementById('quickPlanStepsList');
+      if (list) list.innerHTML = '';
+      syncQuickPlanSection();
       updateDeadlinePreview('quickTaskDeadline', 'quickDeadlinePreview');
+      syncQuickConsequenceUI();
       setTimeout(() => document.getElementById('quickTaskTitle').focus(), 80);
       lucide.createIcons();
     }
@@ -4617,7 +5206,14 @@
       const hours = parseFloat(document.getElementById('quickTaskHours').value) || 1;
       const deadline = document.getElementById('quickTaskDeadline').value || '';
       const category = document.getElementById('quickTaskCategory').value;
+      const consequence = document.getElementById('quickTaskConsequence')?.value.trim() || '';
+      const consequenceLevel = document.getElementById('quickConsequenceLevel')?.value || 'high';
+      const steps = collectPlanSteps('quickPlanStepsList');
       if (!title) return;
+      if (category === 'must' && !consequence) {
+        showToast('Hãy điền mức hậu quả nếu bỏ qua cho nhiệm vụ Sống còn!');
+        return;
+      }
 
       tasks.unshift({
         id: 't_' + Date.now(),
@@ -4626,10 +5222,16 @@
         category,
         deadline,
         completed: false,
+        ...(steps.length > 0 ? { steps } : {}),
+        ...(category === 'must' ? { consequence, consequenceLevel } : {}),
       });
       saveTasks();
       e.target.reset();
       document.getElementById('quickTaskHours').value = 2;
+      const list = document.getElementById('quickPlanStepsList');
+      if (list) list.innerHTML = '';
+      syncQuickPlanSection();
+      syncQuickConsequenceUI();
       closeQuickAddModal();
       renderDashboard();
       showToast(`Đã thêm vào nhóm ${KANO_CATEGORIES[category].name}`);
@@ -4644,7 +5246,23 @@
       document.getElementById('editTaskHours').value = task.hours;
       document.getElementById('editTaskDeadline').value = task.deadline || '';
       document.getElementById('editTaskCategory').value = task.category;
+      const editCons = document.getElementById('editTaskConsequence');
+      const editLvl = document.getElementById('editConsequenceLevel');
+      if (editCons) editCons.value = task.consequence || '';
+      if (editLvl) editLvl.value = task.consequenceLevel || 'high';
+
+      const editList = document.getElementById('editPlanStepsList');
+      if (editList) {
+        editList.innerHTML = '';
+        if (Array.isArray(task.steps) && task.steps.length > 0) {
+          task.steps.forEach((s) => addPlanStepRow('editPlanStepsList', s.text, Boolean(s.done)));
+        } else {
+          addPlanStepRow('editPlanStepsList');
+        }
+      }
+
       updateDeadlinePreview('editTaskDeadline', 'editDeadlinePreview');
+      syncEditConsequenceUI();
 
       const modal = document.getElementById('editTaskModal');
       modal.classList.remove('hidden');
@@ -4663,10 +5281,31 @@
       const id = document.getElementById('editTaskId').value;
       const task = tasks.find((t) => t.id === id);
       if (!task) return;
+      const newCat = document.getElementById('editTaskCategory').value;
+      const newCons = document.getElementById('editTaskConsequence')?.value.trim() || '';
+      const newLvl = document.getElementById('editConsequenceLevel')?.value || 'high';
+      const newSteps = collectPlanSteps('editPlanStepsList');
+      if (newCat === 'must' && !newCons) {
+        showToast('Nhóm Sống còn yêu cầu ghi rõ hậu quả nếu bỏ qua!');
+        return;
+      }
+
       task.title = document.getElementById('editTaskTitle').value.trim();
       task.hours = parseFloat(document.getElementById('editTaskHours').value) || 1;
       task.deadline = document.getElementById('editTaskDeadline').value || '';
-      task.category = document.getElementById('editTaskCategory').value;
+      task.category = newCat;
+      if (newSteps.length > 0) {
+        task.steps = newSteps;
+      } else {
+        delete task.steps;
+      }
+      if (newCat === 'must') {
+        task.consequence = newCons;
+        task.consequenceLevel = newLvl;
+      } else {
+        delete task.consequence;
+        delete task.consequenceLevel;
+      }
 
       saveTasks();
       closeEditTaskModal();
@@ -5204,14 +5843,16 @@
       }
     }
 
-    function startPreStudyDeepWork() {
+    function startPreStudyDeepWork(customTitle = 'Phiên tự học chủ động (Active Recall)') {
       const checks = document.querySelectorAll('.pre-study-check');
       const checked = Array.from(checks).filter((c) => c.checked).length;
       if (checks.length > 0 && checked < checks.length) {
-        showToast('Hãy tick chọn đủ 4/4 mục trong Checklist 60 giây trước khi bắt đầu!');
+        const prog = document.getElementById('preStudyProgress');
+        if (prog) prog.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showToast(`Hãy tick chọn đủ ${checks.length}/${checks.length} mục trong Checklist 60 giây trước khi vào Deep Work!`);
         return;
       }
-      openFocusWidget(null, 'Phiên tự học chủ động (Active Recall)');
+      openFocusWidget(null, customTitle);
       setFocusMode(25);
       if (!focusState.running) toggleFocusTimer();
     }
@@ -5468,7 +6109,9 @@
 
       const sorted = [...studyLogs].sort((a, b) => {
         if (a.mastered !== b.mastered) return a.mastered ? 1 : -1;
-        return a.nextReviewDate.localeCompare(b.nextReviewDate);
+        const cmp = a.nextReviewDate.localeCompare(b.nextReviewDate);
+        if (cmp !== 0) return cmp;
+        return getItemTimestamp(b) - getItemTimestamp(a);
       });
 
       listEl.innerHTML = sorted
@@ -5523,7 +6166,7 @@
 
               <div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200/70">
                 <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="openFocusWidget(null, 'Ôn tập: ${escapeHtml(log.topic)}')"
+                  <button type="button" onclick="startPreStudyDeepWork('Ôn tập: ${escapeHtml(log.topic)}')"
                     class="px-2.5 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center gap-1 transition">
                     <i data-lucide="play" class="w-3 h-3"></i>
                     <span>Deep Work</span>
@@ -5782,15 +6425,16 @@
         const hrs = Math.round(byCat[catId] * 10) / 10;
         const pct = totalHours > 0 ? Math.round((byCat[catId] / totalHours) * 100) : 0;
         return `
-          <div class="p-3 rounded-xl border ${active ? `${cat.bgSoft} ${cat.borderSoft}` : 'bg-slate-50 border-slate-200 opacity-50'} transition">
-            <div class="flex items-center justify-between gap-1">
+          <button type="button" onclick="jumpToKanbanCategory('${catId}')" title="Bấm để đi tới cột ${cat.name} trên bảng Kanban"
+            class="text-left p-3 rounded-xl border ${active ? `${cat.bgSoft} ${cat.borderSoft}` : 'bg-slate-50 border-slate-200 opacity-50'} hover:shadow-sm hover:-translate-y-0.5 active:scale-[0.98] transition cursor-pointer">
+            <div class="flex items-center justify-between gap-1 w-full">
               <span class="text-xs font-bold ${cat.textDark} truncate">${cat.name}</span>
               <span class="text-[10px] font-semibold text-slate-500">${hrs}h (${pct}%)</span>
             </div>
             <div class="text-lg sm:text-xl font-extrabold mt-1 ${score >= 0 ? 'text-slate-900' : 'text-rose-700'}">
               ${score > 0 ? '+' : ''}${score}
             </div>
-          </div>
+          </button>
         `;
       }).join('');
 
@@ -5889,6 +6533,7 @@
     function applyModalCategory() {
       if (modalPredictedCat) {
         document.getElementById('quickTaskCategory').value = modalPredictedCat;
+        syncQuickConsequenceUI();
         closeQuickModal();
         const quickAdd = document.getElementById('quickAddModal');
         if (quickAdd && quickAdd.classList.contains('hidden')) {
@@ -5945,8 +6590,12 @@
               <p class="text-xs sm:text-sm text-slate-700 leading-relaxed"><strong>Bản chất:</strong> ${cat.nature}</p>
               <p class="text-xs text-slate-600 mt-2 leading-relaxed"><strong>Ví dụ:</strong> ${cat.examples}</p>
             </div>
-            <div class="pt-2.5 border-t border-slate-100 text-xs font-semibold ${cat.textDark}">
-              Chiến lược: ${cat.strategy}
+            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold ${cat.textDark}">Chiến lược: ${cat.strategy}</span>
+              <button type="button" onclick="jumpToKanbanCategory('${catId}')"
+                class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 text-[11px] font-bold transition">
+                Xem Kanban →
+              </button>
             </div>
           </div>
         `;
@@ -5997,6 +6646,7 @@
       initModalBackdropDismiss();
       initDraggableFocusWidget();
       startLiveClock();
+      setInterval(tickActiveTaskTimers, 1000);
       lucide.createIcons();
 
       setTimeout(() => {

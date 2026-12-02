@@ -1095,7 +1095,7 @@ function addNewHabit(e) {
   const input = document.getElementById('newHabitInput');
   const title = input.value.trim();
   if (!title) return;
-  mindsetState.habits.push({
+  mindsetState.habits.unshift({
     id: 'h_' + Date.now(),
     title,
     principle: 'Thói quen mới',

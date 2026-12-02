@@ -330,7 +330,8 @@ function navigateFromProfileAxis(target) {
   closeProfileModal();
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
   if (target === 'focus') {
-    if (typeof openFocusWidget === 'function') openFocusWidget();
+    if (typeof switchTab === 'function') switchTab('study');
+    if (typeof showToast === 'function') showToast('Hoàn thành Checklist 60 giây ở mục Tự học để vào Deep Work!');
   } else if (typeof switchTab === 'function') {
     switchTab(target);
   }
