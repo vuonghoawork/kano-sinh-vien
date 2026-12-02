@@ -409,8 +409,8 @@ html[data-theme='pixel'] .bg-white\/95 {
 html[data-theme='pixel'].dark .bg-white,
 html[data-theme='pixel'].dark .bg-white\/95 {
   background-color: #161e35 !important;
-  border: 2.5px solid #38bdf8 !important;
-  box-shadow: 4px 4px 0px #0284c7 !important;
+  border: 2px solid #334155 !important;
+  box-shadow: 4px 4px 0px #020617 !important;
 }
 
 html[data-theme='pixel'] header,
@@ -423,7 +423,7 @@ html[data-theme='pixel'] nav.mobile-bottom-nav {
 html[data-theme='pixel'].dark header,
 html[data-theme='pixel'].dark aside,
 html[data-theme='pixel'].dark nav.mobile-bottom-nav {
-  border-color: #38bdf8 !important;
+  border-color: #334155 !important;
 }
 
 html[data-theme='pixel'] .kanban-col {
@@ -433,8 +433,8 @@ html[data-theme='pixel'] .kanban-col {
 }
 html[data-theme='pixel'].dark .kanban-col {
   background-color: #11182d !important;
-  border: 2.5px solid #475569 !important;
-  box-shadow: 4px 4px 0px #000000 !important;
+  border: 2px solid #334155 !important;
+  box-shadow: 4px 4px 0px #020617 !important;
 }
 
 html[data-theme='pixel'] .bg-blue-600 {
@@ -448,13 +448,13 @@ html[data-theme='pixel'] .bg-blue-600:active {
   box-shadow: 1px 1px 0px #0f172a !important;
 }
 html[data-theme='pixel'].dark .bg-blue-600 {
-  background-color: #22c55e !important;
-  color: #052e16 !important;
-  border-color: #bbf7d0 !important;
-  box-shadow: 3px 3px 0px #14532d !important;
+  background-color: #16a34a !important;
+  color: #f0fdf4 !important;
+  border-color: #14532d !important;
+  box-shadow: 3px 3px 0px #020617 !important;
 }
 html[data-theme='pixel'].dark .bg-blue-600 * {
-  color: #052e16 !important;
+  color: #f0fdf4 !important;
 }
 html[data-theme='pixel'] .text-blue-600,
 html[data-theme='pixel'] .text-blue-700 {
@@ -722,10 +722,10 @@ html[data-theme='brutal'] body {
   color: #09090b;
 }
 html[data-theme='brutal'].dark body {
-  background-color: #18181b;
-  background-image: radial-gradient(rgba(250, 204, 21, 0.12) 1.25px, transparent 1.25px);
+  background-color: #121215;
+  background-image: radial-gradient(rgba(161, 161, 170, 0.1) 1.25px, transparent 1.25px);
   background-size: 20px 20px;
-  color: #fafafa;
+  color: #f4f4f5;
 }
 
 html[data-theme='brutal'] .rounded-2xl {
@@ -739,9 +739,9 @@ html[data-theme='brutal'] .bg-white\/95 {
 }
 html[data-theme='brutal'].dark .bg-white,
 html[data-theme='brutal'].dark .bg-white\/95 {
-  background-color: #27272a !important;
-  border: 2.5px solid #fde047 !important;
-  box-shadow: 4px 4px 0px #fde047 !important;
+  background-color: #1c1c21 !important;
+  border: 2px solid #3f3f46 !important;
+  box-shadow: 4px 4px 0px #09090b !important;
 }
 
 html[data-theme='brutal'] .kanban-col {
@@ -750,9 +750,9 @@ html[data-theme='brutal'] .kanban-col {
   box-shadow: 5px 5px 0px #09090b !important;
 }
 html[data-theme='brutal'].dark .kanban-col {
-  background-color: #1f1f23 !important;
-  border: 2.5px solid #f472b6 !important;
-  box-shadow: 5px 5px 0px #f472b6 !important;
+  background-color: #18181c !important;
+  border: 2px solid #3f3f46 !important;
+  box-shadow: 4px 4px 0px #09090b !important;
 }
 
 html[data-theme='brutal'] .bg-blue-600 {
@@ -760,6 +760,11 @@ html[data-theme='brutal'] .bg-blue-600 {
   border: 2.5px solid #09090b !important;
   box-shadow: 3px 3px 0px #09090b !important;
   color: #ffffff !important;
+}
+html[data-theme='brutal'].dark .bg-blue-600 {
+  background-color: #db2777 !important;
+  border: 2px solid #52525b !important;
+  box-shadow: 3px 3px 0px #09090b !important;
 }
 html[data-theme='brutal'] .bg-blue-600:active {
   transform: translate(2px, 2px);
@@ -770,7 +775,8 @@ html[data-theme='brutal'] .task-card:hover {
   box-shadow: 5px 5px 0px #09090b !important;
 }
 html[data-theme='brutal'].dark .task-card:hover {
-  box-shadow: 5px 5px 0px #fde047 !important;
+  border-color: #71717a !important;
+  box-shadow: 4px 4px 0px #09090b !important;
 }
 
 /* ==========================================================================
@@ -1349,6 +1355,29 @@ html[data-time-of-day='late'] header {
 :is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .tod-pill[data-tod='late'] {
   background-color: rgba(99, 102, 241, 0.24);
   color: #c7d2fe;
+}
+
+/* Unified Kanban Column Jump Highlight (wins across ALL 12 themes, Light & Dark) */
+@keyframes kanbanBorderGlowAll {
+  0% {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--kanban-glow, #2563eb) 78%, transparent), 0 0 8px color-mix(in srgb, var(--kanban-glow, #2563eb) 28%, transparent);
+  }
+  15% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--kanban-glow, #2563eb) 88%, transparent), 0 0 14px color-mix(in srgb, var(--kanban-glow, #2563eb) 38%, transparent);
+  }
+  55% {
+    box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--kanban-glow, #2563eb) 55%, transparent), 0 0 10px color-mix(in srgb, var(--kanban-glow, #2563eb) 22%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent, 0 0 0 transparent;
+  }
+}
+
+html .kanban-col.kanban-highlight-pulse,
+html[data-theme] .kanban-col.kanban-highlight-pulse,
+html[data-theme].dark .kanban-col.kanban-highlight-pulse {
+  border-color: var(--kanban-glow, #2563eb) !important;
+  animation: kanbanBorderGlowAll 2s linear forwards !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
