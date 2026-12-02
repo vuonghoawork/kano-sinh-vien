@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kano-sv-pwa-v60';
+const CACHE_NAME = 'kano-sv-pwa-v59';
 const APP_SHELL = [
   './',
   './index.html',
@@ -45,7 +45,7 @@ self.addEventListener('fetch', (event) => {
 
   if (isSameOrigin) {
     event.respondWith(
-      fetch(event.request, { cache: 'no-cache' })
+      fetch(event.request)
         .then((response) => {
           if (response && response.status === 200) {
             const copy = response.clone();
