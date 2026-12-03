@@ -1808,7 +1808,7 @@
       <div class="flex items-center justify-between mb-4">
         <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
           <i data-lucide="calendar-plus" class="w-5 h-5 text-blue-600"></i>
-          Thêm lịch học vào Thời khóa biểu
+          <span id="timetableAddModalTitle">Thêm lịch học vào Thời khóa biểu</span>
         </h3>
         <button type="button" onclick="closeTimetableAddModal()"
           class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
@@ -4240,6 +4240,7 @@
       // Support PWA shortcut hash deep-links (#dashboard, #study, etc.)
       const hashTab = window.location.hash.replace('#', '');
       switchTab(TAB_TITLES[hashTab] ? hashTab : 'dashboard');
+      if (typeof initTimetableSyncReceiver === 'function') initTimetableSyncReceiver();
       initModalBackdropDismiss();
       initDraggableFocusWidget();
       startLiveClock();

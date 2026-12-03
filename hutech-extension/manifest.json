@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Kano Sinh Viên — Đồng bộ TKB HUTECH",
+  "version": "1.0.0",
+  "description": "Tự động đọc Thời khóa biểu từ Học vụ điện tử HUTECH và đẩy trực tiếp về ứng dụng Kano Sinh Viên.",
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://hocvudientu.hutech.edu.vn/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Kano Sinh Viên — Đồng bộ TKB HUTECH",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://hocvudientu.hutech.edu.vn/*"
+      ],
+      "js": [
+        "content-hutech.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "content-kano.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

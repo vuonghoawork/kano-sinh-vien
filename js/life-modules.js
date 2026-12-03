@@ -301,6 +301,7 @@ function getTodayTimetableClasses() {
 
 function addTimetableClass(e) {
   e.preventDefault();
+  const editId = document.getElementById('ttEditId')?.value.trim() || '';
   const subject = document.getElementById('ttSubjectInput').value.trim();
   const day = parseInt(document.getElementById('ttDaySelect').value, 10) || 2;
   const startPeriod = parseInt(document.getElementById('ttStartPeriodSelect').value, 10) || 2;
@@ -314,6 +315,28 @@ function addTimetableClass(e) {
   const room = document.getElementById('ttRoomInput').value.trim();
   const note = document.getElementById('ttNoteInput').value.trim();
   if (!subject) return;
+
+  const pTxt = startPeriod === endPeriod ? `Tiết ${startPeriod}` : `Tiết ${startPeriod}–${endPeriod}`;
+
+  if (editId) {
+    const existing = timetableState.find((c) => c.id === editId);
+    if (existing) {
+      existing.day = day;
+      existing.startPeriod = startPeriod;
+      existing.endPeriod = endPeriod;
+      existing.start = start;
+      existing.end = end;
+      existing.subject = subject;
+      existing.room = room;
+      existing.note = note;
+    }
+    saveTimetable();
+    if (typeof closeTimetableAddModal === 'function') closeTimetableAddModal();
+    renderTimetableView();
+    if (typeof triggerHaptic === 'function') triggerHaptic(10);
+    showToast(`Đã cập nhật "${subject}" (${getDayLabelVn(day)} · ${pTxt})`);
+    return;
+  }
 
   timetableState.push({
     id: 'tt_' + Date.now(),
@@ -332,8 +355,21 @@ function addTimetableClass(e) {
 
   renderTimetableView();
   if (typeof triggerHaptic === 'function') triggerHaptic(12);
-  const pTxt = startPeriod === endPeriod ? `Tiết ${startPeriod}` : `Tiết ${startPeriod}–${endPeriod}`;
   showToast(`Đã thêm "${subject}" (${getDayLabelVn(day)} · ${pTxt})`);
+}
+
+function openEditTimetableModal(id) {
+  const item = timetableState.find((c) => c.id === id);
+  const modal = document.getElementById('timetableAddModal');
+  if (!item || !modal) return;
+  renderTimetableAddFormInModal(item);
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  setTimeout(() => {
+    const inp = document.getElementById('ttSubjectInput');
+    if (inp) inp.focus();
+  }, 60);
+  lucide.createIcons();
 }
 
 function deleteTimetableClass(id) {
@@ -407,18 +443,26 @@ function syncQuickPickCombo(datalistId, selectId, items = [], labelPrefix = 'Đ�
   }
 }
 
-function renderTimetableAddFormInModal() {
+function renderTimetableAddFormInModal(editItem = null) {
   const body = document.getElementById('timetableAddModalBody');
   if (!body) return;
 
+  const isEdit = Boolean(editItem && editItem.id);
+  const titleEl = document.getElementById('timetableAddModalTitle');
+  if (titleEl) titleEl.textContent = isEdit ? 'Chỉnh sửa lịch học' : 'Thêm lịch học vào Thời khóa biểu';
+
   const todayNum = getTodayVnDayNum();
   const tomorrowNum = getTomorrowVnDayNum();
-  const preDay =
-    selectedTimetableDay === -2
+  const preDay = isEdit
+    ? Number(editItem.day) || todayNum
+    : selectedTimetableDay === -2
       ? tomorrowNum
       : selectedTimetableDay >= 2 && selectedTimetableDay <= 8
       ? selectedTimetableDay
       : todayNum;
+
+  const preStartP = isEdit ? Number(editItem.startPeriod) || 2 : 2;
+  const preEndP = isEdit ? Number(editItem.endPeriod) || preStartP : 4;
 
   const existingSubjects = [...new Set(timetableState.map((c) => (c.subject || '').trim()).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, 'vi')
@@ -428,12 +472,13 @@ function renderTimetableAddFormInModal() {
 
   body.innerHTML = `
     <form onsubmit="addTimetableClass(event)" class="space-y-3.5">
+      <input type="hidden" id="ttEditId" value="${isEdit ? escapeHtml(editItem.id) : ''}" />
       <div>
         <label for="ttSubjectInput" class="block text-xs font-semibold text-slate-700 mb-1">
           Tên môn học / lịch cố định <span class="text-red-500">*</span>
         </label>
         <div class="flex flex-col sm:flex-row gap-1.5">
-          <input type="text" id="ttSubjectInput" list="ttSubjectDatalist" required placeholder="Nhập tên môn học hoặc chọn môn đã có..."
+          <input type="text" id="ttSubjectInput" list="ttSubjectDatalist" required value="${isEdit ? escapeHtml(editItem.subject || '') : ''}" placeholder="Nhập tên môn học hoặc chọn môn đã có..."
             class="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-medium" />
           <datalist id="ttSubjectDatalist">${subjectDatalistHtml}</datalist>
           ${
@@ -466,14 +511,14 @@ function renderTimetableAddFormInModal() {
           <label for="ttStartPeriodSelect" class="block text-xs font-semibold text-slate-700 mb-1">Từ tiết</label>
           <select id="ttStartPeriodSelect" aria-label="Từ tiết" onchange="syncTimetableEndPeriod()"
             class="w-full min-h-[42px] px-2 py-2 rounded-xl border border-slate-200 text-xs font-semibold">
-            ${buildPeriodSelectOptions(2)}
+            ${buildPeriodSelectOptions(preStartP)}
           </select>
         </div>
         <div>
           <label for="ttEndPeriodSelect" class="block text-xs font-semibold text-slate-700 mb-1">Đến tiết</label>
           <select id="ttEndPeriodSelect" aria-label="Đến tiết"
             class="w-full min-h-[42px] px-2 py-2 rounded-xl border border-slate-200 text-xs font-semibold">
-            ${buildPeriodSelectOptions(4)}
+            ${buildPeriodSelectOptions(preEndP)}
           </select>
         </div>
       </div>
@@ -481,12 +526,12 @@ function renderTimetableAddFormInModal() {
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div>
           <label for="ttRoomInput" class="block text-xs font-semibold text-slate-700 mb-1">Phòng học</label>
-          <input type="text" id="ttRoomInput" placeholder="VD: P.302 - B1"
+          <input type="text" id="ttRoomInput" value="${isEdit ? escapeHtml(editItem.room || '') : ''}" placeholder="VD: P.302 - B1"
             class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
         </div>
         <div>
           <label for="ttNoteInput" class="block text-xs font-semibold text-slate-700 mb-1">Ghi chú (tùy chọn)</label>
-          <input type="text" id="ttNoteInput" placeholder="VD: Mang laptop, nộp bài..."
+          <input type="text" id="ttNoteInput" value="${isEdit ? escapeHtml(editItem.note || '') : ''}" placeholder="VD: Mang laptop, nộp bài..."
             class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
         </div>
       </div>
@@ -501,7 +546,7 @@ function renderTimetableAddFormInModal() {
           class="min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Hủy</button>
         <button type="submit"
           class="min-h-[42px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition">
-          + Thêm lịch học
+          ${isEdit ? 'Lưu thay đổi' : '+ Thêm lịch học'}
         </button>
       </div>
     </form>
@@ -609,10 +654,16 @@ function renderTimetableView() {
                           <i data-lucide="brain" class="w-3 h-3"></i> Tự học
                         </button>
                       </div>
-                      <button type="button" onclick="deleteTimetableClass('${c.id}')" title="Xóa tiết học"
-                        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                      </button>
+                      <div class="flex items-center gap-0.5">
+                        <button type="button" onclick="openEditTimetableModal('${c.id}')" title="Chỉnh sửa lịch học"
+                          class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
+                          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button type="button" onclick="deleteTimetableClass('${c.id}')" title="Xóa tiết học"
+                          class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 `;
@@ -641,23 +692,46 @@ function renderTimetableView() {
     })
     .join('');
 
+  let hutechSyncBadge = '';
+  try {
+    const rawSync = localStorage.getItem('kano_sv_timetable_sync_v1');
+    if (rawSync) {
+      const meta = JSON.parse(rawSync);
+      if (meta && meta.syncedAt) {
+        const lbl = meta.weekLabel ? ` · ${escapeHtml(meta.weekLabel)}` : '';
+        hutechSyncBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">✓ HUTECH${lbl}</span>`;
+      }
+    }
+  } catch (e) {}
+
   wrap.innerHTML = `
     <div class="space-y-4">
       <!-- Timetable Controls Header -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3.5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-              <i data-lucide="calendar-clock" class="w-4 h-4 text-blue-600"></i>
-              ${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('timetable') : 'Thời khóa biểu sinh viên trong tuần')}
-            </h3>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="calendar-clock" class="w-4 h-4 text-blue-600"></i>
+                ${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('timetable') : 'Thời khóa biểu sinh viên trong tuần')}
+              </h3>
+              ${hutechSyncBadge}
+            </div>
             <p class="text-xs text-slate-500 mt-0.5">Tự động đánh dấu tiết đang học &amp; đồng bộ 1 chạm sang Kanban hoặc Tự học.</p>
           </div>
-          <button type="button" onclick="openTimetableAddModal()"
-            class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 self-start sm:self-auto shrink-0 transition">
-            <i data-lucide="plus" class="w-4 h-4"></i>
-            <span>Thêm lịch học</span>
-          </button>
+          <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            <button type="button" onclick="openHutechTimetablePortal()"
+              title="Mở Học vụ điện tử HUTECH để đồng bộ TKB qua Extension"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>Đồng bộ HUTECH</span>
+            </button>
+            <button type="button" onclick="openTimetableAddModal()"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>Thêm lịch học</span>
+            </button>
+          </div>
         </div>
 
         <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-slate-100 pb-0.5">${dayPillsHtml}</div>
@@ -671,6 +745,115 @@ function renderTimetableView() {
   `;
 
   lucide.createIcons();
+}
+
+const TIMETABLE_SYNC_META_KEY = 'kano_sv_timetable_sync_v1';
+let timetableSyncListenerBound = false;
+
+function openHutechTimetablePortal() {
+  window.open('https://hocvudientu.hutech.edu.vn/sinh-vien/thoi-khoa-bieu', '_blank', 'noopener');
+  if (typeof showToast === 'function') {
+    showToast('Mở trang TKB HUTECH — bấm nút "Đồng bộ TKB → Kano" ở góc phải (cài Extension trong thư mục hutech-extension).');
+  }
+}
+
+function decodeTimetableBase64Url(b64url) {
+  const b64 = String(b64url || '').replace(/-/g, '+').replace(/_/g, '/');
+  const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+  const bin = atob(b64 + pad);
+  const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+  const json = new TextDecoder().decode(bytes);
+  return JSON.parse(json);
+}
+
+function importTimetableFromHutechPayload(payload) {
+  if (!payload || !Array.isArray(payload.items) || payload.items.length === 0) return false;
+
+  const baseId = Date.now();
+  const normalized = [];
+
+  payload.items.forEach((raw, idx) => {
+    const subject = String(raw.subject || '').trim();
+    const day = parseInt(raw.day, 10);
+    const startPeriod = Math.max(1, Math.min(15, parseInt(raw.startPeriod, 10) || 2));
+    const endPeriod = Math.max(startPeriod, Math.min(15, parseInt(raw.endPeriod, 10) || startPeriod));
+    if (!subject || !(day >= 2 && day <= 8)) return;
+
+    const spMeta = getPeriodMeta(startPeriod) || TIMETABLE_PERIODS[1];
+    const epMeta = getPeriodMeta(endPeriod) || spMeta;
+
+    normalized.push({
+      id: `tt_hutech_${baseId}_${idx}`,
+      day,
+      startPeriod,
+      endPeriod,
+      start: spMeta.start,
+      end: epMeta.end,
+      subject,
+      room: String(raw.room || '').trim(),
+      note: String(raw.note || '').trim(),
+    });
+  });
+
+  if (normalized.length === 0) return false;
+
+  timetableState = normalized;
+  saveTimetable();
+
+  try {
+    localStorage.setItem(
+      TIMETABLE_SYNC_META_KEY,
+      JSON.stringify({
+        source: payload.source || 'hutech-extension',
+        syncedAt: payload.syncedAt || new Date().toISOString(),
+        weekLabel: payload.weekLabel || '',
+        weekStart: payload.weekStart || '',
+        count: normalized.length,
+      })
+    );
+  } catch (e) {}
+
+  if (typeof switchTab === 'function') {
+    switchTab('timetable');
+  } else {
+    renderTimetableView();
+  }
+  if (typeof triggerHaptic === 'function') triggerHaptic(15);
+  if (typeof showToast === 'function') {
+    const wk = payload.weekLabel ? ` (${payload.weekLabel})` : '';
+    showToast(`Đã đồng bộ ${normalized.length} ca học từ HUTECH${wk}!`);
+  }
+  return true;
+}
+
+function checkTimetableHashImport() {
+  const hash = window.location.hash || '';
+  if (!hash.startsWith('#import-tkb=')) return;
+  try {
+    const encoded = hash.slice('#import-tkb='.length);
+    const payload = decodeTimetableBase64Url(encoded);
+    importTimetableFromHutechPayload(payload);
+  } catch (err) {
+    if (typeof showToast === 'function') showToast('Không đọc được dữ liệu TKB từ đường dẫn đồng bộ.');
+  } finally {
+    try {
+      history.replaceState(null, '', window.location.pathname + window.location.search + '#timetable');
+    } catch (e) {
+      window.location.hash = '#timetable';
+    }
+  }
+}
+
+function initTimetableSyncReceiver() {
+  if (!timetableSyncListenerBound) {
+    timetableSyncListenerBound = true;
+    window.addEventListener('message', (event) => {
+      if (!event || !event.data || event.data.type !== 'KANO_IMPORT_TIMETABLE') return;
+      importTimetableFromHutechPayload(event.data.payload);
+    });
+    window.addEventListener('hashchange', checkTimetableHashImport);
+  }
+  checkTimetableHashImport();
 }
 
 function saveHealth() {

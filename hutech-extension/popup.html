@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Kano Sinh Viên — Đồng bộ TKB HUTECH</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      width: 310px;
+      margin: 0;
+      padding: 14px;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #1e293b;
+    }
+    p {
+      margin: 0;
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.45;
+    }
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 5px;
+    }
+    input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .btn {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: none;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+    .btn:hover { filter: brightness(1.06); }
+    .btn-primary { background: #2563eb; color: #ffffff; }
+    .btn-soft { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; margin-top: 6px; }
+    .meta {
+      font-size: 11px;
+      color: #047857;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-weight: 600;
+    }
+    .saved {
+      font-size: 11px;
+      color: #059669;
+      font-weight: 700;
+      margin-top: 6px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>📅 Kano — Đồng bộ TKB HUTECH</h1>
+    <p>Mở trang Thời khóa biểu HUTECH và bấm nút <strong>Đồng bộ TKB → Kano</strong> ở góc phải màn hình.</p>
+  </div>
+
+  <div class="card">
+    <label for="kanoUrlInput">Địa chỉ ứng dụng Kano Sinh Viên</label>
+    <input type="url" id="kanoUrlInput" placeholder="http://localhost:5173" />
+    <button type="button" id="saveUrlBtn" class="btn btn-primary">Lưu địa chỉ</button>
+    <div id="savedMsg" class="saved">✓ Đã lưu địa chỉ Kano!</div>
+  </div>
+
+  <div id="lastSyncBox" class="meta" style="display:none; margin-bottom: 10px;"></div>
+
+  <button type="button" id="openHutechBtn" class="btn btn-soft">Mở trang TKB HUTECH →</button>
+  <button type="button" id="openKanoBtn" class="btn btn-soft">Mở ứng dụng Kano Sinh Viên →</button>
+
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -598,12 +598,68 @@ function closeDailyLogAddModal() {
 }
 
 function applyDailyLogPreset(name, cat) {
+  const recordType = document.getElementById('dailyLogRecordType')?.value || 'actual';
+  const editId = document.getElementById('dailyLogEditId')?.value || '';
+
+  // In Actual mode (not editing), 1-tap preset immediately starts the activity just like Plan quick-pick
+  if (recordType === 'actual' && !editId) {
+    startActualActivityQuick(name, cat || 'study');
+    return;
+  }
+
   const nameEl = document.getElementById('dailyLogNameInput');
   const catEl = document.getElementById('dailyLogCatSelect');
   if (catEl && cat) catEl.value = cat;
   syncDailyLogQuickPick();
   if (nameEl) nameEl.value = name;
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
+}
+
+function startActualActivityQuick(name, category = 'study', planId = null) {
+  const cleanName = String(name || '').trim();
+  if (!cleanName) return;
+
+  const now = new Date();
+  const startMs = now.getTime();
+  const startTime = formatDateToHHMM(now);
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+
+  const finishedNames = [];
+  dailyLogEntries.forEach((entry) => {
+    if (isDailyLogActive(entry)) {
+      finishDailyLogEntry(entry.id, startMs, true);
+      finishedNames.push(entry.name);
+    }
+  });
+
+  dailyLogEntries.unshift({
+    id: 'dl_' + startMs,
+    date: dateStr,
+    startTime,
+    startMs,
+    endTime: null,
+    endMs: null,
+    seconds: 0,
+    minutes: 0,
+    time: formatHHMMToAmPm(startTime),
+    name: cleanName,
+    category: DAILY_LOG_CATEGORIES[category] ? category : 'study',
+    ...(planId ? { planId } : {}),
+  });
+
+  saveDailyLogs();
+  closeDailyLogAddModal();
+  dailyLogListTab = 'actual';
+  renderDailyLogView();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+  if (typeof triggerHaptic === 'function') triggerHaptic(12);
+  if (typeof showToast === 'function') {
+    showToast(
+      finishedNames.length > 0
+        ? `Đã chốt "${finishedNames[0]}" và bắt đầu "${cleanName}"`
+        : `Đang ghi nhận "${cleanName}" từ ${formatHHMMToAmPm(startTime)}`
+    );
+  }
 }
 
 function finishDailyLogEntry(id, finishMs = Date.now(), silent = false) {
@@ -630,48 +686,7 @@ function finishDailyLogEntry(id, finishMs = Date.now(), silent = false) {
 function startActivityFromPlan(planId) {
   const plan = dailyLogPlans.find((p) => p.id === planId);
   if (!plan) return;
-
-  const now = new Date();
-  const startMs = now.getTime();
-  const startTime = formatDateToHHMM(now);
-  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
-
-  const finishedNames = [];
-  dailyLogEntries.forEach((entry) => {
-    if (isDailyLogActive(entry)) {
-      finishDailyLogEntry(entry.id, startMs, true);
-      finishedNames.push(entry.name);
-    }
-  });
-
-  dailyLogEntries.unshift({
-    id: 'dl_' + startMs,
-    date: dateStr,
-    startTime,
-    startMs,
-    endTime: null,
-    endMs: null,
-    seconds: 0,
-    minutes: 0,
-    time: formatHHMMToAmPm(startTime),
-    name: plan.name,
-    category: plan.category || 'study',
-    planId: plan.id,
-  });
-
-  saveDailyLogs();
-  closeDailyLogAddModal();
-  dailyLogListTab = 'actual';
-  renderDailyLogView();
-  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
-  if (typeof triggerHaptic === 'function') triggerHaptic(12);
-  if (typeof showToast === 'function') {
-    showToast(
-      finishedNames.length > 0
-        ? `Đã chốt "${finishedNames[0]}" và bắt đầu theo kế hoạch "${plan.name}"`
-        : `Đang thực hiện theo kế hoạch "${plan.name}"`
-    );
-  }
+  startActualActivityQuick(plan.name, plan.category || 'study', plan.id);
 }
 
 function addDailyLogEntry(e) {
