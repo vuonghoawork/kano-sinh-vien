@@ -1256,8 +1256,8 @@ function renderKanbanBoard() {
 
     const hasMoreThanFour = colTasks.length > 4;
     const listWrapClass = hasMoreThanFour
-      ? 'study-scroll space-y-2.5 max-h-[545px] lg:max-h-[375px] overflow-y-auto pr-1'
-      : 'space-y-2.5';
+      ? 'study-scroll vp-scroll-main space-y-2.5 max-h-[545px] overflow-y-auto pr-1'
+      : 'study-scroll vp-scroll-main space-y-2.5';
     const scrollHintHtml = hasMoreThanFour
       ? `<div class="text-center text-[11px] font-medium text-slate-400 -mt-1">Cuộn xuống để xem thêm ${colTasks.length - 4} nhiệm vụ</div>`
       : '';

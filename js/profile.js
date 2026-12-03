@@ -896,27 +896,27 @@ function renderProfileModal() {
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
           <div class="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200/70">
-            <div class="text-[10px] font-bold text-blue-700">Học tập</div>
+            <div class="text-[10px] font-bold text-blue-700 truncate">${typeof getThemeDailyMetricLabel === 'function' ? getThemeDailyMetricLabel('study') : 'Học tập'}</div>
             <div class="text-sm font-extrabold text-slate-900 mt-0.5">${formatDurationMinutes(studyMins)}</div>
           </div>
           <div class="p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200/70">
-            <div class="text-[10px] font-bold text-indigo-700">Mức tập trung</div>
+            <div class="text-[10px] font-bold text-indigo-700 truncate">${typeof getThemeDailyMetricLabel === 'function' ? getThemeDailyMetricLabel('focus') : 'Mức tập trung'}</div>
             <div class="text-sm font-extrabold text-slate-900 mt-0.5">${focusPct}%</div>
           </div>
           <div class="p-2.5 rounded-xl bg-cyan-50/70 border border-blue-200/70">
-            <div class="text-[10px] font-bold text-blue-700">Uống nước</div>
+            <div class="text-[10px] font-bold text-blue-700 truncate">${typeof getThemeDailyMetricLabel === 'function' ? getThemeDailyMetricLabel('water') : 'Uống nước'}</div>
             <div class="text-sm font-extrabold text-slate-900 mt-0.5">${waterC}/${waterG} ly</div>
           </div>
           <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
-            <div class="text-[10px] font-bold text-amber-800">Giấc ngủ</div>
+            <div class="text-[10px] font-bold text-amber-800 truncate">${typeof getThemeDailyMetricLabel === 'function' ? getThemeDailyMetricLabel('sleep') : 'Giấc ngủ'}</div>
             <div class="text-sm font-extrabold text-slate-900 mt-0.5">${sleepH}h ${sleepH >= 7 ? '✓' : '⚠'}</div>
           </div>
           <div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
-            <div class="text-[10px] font-bold text-emerald-700">Vận động</div>
+            <div class="text-[10px] font-bold text-emerald-700 truncate">${typeof getThemeDailyMetricLabel === 'function' ? getThemeDailyMetricLabel('exercise') : 'Vận động'}</div>
             <div class="text-sm font-extrabold text-slate-900 mt-0.5">${exM}/${exG}p</div>
           </div>
           <div class="p-2.5 rounded-xl bg-slate-100 border border-slate-200/80">
-            <div class="text-[10px] font-bold text-slate-600">Dùng app</div>
+            <div class="text-[10px] font-bold text-slate-600 truncate">${typeof getThemeDailyMetricLabel === 'function' ? getThemeDailyMetricLabel('app') : 'Dùng app'}</div>
             <div class="text-sm font-extrabold text-slate-900 mt-0.5">${formatDurationMinutes(appMins)}</div>
           </div>
         </div>

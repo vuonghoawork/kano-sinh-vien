@@ -1032,6 +1032,29 @@ const THEME_MODULE_TEXTS = {
   },
 };
 
+const THEME_DAILY_METRICS_LABELS = {
+  default: { study: 'Học tập', focus: 'Mức tập trung', water: 'Uống nước', sleep: 'Giấc ngủ', exercise: 'Vận động', app: 'Dùng app' },
+  minimal: { study: 'Tự học', focus: 'Tập trung', water: 'Nước uống', sleep: 'Giấc ngủ', exercise: 'Vận động', app: 'Thời gian dùng' },
+  glass: { study: 'Giờ học Flow', focus: 'Độ tập trung', water: 'Cấp nước', sleep: 'Phục hồi ngủ', exercise: 'Vận động', app: 'Phiên dùng app' },
+  clay: { study: 'Học tập', focus: 'Tập trung', water: 'Uống nước', sleep: 'Giấc ngủ', exercise: 'Thể dục', app: 'Dùng app' },
+  pixel: { study: 'STUDY EXP', focus: 'FOCUS %', water: 'H2O MANA', sleep: 'REST HP', exercise: 'STAMINA', app: 'PLAYTIME' },
+  wuxia: { study: 'Tu Luyện', focus: 'Định Lực', water: 'Linh Tuyền', sleep: 'Tọa Thiền', exercise: 'Luyện Thể', app: 'Tại Tông Môn' },
+  retro: { study: 'Học tập', focus: 'Tập trung', water: 'Nước uống', sleep: 'Giấc ngủ', exercise: 'Thể lực', app: 'Thời lượng' },
+  lofi: { study: 'Giờ học chill', focus: 'Deep Flow', water: 'Nước lọc', sleep: 'Giấc ngủ', exercise: 'Vận động', app: 'Ở góc học' },
+  brutal: { study: 'STUDY HRS', focus: 'FOCUS %', water: 'WATER', sleep: 'SLEEP', exercise: 'WORKOUT', app: 'ACTIVE TIME' },
+  bento: { study: 'Học tập', focus: 'Tập trung', water: 'Uống nước', sleep: 'Giấc ngủ', exercise: 'Vận động', app: 'Dùng app' },
+  skeuo: { study: 'Giờ học', focus: 'Tập trung', water: 'Uống nước', sleep: 'Giấc ngủ', exercise: 'Rèn thể chất', app: 'Mở sổ tay' },
+  cyber: { study: 'STUDY LOG', focus: 'SYNC %', water: 'HYDRATION', sleep: 'SLEEP CYCLE', exercise: 'WORKOUT', app: 'UPTIME' },
+};
+
+function getThemeDailyMetricLabel(key) {
+  const pack = getCurrentThemePack();
+  if (themePrefs.roleplayLabels && THEME_DAILY_METRICS_LABELS[pack.id] && THEME_DAILY_METRICS_LABELS[pack.id][key]) {
+    return THEME_DAILY_METRICS_LABELS[pack.id][key];
+  }
+  return (THEME_DAILY_METRICS_LABELS.default && THEME_DAILY_METRICS_LABELS.default[key]) || key;
+}
+
 function getThemeModuleText(field) {
   const pack = getCurrentThemePack();
   if (themePrefs.roleplayLabels && THEME_MODULE_TEXTS[pack.id] && THEME_MODULE_TEXTS[pack.id][field]) {

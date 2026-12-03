@@ -635,7 +635,7 @@ function renderTimetableView() {
             </div>
             <span class="text-xs font-bold text-slate-500">${items.length} ca</span>
           </div>
-          <div class="space-y-2">${cards}</div>
+          <div class="study-scroll vp-scroll-main space-y-2">${cards}</div>
         </div>
       `;
     })
@@ -1094,7 +1094,7 @@ function renderFinanceTab() {
             <span>Ghi Thu / Chi</span>
           </button>
         </div>
-        <div class="study-scroll space-y-2.5 max-h-[420px] overflow-y-auto pr-1">${txRows}</div>
+        <div class="study-scroll space-y-2.5 max-h-[324px] overflow-y-auto pr-1">${txRows}</div>
       </div>
     </div>
   `;
@@ -1218,8 +1218,8 @@ function renderMindsetModule() {
 
   el.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
-        <div class="flex items-center justify-between gap-2">
+      <div class="vp-card-primary lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
+        <div class="flex items-center justify-between gap-2 shrink-0">
           <div>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 mb-1">
               ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('mindsetBadge') : 'Phân hệ 5 · Phẩm chất & Kỷ luật')}
@@ -1244,15 +1244,15 @@ function renderMindsetModule() {
           </div>
         </div>
 
-        <div class="space-y-2">${habitsHtml}</div>
+        <div class="study-scroll vp-scroll-fill vp-scroll-main space-y-2">${habitsHtml}</div>
       </div>
 
-      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
-        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+      <div class="vp-card-primary lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2 shrink-0">
           <i data-lucide="feather" class="w-4 h-4 text-blue-600"></i>
           Phản tư 2 phút cuối ngày
         </h3>
-        <form onsubmit="saveDailyReflection(event)" class="space-y-2.5">
+        <form onsubmit="saveDailyReflection(event)" class="space-y-2.5 shrink-0">
           <input type="text" id="reflectWinInput" placeholder="1 việc làm tốt nhất hôm nay..."
             class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
           <input type="text" id="reflectImproveInput" placeholder="1 điều nhỏ cần cải thiện ngày mai..."
@@ -1261,7 +1261,7 @@ function renderMindsetModule() {
             Lưu phản tư (+10 điểm)
           </button>
         </form>
-        <div class="space-y-2 pt-1">${reflHtml}</div>
+        <div class="study-scroll vp-scroll-fill space-y-2 pt-1">${reflHtml}</div>
       </div>
     </div>
   `;

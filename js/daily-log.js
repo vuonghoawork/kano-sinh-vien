@@ -1,13 +1,18 @@
 // ============================================================================
-// KANO SINH VIÊN — NHẬT KÝ SINH HOẠT TRONG NGÀY (REALTIME START-TIME + PIE CHART)
+// KANO SINH VIÊN — NHẬT KÝ SINH HOẠT 24H (DUAL-RING: KẾ HOẠCH vs THỰC TẾ)
+// - Vòng ngoài: Hoạt động thực tế (tự tính giờ từ lúc bấm bắt đầu, tăng cung realtime)
+// - Vòng trong: Hoạt động kế hoạch (khung giờ dự kiến trong ngày)
+// - Tự động đo % hoàn thành theo thời gian kế hoạch
 // ============================================================================
 
 const DAILY_LOG_KEY = 'kano_sv_daily_log_v1';
+const DAILY_PLAN_KEY = 'kano_sv_daily_plan_v1';
 
 const DAILY_LOG_CATEGORIES = {
   study: {
     label: 'Học tập & Công việc',
     color: '#2563eb',
+    planColor: 'rgba(37, 99, 235, 0.45)',
     badge: 'bg-blue-100 text-blue-800',
     soft: 'bg-blue-50 border-blue-200/80',
     defaults: ['Học bài / Làm bài tập', 'Lên lớp nghe giảng', 'Tự học ngoại ngữ', 'Làm đồ án nhóm'],
@@ -15,6 +20,7 @@ const DAILY_LOG_CATEGORIES = {
   health: {
     label: 'Ngủ & Thể chất',
     color: '#10b981',
+    planColor: 'rgba(16, 185, 129, 0.45)',
     badge: 'bg-emerald-100 text-emerald-800',
     soft: 'bg-emerald-50 border-emerald-200/80',
     defaults: ['Ngủ / Nghỉ trưa', 'Thể dục / Đi bộ', 'Chạy bộ / Tập gym'],
@@ -22,6 +28,7 @@ const DAILY_LOG_CATEGORIES = {
   life: {
     label: 'Ăn uống & Sinh hoạt',
     color: '#f59e0b',
+    planColor: 'rgba(245, 158, 11, 0.45)',
     badge: 'bg-amber-100 text-amber-800',
     soft: 'bg-amber-50 border-amber-200/80',
     defaults: ['Ăn sáng', 'Ăn trưa', 'Ăn tối', 'Vệ sinh cá nhân / Dọn phòng'],
@@ -29,6 +36,7 @@ const DAILY_LOG_CATEGORIES = {
   leisure: {
     label: 'Giải trí & Nghỉ ngơi',
     color: '#a855f7',
+    planColor: 'rgba(168, 85, 247, 0.45)',
     badge: 'bg-purple-100 text-purple-800',
     soft: 'bg-purple-50 border-purple-200/80',
     defaults: ['Giải trí / Lướt mạng', 'Xem phim / Nghe nhạc', 'Gặp gỡ bạn bè'],
@@ -36,6 +44,7 @@ const DAILY_LOG_CATEGORIES = {
   other: {
     label: 'Di chuyển & Khác',
     color: '#64748b',
+    planColor: 'rgba(100, 116, 139, 0.45)',
     badge: 'bg-slate-200 text-slate-700',
     soft: 'bg-slate-50 border-slate-200/80',
     defaults: ['Di chuyển', 'Việc cá nhân / Giấy tờ', 'Làm thêm'],
@@ -43,9 +52,12 @@ const DAILY_LOG_CATEGORIES = {
 };
 
 let dailyLogEntries = [];
+let dailyLogPlans = [];
 let dailyLogSelectedDate = '';
+let dailyLogListTab = 'actual'; // 'actual' | 'plan'
 let dailyLogPieChart = null;
-let dailyLogChartSegments = [];
+let dailyLogChartActualSegments = [];
+let dailyLogChartPlanSegments = [];
 let dailyLogHighlightedCat = null;
 let dailyLogLiveInterval = null;
 
@@ -73,20 +85,21 @@ function formatHHMMToAmPm(hhmm) {
   return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${suffix}`;
 }
 
-function buildTimestampFromDateAndHHMM(dateStr, hhmm) {
+function getDayStartTimestamp(dateStr) {
   const parts = (dateStr || getDailyLogTodayStr()).split('-').map((n) => parseInt(n, 10));
-  const [hh, mm] = (hhmm || '00:00').split(':').map((n) => parseInt(n, 10));
-  const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1, hh || 0, mm || 0, 0, 0);
-  const now = new Date();
-  // If user starts right now (same day, hour, minute), anchor to exact Date.now() so live timer starts from 0s
-  if (
-    dateStr === getDailyLogTodayStr() &&
-    d.getHours() === now.getHours() &&
-    d.getMinutes() === now.getMinutes()
-  ) {
-    return now.getTime();
-  }
-  return d.getTime();
+  return new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1, 0, 0, 0, 0).getTime();
+}
+
+function hhmmToMsOnDate(dateStr, hhmm) {
+  const [hh, mm] = (hhmm || '00:00').split(':').map((n) => parseInt(n, 10) || 0);
+  return getDayStartTimestamp(dateStr) + (hh * 3600 + mm * 60) * 1000;
+}
+
+function formatClockSecToAmPm(secOfDay) {
+  const clamped = Math.max(0, Math.min(86399, Math.round(secOfDay)));
+  const hh = Math.floor(clamped / 3600);
+  const mm = Math.floor((clamped % 3600) / 60);
+  return formatHHMMToAmPm(`${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
 }
 
 function isDailyLogActive(item) {
@@ -99,6 +112,9 @@ function getDailyLogElapsedSeconds(item, nowMs = Date.now()) {
     return Math.max(1, Math.floor((nowMs - item.startMs) / 1000));
   }
   if (typeof item.seconds === 'number' && item.seconds > 0) return item.seconds;
+  if (item.startMs && item.endMs && item.endMs > item.startMs) {
+    return Math.max(1, Math.floor((item.endMs - item.startMs) / 1000));
+  }
   return Math.max(60, Math.round((Number(item.minutes) || 0) * 60));
 }
 
@@ -117,10 +133,6 @@ function formatDurationSeconds(totalSec, includeSeconds = false) {
   return s > 0 ? `${s}s` : '0p';
 }
 
-function formatMinutesCompact(mins) {
-  return formatDurationSeconds(Math.round((Number(mins) || 0) * 60), false);
-}
-
 function loadDailyLogs() {
   try {
     const raw = localStorage.getItem(DAILY_LOG_KEY);
@@ -129,13 +141,22 @@ function loadDailyLogs() {
   } catch (e) {
     dailyLogEntries = [];
   }
+  try {
+    const rawP = localStorage.getItem(DAILY_PLAN_KEY);
+    const parsedP = rawP ? JSON.parse(rawP) : [];
+    dailyLogPlans = Array.isArray(parsedP) ? parsedP : [];
+  } catch (e) {
+    dailyLogPlans = [];
+  }
   if (!dailyLogSelectedDate) dailyLogSelectedDate = getDailyLogTodayStr();
 }
 
 function saveDailyLogs() {
-  try {
-    localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(dailyLogEntries));
-  } catch (e) {}
+  try { localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(dailyLogEntries)); } catch (e) {}
+}
+
+function saveDailyPlans() {
+  try { localStorage.setItem(DAILY_PLAN_KEY, JSON.stringify(dailyLogPlans)); } catch (e) {}
 }
 
 function setDailyLogDate(dateStr) {
@@ -143,13 +164,65 @@ function setDailyLogDate(dateStr) {
   renderDailyLogView();
 }
 
+function setDailyLogListTab(tab) {
+  dailyLogListTab = tab === 'plan' ? 'plan' : 'actual';
+  renderDailyLogView();
+}
+
+// ============================================================================
+// PLAN COMPLETION / ADHERENCE CALCULATION (% HOÀN THÀNH THEO KẾ HOẠCH)
+// ============================================================================
+function computeDailyPlanAdherence(dayPlans, dayActuals, nowMs = Date.now()) {
+  const totalPlanSec = dayPlans.reduce((s, p) => s + getDailyLogElapsedSeconds(p, nowMs), 0);
+  if (totalPlanSec <= 0) {
+    return { totalPlanSec: 0, matchedSec: 0, pct: 0, byPlanId: new Map() };
+  }
+
+  // Group total actual seconds by normalized activity name
+  const actualPoolByName = new Map();
+  dayActuals.forEach((a) => {
+    const k = String(a.name || '').trim().toLowerCase();
+    actualPoolByName.set(k, (actualPoolByName.get(k) || 0) + getDailyLogElapsedSeconds(a, nowMs));
+  });
+
+  // Match each plan item against actual pool of the same name (capped at each plan's duration)
+  let matchedSec = 0;
+  const byPlanId = new Map();
+  const remainingPool = new Map(actualPoolByName);
+
+  dayPlans.forEach((p) => {
+    const planSec = getDailyLogElapsedSeconds(p, nowMs);
+    const k = String(p.name || '').trim().toLowerCase();
+    const avail = remainingPool.get(k) || 0;
+    const used = Math.min(planSec, avail);
+    remainingPool.set(k, Math.max(0, avail - used));
+    matchedSec += used;
+    byPlanId.set(p.id, {
+      doneSec: used,
+      planSec,
+      pct: planSec > 0 ? Math.min(100, Math.round((used / planSec) * 100)) : 0,
+    });
+  });
+
+  const pct = Math.min(100, Math.round((matchedSec / totalPlanSec) * 100));
+  return { totalPlanSec, matchedSec, pct, byPlanId };
+}
+
+// ============================================================================
+// MODAL: UNIFIED ACTUAL + PLAN + EDIT (WITH CONTEXTUAL PLAN SUGGESTIONS)
+// ============================================================================
 function getDailyLogGroupSuggestionList(cat) {
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  const plannedNames = dailyLogPlans
+    .filter((p) => p.date === dateStr)
+    .map((p) => String(p.name || '').trim())
+    .filter(Boolean);
   const existing = dailyLogEntries
     .filter((item) => item.category === cat)
     .map((item) => String(item.name || '').trim())
     .filter(Boolean);
   const meta = DAILY_LOG_CATEGORIES[cat] || DAILY_LOG_CATEGORIES.other;
-  return [...new Set([...existing, ...(meta.defaults || [])])];
+  return [...new Set([...plannedNames, ...existing, ...(meta.defaults || [])])];
 }
 
 function syncDailyLogQuickPick() {
@@ -160,28 +233,300 @@ function syncDailyLogQuickPick() {
   }
 }
 
-function setDailyLogModalMode(isEdit) {
-  const titleEl = document.getElementById('dailyLogModalTitle');
-  const submitLabel = document.getElementById('dailyLogSubmitLabel');
-  const presetsWrap = document.getElementById('dailyLogPresetsWrap');
-  const editTimeRow = document.getElementById('dailyLogEditTimeRow');
-  const hintText = document.getElementById('dailyLogHintText');
+function renderContextualPlanPickers() {
+  const wrap = document.getElementById('dailyLogPlanPickWrap');
+  const list = document.getElementById('dailyLogPlanPickList');
+  if (!wrap || !list) return;
 
-  if (titleEl) titleEl.textContent = isEdit ? 'Chỉnh sửa hoạt động' : 'Ghi nhận hoạt động trong ngày';
-  if (submitLabel) submitLabel.textContent = isEdit ? 'Lưu thay đổi' : 'Bắt đầu hoạt động';
-  if (presetsWrap) presetsWrap.classList.toggle('hidden', isEdit);
-  if (editTimeRow) editTimeRow.classList.toggle('hidden', !isEdit);
-  if (hintText) hintText.classList.toggle('hidden', isEdit);
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  const recordType = document.getElementById('dailyLogRecordType')?.value || 'actual';
+  const editId = document.getElementById('dailyLogEditId')?.value || '';
+  const dayPlans = dailyLogPlans
+    .filter((p) => p.date === dateStr)
+    .sort((a, b) => (a.startMs || 0) - (b.startMs || 0));
+
+  if (recordType !== 'actual' || editId || dayPlans.length === 0) {
+    wrap.classList.add('hidden');
+    return;
+  }
+
+  const nowMs = Date.now();
+  let nearestIdx = 0;
+  let bestDist = Infinity;
+
+  dayPlans.forEach((p, idx) => {
+    const start = p.startMs || 0;
+    const end = p.endMs || start;
+    if (nowMs >= start && nowMs <= end) {
+      nearestIdx = idx;
+      bestDist = 0;
+    } else if (bestDist > 0) {
+      const dist = Math.min(Math.abs(nowMs - start), Math.abs(nowMs - end));
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearestIdx = idx;
+      }
+    }
+  });
+
+  list.innerHTML = dayPlans
+    .map((p, idx) => {
+      const inWindow = p.startMs && p.endMs && nowMs >= p.startMs && nowMs <= p.endMs;
+      const isNearest = idx === nearestIdx;
+      const range = `${formatHHMMToAmPm(p.startTime)} – ${formatHHMMToAmPm(p.endTime)}`;
+      const catMeta = DAILY_LOG_CATEGORIES[p.category] || DAILY_LOG_CATEGORIES.other;
+      return `
+        <button type="button" data-plan-pick-idx="${idx}"
+          onclick="startActivityFromPlan('${p.id}')"
+          class="w-full h-[38px] px-2.5 rounded-lg text-xs font-bold transition flex items-center justify-between gap-2 ${
+            inWindow
+              ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
+              : isNearest
+                ? 'bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-400'
+                : 'bg-white hover:bg-indigo-100 text-slate-800 border border-indigo-200/70'
+          }">
+          <span class="flex items-center gap-2 min-w-0">
+            <span class="w-2 h-2 rounded-full shrink-0 ${inWindow ? 'bg-emerald-300 animate-pulse' : ''}" style="${inWindow ? '' : `background-color:${catMeta.color}`}"></span>
+            <span class="truncate">${escapeHtml(p.name)}</span>
+          </span>
+          <span class="flex items-center gap-1.5 shrink-0 text-[10px] font-semibold ${inWindow ? 'text-indigo-100' : 'text-slate-500'} tabular-nums">
+            <span>${range}</span>
+            <i data-lucide="play" class="w-3 h-3 ${inWindow ? 'text-white' : 'text-blue-600'}"></i>
+          </span>
+        </button>
+      `;
+    })
+    .join('');
+
+  wrap.classList.remove('hidden');
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+
+  // Auto-scroll to center the 3 main plans with half-item peek above AND below (~4.0 visible rows)
+  requestAnimationFrame(() => {
+    const itemHeight = 38;
+    const itemPitch = 44; // 38px height + 6px gap (space-y-1.5)
+    const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight);
+    if (maxScroll > 0) {
+      const targetCenter = nearestIdx * itemPitch + itemHeight / 2;
+      const desiredTop = Math.round(targetCenter - list.clientHeight / 2);
+      list.scrollTop = Math.max(0, Math.min(maxScroll, desiredTop));
+    } else {
+      list.scrollTop = 0;
+    }
+  });
 }
 
-function openDailyLogAddModal() {
+function syncDailyLogEndHint() {
+  const endEl = document.getElementById('dailyLogEditEndInput');
+  const hintEl = document.getElementById('dailyLogEditEndHint');
+  const type = document.getElementById('dailyLogRecordType')?.value || 'actual';
+  if (!endEl || !hintEl) return;
+  const hide = type === 'plan' || Boolean(endEl.value && endEl.value.trim());
+  hintEl.classList.toggle('hidden', hide);
+}
+
+function setDailyLogPlanDuration(mins) {
+  const startEl = document.getElementById('dailyLogEditStartInput');
+  const endEl = document.getElementById('dailyLogEditEndInput');
+  if (!startEl || !endEl) return;
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  const baseMs = startEl.value ? hhmmToMsOnDate(dateStr, startEl.value) : Date.now();
+  const endDate = new Date(Math.min(getDayStartTimestamp(dateStr) + 86340000, baseMs + mins * 60000));
+  endEl.value = formatDateToHHMM(endDate);
+  syncDailyLogEndHint();
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+}
+
+function setDailyLogPlanAllDay() {
+  const startEl = document.getElementById('dailyLogEditStartInput');
+  const endEl = document.getElementById('dailyLogEditEndInput');
+  if (startEl) startEl.value = '00:00';
+  if (endEl) endEl.value = '23:59';
+  syncDailyLogEndHint();
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+}
+
+const FULL_DAY_PLAN_TEMPLATE = [
+  { start: '00:00', end: '06:30', name: 'Ngủ đêm phục hồi', category: 'health' },
+  { start: '06:30', end: '07:30', name: 'Vệ sinh & Ăn sáng', category: 'life' },
+  { start: '07:30', end: '11:30', name: 'Học trên lớp / Tự học sáng', category: 'study' },
+  { start: '11:30', end: '13:30', name: 'Ăn trưa & Nghỉ trưa', category: 'life' },
+  { start: '13:30', end: '17:00', name: 'Học bài / Làm bài tập chiều', category: 'study' },
+  { start: '17:00', end: '18:00', name: 'Thể dục / Đi bộ', category: 'health' },
+  { start: '18:00', end: '19:30', name: 'Ăn tối & Sinh hoạt', category: 'life' },
+  { start: '19:30', end: '22:00', name: 'Tự học & Ôn tập buổi tối', category: 'study' },
+  { start: '22:00', end: '23:00', name: 'Giải trí & Thư giãn', category: 'leisure' },
+  { start: '23:00', end: '23:59', name: 'Nghỉ ngơi & Đi ngủ', category: 'health' },
+];
+
+function isDayPlanMatchingTemplate(dayPlans) {
+  if (!Array.isArray(dayPlans) || dayPlans.length !== FULL_DAY_PLAN_TEMPLATE.length) return false;
+  const sorted = [...dayPlans].sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+  return FULL_DAY_PLAN_TEMPLATE.every((tpl, idx) => {
+    const p = sorted[idx];
+    return (
+      p &&
+      p.startTime === tpl.start &&
+      p.endTime === tpl.end &&
+      String(p.name || '').trim() === tpl.name &&
+      (p.category || 'other') === tpl.category
+    );
+  });
+}
+
+function hasFullDayPlanCreated(dateStr) {
+  const dayPlans = dailyLogPlans.filter((p) => p.date === dateStr);
+  if (dayPlans.length === 0) return false;
+  if (isDayPlanMatchingTemplate(dayPlans)) return true;
+  if (dayPlans.some((p) => p.fromTemplate)) return true;
+  const totalSec = dayPlans.reduce((s, p) => s + getDailyLogElapsedSeconds(p), 0);
+  return totalSec >= 22 * 3600;
+}
+
+function syncFullDayTemplateBtnVisibility() {
+  const btn = document.getElementById('dailyLogFullDayTemplateBtn');
+  if (!btn) return;
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  btn.classList.toggle('hidden', hasFullDayPlanCreated(dateStr));
+}
+
+function applyFullDayPlanTemplate(isRestore = false) {
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+
+  // Replace current date's plans with the full 24h template
+  dailyLogPlans = dailyLogPlans.filter((p) => p.date !== dateStr);
+  const baseId = Date.now();
+  FULL_DAY_PLAN_TEMPLATE.forEach((slot, idx) => {
+    const startMs = hhmmToMsOnDate(dateStr, slot.start);
+    const endMs = hhmmToMsOnDate(dateStr, slot.end);
+    const sec = Math.max(60, Math.floor((endMs - startMs) / 1000));
+    dailyLogPlans.push({
+      id: `dp_${baseId}_${idx}`,
+      date: dateStr,
+      name: slot.name,
+      category: slot.category,
+      startTime: slot.start,
+      endTime: slot.end,
+      startMs,
+      endMs,
+      seconds: sec,
+      minutes: Math.max(1, Math.round(sec / 60)),
+      fromTemplate: true,
+    });
+  });
+
+  saveDailyPlans();
+  closeDailyLogAddModal();
+  dailyLogListTab = 'plan';
+  renderDailyLogView();
+  if (typeof triggerHaptic === 'function') triggerHaptic(14);
+  if (typeof showToast === 'function') {
+    showToast(
+      isRestore
+        ? 'Đã khôi phục kế hoạch cả ngày (24h) về mẫu chuẩn!'
+        : 'Đã tạo khung kế hoạch cả ngày (24h) — bạn có thể chỉnh sửa từng khung giờ!'
+    );
+  }
+}
+
+function confirmRestoreFullDayPlanTemplate() {
+  if (typeof openConfirmModal === 'function') {
+    openConfirmModal(
+      'Khôi phục kế hoạch mẫu 24h?',
+      'Kế hoạch hiện tại của ngày này đã thay đổi so với mẫu. Bạn có muốn khôi phục lại toàn bộ khung giờ mẫu 24h ban đầu không?',
+      () => applyFullDayPlanTemplate(true)
+    );
+  } else {
+    applyFullDayPlanTemplate(true);
+  }
+}
+
+function setDailyLogModalType(type) {
+  const isPlan = type === 'plan';
+  const typeInput = document.getElementById('dailyLogRecordType');
+  if (typeInput) typeInput.value = isPlan ? 'plan' : 'actual';
+
+  const actualBtn = document.getElementById('dailyLogModeActualBtn');
+  const planBtn = document.getElementById('dailyLogModePlanBtn');
+  if (actualBtn && planBtn) {
+    actualBtn.className = !isPlan
+      ? 'py-2 px-3 rounded-lg text-xs font-extrabold transition bg-white text-blue-700 shadow-xs'
+      : 'py-2 px-3 rounded-lg text-xs font-extrabold transition text-slate-600 hover:text-slate-900';
+    planBtn.className = isPlan
+      ? 'py-2 px-3 rounded-lg text-xs font-extrabold transition bg-white text-indigo-700 shadow-xs'
+      : 'py-2 px-3 rounded-lg text-xs font-extrabold transition text-slate-600 hover:text-slate-900';
+  }
+
+  const editId = document.getElementById('dailyLogEditId')?.value || '';
+  const timeRow = document.getElementById('dailyLogEditTimeRow');
+  const durChips = document.getElementById('dailyLogPlanDurChips');
+  const hintText = document.getElementById('dailyLogHintText');
+  const submitLabel = document.getElementById('dailyLogSubmitLabel');
+  const startEl = document.getElementById('dailyLogEditStartInput');
+  const endEl = document.getElementById('dailyLogEditEndInput');
+
+  if (!editId) {
+    if (timeRow) timeRow.classList.toggle('hidden', !isPlan);
+    if (durChips) durChips.classList.toggle('hidden', !isPlan);
+    if (submitLabel) submitLabel.textContent = isPlan ? 'Lưu vào kế hoạch' : 'Bắt đầu hoạt động';
+    if (hintText) {
+      hintText.classList.remove('hidden');
+      hintText.innerHTML = isPlan
+        ? 'Hoạt động kế hoạch sẽ hiển thị ở <strong>vòng trong đồng hồ 24h</strong> để bạn đối chiếu % hoàn thành với thực tế.'
+        : 'Thời gian bắt đầu sẽ <strong>tự động tính ngay khi ấn Bắt đầu hoạt động</strong> và hoạt động trước đó sẽ tự kết thúc.';
+    }
+    if (isPlan && startEl && endEl && !startEl.value) {
+      const now = new Date();
+      const end = new Date(now.getTime() + 60 * 60000);
+      startEl.value = formatDateToHHMM(now);
+      endEl.value = formatDateToHHMM(end);
+    }
+  }
+  syncDailyLogEndHint();
+  syncFullDayTemplateBtnVisibility();
+  renderContextualPlanPickers();
+}
+
+function openDailyLogAddPlanInGap(startTime, endTime) {
+  openDailyLogAddModal('plan');
+  const startEl = document.getElementById('dailyLogEditStartInput');
+  const endEl = document.getElementById('dailyLogEditEndInput');
+
+  let effectiveStart = startTime;
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  if (dateStr === getDailyLogTodayStr() && startTime && endTime) {
+    const now = new Date();
+    const nowMs = now.getTime();
+    const gapStartMs = hhmmToMsOnDate(dateStr, startTime);
+    const gapEndMs = hhmmToMsOnDate(dateStr, endTime);
+    // If current time falls inside the empty gap (e.g. gap 07:00-10:00 and now is 09:00), start from now
+    if (nowMs > gapStartMs && nowMs < gapEndMs) {
+      effectiveStart = formatDateToHHMM(now);
+    }
+  }
+
+  if (startEl && effectiveStart) startEl.value = effectiveStart;
+  if (endEl && endTime) endEl.value = endTime;
+  syncDailyLogEndHint();
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+}
+
+function openDailyLogAddModal(defaultType = 'actual') {
   const modal = document.getElementById('dailyLogAddModal');
   if (!modal) return;
-  const editIdEl = document.getElementById('dailyLogEditId');
-  if (editIdEl) editIdEl.value = '';
   const form = document.getElementById('dailyLogForm');
   if (form) form.reset();
-  setDailyLogModalMode(false);
+  const editIdEl = document.getElementById('dailyLogEditId');
+  if (editIdEl) editIdEl.value = '';
+
+  const titleEl = document.getElementById('dailyLogModalTitle');
+  if (titleEl) titleEl.textContent = 'Ghi nhận hoạt động trong ngày';
+  const modeTabs = document.getElementById('dailyLogModeTabs');
+  if (modeTabs) modeTabs.classList.remove('hidden');
+  const presetsWrap = document.getElementById('dailyLogPresetsWrap');
+  if (presetsWrap) presetsWrap.classList.remove('hidden');
+
+  setDailyLogModalType(defaultType === 'plan' ? 'plan' : 'actual');
   syncDailyLogQuickPick();
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -192,44 +537,54 @@ function openDailyLogAddModal() {
   lucide.createIcons();
 }
 
-function syncDailyLogEndHint() {
-  const endEl = document.getElementById('dailyLogEditEndInput');
-  const hintEl = document.getElementById('dailyLogEditEndHint');
-  if (!endEl || !hintEl) return;
-  hintEl.classList.toggle('hidden', Boolean(endEl.value && endEl.value.trim()));
-}
-
-function openEditDailyLogModal(id) {
-  const item = dailyLogEntries.find((x) => x.id === id);
+function openEditDailyLogModal(id, type = 'actual') {
+  const isPlan = type === 'plan';
+  const pool = isPlan ? dailyLogPlans : dailyLogEntries;
+  const item = pool.find((x) => x.id === id);
   const modal = document.getElementById('dailyLogAddModal');
   if (!item || !modal) return;
 
   const editIdEl = document.getElementById('dailyLogEditId');
+  const typeEl = document.getElementById('dailyLogRecordType');
   const catEl = document.getElementById('dailyLogCatSelect');
   const nameEl = document.getElementById('dailyLogNameInput');
   const startEl = document.getElementById('dailyLogEditStartInput');
   const endEl = document.getElementById('dailyLogEditEndInput');
 
   if (editIdEl) editIdEl.value = item.id;
+  if (typeEl) typeEl.value = isPlan ? 'plan' : 'actual';
   if (catEl) catEl.value = DAILY_LOG_CATEGORIES[item.category] ? item.category : 'other';
   syncDailyLogQuickPick();
   if (nameEl) nameEl.value = item.name || '';
-  if (startEl) {
-    startEl.value = item.startTime || (item.startMs ? formatDateToHHMM(new Date(item.startMs)) : '');
-  }
+  if (startEl) startEl.value = item.startTime || (item.startMs ? formatDateToHHMM(new Date(item.startMs)) : '');
   if (endEl) {
-    endEl.value = isDailyLogActive(item)
+    endEl.value = !isPlan && isDailyLogActive(item)
       ? ''
       : item.endTime || (item.endMs ? formatDateToHHMM(new Date(item.endMs)) : '');
   }
-  syncDailyLogEndHint();
 
-  setDailyLogModalMode(true);
+  const titleEl = document.getElementById('dailyLogModalTitle');
+  if (titleEl) titleEl.textContent = isPlan ? 'Chỉnh sửa kế hoạch' : 'Chỉnh sửa hoạt động thực tế';
+  const submitLabel = document.getElementById('dailyLogSubmitLabel');
+  if (submitLabel) submitLabel.textContent = 'Lưu thay đổi';
+
+  const modeTabs = document.getElementById('dailyLogModeTabs');
+  if (modeTabs) modeTabs.classList.add('hidden');
+  const presetsWrap = document.getElementById('dailyLogPresetsWrap');
+  if (presetsWrap) presetsWrap.classList.add('hidden');
+  const planPickWrap = document.getElementById('dailyLogPlanPickWrap');
+  if (planPickWrap) planPickWrap.classList.add('hidden');
+  const hintText = document.getElementById('dailyLogHintText');
+  if (hintText) hintText.classList.add('hidden');
+  const timeRow = document.getElementById('dailyLogEditTimeRow');
+  if (timeRow) timeRow.classList.remove('hidden');
+  const durChips = document.getElementById('dailyLogPlanDurChips');
+  if (durChips) durChips.classList.toggle('hidden', !isPlan);
+
+  syncDailyLogEndHint();
   modal.classList.remove('hidden');
   modal.classList.add('flex');
-  setTimeout(() => {
-    if (nameEl) nameEl.focus();
-  }, 60);
+  setTimeout(() => { if (nameEl) nameEl.focus(); }, 60);
   lucide.createIcons();
 }
 
@@ -264,7 +619,7 @@ function finishDailyLogEntry(id, finishMs = Date.now(), silent = false) {
 
   if (!silent) {
     saveDailyLogs();
-    renderDailyLogView();
+    renderDailyLogView({ preserveScroll: true });
     if (typeof showToast === 'function') {
       showToast(`Đã kết thúc "${item.name}" (${formatDurationSeconds(elapsedSec, elapsedSec < 60)})`);
     }
@@ -272,14 +627,118 @@ function finishDailyLogEntry(id, finishMs = Date.now(), silent = false) {
   return item;
 }
 
+function startActivityFromPlan(planId) {
+  const plan = dailyLogPlans.find((p) => p.id === planId);
+  if (!plan) return;
+
+  const now = new Date();
+  const startMs = now.getTime();
+  const startTime = formatDateToHHMM(now);
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+
+  const finishedNames = [];
+  dailyLogEntries.forEach((entry) => {
+    if (isDailyLogActive(entry)) {
+      finishDailyLogEntry(entry.id, startMs, true);
+      finishedNames.push(entry.name);
+    }
+  });
+
+  dailyLogEntries.unshift({
+    id: 'dl_' + startMs,
+    date: dateStr,
+    startTime,
+    startMs,
+    endTime: null,
+    endMs: null,
+    seconds: 0,
+    minutes: 0,
+    time: formatHHMMToAmPm(startTime),
+    name: plan.name,
+    category: plan.category || 'study',
+    planId: plan.id,
+  });
+
+  saveDailyLogs();
+  closeDailyLogAddModal();
+  dailyLogListTab = 'actual';
+  renderDailyLogView();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+  if (typeof triggerHaptic === 'function') triggerHaptic(12);
+  if (typeof showToast === 'function') {
+    showToast(
+      finishedNames.length > 0
+        ? `Đã chốt "${finishedNames[0]}" và bắt đầu theo kế hoạch "${plan.name}"`
+        : `Đang thực hiện theo kế hoạch "${plan.name}"`
+    );
+  }
+}
+
 function addDailyLogEntry(e) {
   e.preventDefault();
   const editId = document.getElementById('dailyLogEditId')?.value.trim() || '';
+  const recordType = document.getElementById('dailyLogRecordType')?.value || 'actual';
   const name = document.getElementById('dailyLogNameInput')?.value.trim() || '';
   const category = document.getElementById('dailyLogCatSelect')?.value || 'study';
   if (!name) return;
 
-  // Edit existing activity mode
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  const dayStart = getDayStartTimestamp(dateStr);
+
+  // 1. PLAN MODE (Add or Edit planned activity)
+  if (recordType === 'plan') {
+    const startVal = document.getElementById('dailyLogEditStartInput')?.value || formatDateToHHMM(new Date());
+    let endVal = document.getElementById('dailyLogEditEndInput')?.value || '';
+    const startMs = hhmmToMsOnDate(dateStr, startVal);
+    let endMs = endVal ? hhmmToMsOnDate(dateStr, endVal) : startMs + 3600000;
+    if (endMs <= startMs) endMs = Math.min(dayStart + 86340000, startMs + 1800000);
+    endVal = formatDateToHHMM(new Date(endMs));
+    const sec = Math.max(60, Math.floor((endMs - startMs) / 1000));
+
+    if (editId) {
+      const plan = dailyLogPlans.find((p) => p.id === editId);
+      if (plan) {
+        plan.name = name;
+        plan.category = category;
+        plan.startTime = startVal;
+        plan.endTime = endVal;
+        plan.startMs = startMs;
+        plan.endMs = endMs;
+        plan.seconds = sec;
+        plan.minutes = Math.max(1, Math.round(sec / 60));
+      }
+      saveDailyPlans();
+      closeDailyLogAddModal();
+      renderDailyLogView({ preserveScroll: true });
+      if (typeof showToast === 'function') showToast(`Đã cập nhật kế hoạch "${name}"`);
+      return;
+    }
+
+    dailyLogPlans.push({
+      id: 'dp_' + Date.now(),
+      date: dateStr,
+      name,
+      category,
+      startTime: startVal,
+      endTime: endVal,
+      startMs,
+      endMs,
+      seconds: sec,
+      minutes: Math.max(1, Math.round(sec / 60)),
+    });
+    saveDailyPlans();
+    e.target.reset();
+    closeDailyLogAddModal();
+    dailyLogListTab = 'plan';
+    renderDailyLogView({ preserveScroll: true });
+    if (typeof triggerHaptic === 'function') triggerHaptic(10);
+    if (typeof showToast === 'function') {
+      showToast(`Đã lên kế hoạch "${name}" (${formatHHMMToAmPm(startVal)}–${formatHHMMToAmPm(endVal)})`);
+    }
+    return;
+  }
+
+  // 2. ACTUAL MODE — Edit existing actual activity
   if (editId) {
     const item = dailyLogEntries.find((x) => x.id === editId);
     if (item) {
@@ -287,29 +746,23 @@ function addDailyLogEntry(e) {
       item.category = category;
       const startVal = document.getElementById('dailyLogEditStartInput')?.value || '';
       const endVal = document.getElementById('dailyLogEditEndInput')?.value || '';
-      const baseDate = item.date || dailyLogSelectedDate || getDailyLogTodayStr();
-      const dayStart = getDayStartTimestamp(baseDate);
+      const baseDate = item.date || dateStr;
 
       if (startVal && startVal.includes(':')) {
-        const [sh, sm] = startVal.split(':').map((n) => parseInt(n, 10) || 0);
         item.startTime = startVal;
-        item.startMs = dayStart + (sh * 3600 + sm * 60) * 1000;
+        item.startMs = hhmmToMsOnDate(baseDate, startVal);
         item.time = formatHHMMToAmPm(startVal);
       }
 
       if (endVal && endVal.includes(':')) {
-        const [eh, em] = endVal.split(':').map((n) => parseInt(n, 10) || 0);
-        let nextEndMs = dayStart + (eh * 3600 + em * 60) * 1000;
-        if (item.startMs && nextEndMs <= item.startMs) {
-          nextEndMs = item.startMs + 60000;
-        }
+        let nextEndMs = hhmmToMsOnDate(baseDate, endVal);
+        if (item.startMs && nextEndMs <= item.startMs) nextEndMs = item.startMs + 60000;
         item.endTime = formatDateToHHMM(new Date(nextEndMs));
         item.endMs = nextEndMs;
         const sec = item.startMs ? Math.max(60, Math.floor((nextEndMs - item.startMs) / 1000)) : 60;
         item.seconds = sec;
         item.minutes = Math.max(1, Math.round(sec / 60));
       } else if (item.startMs) {
-        // Blank end time keeps/resumes it as active
         item.endTime = null;
         item.endMs = null;
       }
@@ -323,12 +776,11 @@ function addDailyLogEntry(e) {
     return;
   }
 
+  // 3. ACTUAL MODE — Start new activity right now (auto-finishes previous running activity)
   const now = new Date();
   const startMs = now.getTime();
   const startTime = formatDateToHHMM(now);
-  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
 
-  // Auto-finish any currently running activity when a new activity is started
   const finishedNames = [];
   dailyLogEntries.forEach((entry) => {
     if (isDailyLogActive(entry)) {
@@ -354,6 +806,7 @@ function addDailyLogEntry(e) {
   saveDailyLogs();
   e.target.reset();
   closeDailyLogAddModal();
+  dailyLogListTab = 'actual';
   renderDailyLogView();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
 
@@ -367,37 +820,33 @@ function addDailyLogEntry(e) {
   }
 }
 
-function deleteDailyLogEntry(id) {
+function deleteDailyLogEntry(id, type = 'actual') {
+  if (type === 'plan') {
+    dailyLogPlans = dailyLogPlans.filter((x) => x.id !== id);
+    saveDailyPlans();
+    renderDailyLogView({ preserveScroll: true });
+    if (typeof showToast === 'function') showToast('Đã xóa hoạt động khỏi kế hoạch');
+    return;
+  }
   dailyLogEntries = dailyLogEntries.filter((x) => x.id !== id);
   saveDailyLogs();
-  renderDailyLogView();
+  renderDailyLogView({ preserveScroll: true });
   if (typeof showToast === 'function') showToast('Đã xóa hoạt động khỏi nhật ký');
 }
 
-function getDayStartTimestamp(dateStr) {
-  const parts = (dateStr || getDailyLogTodayStr()).split('-').map((n) => parseInt(n, 10));
-  return new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1, 0, 0, 0, 0).getTime();
-}
-
-function formatClockSecToAmPm(secOfDay) {
-  const clamped = Math.max(0, Math.min(86399, Math.round(secOfDay)));
-  const hh = Math.floor(clamped / 3600);
-  const mm = Math.floor((clamped % 3600) / 60);
-  return formatHHMMToAmPm(`${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
-}
-
-function buildDailyLogClockSegments(dayItems, dateStr, nowMs = Date.now()) {
+// ============================================================================
+// 24-HOUR DUAL-RING CLOCK CHART (OUTER = ACTUAL, INNER = PLAN)
+// ============================================================================
+function buildDailyLogClockSegments(items, dateStr, nowMs = Date.now(), isPlanRing = false) {
   const dayStartMs = getDayStartTimestamp(dateStr);
   const DAY_SEC = 86400;
-
-  // Convert each activity to a [startSec, endSec] interval on the 24-hour clock
   let legacyCursor = 0;
   const intervals = [];
 
-  dayItems.forEach((item) => {
+  items.forEach((item) => {
     const catKey = DAILY_LOG_CATEGORIES[item.category] ? item.category : 'other';
     const catMeta = DAILY_LOG_CATEGORIES[catKey];
-    const active = isDailyLogActive(item);
+    const active = !isPlanRing && isDailyLogActive(item);
     let sSec;
     let eSec;
 
@@ -421,7 +870,7 @@ function buildDailyLogClockSegments(dayItems, dateStr, nowMs = Date.now()) {
       intervals.push({
         label: String(item.name || '').trim(),
         category: catKey,
-        color: catMeta.color,
+        color: isPlanRing ? catMeta.planColor : catMeta.color,
         startSec: sSec,
         endSec: eSec,
         isActive: active,
@@ -437,14 +886,7 @@ function buildDailyLogClockSegments(dayItems, dateStr, nowMs = Date.now()) {
   intervals.forEach((iv) => {
     const segStart = Math.max(cursor, iv.startSec);
     if (segStart > cursor) {
-      segments.push({
-        isGap: true,
-        label: '__gap__',
-        category: null,
-        seconds: segStart - cursor,
-        startSec: cursor,
-        endSec: segStart,
-      });
+      segments.push({ isGap: true, label: '__gap__', category: null, seconds: segStart - cursor, startSec: cursor, endSec: segStart });
     }
     const segEnd = Math.max(segStart, iv.endSec);
     if (segEnd > segStart) {
@@ -457,20 +899,14 @@ function buildDailyLogClockSegments(dayItems, dateStr, nowMs = Date.now()) {
         startSec: segStart,
         endSec: segEnd,
         isActive: iv.isActive,
+        isPlanRing,
       });
       cursor = segEnd;
     }
   });
 
   if (cursor < DAY_SEC) {
-    segments.push({
-      isGap: true,
-      label: '__gap__',
-      category: null,
-      seconds: DAY_SEC - cursor,
-      startSec: cursor,
-      endSec: DAY_SEC,
-    });
+    segments.push({ isGap: true, label: '__gap__', category: null, seconds: DAY_SEC - cursor, startSec: cursor, endSec: DAY_SEC });
   }
 
   return segments;
@@ -479,11 +915,16 @@ function buildDailyLogClockSegments(dayItems, dateStr, nowMs = Date.now()) {
 const dailyLogClockDialPlugin = {
   id: 'dailyLogClockDial',
   afterDatasetsDraw(chart) {
-    const meta = chart.getDatasetMeta(0);
-    if (!meta || !Array.isArray(meta.data) || meta.data.length === 0) return;
+    const outerMeta = chart.getDatasetMeta(0);
+    const innerMeta = chart.getDatasetMeta(1);
+    if (!outerMeta || !Array.isArray(outerMeta.data) || outerMeta.data.length === 0) return;
 
-    const firstArc = meta.data[0].getProps(['x', 'y', 'innerRadius', 'outerRadius'], true);
-    const { x: cx, y: cy, innerRadius, outerRadius } = firstArc;
+    const firstOuter = outerMeta.data[0].getProps(['x', 'y', 'innerRadius', 'outerRadius'], true);
+    const { x: cx, y: cy, outerRadius } = firstOuter;
+    const deepestInner =
+      innerMeta && innerMeta.data && innerMeta.data[0]
+        ? innerMeta.data[0].getProps(['innerRadius'], true).innerRadius
+        : firstOuter.innerRadius;
     if (!outerRadius) return;
 
     const dark =
@@ -493,7 +934,7 @@ const dailyLogClockDialPlugin = {
 
     ctx.save();
 
-    // 1. Draw 24-hour clock ticks & hour labels around the outer dial (0h at top, clockwise)
+    // 1. Draw 24-hour AM/PM clock ticks & labels around outer perimeter
     for (let h = 0; h < 24; h++) {
       const angle = (h / 24) * Math.PI * 2 - Math.PI / 2;
       const isMajor = h % 3 === 0;
@@ -520,13 +961,13 @@ const dailyLogClockDialPlugin = {
       }
     }
 
-    // 2. Draw current-time indicator needle when viewing today
+    // 2. Current-time indicator needle across both rings when viewing today
     if (dailyLogSelectedDate === getDailyLogTodayStr()) {
       const now = new Date();
       const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
       const nowAngle = (nowSec / 86400) * Math.PI * 2 - Math.PI / 2;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(nowAngle) * (innerRadius - 2), cy + Math.sin(nowAngle) * (innerRadius - 2));
+      ctx.moveTo(cx + Math.cos(nowAngle) * (deepestInner - 2), cy + Math.sin(nowAngle) * (deepestInner - 2));
       ctx.lineTo(cx + Math.cos(nowAngle) * (outerRadius + 4), cy + Math.sin(nowAngle) * (outerRadius + 4));
       ctx.strokeStyle = '#ef4444';
       ctx.lineWidth = 2;
@@ -539,7 +980,7 @@ const dailyLogClockDialPlugin = {
       ctx.fill();
     }
 
-    // 3. Draw thin fixed outer highlight ring for selected category
+    // 3. Thin fixed outer highlight ring for selected category
     if (dailyLogHighlightedCat) {
       const catMeta = DAILY_LOG_CATEGORIES[dailyLogHighlightedCat];
       const strokeColor = catMeta ? catMeta.color : '#2563eb';
@@ -549,8 +990,8 @@ const dailyLogClockDialPlugin = {
       ctx.shadowColor = strokeColor + '66';
       ctx.shadowBlur = 5;
 
-      meta.data.forEach((arc, idx) => {
-        const seg = dailyLogChartSegments[idx];
+      outerMeta.data.forEach((arc, idx) => {
+        const seg = dailyLogChartActualSegments[idx];
         if (!seg || seg.isGap || seg.category !== dailyLogHighlightedCat) return;
         const props = arc.getProps(['x', 'y', 'outerRadius', 'startAngle', 'endAngle'], true);
         if (props.endAngle <= props.startAngle) return;
@@ -561,17 +1002,33 @@ const dailyLogClockDialPlugin = {
       ctx.shadowBlur = 0;
     }
 
-    // 4. Center summary inside the 24h clock ring
-    const totalActiveSec = dailyLogChartSegments.reduce((s, seg) => (seg.isGap ? s : s + seg.seconds), 0);
-    const hasRunning = dailyLogChartSegments.some((seg) => seg.isActive);
+    // 4. Center summary: Plan adherence % (when plans exist) + Actual tracked duration
+    const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+    const dayActuals = dailyLogEntries.filter((x) => x.date === dateStr);
+    const dayPlans = dailyLogPlans.filter((x) => x.date === dateStr);
+    const adh = computeDailyPlanAdherence(dayPlans, dayActuals);
+    const totalActiveSec = dailyLogChartActualSegments.reduce((s, seg) => (seg.isGap ? s : s + seg.seconds), 0);
+    const hasRunning = dailyLogChartActualSegments.some((seg) => seg.isActive);
+
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = dark ? '#f8fafc' : '#0f172a';
-    ctx.font = '800 16px Inter, system-ui, sans-serif';
-    ctx.fillText(formatDurationSeconds(totalActiveSec, totalActiveSec < 3600 && hasRunning), cx, cy - 7);
-    ctx.fillStyle = dark ? '#94a3b8' : '#64748b';
-    ctx.font = '600 10px Inter, system-ui, sans-serif';
-    ctx.fillText('trên đồng hồ 24h', cx, cy + 11);
+    if (adh.totalPlanSec > 0) {
+      ctx.fillStyle = adh.pct >= 80 ? '#10b981' : '#2563eb';
+      ctx.font = '800 18px Inter, system-ui, sans-serif';
+      ctx.fillText(`${adh.pct}%`, cx, cy - 8);
+      ctx.fillStyle = dark ? '#94a3b8' : '#64748b';
+      ctx.font = '700 9.5px Inter, system-ui, sans-serif';
+      ctx.fillText('đúng kế hoạch', cx, cy + 8);
+      ctx.font = '600 9px Inter, system-ui, sans-serif';
+      ctx.fillText(formatDurationSeconds(totalActiveSec, totalActiveSec < 3600 && hasRunning), cx, cy + 21);
+    } else {
+      ctx.fillStyle = dark ? '#f8fafc' : '#0f172a';
+      ctx.font = '800 16px Inter, system-ui, sans-serif';
+      ctx.fillText(formatDurationSeconds(totalActiveSec, totalActiveSec < 3600 && hasRunning), cx, cy - 7);
+      ctx.fillStyle = dark ? '#94a3b8' : '#64748b';
+      ctx.font = '600 10px Inter, system-ui, sans-serif';
+      ctx.fillText('trên đồng hồ 24h', cx, cy + 11);
+    }
 
     ctx.restore();
   },
@@ -592,12 +1049,10 @@ function toggleDailyLogHighlightCat(catKey) {
   dailyLogHighlightedCat = dailyLogHighlightedCat === catKey ? null : catKey;
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
   syncDailyLogCategoryCardStyles();
-  if (dailyLogPieChart) {
-    dailyLogPieChart.update('none');
-  }
+  if (dailyLogPieChart) dailyLogPieChart.update('none');
 }
 
-function renderDailyLogPieChart(dayItems) {
+function renderDailyLogPieChart(dayActuals, dayPlans) {
   const canvas = document.getElementById('dailyLogPieCanvas');
   if (!canvas || typeof Chart === 'undefined') return;
 
@@ -609,22 +1064,37 @@ function renderDailyLogPieChart(dayItems) {
   const dark =
     document.documentElement.classList.contains('dark') ||
     (typeof activeThemePack !== 'undefined' && (activeThemePack === 'lofi' || activeThemePack === 'cyber'));
-  const gapColor = dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.16)';
+  const gapOuter = dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.16)';
+  const gapInner = dark ? 'rgba(148, 163, 184, 0.08)' : 'rgba(148, 163, 184, 0.11)';
 
-  const segments = buildDailyLogClockSegments(dayItems, dailyLogSelectedDate || getDailyLogTodayStr());
-  dailyLogChartSegments = segments;
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  const actualSegs = buildDailyLogClockSegments(dayActuals, dateStr, Date.now(), false);
+  const planSegs = buildDailyLogClockSegments(dayPlans, dateStr, Date.now(), true);
+  dailyLogChartActualSegments = actualSegs;
+  dailyLogChartPlanSegments = planSegs;
 
   dailyLogPieChart = new Chart(canvas.getContext('2d'), {
     type: 'doughnut',
     plugins: [dailyLogClockDialPlugin],
     data: {
-      labels: segments.map((s) => s.label),
+      labels: actualSegs.map((s) => s.label),
       datasets: [
         {
-          data: segments.map((s) => Number((s.seconds / 60).toFixed(3))),
-          backgroundColor: segments.map((s) => (s.isGap ? gapColor : s.color)),
-          borderColor: segments.map((s) => (s.isGap ? 'transparent' : dark ? '#0f172a' : '#ffffff')),
-          borderWidth: segments.map((s) => (s.isGap ? 0 : 1.5)),
+          label: 'Thực tế',
+          weight: 1.35,
+          data: actualSegs.map((s) => Number((s.seconds / 60).toFixed(3))),
+          backgroundColor: actualSegs.map((s) => (s.isGap ? gapOuter : s.color)),
+          borderColor: actualSegs.map((s) => (s.isGap ? 'transparent' : dark ? '#0f172a' : '#ffffff')),
+          borderWidth: actualSegs.map((s) => (s.isGap ? 0 : 1.5)),
+          hoverOffset: 0,
+        },
+        {
+          label: 'Kế hoạch',
+          weight: 0.9,
+          data: planSegs.map((s) => Number((s.seconds / 60).toFixed(3))),
+          backgroundColor: planSegs.map((s) => (s.isGap ? gapInner : s.color)),
+          borderColor: planSegs.map((s) => (s.isGap ? 'transparent' : dark ? '#0f172a' : '#ffffff')),
+          borderWidth: planSegs.map((s) => (s.isGap ? 0 : 1.5)),
           hoverOffset: 0,
         },
       ],
@@ -633,30 +1103,36 @@ function renderDailyLogPieChart(dayItems) {
       responsive: true,
       maintainAspectRatio: false,
       rotation: 0,
-      cutout: '62%',
-      layout: {
-        padding: 34,
-      },
-      animation: {
-        duration: 450,
-      },
+      cutout: '50%',
+      layout: { padding: 34 },
+      animation: { duration: 450 },
       plugins: {
-        legend: {
-          display: false,
-        },
+        legend: { display: false },
         tooltip: {
           backgroundColor: 'rgba(15, 23, 42, 0.94)',
           filter: (item) => {
-            const seg = dailyLogChartSegments[item.dataIndex];
+            const seg =
+              item.datasetIndex === 0
+                ? dailyLogChartActualSegments[item.dataIndex]
+                : dailyLogChartPlanSegments[item.dataIndex];
             return Boolean(seg && !seg.isGap);
           },
           callbacks: {
             title: (items) => {
-              const seg = items[0] ? dailyLogChartSegments[items[0].dataIndex] : null;
-              return seg ? seg.label : '';
+              const first = items[0];
+              if (!first) return '';
+              const seg =
+                first.datasetIndex === 0
+                  ? dailyLogChartActualSegments[first.dataIndex]
+                  : dailyLogChartPlanSegments[first.dataIndex];
+              const prefix = first.datasetIndex === 0 ? '▶ Thực tế' : '🗓 Kế hoạch';
+              return seg ? `${prefix}: ${seg.label}` : '';
             },
             label: (ctx) => {
-              const seg = dailyLogChartSegments[ctx.dataIndex];
+              const seg =
+                ctx.datasetIndex === 0
+                  ? dailyLogChartActualSegments[ctx.dataIndex]
+                  : dailyLogChartPlanSegments[ctx.dataIndex];
               if (!seg || seg.isGap) return '';
               const range = seg.isActive
                 ? `${formatClockSecToAmPm(seg.startSec)} → Đang chạy`
@@ -683,8 +1159,10 @@ function tickDailyLogRealtime() {
   const tab = document.getElementById('tab-dailylog');
   if (!wrap || !tab || tab.classList.contains('hidden')) return;
 
-  const dayItems = dailyLogEntries.filter((x) => x.date === dailyLogSelectedDate);
-  const activeItems = dayItems.filter(isDailyLogActive);
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  const dayActuals = dailyLogEntries.filter((x) => x.date === dateStr);
+  const dayPlans = dailyLogPlans.filter((x) => x.date === dateStr);
+  const activeItems = dayActuals.filter(isDailyLogActive);
   if (activeItems.length === 0) {
     stopDailyLogLiveTicker();
     return;
@@ -695,7 +1173,7 @@ function tickDailyLogRealtime() {
   const byCatSec = {};
   Object.keys(DAILY_LOG_CATEGORIES).forEach((k) => { byCatSec[k] = 0; });
 
-  dayItems.forEach((item) => {
+  dayActuals.forEach((item) => {
     const sec = getDailyLogElapsedSeconds(item, nowMs);
     totalSec += sec;
     const catKey = DAILY_LOG_CATEGORIES[item.category] ? item.category : 'other';
@@ -707,16 +1185,22 @@ function tickDailyLogRealtime() {
     }
   });
 
-  // Update total tracked summary
   const totalEl = document.getElementById('dailyLogTotalText');
   if (totalEl) totalEl.textContent = formatDurationSeconds(totalSec, totalSec < 3600);
   const pctEl = document.getElementById('dailyLogDayPctText');
-  if (pctEl) {
-    const pctOfDay = Math.min(100, Math.round((totalSec / 86400) * 100));
-    pctEl.textContent = `/ 24h (${pctOfDay}%)`;
+  if (pctEl) pctEl.textContent = `/ 24h (${Math.min(100, Math.round((totalSec / 86400) * 100))}%)`;
+
+  // Update plan adherence live
+  const adh = computeDailyPlanAdherence(dayPlans, dayActuals, nowMs);
+  const adhPctEl = document.getElementById('dailyPlanAdherencePct');
+  if (adhPctEl) adhPctEl.textContent = `${adh.pct}%`;
+  const adhBarEl = document.getElementById('dailyPlanAdherenceBar');
+  if (adhBarEl) adhBarEl.style.width = `${adh.pct}%`;
+  const adhSubEl = document.getElementById('dailyPlanAdherenceSub');
+  if (adhSubEl) {
+    adhSubEl.textContent = `${formatDurationSeconds(adh.matchedSec, false)} / ${formatDurationSeconds(adh.totalPlanSec, false)} kế hoạch`;
   }
 
-  // Update category summary cards
   Object.keys(DAILY_LOG_CATEGORIES).forEach((k) => {
     const tEl = document.querySelector(`[data-dailylog-cat-time="${k}"]`);
     const pEl = document.querySelector(`[data-dailylog-cat-pct="${k}"]`);
@@ -726,26 +1210,29 @@ function tickDailyLogRealtime() {
     if (pEl) pEl.textContent = `(${pct}%)`;
   });
 
-  // Smoothly extend the active activity's real-time arc on the 24h clock ring
   if (dailyLogPieChart) {
     const dark =
       document.documentElement.classList.contains('dark') ||
       (typeof activeThemePack !== 'undefined' && (activeThemePack === 'lofi' || activeThemePack === 'cyber'));
-    const gapColor = dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.16)';
-    const segments = buildDailyLogClockSegments(dayItems, dailyLogSelectedDate || getDailyLogTodayStr(), nowMs);
-    dailyLogChartSegments = segments;
-    dailyLogPieChart.data.labels = segments.map((s) => s.label);
-    dailyLogPieChart.data.datasets[0].data = segments.map((s) => Number((s.seconds / 60).toFixed(3)));
-    dailyLogPieChart.data.datasets[0].backgroundColor = segments.map((s) => (s.isGap ? gapColor : s.color));
-    dailyLogPieChart.data.datasets[0].borderColor = segments.map((s) => (s.isGap ? 'transparent' : dark ? '#0f172a' : '#ffffff'));
-    dailyLogPieChart.data.datasets[0].borderWidth = segments.map((s) => (s.isGap ? 0 : 1.5));
+    const gapOuter = dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.16)';
+    const actualSegs = buildDailyLogClockSegments(dayActuals, dateStr, nowMs, false);
+    dailyLogChartActualSegments = actualSegs;
+    dailyLogPieChart.data.labels = actualSegs.map((s) => s.label);
+    dailyLogPieChart.data.datasets[0].data = actualSegs.map((s) => Number((s.seconds / 60).toFixed(3)));
+    dailyLogPieChart.data.datasets[0].backgroundColor = actualSegs.map((s) => (s.isGap ? gapOuter : s.color));
+    dailyLogPieChart.data.datasets[0].borderColor = actualSegs.map((s) => (s.isGap ? 'transparent' : dark ? '#0f172a' : '#ffffff'));
+    dailyLogPieChart.data.datasets[0].borderWidth = actualSegs.map((s) => (s.isGap ? 0 : 1.5));
     dailyLogPieChart.update('none');
   }
 }
 
-function renderDailyLogView() {
+function renderDailyLogView(opts = {}) {
   const wrap = document.getElementById('dailyLogViewWrap');
   if (!wrap) return;
+
+  const preserveScroll = Boolean(opts && opts.preserveScroll);
+  const prevListEl = document.getElementById('dailyLogItemsList');
+  const prevScrollTop = prevListEl ? prevListEl.scrollTop : null;
 
   stopDailyLogLiveTicker();
 
@@ -754,15 +1241,20 @@ function renderDailyLogView() {
   if (!dailyLogSelectedDate) dailyLogSelectedDate = todayStr;
 
   const nowMs = Date.now();
-  const dayItems = dailyLogEntries.filter((x) => x.date === dailyLogSelectedDate);
-  const totalSec = dayItems.reduce((s, x) => s + getDailyLogElapsedSeconds(x, nowMs), 0);
-  const pctOfDay = Math.min(100, Math.round((totalSec / 86400) * 100));
-  const hasActive = dayItems.some(isDailyLogActive);
+  const dayActuals = dailyLogEntries.filter((x) => x.date === dailyLogSelectedDate);
+  const dayPlans = dailyLogPlans
+    .filter((x) => x.date === dailyLogSelectedDate)
+    .sort((a, b) => (a.startMs || 0) - (b.startMs || 0));
 
-  // Category breakdown
+  const totalSec = dayActuals.reduce((s, x) => s + getDailyLogElapsedSeconds(x, nowMs), 0);
+  const pctOfDay = Math.min(100, Math.round((totalSec / 86400) * 100));
+  const hasActive = dayActuals.some(isDailyLogActive);
+  const adh = computeDailyPlanAdherence(dayPlans, dayActuals, nowMs);
+
+  // Category breakdown (actual)
   const byCatSec = {};
   Object.keys(DAILY_LOG_CATEGORIES).forEach((k) => { byCatSec[k] = 0; });
-  dayItems.forEach((x) => {
+  dayActuals.forEach((x) => {
     const k = DAILY_LOG_CATEGORIES[x.category] ? x.category : 'other';
     byCatSec[k] += getDailyLogElapsedSeconds(x, nowMs);
   });
@@ -791,12 +1283,13 @@ function renderDailyLogView() {
     })
     .join('');
 
-  const listHtml =
-    dayItems.length === 0
-      ? `<div class="py-10 px-4 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">
-          Chưa có hoạt động nào được ghi nhận cho ngày này. Bấm <strong>+ Ghi hoạt động</strong> để bắt đầu tính giờ 24h của bạn!
+  // Actual list HTML
+  const actualListHtml =
+    dayActuals.length === 0
+      ? `<div class="py-8 px-4 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">
+          Chưa có hoạt động thực tế nào cho ngày này. Bấm <strong>+ Ghi thực tế</strong> để bắt đầu tính giờ!
         </div>`
-      : dayItems
+      : dayActuals
           .map((item) => {
             const meta = DAILY_LOG_CATEGORIES[item.category] || DAILY_LOG_CATEGORIES.other;
             const active = isDailyLogActive(item);
@@ -834,16 +1327,107 @@ function renderDailyLogView() {
                         </button>`
                       : ''
                   }
-                  <button type="button" onclick="openEditDailyLogModal('${item.id}')" title="Chỉnh sửa hoạt động"
+                  <button type="button" onclick="openEditDailyLogModal('${item.id}', 'actual')" title="Chỉnh sửa hoạt động"
                     class="hover-reveal-inline p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
                     <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                   </button>
-                  <button type="button" onclick="deleteDailyLogEntry('${item.id}')" title="Xóa"
+                  <button type="button" onclick="deleteDailyLogEntry('${item.id}', 'actual')" title="Xóa"
                     class="hover-reveal-inline p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                   </button>
                 </div>
               </div>
+            `;
+          })
+          .join('');
+
+  // Find current / nearest plan index for highlighting & auto-centering
+  let nearestPlanIdx = 0;
+  let bestPlanDist = Infinity;
+  const isViewingToday = dailyLogSelectedDate === todayStr;
+  dayPlans.forEach((p, idx) => {
+    const start = p.startMs || 0;
+    const end = p.endMs || start;
+    if (isViewingToday && nowMs >= start && nowMs <= end) {
+      nearestPlanIdx = idx;
+      bestPlanDist = 0;
+    } else if (bestPlanDist > 0) {
+      const dist = Math.min(Math.abs(nowMs - start), Math.abs(nowMs - end));
+      if (dist < bestPlanDist) {
+        bestPlanDist = dist;
+        nearestPlanIdx = idx;
+      }
+    }
+  });
+
+  // Planned list HTML
+  const planListHtml =
+    dayPlans.length === 0
+      ? `<div class="py-8 px-4 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">
+          Chưa có kế hoạch khung giờ cho ngày này. Bấm <strong>+ Lên kế hoạch</strong> để vẽ vòng kế hoạch và theo dõi % hoàn thành!
+        </div>`
+      : dayPlans
+          .map((p, idx) => {
+            const meta = DAILY_LOG_CATEGORIES[p.category] || DAILY_LOG_CATEGORIES.other;
+            const prog = adh.byPlanId.get(p.id) || { doneSec: 0, planSec: getDailyLogElapsedSeconds(p, nowMs), pct: 0 };
+            const range = `${formatHHMMToAmPm(p.startTime)} – ${formatHHMMToAmPm(p.endTime)}`;
+            const isNowSlot = isViewingToday && p.startMs && p.endMs && nowMs >= p.startMs && nowMs <= p.endMs;
+            return `
+              <div data-plan-row-idx="${idx}"
+                class="hover-card p-2.5 sm:p-3 rounded-xl flex items-center justify-between gap-2.5 transition ${
+                  isNowSlot
+                    ? 'bg-blue-50/75 border-2 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
+                    : 'bg-indigo-50/40 border border-indigo-200/70'
+                }">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0 ${isNowSlot ? 'animate-pulse' : ''}" style="background-color:${meta.color}"></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(p.name)}</span>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${meta.badge}">${meta.label}</span>
+                      ${isNowSlot ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white">● Khung giờ này</span>' : ''}
+                      <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
+                        prog.pct >= 80 ? 'bg-emerald-100 text-emerald-800' : prog.pct > 0 ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-600'
+                      }">Đạt ${prog.pct}%</span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">${range} · Dự kiến ${formatDurationSeconds(prog.planSec, false)}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="startActivityFromPlan('${p.id}')" title="Bắt đầu thực hiện ngay hoạt động này"
+                    class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 transition">
+                    <i data-lucide="play" class="w-3 h-3"></i>
+                    <span>Bắt đầu</span>
+                  </button>
+                  <button type="button" onclick="openEditDailyLogModal('${p.id}', 'plan')" title="Chỉnh sửa kế hoạch"
+                    class="hover-reveal-inline p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button type="button" onclick="deleteDailyLogEntry('${p.id}', 'plan')" title="Xóa kế hoạch"
+                    class="hover-reveal-inline p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+              ${(() => {
+                const nextP = dayPlans[idx + 1];
+                if (!nextP || !p.endMs || !nextP.startMs) return '';
+                const gapSec = Math.floor((nextP.startMs - p.endMs) / 1000);
+                if (gapSec < 60) return '';
+                const gStart = p.endTime || formatDateToHHMM(new Date(p.endMs));
+                const gEnd = nextP.startTime || formatDateToHHMM(new Date(nextP.startMs));
+                const gapRange = `${formatHHMMToAmPm(gStart)} – ${formatHHMMToAmPm(gEnd)}`;
+                return `
+                  <div class="plan-gap-slot" onclick="openDailyLogAddPlanInGap('${gStart}', '${gEnd}')"
+                    title="Có khoảng trống ${formatDurationSeconds(gapSec, false)} (${gapRange}) — Bấm để thêm kế hoạch vào khung giờ này">
+                    <button type="button" onclick="event.stopPropagation(); openDailyLogAddPlanInGap('${gStart}', '${gEnd}')"
+                      class="plan-gap-pill inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-sm">
+                      <i data-lucide="plus" class="w-3 h-3"></i>
+                      <span>Thêm vào khoảng trống · ${gapRange} (${formatDurationSeconds(gapSec, false)})</span>
+                    </button>
+                  </div>
+                `;
+              })()}
             `;
           })
           .join('');
@@ -860,14 +1444,21 @@ function renderDailyLogView() {
             </span>
             <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('dailylog') : 'Nhật ký sinh hoạt trong ngày')}</h2>
             <p class="text-xs text-slate-500 mt-0.5">
-              Ghi thời gian bắt đầu hoạt động — đồng hồ và cung biểu đồ tròn sẽ tự động tăng dần cho đến khi bạn ghi hoạt động mới.
+              Đồng hồ 2 vòng 24h: <strong>Vòng trong = Kế hoạch</strong> · <strong>Vòng ngoài = Thực tế</strong> — tự đo % hoàn thành theo kế hoạch.
             </p>
           </div>
-          <button type="button" onclick="openDailyLogAddModal()"
-            class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 self-start sm:self-auto shrink-0 transition">
-            <i data-lucide="plus" class="w-4 h-4"></i>
-            <span>Ghi hoạt động</span>
-          </button>
+          <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            <button type="button" onclick="openDailyLogAddModal('plan')"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
+              <i data-lucide="calendar-plus" class="w-4 h-4"></i>
+              <span>Lên kế hoạch</span>
+            </button>
+            <button type="button" onclick="openDailyLogAddModal('actual')"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition">
+              <i data-lucide="play" class="w-4 h-4"></i>
+              <span>Ghi thực tế</span>
+            </button>
+          </div>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100">
@@ -884,52 +1475,118 @@ function renderDailyLogView() {
               class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold" />
           </div>
           <div class="text-xs font-bold text-slate-600">
-            Đã ghi nhận: <span id="dailyLogTotalText" data-live-timer="1" class="text-blue-600 font-extrabold tabular-nums">${formatDurationSeconds(totalSec, totalSec < 3600 && hasActive)}</span>
+            Thực tế: <span id="dailyLogTotalText" data-live-timer="1" class="text-blue-600 font-extrabold tabular-nums">${formatDurationSeconds(totalSec, totalSec < 3600 && hasActive)}</span>
             <span id="dailyLogDayPctText" class="text-slate-400 font-semibold">/ 24h (${pctOfDay}%)</span>
           </div>
         </div>
       </div>
 
-      <!-- Pie Chart + Category Summary -->
+      <!-- Dual-Ring 24h Clock + Plan Adherence & Category Summary -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5">
-          <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
             <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
               <i data-lucide="pie-chart" class="w-4 h-4 text-blue-600"></i>
-              Biểu đồ phân bổ hoạt động
+              Đồng hồ 24h · Kế hoạch &amp; Thực tế
             </h3>
-            ${hasActive ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Đang cập nhật</span>' : ''}
+            ${hasActive ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>Đang chạy</span>' : ''}
           </div>
-          <div class="relative w-full h-[290px] sm:h-[310px]">
+          <div class="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-600"></span>Vòng ngoài: Thực tế</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-600/45 border border-blue-400"></span>Vòng trong: Kế hoạch</span>
+          </div>
+          <div class="relative w-full h-[290px] sm:h-[320px]">
             <canvas id="dailyLogPieCanvas"></canvas>
           </div>
         </div>
 
-        <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
-          <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
-            <i data-lucide="layers" class="w-4 h-4 text-emerald-600"></i>
-            Tổng hợp theo nhóm sinh hoạt
-          </h3>
-          <div class="space-y-2">${catSummaryHtml}</div>
+        <div class="lg:col-span-6 space-y-4">
+          <!-- Plan Adherence KPI Card -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="target" class="w-4 h-4 text-indigo-600"></i>
+                Hoàn thành theo thời gian kế hoạch
+              </h3>
+              <span id="dailyPlanAdherencePct" class="text-lg font-extrabold ${adh.pct >= 80 ? 'text-emerald-600' : 'text-blue-600'} tabular-nums">${adh.pct}%</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+              <div id="dailyPlanAdherenceBar" class="h-full rounded-full transition-all duration-300 ${adh.pct >= 80 ? 'bg-emerald-500' : 'bg-blue-600'}" style="width:${adh.pct}%"></div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500">
+              <span id="dailyPlanAdherenceSub">${
+                adh.totalPlanSec > 0
+                  ? `${formatDurationSeconds(adh.matchedSec, false)} / ${formatDurationSeconds(adh.totalPlanSec, false)} kế hoạch`
+                  : 'Chưa có kế hoạch hôm nay — bấm "Lên kế hoạch" để đo %'
+              }</span>
+              <span class="font-bold text-indigo-600">${dayPlans.length} mục kế hoạch</span>
+            </div>
+          </div>
+
+          <!-- Category Summary -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="layers" class="w-4 h-4 text-emerald-600"></i>
+              Tổng hợp theo nhóm sinh hoạt
+            </h3>
+            <div class="space-y-2">${catSummaryHtml}</div>
+          </div>
         </div>
       </div>
 
-      <!-- Activity Timeline List -->
+      <!-- Activity & Plan Lists with Switcher -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
-            <i data-lucide="history" class="w-4 h-4 text-indigo-600"></i>
-            Các hoạt động đã ghi (${dayItems.length})
-          </h3>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="inline-flex p-1 rounded-xl bg-slate-100 gap-1">
+            <button type="button" onclick="setDailyLogListTab('plan')"
+              class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${dailyLogListTab === 'plan' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+              🗓 Kế hoạch (${dayPlans.length})
+            </button>
+            <button type="button" onclick="setDailyLogListTab('actual')"
+              class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${dailyLogListTab === 'actual' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+              ▶ Thực tế (${dayActuals.length})
+            </button>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            ${
+              dailyLogListTab === 'plan' && dayPlans.length > 0 && !isDayPlanMatchingTemplate(dayPlans)
+                ? `<button type="button" onclick="confirmRestoreFullDayPlanTemplate()"
+                    title="Khôi phục lại khung kế hoạch mẫu 24h ban đầu"
+                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-[11px] font-bold transition">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span>Khôi phục mẫu 24h</span>
+                  </button>`
+                : `<span class="text-[11px] text-slate-400 font-medium">
+                    ${dailyLogListTab === 'plan' ? 'Bấm "Bắt đầu" trên mục kế hoạch để chuyển sang thực tế ngay' : 'Hoạt động cũ tự kết thúc khi bắt đầu hoạt động mới'}
+                  </span>`
+            }
+          </div>
         </div>
-        <div class="study-scroll space-y-2 max-h-[380px] overflow-y-auto pr-1">${listHtml}</div>
+        <div id="dailyLogItemsList" class="relative study-scroll vp-scroll-sub space-y-2 max-h-[348px] overflow-y-auto pr-1">
+          ${dailyLogListTab === 'plan' ? planListHtml : actualListHtml}
+        </div>
       </div>
     </div>
   `;
 
   lucide.createIcons();
   setTimeout(() => {
-    renderDailyLogPieChart(dayItems);
+    renderDailyLogPieChart(dayActuals, dayPlans);
+    requestAnimationFrame(() => {
+      const listEl = document.getElementById('dailyLogItemsList');
+      if (!listEl) return;
+      const maxScroll = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
+      if (preserveScroll && prevScrollTop !== null) {
+        listEl.scrollTop = Math.max(0, Math.min(maxScroll, prevScrollTop));
+      } else if (dailyLogListTab === 'plan' && dayPlans.length > 0 && maxScroll > 0) {
+        const targetRow = listEl.querySelector(`[data-plan-row-idx="${nearestPlanIdx}"]`);
+        if (targetRow) {
+          const relTop = targetRow.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop;
+          const desiredTop = Math.round(relTop + targetRow.offsetHeight / 2 - listEl.clientHeight / 2);
+          listEl.scrollTop = Math.max(0, Math.min(maxScroll, desiredTop));
+        }
+      }
+    });
     if (hasActive) {
       dailyLogLiveInterval = setInterval(tickDailyLogRealtime, 1000);
     }

@@ -1388,6 +1388,116 @@ html[data-theme].dark .kanban-col.kanban-highlight-pulse {
   animation: kanbanBorderGlowAll 2s linear forwards !important;
 }
 
+/* ==========================================================================
+   UNIFIED VIEWPORT-HEIGHT LAYOUT SYSTEM (ALL 8 TABS & ALL 12 THEMES)
+   - Desktop (>= 1024px): Primary row ~55-60% vh, Secondary/Summary row ~35-40% vh
+   - Internal lists scroll smoothly inside cards (35vh-42vh) without stretching page
+   - Mobile/Small Tablet (< 768px): Natural height:auto stacking, never squished
+   ========================================================================== */
+@media (min-width: 768px) {
+  .vp-scroll-main {
+    max-height: clamp(240px, 40vh, 430px);
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .vp-scroll-sub {
+    max-height: clamp(180px, 30vh, 330px);
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .vp-card-primary {
+    max-height: clamp(320px, 56vh, 560px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .vp-card-secondary {
+    max-height: clamp(230px, 38vh, 400px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .vp-scroll-fill {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .vp-card-primary,
+  .vp-card-secondary {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .vp-scroll-fill {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+
+/* Hover-to-insert gap slot between two consecutive Daily Plans */
+.plan-gap-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: 12px;
+  margin: -2px 0;
+  padding-left: 2px;
+  cursor: pointer;
+  transition: height 0.18s ease, margin 0.18s ease;
+}
+.plan-gap-slot::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  border-top: 1.5px dashed rgba(99, 102, 241, 0.25);
+  transition: border-color 0.18s ease;
+}
+.plan-gap-slot .plan-gap-pill {
+  position: relative;
+  z-index: 1;
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.plan-gap-slot:hover,
+.plan-gap-slot:focus-within {
+  height: 34px;
+  margin: 2px 0;
+}
+.plan-gap-slot:hover::before,
+.plan-gap-slot:focus-within::before {
+  border-color: rgba(37, 99, 235, 0.55);
+}
+.plan-gap-slot:hover .plan-gap-pill,
+.plan-gap-slot:focus-within .plan-gap-pill {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .plan-gap-slot {
+    height: 30px;
+    margin: 2px 0;
+  }
+  .plan-gap-slot .plan-gap-pill {
+    opacity: 0.92;
+    transform: scale(1);
+    pointer-events: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
