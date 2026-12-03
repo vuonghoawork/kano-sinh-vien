@@ -696,12 +696,368 @@ function getCategoryDisplayName(catId) {
   return THEME_PACKS.default.lexicon.categories[catId] || catId;
 }
 
+const THEME_EXTENDED_LEXICON = {
+  default: {
+    tabs: { timetable: 'Thời khóa biểu', dailylog: 'Nhật ký sinh hoạt' },
+    axes: { time: 'Thời gian', study: 'Tự học', health: 'Sức khỏe', finance: 'Tài chính', discipline: 'Kỷ luật', focus: 'Tập trung' },
+    shortAxes: ['TG', 'TH', 'SK', 'TC', 'KL', 'TT'],
+    profile: {
+      modalTitle: 'Hồ sơ Cá nhân & Chỉ số Năng lực',
+      modalSub: 'Tổng hợp thực tế từ các phân hệ cốt lõi & bộ sưu tập thành tựu',
+      hexShortName: 'Sơ đồ lục giác',
+      sidebarLink: 'Hồ sơ & Lục giác →',
+      dailyMetricsTitle: 'Chỉ số đo lường hôm nay',
+      radarTitle: 'Sơ đồ mạng nhện 6 chỉ số năng lực',
+      overallLabel: 'Toàn diện',
+      testBtn: 'Test 6 câu',
+    },
+  },
+  minimal: {
+    tabs: { timetable: 'Lịch học tuần', dailylog: 'Nhật ký 24h' },
+    axes: { time: 'Thời gian', study: 'Tự học', health: 'Thể chất', finance: 'Tài chính', discipline: 'Kỷ luật', focus: 'Tập trung' },
+    shortAxes: ['TG', 'TH', 'TC', 'TCh', 'KL', 'TT'],
+    profile: {
+      modalTitle: 'Hồ sơ & 6 Chỉ số cốt lõi',
+      modalSub: 'Tổng quan tinh gọn hiệu suất trong ngày',
+      hexShortName: 'Lục giác 6 trục',
+      sidebarLink: 'Hồ sơ & 6 trục →',
+      dailyMetricsTitle: 'Dữ liệu thực tế hôm nay',
+      radarTitle: 'Biểu đồ 6 trục năng lực',
+      overallLabel: 'Tổng điểm',
+      testBtn: 'Tự đánh giá',
+    },
+  },
+  glass: {
+    tabs: { timetable: 'Lịch Flow Tuần', dailylog: 'Dòng chảy 24h' },
+    axes: { time: 'Flow', study: 'Tự học', health: 'Phục hồi', finance: 'Tài chính', discipline: 'Kỷ luật', focus: 'Tập trung' },
+    shortAxes: ['FL', 'TH', 'PH', 'TC', 'KL', 'TT'],
+    profile: {
+      modalTitle: 'Hồ sơ Aurora & Lục giác Flow',
+      modalSub: 'Đồng bộ năng lượng và hiệu suất đa chiều trong ngày',
+      hexShortName: 'Lục giác Flow',
+      sidebarLink: 'Hồ sơ & Flow →',
+      dailyMetricsTitle: 'Nhịp sinh học hôm nay',
+      radarTitle: 'Sơ đồ Lục giác Aurora',
+      overallLabel: 'Cân bằng',
+      testBtn: 'Test 6 câu',
+    },
+  },
+  clay: {
+    tabs: { timetable: 'Lịch học 3D', dailylog: 'Nhật ký ngày' },
+    axes: { time: 'Thời gian', study: 'Tự học', health: 'Sức khỏe', finance: 'Tài chính', discipline: 'Thói quen', focus: 'Tập trung' },
+    shortAxes: ['TG', 'TH', 'SK', 'TC', 'TQ', 'TT'],
+    profile: {
+      modalTitle: 'Hồ sơ Sinh viên & Lục giác 3D',
+      modalSub: 'Theo dõi nhẹ nhàng tiến bộ mỗi ngày của bạn',
+      hexShortName: 'Sơ đồ 6 góc',
+      sidebarLink: 'Hồ sơ & Lục giác →',
+      dailyMetricsTitle: 'Nhật ký chỉ số hôm nay',
+      radarTitle: 'Sơ đồ 6 chỉ số trong ngày',
+      overallLabel: 'Tổng điểm',
+      testBtn: 'Test 6 câu',
+    },
+  },
+  pixel: {
+    tabs: { timetable: 'Lịch Quest Tuần', dailylog: 'Daily Activity Log' },
+    axes: { time: 'TIME', study: 'INT', health: 'HP', finance: 'GOLD', discipline: 'WILL', focus: 'FOCUS' },
+    shortAxes: ['TM', 'INT', 'HP', 'GLD', 'WIL', 'FCS'],
+    profile: {
+      modalTitle: 'HERO PROFILE & 6-STAT RADAR',
+      modalSub: 'Live RPG stats synced from your daily quests & achievements',
+      hexShortName: '6-Stat Radar',
+      sidebarLink: 'Hero & Radar →',
+      dailyMetricsTitle: 'TODAY HERO METRICS',
+      radarTitle: '6-STAT RADAR CHART',
+      overallLabel: 'POWER',
+      testBtn: 'Stat Test',
+    },
+  },
+  wuxia: {
+    tabs: { timetable: 'Lịch Tu Luyện', dailylog: 'Nhật Ký Hành Tẩu' },
+    axes: { time: 'Thời Vận', study: 'Ngộ Tính', health: 'Căn Cốt', finance: 'Tài Lực', discipline: 'Đạo Tâm', focus: 'Định Lực' },
+    shortAxes: ['TV', 'NT', 'CC', 'TL', 'ĐT', 'ĐL'],
+    profile: {
+      modalTitle: 'Hồ Sơ Đạo Hữu & Lục Giác Công Lực',
+      modalSub: 'Tổng hợp tu vi hôm nay từ Ngũ Đại Phân Hệ & Danh Hiệu Giang Hồ',
+      hexShortName: 'Lục Giác Công Lực',
+      sidebarLink: 'Hồ sơ & Công lực →',
+      dailyMetricsTitle: 'Tu Vi Thực Tế Hôm Nay',
+      radarTitle: 'Lục Giác Công Lực Hôm Nay',
+      overallLabel: 'Tổng công lực',
+      testBtn: 'Trắc Nghiệm Tu Vi',
+    },
+  },
+  retro: {
+    tabs: { timetable: 'Lịch Học 95', dailylog: 'Nhật Ký 24h' },
+    axes: { time: 'Thời gian', study: 'Học tập', health: 'Thể lực', finance: 'Ngân quỹ', discipline: 'Kỷ luật', focus: 'Tập trung' },
+    shortAxes: ['TG', 'HT', 'TL', 'NQ', 'KL', 'TT'],
+    profile: {
+      modalTitle: 'Hồ sơ Cá nhân · System 95',
+      modalSub: 'Báo cáo chỉ số năng lực thực tế trong ngày',
+      hexShortName: 'Lục giác 95',
+      sidebarLink: 'Hồ sơ & Chỉ số →',
+      dailyMetricsTitle: 'Thông số đo trong ngày',
+      radarTitle: 'Biểu đồ 6 chỉ số hệ thống',
+      overallLabel: 'Tổng hợp',
+      testBtn: 'Test 6 câu',
+    },
+  },
+  lofi: {
+    tabs: { timetable: 'Study Timetable', dailylog: 'Nhật ký 24h Chill' },
+    axes: { time: 'Nhịp ngày', study: 'Góc học', health: 'Năng lượng', finance: 'Quỹ chill', discipline: 'Nếp sống', focus: 'Deep Flow' },
+    shortAxes: ['NN', 'GH', 'NL', 'QC', 'NS', 'DF'],
+    profile: {
+      modalTitle: 'Góc Hồ Sơ & Nhịp Sống Lo-fi',
+      modalSub: 'Cảm nhận sự tiến bộ êm dịu qua từng giờ mỗi ngày',
+      hexShortName: 'Lục giác Lo-fi',
+      sidebarLink: 'Góc hồ sơ →',
+      dailyMetricsTitle: 'Nhịp học & nghỉ hôm nay',
+      radarTitle: 'Sơ đồ 6 nhịp cân bằng',
+      overallLabel: 'Cân bằng',
+      testBtn: 'Test 6 câu',
+    },
+  },
+  brutal: {
+    tabs: { timetable: 'TIMETABLE', dailylog: 'DAILY LOG 24H' },
+    axes: { time: 'TIME', study: 'STUDY', health: 'BODY', finance: 'CASH', discipline: 'GRIT', focus: 'FOCUS' },
+    shortAxes: ['TM', 'ST', 'BD', 'CS', 'GR', 'FC'],
+    profile: {
+      modalTitle: 'PROFILE & 6-AXIS SCORECARD',
+      modalSub: 'RAW DAILY EXECUTION METRICS · NO EXCUSES',
+      hexShortName: '6-AXIS RADAR',
+      sidebarLink: 'PROFILE & RADAR →',
+      dailyMetricsTitle: 'TODAY RAW METRICS',
+      radarTitle: '6-AXIS EXECUTION RADAR',
+      overallLabel: 'SCORE',
+      testBtn: '6Q AUDIT',
+    },
+  },
+  bento: {
+    tabs: { timetable: 'Lịch Học Mô-đun', dailylog: 'Nhật ký 24h' },
+    axes: { time: 'Thời gian', study: 'Tự học', health: 'Thể chất', finance: 'Tài chính', discipline: 'Kỷ luật', focus: 'Tập trung' },
+    shortAxes: ['TG', 'TH', 'TC', 'TCh', 'KL', 'TT'],
+    profile: {
+      modalTitle: 'Hồ sơ Bento & 6 Mô-đun Năng lực',
+      modalSub: 'Đồng bộ trực tiếp theo ngày từ toàn bộ phân hệ',
+      hexShortName: 'Bento Lục giác',
+      sidebarLink: 'Hồ sơ & Bento →',
+      dailyMetricsTitle: 'Mô-đun đo lường hôm nay',
+      radarTitle: 'Sơ đồ 6 mô-đun năng lực',
+      overallLabel: 'Toàn diện',
+      testBtn: 'Test 6 câu',
+    },
+  },
+  skeuo: {
+    tabs: { timetable: 'Sổ Lịch Học', dailylog: 'Sổ Nhật Ký Ngày' },
+    axes: { time: 'Thời gian', study: 'Tự học', health: 'Thể chất', finance: 'Ngân sách', discipline: 'Nếp sống', focus: 'Tập trung' },
+    shortAxes: ['TG', 'TH', 'TC', 'NS', 'NSg', 'TT'],
+    profile: {
+      modalTitle: 'Sổ Hồ Sơ & Lục Giác Năng Lực',
+      modalSub: 'Ghi chép thực tế tiến trình mỗi ngày như sổ tay cá nhân',
+      hexShortName: 'Sơ đồ Sổ tay',
+      sidebarLink: 'Sổ hồ sơ →',
+      dailyMetricsTitle: 'Ghi nhận trong ngày',
+      radarTitle: 'Biểu đồ 6 mặt năng lực',
+      overallLabel: 'Tổng kết',
+      testBtn: 'Tự chấm 6 câu',
+    },
+  },
+  cyber: {
+    tabs: { timetable: 'Cron Schedule', dailylog: 'Activity Telemetry' },
+    axes: { time: 'CPU Time', study: 'Memory', health: 'Vitality', finance: 'Credits', discipline: 'Uptime', focus: 'Deep Sync' },
+    shortAxes: ['CPU', 'MEM', 'VIT', 'CRD', 'UPT', 'SYN'],
+    profile: {
+      modalTitle: 'USER.PROFILE :: 6-AXIS RADAR',
+      modalSub: 'Real-time daily telemetry across core student subsystems',
+      hexShortName: '6-Axis Radar',
+      sidebarLink: 'Profile & Radar →',
+      dailyMetricsTitle: 'LIVE TELEMETRY :: TODAY',
+      radarTitle: '6-AXIS SUBSYSTEM RADAR',
+      overallLabel: 'SYS SCORE',
+      testBtn: '6Q Diag',
+    },
+  },
+};
+
+function getThemeExtendedLexicon() {
+  const pack = getCurrentThemePack();
+  if (themePrefs.roleplayLabels && THEME_EXTENDED_LEXICON[pack.id]) {
+    return THEME_EXTENDED_LEXICON[pack.id];
+  }
+  return THEME_EXTENDED_LEXICON.default;
+}
+
+function getThemeAxisLabel(axisKey) {
+  const ext = getThemeExtendedLexicon();
+  return (ext.axes && ext.axes[axisKey]) || THEME_EXTENDED_LEXICON.default.axes[axisKey] || axisKey;
+}
+
+function getThemeAxisShortLabels() {
+  const ext = getThemeExtendedLexicon();
+  return ext.shortAxes || THEME_EXTENDED_LEXICON.default.shortAxes;
+}
+
+const THEME_MODULE_TEXTS = {
+  default: {
+    timeBadge: 'Phân hệ 1 · Quản lý thời gian',
+    studyBadge: 'Phân hệ 2 · Tự học thông minh',
+    healthBadge: 'Phân hệ 3 · Thể chất & Năng lượng',
+    healthTitle: 'Quản lý Sức khỏe & Phục hồi',
+    financeBadge: 'Phân hệ 4 · Nguồn lực tài chính',
+    financeTitle: 'Quản lý Tài chính Sinh viên',
+    mindsetBadge: 'Phân hệ 5 · Phẩm chất & Kỷ luật',
+    mindsetTitle: 'Thói quen thành công hàng ngày',
+    dailyLogBadge: 'Theo dõi 24 giờ thực tế',
+  },
+  minimal: {
+    timeBadge: 'Mục 01 · Thời gian 40-40-20',
+    studyBadge: 'Mục 02 · Tự học chủ động',
+    healthBadge: 'Mục 03 · Thể chất & Năng lượng',
+    healthTitle: 'Sức khỏe & Phục hồi',
+    financeBadge: 'Mục 04 · Ngân sách cá nhân',
+    financeTitle: 'Tài chính Tinh gọn',
+    mindsetBadge: 'Mục 05 · Kỷ luật hàng ngày',
+    mindsetTitle: 'Thói quen cốt lõi',
+    dailyLogBadge: 'Nhật ký 24 giờ thực tế',
+  },
+  glass: {
+    timeBadge: 'Lớp 1 · Flow Thời gian',
+    studyBadge: 'Lớp 2 · Tự học Active Recall',
+    healthBadge: 'Lớp 3 · Năng lượng & Phục hồi',
+    healthTitle: 'Cân bằng Thể chất & Phục hồi',
+    financeBadge: 'Lớp 4 · Dòng chảy Tài chính',
+    financeTitle: 'Quản lý Tài chính Aurora',
+    mindsetBadge: 'Lớp 5 · Nhịp sống & Kỷ luật',
+    mindsetTitle: 'Thói quen Flow mỗi ngày',
+    dailyLogBadge: 'Dòng chảy 24 giờ thực tế',
+  },
+  clay: {
+    timeBadge: 'Phân hệ 1 · Quản lý thời gian',
+    studyBadge: 'Phân hệ 2 · Góc tự học thông minh',
+    healthBadge: 'Phân hệ 3 · Sức khỏe & Năng lượng',
+    healthTitle: 'Chăm sóc Sức khỏe & Phục hồi',
+    financeBadge: 'Phân hệ 4 · Ví tiền Sinh viên',
+    financeTitle: 'Quản lý Tài chính 3D',
+    mindsetBadge: 'Phân hệ 5 · Thói quen tích cực',
+    mindsetTitle: 'Thói quen tốt mỗi ngày',
+    dailyLogBadge: 'Nhật ký 24 giờ trong ngày',
+  },
+  pixel: {
+    timeBadge: 'STAT 01 · TIME QUESTS',
+    studyBadge: 'STAT 02 · SKILL TREE & RECALL',
+    healthBadge: 'STAT 03 · HP & STAMINA',
+    healthTitle: 'HP & Stamina Recovery',
+    financeBadge: 'STAT 04 · GOLD & LOOT',
+    financeTitle: 'Gold & Inventory Manager',
+    mindsetBadge: 'STAT 05 · DAILY STREAK & WILL',
+    mindsetTitle: 'Daily Habit Quests',
+    dailyLogBadge: '24H REAL-TIME ACTIVITY LOG',
+  },
+  wuxia: {
+    timeBadge: 'Nhất Đạo · Điều Phối Thời Vận',
+    studyBadge: 'Nhị Kinh · Bí Kíp Tự Tu',
+    healthBadge: 'Tam Mạch · Căn Cốt & Nguyên Khí',
+    healthTitle: 'Dưỡng Thân & Hồi Phục Nguyên Khí',
+    financeBadge: 'Tứ Khố · Tài Lực & Ngân Lượng',
+    financeTitle: 'Quản Lý Ngân Lượng Giang Hồ',
+    mindsetBadge: 'Ngũ Tâm · Đạo Tâm & Kỷ Luật',
+    mindsetTitle: 'Công Khóa Tu Luyện Hằng Ngày',
+    dailyLogBadge: 'Nhật Ký Hành Tẩu 12 Canh Giờ',
+  },
+  retro: {
+    timeBadge: 'Module 1 · Quản Lý Thời Gian',
+    studyBadge: 'Module 2 · Tự Học Chủ Động',
+    healthBadge: 'Module 3 · Thể Lực & Phục Hồi',
+    healthTitle: 'Quản Lý Thể Lực Hệ Thống',
+    financeBadge: 'Module 4 · Ngân Quỹ Cá Nhân',
+    financeTitle: 'Sổ Ngân Quỹ Sinh Viên',
+    mindsetBadge: 'Module 5 · Kỷ Luật & Thói Quen',
+    mindsetTitle: 'Bảng Thói Quen Hằng Ngày',
+    dailyLogBadge: 'Theo Dõi 24 Giờ Thực Tế',
+  },
+  lofi: {
+    timeBadge: 'Góc 1 · Nhịp Thời Gian 40-40-20',
+    studyBadge: 'Góc 2 · Tự Học Chill & Recall',
+    healthBadge: 'Góc 3 · Năng Lượng & Thư Giãn',
+    healthTitle: 'Chăm Sóc Năng Lượng & Giấc Ngủ',
+    financeBadge: 'Góc 4 · Quỹ Chill & Tiết Kiệm',
+    financeTitle: 'Quản Lý Chi Tiêu Nhẹ Nhàng',
+    mindsetBadge: 'Góc 5 · Nếp Sống & Thói Quen',
+    mindsetTitle: 'Nhịp Thói Quen Mỗi Ngày',
+    dailyLogBadge: 'Nhịp 24 Giờ Thực Tế',
+  },
+  brutal: {
+    timeBadge: '01 // TIME ALLOCATION',
+    studyBadge: '02 // ACTIVE RECALL',
+    healthBadge: '03 // BODY & FUEL',
+    healthTitle: 'BODY & RECOVERY TRACKER',
+    financeBadge: '04 // CASHFLOW CONTROL',
+    financeTitle: 'STUDENT CASHFLOW LEDGER',
+    mindsetBadge: '05 // GRIT & DAILY HABITS',
+    mindsetTitle: 'DAILY DISCIPLINE CHECKLIST',
+    dailyLogBadge: '24H RAW TIME TRACKER',
+  },
+  bento: {
+    timeBadge: 'Mô-đun 1 · Quản lý Thời gian',
+    studyBadge: 'Mô-đun 2 · Tự học Thông minh',
+    healthBadge: 'Mô-đun 3 · Thể chất & Năng lượng',
+    healthTitle: 'Quản lý Thể chất & Phục hồi',
+    financeBadge: 'Mô-đun 4 · Nguồn lực Tài chính',
+    financeTitle: 'Quản lý Tài chính Cá nhân',
+    mindsetBadge: 'Mô-đun 5 · Tư duy & Kỷ luật',
+    mindsetTitle: 'Thói quen Thành công Mỗi ngày',
+    dailyLogBadge: 'Theo dõi 24 giờ Mô-đun',
+  },
+  skeuo: {
+    timeBadge: 'Mục 1 · Sổ Quản Lý Thời Gian',
+    studyBadge: 'Mục 2 · Vở Tự Học Feynman',
+    healthBadge: 'Mục 3 · Nhật Ký Thể Chất',
+    healthTitle: 'Sổ Theo Dõi Sức Khỏe & Phục Hồi',
+    financeBadge: 'Mục 4 · Sổ Thu Chi Cá Nhân',
+    financeTitle: 'Sổ Quản Lý Ngân Sách Sinh Viên',
+    mindsetBadge: 'Mục 5 · Sổ Rèn Luyện Thói Quen',
+    mindsetTitle: 'Bảng Rèn Thói Quen Hằng Ngày',
+    dailyLogBadge: 'Ghi Chép 24 Giờ Thực Tế',
+  },
+  cyber: {
+    timeBadge: 'SUBSYSTEM 01 :: TIME ALLOC',
+    studyBadge: 'SUBSYSTEM 02 :: MEMORY CACHE',
+    healthBadge: 'SUBSYSTEM 03 :: VITALITY',
+    healthTitle: 'System Vitality & Recovery',
+    financeBadge: 'SUBSYSTEM 04 :: RESOURCE POOL',
+    financeTitle: 'Credits & Cashflow Monitor',
+    mindsetBadge: 'SUBSYSTEM 05 :: CORE HABITS',
+    mindsetTitle: 'Daily Uptime & Discipline Protocols',
+    dailyLogBadge: '24H LIVE ACTIVITY TELEMETRY',
+  },
+};
+
+function getThemeModuleText(field) {
+  const pack = getCurrentThemePack();
+  if (themePrefs.roleplayLabels && THEME_MODULE_TEXTS[pack.id] && THEME_MODULE_TEXTS[pack.id][field]) {
+    return THEME_MODULE_TEXTS[pack.id][field];
+  }
+  return (THEME_MODULE_TEXTS.default && THEME_MODULE_TEXTS.default[field]) || '';
+}
+
+function getThemeProfileText(field) {
+  const ext = getThemeExtendedLexicon();
+  return (ext.profile && ext.profile[field]) || THEME_EXTENDED_LEXICON.default.profile[field] || '';
+}
+
 function getTabDisplayTitle(tabId) {
   const pack = getCurrentThemePack();
-  if (themePrefs.roleplayLabels && pack.lexicon && pack.lexicon.tabs[tabId]) {
-    return pack.lexicon.tabs[tabId];
+  if (themePrefs.roleplayLabels) {
+    const extTabs = THEME_EXTENDED_LEXICON[pack.id] && THEME_EXTENDED_LEXICON[pack.id].tabs;
+    if (extTabs && extTabs[tabId]) return extTabs[tabId];
+    if (pack.lexicon && pack.lexicon.tabs[tabId]) return pack.lexicon.tabs[tabId];
   }
-  return THEME_PACKS.default.lexicon.tabs[tabId] || (typeof TAB_TITLES !== 'undefined' && TAB_TITLES[tabId]) || tabId;
+  return (
+    (THEME_EXTENDED_LEXICON.default.tabs && THEME_EXTENDED_LEXICON.default.tabs[tabId]) ||
+    THEME_PACKS.default.lexicon.tabs[tabId] ||
+    (typeof TAB_TITLES !== 'undefined' && TAB_TITLES[tabId]) ||
+    tabId
+  );
 }
 
 function isThemeUnlocked(themeId) {
@@ -792,6 +1148,32 @@ function applyThemePack(themeId, silent = false) {
   if (typeof currentActiveTab !== 'undefined') {
     const headerSec = document.getElementById('headerCurrentSection');
     if (headerSec) headerSec.textContent = getTabDisplayTitle(currentActiveTab);
+  }
+
+  // Sync Profile / Hexagon / Sidebar / Module badge labels with current theme
+  const sidebarProfLink = document.getElementById('sidebarProfileLinkLabel');
+  if (sidebarProfLink) sidebarProfLink.textContent = getThemeProfileText('sidebarLink');
+  const profTitle = document.getElementById('profileModalTitle');
+  if (profTitle) profTitle.textContent = getThemeProfileText('modalTitle');
+  const profSub = document.getElementById('profileModalSub');
+  if (profSub) profSub.textContent = getThemeProfileText('modalSub');
+
+  const timeBadgeEl = document.getElementById('timeHeroBadgeText');
+  if (timeBadgeEl) timeBadgeEl.textContent = getThemeModuleText('timeBadge');
+  const studyBadgeEl = document.getElementById('studyHeroBadgeText');
+  if (studyBadgeEl) studyBadgeEl.textContent = getThemeModuleText('studyBadge');
+  const timeScoreLbl = document.getElementById('timeScoreBadgeLabel');
+  if (timeScoreLbl) timeScoreLbl.textContent = `Chỉ số ${getThemeAxisLabel('time')}`;
+  const studyScoreLbl = document.getElementById('studyScoreBadgeLabel');
+  if (studyScoreLbl) studyScoreLbl.textContent = `Chỉ số ${getThemeAxisLabel('study')}`;
+
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+  if (typeof renderHealthTab === 'function') renderHealthTab();
+  if (typeof renderFinanceTab === 'function') renderFinanceTab();
+  if (typeof renderMindsetModule === 'function') renderMindsetModule();
+  if (typeof currentActiveTab !== 'undefined') {
+    if (currentActiveTab === 'dailylog' && typeof renderDailyLogView === 'function') renderDailyLogView();
+    if (currentActiveTab === 'timetable' && typeof renderTimetableView === 'function') renderTimetableView();
   }
 
   // Sync KANO_CATEGORIES colors & names if already initialized

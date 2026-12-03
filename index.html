@@ -600,7 +600,7 @@
           </div>
           <div class="flex items-center justify-between text-[10px] font-semibold text-slate-500">
             <span id="sidebarXpText">Lục giác: 0/100 điểm</span>
-            <span class="text-blue-600">Hồ sơ &amp; Lục giác →</span>
+            <span id="sidebarProfileLinkLabel" class="text-blue-600">Hồ sơ &amp; Lục giác →</span>
           </div>
         </button>
 
@@ -769,13 +769,12 @@
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 sm:mb-5">
             <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span
-                  class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700">
-                  Quy tắc vàng
-                </span>
-                <h2 class="text-base sm:text-xl font-bold text-slate-900">Phân bổ quỹ thời gian 40 – 40 – 20</h2>
-              </div>
+              <span
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 mb-1.5">
+                <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                <span id="timeHeroBadgeText">Phân hệ 1 · Quản lý thời gian</span>
+              </span>
+              <h2 class="text-base sm:text-xl font-bold text-slate-900">Phân bổ quỹ thời gian 40 – 40 – 20</h2>
               <p id="dashboardTargetLegend" class="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed">
                 Mục tiêu lý tưởng: <strong class="text-orange-600">40% Sống còn</strong> ·
                 <strong class="text-blue-600">40% Tích lũy</strong> ·
@@ -788,7 +787,7 @@
               <button type="button" onclick="openScoreGuideModal('time')" title="Ấn để xem các hành động giúp tăng điểm Thời gian"
                 class="px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200/80 hover:border-blue-300 text-center shrink-0 transition">
                 <div class="text-[10px] font-semibold text-slate-500 flex items-center justify-center gap-1">
-                  <span>Chỉ số thời gian</span>
+                  <span id="timeScoreBadgeLabel">Chỉ số thời gian</span>
                   <i data-lucide="help-circle" class="w-3.5 h-3.5 text-blue-600"></i>
                 </div>
                 <div id="timeModuleScoreVal" class="text-lg font-extrabold text-blue-600 leading-tight">0<span
@@ -972,7 +971,7 @@
                 <span
                   class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 mb-2">
                   <i data-lucide="brain" class="w-3.5 h-3.5"></i>
-                  Tự học thông minh theo Kano
+                  <span id="studyHeroBadgeText">Phân hệ 2 · Tự học thông minh</span>
                 </span>
                 <h2 class="text-base sm:text-xl font-bold text-slate-900">
                   Biến thời gian tự học thành <span class="text-blue-600">Tích lũy</span> &amp; <span
@@ -988,7 +987,7 @@
               <button type="button" onclick="openScoreGuideModal('study')" title="Ấn để xem các hành động giúp tăng điểm Tự học"
                 class="px-3.5 py-2 rounded-2xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 hover:border-indigo-300 text-center shrink-0 transition">
                 <div class="text-[10px] font-semibold text-slate-500 flex items-center justify-center gap-1">
-                  <span>Chỉ số tự học</span>
+                  <span id="studyScoreBadgeLabel">Chỉ số tự học</span>
                   <i data-lucide="help-circle" class="w-3.5 h-3.5 text-indigo-600"></i>
                 </div>
                 <div id="studyModuleScoreVal" class="text-lg font-extrabold text-indigo-600 leading-tight">0<span
@@ -2311,8 +2310,8 @@
             <i data-lucide="user-round" class="w-5 h-5"></i>
           </div>
           <div>
-            <h3 class="text-base font-bold text-slate-900">Hồ sơ Cá nhân &amp; Chỉ số Năng lực</h3>
-            <p class="text-xs text-slate-500">Tổng hợp thực tế từ 5 phân hệ cốt lõi &amp; bộ sưu tập thành tựu</p>
+            <h3 id="profileModalTitle" class="text-base font-bold text-slate-900">Hồ sơ Cá nhân &amp; Chỉ số Năng lực</h3>
+            <p id="profileModalSub" class="text-xs text-slate-500">Tổng hợp thực tế từ 5 phân hệ cốt lõi &amp; bộ sưu tập thành tựu</p>
           </div>
         </div>
         <button type="button" onclick="closeProfileModal()"

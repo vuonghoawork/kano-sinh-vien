@@ -848,9 +848,9 @@ function renderDailyLogView() {
           <div>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 mb-1.5">
               <i data-lucide="pie-chart" class="w-3.5 h-3.5"></i>
-              Theo dõi 24 giờ thực tế
+              ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('dailyLogBadge') : 'Theo dõi 24 giờ thực tế')}
             </span>
-            <h2 class="text-base sm:text-xl font-bold text-slate-900">Nhật ký sinh hoạt trong ngày</h2>
+            <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('dailylog') : 'Nhật ký sinh hoạt trong ngày')}</h2>
             <p class="text-xs text-slate-500 mt-0.5">
               Ghi thời gian bắt đầu hoạt động — đồng hồ và cung biểu đồ tròn sẽ tự động tăng dần cho đến khi bạn ghi hoạt động mới.
             </p>

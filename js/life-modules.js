@@ -649,7 +649,7 @@ function renderTimetableView() {
           <div>
             <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
               <i data-lucide="calendar-clock" class="w-4 h-4 text-blue-600"></i>
-              Thời khóa biểu sinh viên trong tuần
+              ${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('timetable') : 'Thời khóa biểu sinh viên trong tuần')}
             </h3>
             <p class="text-xs text-slate-500 mt-0.5">Tự động đánh dấu tiết đang học &amp; đồng bộ 1 chạm sang Kanban hoặc Tự học.</p>
           </div>
@@ -787,9 +787,9 @@ function renderHealthTab() {
         <div>
           <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 mb-1.5">
             <i data-lucide="activity" class="w-3.5 h-3.5"></i>
-            Phân hệ 3 · Thể chất &amp; Năng lượng
+            ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('healthBadge') : 'Phân hệ 3 · Thể chất & Năng lượng')}
           </span>
-          <h2 class="text-base sm:text-xl font-bold text-slate-900">Quản lý Sức khỏe &amp; Phục hồi</h2>
+          <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('healthTitle') : 'Quản lý Sức khỏe & Phục hồi')}</h2>
           <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
             Sức khỏe là nhóm <strong>Sống còn</strong> gốc rễ — giữ năng lượng ổn định giúp hiệu suất học tập tăng gấp đôi.
           </p>
@@ -797,7 +797,7 @@ function renderHealthTab() {
         <button type="button" onclick="openScoreGuideModal('health')" title="Ấn để xem các hành động giúp tăng điểm Thể chất"
           class="px-4 py-2.5 rounded-2xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-300 text-center shrink-0 transition">
           <div class="text-[11px] font-semibold text-slate-500 flex items-center justify-center gap-1">
-            <span>Chỉ số thể chất</span>
+            <span>Chỉ số ${escapeHtml(typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel('health') : 'thể chất')}</span>
             <i data-lucide="help-circle" class="w-3.5 h-3.5 text-emerald-600"></i>
           </div>
           <div id="healthModuleScoreVal" class="text-2xl font-extrabold text-emerald-600">${score}<span class="text-xs text-slate-400">/100</span></div>
@@ -1038,16 +1038,16 @@ function renderFinanceTab() {
           <div>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 mb-1.5">
               <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
-              Phân hệ 4 · Nguồn lực tài chính
+              ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('financeBadge') : 'Phân hệ 4 · Nguồn lực tài chính')}
             </span>
-            <h2 class="text-base sm:text-xl font-bold text-slate-900">Quản lý Tài chính Sinh viên</h2>
+            <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('financeTitle') : 'Quản lý Tài chính Sinh viên')}</h2>
             <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Kiểm soát dòng tiền theo chuẩn <strong>50% Thiết yếu · 20% Học tập · 20% Dự phòng · ≤10% Cảm tính</strong>.</p>
           </div>
           <div class="flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
             <button type="button" onclick="openScoreGuideModal('finance')" title="Ấn để xem các hành động giúp tăng điểm Tài chính"
               class="px-3.5 py-2 rounded-2xl bg-slate-50 hover:bg-amber-50 border border-slate-200/80 hover:border-amber-300 text-center shrink-0 transition">
               <div class="text-[10px] font-semibold text-slate-500 flex items-center justify-center gap-1">
-                <span>Chỉ số tài chính</span>
+                <span>Chỉ số ${escapeHtml(typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel('finance') : 'tài chính')}</span>
                 <i data-lucide="help-circle" class="w-3.5 h-3.5 text-amber-600"></i>
               </div>
               <div id="financeModuleScoreVal" class="text-lg font-extrabold text-amber-600 leading-tight">${finScore}<span class="text-xs text-slate-400">/100</span></div>
@@ -1222,15 +1222,15 @@ function renderMindsetModule() {
         <div class="flex items-center justify-between gap-2">
           <div>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 mb-1">
-              Phân hệ 5 · Phẩm chất &amp; Kỷ luật
+              ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('mindsetBadge') : 'Phân hệ 5 · Phẩm chất & Kỷ luật')}
             </span>
-            <h3 class="text-base font-bold text-slate-900">Thói quen thành công hàng ngày</h3>
+            <h3 class="text-base font-bold text-slate-900">${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('mindsetTitle') : 'Thói quen thành công hàng ngày')}</h3>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button type="button" onclick="openScoreGuideModal('discipline')" title="Ấn để xem các hành động giúp tăng điểm Kỷ luật"
               class="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200/80 hover:border-blue-300 text-center transition">
               <div class="text-[10px] font-semibold text-slate-500 flex items-center gap-1">
-                <span>Kỷ luật</span>
+                <span>${escapeHtml(typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel('discipline') : 'Kỷ luật')}</span>
                 <i data-lucide="help-circle" class="w-3.5 h-3.5 text-blue-600"></i>
               </div>
               <div id="mindsetModuleScoreVal" class="text-sm font-extrabold text-blue-600 leading-tight">${discScore}<span class="text-[10px] text-slate-400">/100</span></div>

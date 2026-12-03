@@ -163,7 +163,10 @@ function renderFloatingHexHud() {
     return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="currentColor" stroke-opacity="0.14" stroke-width="1" />`;
   }).join('');
 
-  const shortLabels = ['TG', 'TH', 'SK', 'TC', 'KL', 'TT'];
+  const shortLabels =
+    typeof getThemeAxisShortLabels === 'function'
+      ? getThemeAxisShortLabels()
+      : ['TG', 'TH', 'SK', 'TC', 'KL', 'TT'];
   const labelNodes = shortLabels
     .map((lbl, i) => {
       const [x, y] = getPt(i, 1.24);
@@ -418,13 +421,14 @@ function computeHexagonStats() {
       Math.min(30, Math.floor(studyMinsToday / 2))
   );
 
+  const axisLbl = (k, fallback) => (typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel(k) : fallback);
   const axes = [
-    { key: 'time', label: 'Thời gian', score: timeScore, target: 'dashboard', tip: 'Hoàn thành công việc trong ngày hoặc chạy phiên Deep Work để tăng điểm Thời gian.' },
-    { key: 'study', label: 'Tự học', score: studyScore, target: 'study', tip: 'Ghi chép Feynman, ôn tập Active Recall hoặc hoàn thành Checklist 60s hôm nay.' },
-    { key: 'health', label: 'Sức khỏe', score: healthScore, target: 'health', tip: 'Cập nhật giấc ngủ ≥7h, uống đủ nước và vận động trong ngày hôm nay.' },
-    { key: 'finance', label: 'Tài chính', score: financeScore, target: 'finance', tip: 'Ghi nhận thu nhập trong ngày (đạt từ 450.000đ trở lên để nhận đủ 100 điểm).' },
-    { key: 'discipline', label: 'Kỷ luật', score: disciplineScore, target: 'mindset', tip: 'Tick hoàn thành các thói quen hàng ngày trong mục Tư duy & Thói quen.' },
-    { key: 'focus', label: 'Tập trung', score: focusScore, target: 'focus', tip: 'Khởi động não 30s rồi hoàn thành phiên Deep Work 25p trong Zen Mode.' },
+    { key: 'time', label: axisLbl('time', 'Thời gian'), score: timeScore, target: 'dashboard', tip: 'Hoàn thành công việc trong ngày hoặc chạy phiên Deep Work để tăng điểm Thời gian.' },
+    { key: 'study', label: axisLbl('study', 'Tự học'), score: studyScore, target: 'study', tip: 'Ghi chép Feynman, ôn tập Active Recall hoặc hoàn thành Checklist 60s hôm nay.' },
+    { key: 'health', label: axisLbl('health', 'Sức khỏe'), score: healthScore, target: 'health', tip: 'Cập nhật giấc ngủ ≥7h, uống đủ nước và vận động trong ngày hôm nay.' },
+    { key: 'finance', label: axisLbl('finance', 'Tài chính'), score: financeScore, target: 'finance', tip: 'Ghi nhận thu nhập trong ngày (đạt từ 450.000đ trở lên để nhận đủ 100 điểm).' },
+    { key: 'discipline', label: axisLbl('discipline', 'Kỷ luật'), score: disciplineScore, target: 'mindset', tip: 'Tick hoàn thành các thói quen hàng ngày trong mục Tư duy & Thói quen.' },
+    { key: 'focus', label: axisLbl('focus', 'Tập trung'), score: focusScore, target: 'focus', tip: 'Khởi động não 30s rồi hoàn thành phiên Deep Work 25p trong Zen Mode.' },
   ];
 
   const overall = Math.round(axes.reduce((s, a) => s + a.score, 0) / axes.length);
@@ -444,7 +448,8 @@ function openScoreGuideModal(axisKey) {
   const stats = computeHexagonStats();
   const score = stats.byKey[axisKey] !== undefined ? stats.byKey[axisKey] : 0;
 
-  if (titleEl) titleEl.textContent = def.title;
+  const axisName = typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel(axisKey) : '';
+  if (titleEl) titleEl.textContent = axisName ? `${def.title} (${axisName})` : def.title;
 
   const extraFinanceNote =
     axisKey === 'finance'
@@ -827,14 +832,14 @@ function renderProfileModal() {
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" onclick="setProfileMode('assess')" title="Đánh giá 6 câu hỏi năng lực"
-                class="px-2.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 hover:bg-amber-300 text-xs font-extrabold flex items-center gap-1 transition">
-                <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
-                <span class="hidden sm:inline">Test 6 câu</span>
-              </button>
               <button type="button" onclick="setProfileMode('edit')" title="Chỉnh sửa hồ sơ"
                 class="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold flex items-center gap-1 transition">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+              <button type="button" onclick="setProfileMode('assess')" title="Đánh giá 6 câu hỏi năng lực"
+                class="px-2.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 hover:bg-amber-300 text-xs font-extrabold flex items-center gap-1 transition">
+                <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">${typeof getThemeProfileText === 'function' ? getThemeProfileText('testBtn') : 'Test 6 câu'}</span>
               </button>
             </div>
           </div>
@@ -885,7 +890,7 @@ function renderProfileModal() {
         <div class="flex items-center justify-between">
           <h4 class="text-xs sm:text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
             <i data-lucide="activity" class="w-4 h-4 text-emerald-600"></i>
-            Chỉ số đo lường hôm nay
+            ${typeof getThemeProfileText === 'function' ? getThemeProfileText('dailyMetricsTitle') : 'Chỉ số đo lường hôm nay'}
           </h4>
           <span class="text-[11px] font-semibold text-slate-400">Cập nhật tự động theo ngày</span>
         </div>
@@ -923,9 +928,9 @@ function renderProfileModal() {
           <div class="flex items-center justify-between mb-2">
             <h4 class="text-xs sm:text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
               <i data-lucide="hexagon" class="w-4 h-4 text-blue-600"></i>
-              Sơ đồ mạng nhện 6 chỉ số năng lực
+              ${typeof getThemeProfileText === 'function' ? getThemeProfileText('radarTitle') : 'Sơ đồ mạng nhện 6 chỉ số năng lực'}
             </h4>
-            <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800">Toàn diện: ${overall}/100</span>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800">${typeof getThemeProfileText === 'function' ? getThemeProfileText('overallLabel') : 'Toàn diện'}: ${overall}/100</span>
           </div>
           <div class="relative w-full h-[260px] sm:h-[280px]">
             <canvas id="profileRadarCanvas"></canvas>

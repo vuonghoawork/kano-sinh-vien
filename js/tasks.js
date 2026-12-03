@@ -169,6 +169,7 @@ function renderDashboard() {
   guideCard.onclick = () => switchTab('guide');
   guideCard.title = 'Mở Cẩm nang Kano & biểu đồ phân tích';
   guideCard.className = 'theme-accent-gradient text-white text-left p-2.5 rounded-xl shadow-sm hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] flex flex-col justify-between transition cursor-pointer';
+  const guideLabel = typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('guide') : 'Cẩm nang Kano';
   guideCard.innerHTML = `
     <div class="flex items-center justify-between gap-1 w-full">
       <span class="text-[10px] font-bold uppercase tracking-wider text-white/80 truncate">Hướng dẫn</span>
@@ -176,7 +177,7 @@ function renderDashboard() {
     </div>
     <div class="mt-1 flex items-center gap-1.5 w-full">
       <i data-lucide="book-open" class="w-4 h-4 text-white shrink-0"></i>
-      <span class="text-xs font-extrabold text-white truncate">Cẩm nang Kano</span>
+      <span class="text-xs font-extrabold text-white truncate">${escapeHtml(guideLabel)}</span>
     </div>
   `;
   legendEl.appendChild(guideCard);
@@ -307,8 +308,9 @@ function renderLifePulseStrip() {
     })
     .join('');
 
+  const hexShortName = typeof getThemeProfileText === 'function' ? getThemeProfileText('hexShortName') : 'Sơ đồ lục giác';
   const hexShortcutHtml = `
-    <button type="button" onclick="openProfileModal()" title="Mở xem Sơ đồ Lục giác chi tiết (${stats.overall}/100 điểm)"
+    <button type="button" onclick="openProfileModal()" title="Mở xem ${escapeHtml(hexShortName)} (${stats.overall}/100 điểm)"
       class="theme-accent-gradient col-span-3 xl:col-span-1 rounded-2xl p-2.5 sm:p-3 text-left text-white shadow-sm hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] transition flex items-center justify-between gap-2 min-w-0 cursor-pointer">
       <div class="flex items-center gap-2 min-w-0">
         <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
@@ -316,7 +318,7 @@ function renderLifePulseStrip() {
         </div>
         <div class="min-w-0">
           <div class="text-[10px] font-bold uppercase tracking-wider text-white/80 truncate">Tổng hợp</div>
-          <div class="text-xs sm:text-sm font-extrabold text-white truncate">Sơ đồ lục giác</div>
+          <div class="text-xs sm:text-sm font-extrabold text-white truncate">${escapeHtml(hexShortName)}</div>
         </div>
       </div>
       <div class="flex items-center gap-1 shrink-0">
