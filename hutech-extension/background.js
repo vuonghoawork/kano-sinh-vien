@@ -2,7 +2,7 @@
 // KANO SINH VIÊN — HUTECH TIMETABLE SYNC EXTENSION (BACKGROUND SERVICE WORKER)
 // ============================================================================
 
-const DEFAULT_KANO_URL = 'http://localhost:5173';
+const DEFAULT_KANO_URL = 'https://vuonghoawork.github.io/kano-sinh-vien';
 
 function encodePayloadBase64(obj) {
   const json = JSON.stringify(obj);
@@ -33,20 +33,35 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const baseUrl = await getKanoAppUrl();
 
       // Store pending payload so any open/new Kano tab receives it via content-kano.js
+      const count =
+        payload.mode === 'semester' && Array.isArray(payload.semesterRows)
+          ? payload.semesterRows.length
+          : payload.weeks && typeof payload.weeks === 'object'
+          ? Object.values(payload.weeks).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0)
+          : Array.isArray(payload.items)
+          ? payload.items.length
+          : 0;
+      const metaLabel = payload.semesterLabel || payload.weekLabel || '';
+
       await chrome.storage.local.set({
         kano_pending_hutech_tkb: payload,
         kano_last_sync_meta: {
           syncedAt: payload.syncedAt,
-          count: Array.isArray(payload.items) ? payload.items.length : 0,
-          weekLabel: payload.weekLabel || '',
+          count,
+          weekLabel: metaLabel,
         },
       });
 
-      // Check if a Kano Sinh Vien tab is already open on the target origin
-      const originPrefix = baseUrl.replace(/\/#.*$/, '');
+      // Check if a Kano Sinh Vien tab is already open on the target URL
+      const cleanBase = baseUrl.replace(/#.*$/, '');
+      const buildImportUrl = (hashData) =>
+        /\.html?$/i.test(cleanBase)
+          ? `${cleanBase}#import-tkb=${hashData}`
+          : `${cleanBase.replace(/\/+$/, '')}/#import-tkb=${hashData}`;
+
       const allTabs = await chrome.tabs.query({});
       const existingTab = allTabs.find(
-        (t) => typeof t.url === 'string' && t.url.startsWith(originPrefix)
+        (t) => typeof t.url === 'string' && t.url.split('#')[0].replace(/\/+$/, '') === cleanBase.replace(/\/+$/, '')
       );
 
       if (existingTab && existingTab.id) {
@@ -61,16 +76,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             payload,
           });
         } catch (err) {
-          // If content script wasn't injected yet (e.g. custom domain), pass via hash
+          // Fallback via URL hash (works even without content script on file:///)
           const hashData = encodePayloadBase64(payload);
           await chrome.tabs.update(existingTab.id, {
-            url: `${originPrefix}/#import-tkb=${hashData}`,
+            url: buildImportUrl(hashData),
           });
         }
       } else {
         const hashData = encodePayloadBase64(payload);
         await chrome.tabs.create({
-          url: `${originPrefix}/#import-tkb=${hashData}`,
+          url: buildImportUrl(hashData),
         });
       }
 

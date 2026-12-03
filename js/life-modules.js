@@ -7,9 +7,16 @@ const HEALTH_KEY = 'kano_sv_health_v1';
 const FINANCE_KEY = 'kano_sv_finance_v1';
 const MINDSET_KEY = 'kano_sv_mindset_v1';
 const TIMETABLE_KEY = 'kano_sv_timetable_v1';
+const TIMETABLE_WEEKS_KEY = 'kano_sv_timetable_weeks_v1';
+const TIMETABLE_SEMESTER_KEY = 'kano_sv_timetable_semester_v1';
 
 // Default States
 let timetableState = [];
+let timetableWeeks = {}; // { 'YYYY-MM-DD' (Monday): [classes...] }
+let timetableSemesterState = { semesterLabel: 'Học kỳ hiện tại', rows: [] };
+let timetableViewMode = 'weekly'; // 'weekly' | 'semester'
+let timetableSemesterStatusFilter = 'all'; // 'all' | 'locked' | 'pending'
+let selectedTimetableWeekStart = '';
 let selectedTimetableDay = null; // null = auto-init (0 on desktop, -1 today on mobile); 0=All, -1=Today, -2=Tomorrow, 2..8=T2..CN
 let healthState = {
   date: '',
@@ -167,6 +174,41 @@ function loadLifeModules() {
   } catch (err) {
     timetableState = getDefaultTimetable();
   }
+
+  // Load multi-week timetable map & migrate legacy current week if needed
+  const currentMon = getMondayIso(new Date());
+  if (!selectedTimetableWeekStart) selectedTimetableWeekStart = currentMon;
+  try {
+    const rawW = localStorage.getItem(TIMETABLE_WEEKS_KEY);
+    const parsedW = rawW ? JSON.parse(rawW) : null;
+    if (parsedW && typeof parsedW === 'object' && !Array.isArray(parsedW)) {
+      timetableWeeks = parsedW;
+    } else {
+      timetableWeeks = {};
+    }
+  } catch (err) {
+    timetableWeeks = {};
+  }
+  if (!Array.isArray(timetableWeeks[currentMon]) && Array.isArray(timetableState) && timetableState.length > 0) {
+    timetableWeeks[currentMon] = timetableState;
+  }
+  timetableState = getActiveWeekTimetable();
+
+  // Load semester timetable state
+  try {
+    const rawSem = localStorage.getItem(TIMETABLE_SEMESTER_KEY);
+    const parsedSem = rawSem ? JSON.parse(rawSem) : null;
+    if (parsedSem && typeof parsedSem === 'object' && Array.isArray(parsedSem.rows)) {
+      timetableSemesterState = {
+        semesterLabel: parsedSem.semesterLabel || 'Học kỳ hiện tại',
+        rows: parsedSem.rows,
+      };
+    } else {
+      timetableSemesterState = { semesterLabel: 'Học kỳ hiện tại', rows: [] };
+    }
+  } catch (err) {
+    timetableSemesterState = { semesterLabel: 'Học kỳ hiện tại', rows: [] };
+  }
 }
 
 const TIMETABLE_PERIODS = [
@@ -273,8 +315,367 @@ function getDefaultTimetable() {
   ];
 }
 
+function formatDateToIsoLocal(d) {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function parseIsoToLocalDate(isoStr) {
+  const parts = String(isoStr || '').split('-').map((n) => parseInt(n, 10));
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return new Date();
+  return new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0);
+}
+
+function getMondayIso(dateInput = new Date()) {
+  const d = typeof dateInput === 'string' ? parseIsoToLocalDate(dateInput) : new Date(dateInput.getTime());
+  d.setHours(0, 0, 0, 0);
+  const day = d.getDay(); // 0=Sun, 1=Mon..6=Sat
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return formatDateToIsoLocal(d);
+}
+
+function addDaysToIso(isoStr, deltaDays) {
+  const d = parseIsoToLocalDate(isoStr);
+  d.setDate(d.getDate() + deltaDays);
+  return formatDateToIsoLocal(d);
+}
+
+function formatIsoVnFull(isoStr) {
+  const p = String(isoStr || '').split('-');
+  return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : isoStr;
+}
+
+function formatIsoVnShort(isoStr) {
+  const p = String(isoStr || '').split('-');
+  return p.length === 3 ? `${p[2]}/${p[1]}` : isoStr;
+}
+
+function getWeekRangeLabelVn(mondayIso) {
+  const sundayIso = addDaysToIso(mondayIso, 6);
+  return `Từ ngày ${formatIsoVnFull(mondayIso)} đến ${formatIsoVnFull(sundayIso)}`;
+}
+
+function getActiveWeekTimetable() {
+  const wk = selectedTimetableWeekStart || getMondayIso(new Date());
+  if (!Array.isArray(timetableWeeks[wk])) return [];
+  return timetableWeeks[wk];
+}
+
+function setActiveWeekTimetable(arr) {
+  const wk = selectedTimetableWeekStart || getMondayIso(new Date());
+  timetableWeeks[wk] = Array.isArray(arr) ? arr : [];
+  timetableState = timetableWeeks[wk];
+}
+
 function saveTimetable() {
-  try { localStorage.setItem(TIMETABLE_KEY, JSON.stringify(timetableState)); } catch (e) {}
+  const wk = selectedTimetableWeekStart || getMondayIso(new Date());
+  timetableWeeks[wk] = Array.isArray(timetableState) ? timetableState : [];
+  try {
+    localStorage.setItem(TIMETABLE_WEEKS_KEY, JSON.stringify(timetableWeeks));
+    const currentMon = getMondayIso(new Date());
+    const currentList = Array.isArray(timetableWeeks[currentMon]) ? timetableWeeks[currentMon] : timetableState;
+    localStorage.setItem(TIMETABLE_KEY, JSON.stringify(currentList));
+  } catch (e) {}
+}
+
+function saveTimetableSemester() {
+  try {
+    localStorage.setItem(TIMETABLE_SEMESTER_KEY, JSON.stringify(timetableSemesterState));
+  } catch (e) {}
+}
+
+function setTimetableViewMode(mode) {
+  timetableViewMode = mode === 'semester' ? 'semester' : 'weekly';
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+  renderTimetableView();
+}
+
+function setTimetableSemesterStatusFilter(statusVal) {
+  timetableSemesterStatusFilter = statusVal || 'all';
+  renderTimetableView();
+}
+
+function normalizeSemesterRow(r = {}) {
+  return {
+    code: String(r.code || '').trim(),
+    name: String(r.name || '').trim(),
+    group: String(r.group || '').trim(),
+    labGroup: String(r.labGroup || '').trim(),
+    credits: String(r.credits ?? '').trim(),
+    status: String(r.status || 'Đã khóa').trim() || 'Đã khóa',
+    day: String(r.day ?? '').trim(),
+    startPeriod: String(r.startPeriod ?? '').trim(),
+    periodCount: String(r.periodCount ?? '').trim(),
+    room: String(r.room || '').trim(),
+    dateRange: String(r.dateRange || '').trim(),
+    note: String(r.note || '').trim(),
+  };
+}
+
+function getEffectiveSemesterData() {
+  if (Array.isArray(timetableSemesterState.rows) && timetableSemesterState.rows.length > 0) {
+    return {
+      isSynced: true,
+      semesterLabel: timetableSemesterState.semesterLabel || 'Học kỳ hiện tại',
+      rows: timetableSemesterState.rows.map(normalizeSemesterRow),
+    };
+  }
+
+  // Fallback: synthesize semester overview from stored weekly timetables
+  const weekEntries = Object.entries(timetableWeeks || {}).filter(([, arr]) => Array.isArray(arr) && arr.length > 0);
+  const map = new Map();
+
+  weekEntries.forEach(([wkIso, classes]) => {
+    classes.forEach((c) => {
+      const subjRaw = String(c.subject || '').trim();
+      if (!subjRaw) return;
+      const codeMatch = subjRaw.match(/^(.*?)\s*-\s*([A-Za-z]{2,6}\d{2,4}[A-Za-z]?)\s*$/);
+      const name = codeMatch ? codeMatch[1].trim() : subjRaw;
+      const code = codeMatch ? codeMatch[2].trim().toUpperCase() : '—';
+      const noteRaw = String(c.note || '').trim();
+      const groupMatch = noteRaw.match(/Nhóm\s*:?\s*([A-Za-z0-9]+)/i);
+      const group = groupMatch ? groupMatch[1] : '';
+      const sp = Number(c.startPeriod) || 2;
+      const ep = Number(c.endPeriod) || sp;
+      const pCount = Math.max(1, ep - sp + 1);
+      const dayVal = Number(c.day) === 8 ? 'CN' : String(c.day || '');
+      const room = String(c.room || '').trim();
+      const key = `${code}|${name}|${group}|${dayVal}|${sp}|${pCount}|${room}`;
+
+      if (!map.has(key)) {
+        map.set(key, {
+          code,
+          name,
+          group,
+          labGroup: '',
+          credits: '',
+          status: 'Đã khóa',
+          day: dayVal,
+          startPeriod: String(sp),
+          periodCount: String(pCount),
+          room,
+          minWk: wkIso,
+          maxWk: wkIso,
+          note: groupMatch ? noteRaw.replace(groupMatch[0], '').replace(/^[\s·,-]+/, '').trim() : noteRaw,
+        });
+      } else {
+        const entry = map.get(key);
+        if (wkIso < entry.minWk) entry.minWk = wkIso;
+        if (wkIso > entry.maxWk) entry.maxWk = wkIso;
+      }
+    });
+  });
+
+  const rows = Array.from(map.values())
+    .sort((a, b) => (a.code + a.name).localeCompare(b.code + b.name, 'vi') || Number(a.day) - Number(b.day))
+    .map((item) => ({
+      code: item.code,
+      name: item.name,
+      group: item.group,
+      labGroup: item.labGroup,
+      credits: item.credits,
+      status: item.status,
+      day: item.day,
+      startPeriod: item.startPeriod,
+      periodCount: item.periodCount,
+      room: item.room,
+      dateRange: item.minWk ? `${formatIsoVnFull(item.minWk)} - ${formatIsoVnFull(addDaysToIso(item.maxWk, 6))}` : '',
+      note: item.note,
+    }));
+
+  return {
+    isSynced: false,
+    semesterLabel: 'Tự tổng hợp từ TKB các tuần',
+    rows,
+  };
+}
+
+function renderTimetableSemesterCardHtml() {
+  const semData = getEffectiveSemesterData();
+  const allRows = semData.rows || [];
+
+  const filteredRows = allRows.filter((r) => {
+    const st = (r.status || '').toLowerCase();
+    if (timetableSemesterStatusFilter === 'locked') return st.includes('khóa') || st.includes('khoa');
+    if (timetableSemesterStatusFilter === 'pending') return st.includes('xử lý') || st.includes('xu ly');
+    return true;
+  });
+
+  // Group consecutive rows belonging to the same course (code + name + group + labGroup) for clean rowspan rendering
+  const groups = [];
+  filteredRows.forEach((r) => {
+    const gKey = `${r.code}||${r.name}||${r.group}||${r.labGroup}`;
+    const last = groups[groups.length - 1];
+    if (last && last.key === gKey) {
+      last.items.push(r);
+    } else {
+      groups.push({ key: gKey, meta: r, items: [r] });
+    }
+  });
+
+  // Compute unique course count & total credits
+  const uniqueCourseMap = new Map();
+  allRows.forEach((r) => {
+    const k = `${r.code}||${r.name}||${r.group}`;
+    if (!uniqueCourseMap.has(k)) {
+      uniqueCourseMap.set(k, parseFloat(r.credits) || 0);
+    }
+  });
+  const totalCourses = uniqueCourseMap.size;
+  const totalCredits = Array.from(uniqueCourseMap.values()).reduce((sum, v) => sum + v, 0);
+
+  const renderStatusBadge = (statusText) => {
+    const raw = String(statusText || 'Đã khóa').trim();
+    const isPending = /xử lý|xu ly|chờ|pending/i.test(raw);
+    if (isPending) {
+      return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200/80 text-amber-700 text-[11px] font-bold whitespace-nowrap">
+        <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>${escapeHtml(raw)}
+      </span>`;
+    }
+    return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200/80 text-rose-700 text-[11px] font-bold whitespace-nowrap">
+      <span class="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>${escapeHtml(raw)}
+    </span>`;
+  };
+
+  const tbodyHtml =
+    groups.length === 0
+      ? `<tr><td colspan="12" class="px-4 py-10 text-center text-xs text-slate-400">
+          Chưa có dữ liệu TKB Học kỳ phù hợp. Hãy mở mục <strong>XEM TKB HỌC KỲ</strong> trên Học vụ điện tử HUTECH rồi bấm nút <strong>Đồng bộ TKB → Kano</strong> để nhập đầy đủ 12 cột.
+        </td></tr>`
+      : groups
+          .map((grp, gIdx) => {
+            const span = grp.items.length;
+            const stripeBg = gIdx % 2 === 1 ? 'bg-slate-50' : 'bg-white';
+            return grp.items
+              .map((r, rIdx) => {
+                const isFirst = rIdx === 0;
+                const rowBorder = rIdx > 0 ? 'border-t border-slate-100' : 'border-t border-slate-200/80';
+                const dayDisp = r.day === '8' || r.day.toUpperCase() === 'CN' ? 'CN' : r.day || '—';
+                return `
+                  <tr class="${stripeBg} ${rowBorder} hover:bg-slate-100 transition-colors">
+                    ${
+                      isFirst
+                        ? `
+                      <td rowspan="${span}" class="px-3 py-2.5 text-xs font-extrabold text-blue-700 whitespace-nowrap align-middle border-r border-slate-100">${escapeHtml(r.code || '—')}</td>
+                      <td rowspan="${span}" class="px-3 py-2.5 text-xs font-bold text-slate-900 min-w-[180px] align-middle border-r border-slate-100">${escapeHtml(r.name || '—')}</td>
+                      <td rowspan="${span}" class="px-2.5 py-2.5 text-xs font-semibold text-slate-700 text-center whitespace-nowrap align-middle border-r border-slate-100">${escapeHtml(r.group || '—')}</td>
+                      <td rowspan="${span}" class="px-2.5 py-2.5 text-xs font-medium text-slate-500 text-center whitespace-nowrap align-middle border-r border-slate-100">${escapeHtml(r.labGroup || '')}</td>
+                      <td rowspan="${span}" class="px-2.5 py-2.5 text-xs font-extrabold text-slate-800 text-center whitespace-nowrap align-middle border-r border-slate-100">${escapeHtml(r.credits || '—')}</td>
+                      <td rowspan="${span}" class="px-3 py-2.5 text-center align-middle border-r border-slate-100">${renderStatusBadge(r.status)}</td>
+                    `
+                        : ''
+                    }
+                    <td class="px-2.5 py-2 text-xs font-bold text-slate-800 text-center whitespace-nowrap border-r border-slate-100">${escapeHtml(dayDisp)}</td>
+                    <td class="px-2.5 py-2 text-xs font-semibold text-slate-700 text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(r.startPeriod || '—')}</td>
+                    <td class="px-2.5 py-2 text-xs font-semibold text-slate-700 text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(r.periodCount || '—')}</td>
+                    <td class="px-3 py-2 text-xs font-bold text-indigo-700 text-center whitespace-nowrap border-r border-slate-100">${escapeHtml(r.room || '—')}</td>
+                    <td class="px-3 py-2 text-xs font-medium text-slate-600 text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(r.dateRange || '—')}</td>
+                    <td class="px-3 py-2 text-xs text-slate-500 min-w-[110px]">${escapeHtml(r.note || '')}</td>
+                  </tr>
+                `;
+              })
+              .join('');
+          })
+          .join('');
+
+  return `
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <!-- Semester Summary & Filter Bar -->
+      <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-50 text-blue-700 border border-blue-200/80 text-xs font-extrabold">
+            <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i>
+            ${escapeHtml(semData.semesterLabel)}
+          </span>
+          <span class="px-2.5 py-1 rounded-xl bg-white border border-slate-200/80 text-xs font-bold text-slate-700">
+            ${totalCourses} học phần
+          </span>
+          ${
+            totalCredits > 0
+              ? `<span class="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200/80 text-xs font-extrabold text-emerald-700">${totalCredits} tín chỉ</span>`
+              : ''
+          }
+          ${
+            !semData.isSynced && allRows.length > 0
+              ? `<span class="text-[11px] text-slate-400">· Đồng bộ từ tab "Xem TKB Học kỳ" trên HUTECH để hiện đủ Tổ TH &amp; Số TC</span>`
+              : ''
+          }
+        </div>
+        <div class="flex items-center gap-1.5">
+          <select aria-label="Lọc tình trạng học phần" onchange="setTimetableSemesterStatusFilter(this.value)"
+            class="min-h-[34px] px-2.5 py-1 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+            <option value="all" ${timetableSemesterStatusFilter === 'all' ? 'selected' : ''}>Tất cả tình trạng</option>
+            <option value="locked" ${timetableSemesterStatusFilter === 'locked' ? 'selected' : ''}>● Đã khóa</option>
+            <option value="pending" ${timetableSemesterStatusFilter === 'pending' ? 'selected' : ''}>● Đang xử lý</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 12-Column Responsive Semester Table -->
+      <div class="overflow-x-auto study-scroll vp-scroll-main">
+        <table class="w-full border-collapse text-left">
+          <thead class="sticky top-0 z-10">
+            <tr class="bg-blue-600 text-white text-[11px] font-extrabold uppercase tracking-wide">
+              <th class="px-3 py-3 whitespace-nowrap border-r border-blue-500/50">Mã HP</th>
+              <th class="px-3 py-3 whitespace-nowrap border-r border-blue-500/50">Tên HP</th>
+              <th class="px-2.5 py-3 text-center whitespace-nowrap border-r border-blue-500/50">Nhóm</th>
+              <th class="px-2.5 py-3 text-center whitespace-nowrap border-r border-blue-500/50">Tổ TH</th>
+              <th class="px-2.5 py-3 text-center whitespace-nowrap border-r border-blue-500/50">Số TC</th>
+              <th class="px-3 py-3 text-center whitespace-nowrap border-r border-blue-500/50">Tình trạng</th>
+              <th class="px-2.5 py-3 text-center whitespace-nowrap border-r border-blue-500/50">Thứ</th>
+              <th class="px-2.5 py-3 text-center whitespace-nowrap border-r border-blue-500/50">Tiết BĐ</th>
+              <th class="px-2.5 py-3 text-center whitespace-nowrap border-r border-blue-500/50">Số tiết</th>
+              <th class="px-3 py-3 text-center whitespace-nowrap border-r border-blue-500/50">Phòng</th>
+              <th class="px-3 py-3 text-center whitespace-nowrap border-r border-blue-500/50">Thời gian học</th>
+              <th class="px-3 py-3 whitespace-nowrap">Ghi chú</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${tbodyHtml}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Status Legend Footer -->
+      <div class="px-4 sm:px-5 py-3 bg-slate-50 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-5 text-xs text-slate-600">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+          <span><strong class="text-slate-800">Đã khóa</strong> (Học phần đã đăng ký)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+          <span><strong class="text-slate-800">Đang xử lý</strong> (Học phần đăng ký bổ sung đang xử lý)</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function selectTimetableWeek(mondayIso) {
+  if (!mondayIso) return;
+  selectedTimetableWeekStart = getMondayIso(mondayIso);
+  timetableState = getActiveWeekTimetable();
+  if (selectedTimetableWeekStart !== getMondayIso(new Date()) && (selectedTimetableDay === -1 || selectedTimetableDay === -2)) {
+    selectedTimetableDay = 0;
+  }
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+  renderTimetableView();
+}
+
+function shiftTimetableWeek(deltaWeeks) {
+  const base = selectedTimetableWeekStart || getMondayIso(new Date());
+  selectTimetableWeek(addDaysToIso(base, deltaWeeks * 7));
+}
+
+function goToCurrentTimetableWeek() {
+  const currentMon = getMondayIso(new Date());
+  selectedTimetableWeekStart = currentMon;
+  timetableState = getActiveWeekTimetable();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  renderTimetableView();
 }
 
 function getTodayVnDayNum() {
@@ -294,7 +695,9 @@ function getDayLabelVn(dayNum) {
 
 function getTodayTimetableClasses() {
   const todayNum = getTodayVnDayNum();
-  return timetableState
+  const currentMon = getMondayIso(new Date());
+  const list = Array.isArray(timetableWeeks[currentMon]) ? timetableWeeks[currentMon] : timetableState;
+  return (list || [])
     .filter((item) => Number(item.day) === todayNum)
     .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
 }
@@ -565,6 +968,14 @@ function renderTimetableView() {
   }
 
   const now = new Date();
+  const currentMon = getMondayIso(now);
+  if (!selectedTimetableWeekStart) selectedTimetableWeekStart = currentMon;
+  timetableState = getActiveWeekTimetable();
+
+  const isViewingCurrentWeek = selectedTimetableWeekStart === currentMon;
+  const todayIso = formatDateToIsoLocal(now);
+  const tomorrowIso = addDaysToIso(todayIso, 1);
+
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const toMin = (hhmm) => {
     if (!hhmm || !hhmm.includes(':')) return -1;
@@ -572,35 +983,67 @@ function renderTimetableView() {
     return h * 60 + m;
   };
 
-  const days = [8, 2, 3, 4, 5, 6, 7];
-  const dayPillsHtml = [
-    { d: 0, label: 'Cả tuần' },
-    { d: -1, label: 'Hôm nay', isTodayPill: true },
-    { d: -2, label: 'Ngày mai', isTomorrowPill: true },
-    ...days.map((d) => ({ d, label: d === 8 ? 'CN' : `T${d}`, isToday: d === todayNum })),
-  ]
-    .map((p) => {
-      const active = selectedTimetableDay === p.d;
-      return `
-        <button type="button" onclick="setTimetableDayFilter(${p.d})"
-          class="inline-flex shrink-0 items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-            active
-              ? 'bg-blue-600 text-white shadow-xs'
-              : p.isTodayPill || p.isToday
-              ? 'bg-blue-50 text-blue-700 border border-blue-200'
-              : p.isTomorrowPill
-              ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
-              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-          }">
-          <span>${p.label}</span>
-          ${(p.isTodayPill || p.isToday) && !active ? '<span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>' : ''}
-        </button>
-      `;
+  // Build week dropdown options (-4 weeks to +8 weeks around current week + any stored weeks)
+  const weekSet = new Set();
+  for (let offset = -4; offset <= 8; offset++) {
+    weekSet.add(addDaysToIso(currentMon, offset * 7));
+  }
+  Object.keys(timetableWeeks || {}).forEach((wk) => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(wk)) weekSet.add(getMondayIso(wk));
+  });
+  weekSet.add(selectedTimetableWeekStart);
+  const sortedWeeks = Array.from(weekSet).sort();
+
+  const weekOptionsHtml = sortedWeeks
+    .map((wk) => {
+      const cnt = Array.isArray(timetableWeeks[wk]) ? timetableWeeks[wk].length : 0;
+      const suffix = cnt > 0 ? ` (${cnt} ca)` : '';
+      const curTag = wk === currentMon ? ' · Tuần này' : '';
+      return `<option value="${wk}" ${wk === selectedTimetableWeekStart ? 'selected' : ''}>${getWeekRangeLabelVn(wk)}${curTag}${suffix}</option>`;
     })
     .join('');
 
+  const days = [2, 3, 4, 5, 6, 7, 8];
+  const renderDayPillBtn = (p) => {
+    const active = selectedTimetableDay === p.d;
+    return `
+      <button type="button" onclick="setTimetableDayFilter(${p.d})"
+        class="inline-flex shrink-0 items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+          active
+            ? 'bg-blue-600 text-white shadow-xs'
+            : p.isTodayPill || p.isToday
+            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+            : p.isTomorrowPill
+            ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+        }">
+        <span>${p.label}</span>
+        ${(p.isTodayPill || p.isToday) && !active ? '<span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>' : ''}
+      </button>
+    `;
+  };
+
+  // Row 1: Cả tuần · Hôm nay · Ngày mai (xuống dòng ngay sau Ngày mai)
+  const quickDayPillsHtml = [
+    { d: 0, label: 'Cả tuần' },
+    ...(isViewingCurrentWeek
+      ? [
+          { d: -1, label: 'Hôm nay', isTodayPill: true },
+          { d: -2, label: 'Ngày mai', isTomorrowPill: true },
+        ]
+      : []),
+  ]
+    .map(renderDayPillBtn)
+    .join('');
+
+  // Row 2: T2 · T3 · T4 · T5 · T6 · T7 · CN
+  const weekdayPillsHtml = days
+    .map((d) => ({ d, label: d === 8 ? 'CN' : `T${d}`, isToday: isViewingCurrentWeek && d === todayNum }))
+    .map(renderDayPillBtn)
+    .join('');
+
   const daysToShow =
-    selectedTimetableDay === 0
+    selectedTimetableDay === 0 || (!isViewingCurrentWeek && (selectedTimetableDay === -1 || selectedTimetableDay === -2))
       ? days
       : selectedTimetableDay === -1
       ? [todayNum]
@@ -610,8 +1053,10 @@ function renderTimetableView() {
 
   const columnsHtml = daysToShow
     .map((d) => {
-      const isToday = d === todayNum;
-      const isTomorrow = d === tomorrowNum;
+      const colDateIso = addDaysToIso(selectedTimetableWeekStart, d - 2);
+      const colDateShort = formatIsoVnShort(colDateIso);
+      const isToday = colDateIso === todayIso;
+      const isTomorrow = colDateIso === tomorrowIso;
       const items = timetableState
         .filter((c) => Number(c.day) === d)
         .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
@@ -679,12 +1124,13 @@ function renderTimetableView() {
             : 'bg-slate-100/75 border-slate-200/80'
         }">
           <div class="flex items-center justify-between gap-2 px-1">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 min-w-0">
               <h3 class="text-sm font-extrabold text-slate-900">${getDayLabelVn(d)}</h3>
+              <span class="text-[11px] font-semibold text-slate-400 tabular-nums">${colDateShort}</span>
               ${isToday ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-600 text-white">Hôm nay</span>' : ''}
               ${isTomorrow ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-700">Ngày mai</span>' : ''}
             </div>
-            <span class="text-xs font-bold text-slate-500">${items.length} ca</span>
+            <span class="text-xs font-bold text-slate-500 shrink-0">${items.length} ca</span>
           </div>
           <div class="study-scroll vp-scroll-main space-y-2">${cards}</div>
         </div>
@@ -704,6 +1150,13 @@ function renderTimetableView() {
     }
   } catch (e) {}
 
+  const isSemesterMode = timetableViewMode === 'semester';
+  const mainContentHtml = isSemesterMode
+    ? renderTimetableSemesterCardHtml()
+    : `<div class="grid grid-cols-1 ${selectedTimetableDay === 0 ? 'md:grid-cols-2 xl:grid-cols-3' : ''} gap-4 items-start">
+        ${columnsHtml}
+      </div>`;
+
   wrap.innerHTML = `
     <div class="space-y-4">
       <!-- Timetable Controls Header -->
@@ -717,30 +1170,96 @@ function renderTimetableView() {
               </h3>
               ${hutechSyncBadge}
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">Tự động đánh dấu tiết đang học &amp; đồng bộ 1 chạm sang Kanban hoặc Tự học.</p>
+            <p class="text-xs text-slate-500 mt-0.5">Hỗ trợ nhiều tuần, xem TKB học kỳ 12 cột, tự đánh dấu tiết đang học &amp; đồng bộ sang Kanban / Tự học.</p>
           </div>
-          <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
+          <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+            <button type="button" onclick="openTimetableQrSyncModal()"
+              title="Tạo Mã QR, bật Camera quét QR hoặc dán link để đồng bộ TKB giữa máy tính và điện thoại"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-xs font-bold transition">
+              <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+              <span>Đồng bộ QR</span>
+            </button>
             <button type="button" onclick="openHutechTimetablePortal()"
               title="Mở Học vụ điện tử HUTECH để đồng bộ TKB qua Extension"
-              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
               <span>Đồng bộ HUTECH</span>
             </button>
             <button type="button" onclick="openTimetableAddModal()"
-              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition">
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition">
               <i data-lucide="plus" class="w-4 h-4"></i>
               <span>Thêm lịch học</span>
             </button>
           </div>
         </div>
 
-        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-slate-100 pb-0.5">${dayPillsHtml}</div>
+        <!-- View Mode Switcher: Xem TKB Tuần / Xem TKB Học kỳ -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+          <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/70 gap-1">
+            <button type="button" onclick="setTimetableViewMode('weekly')"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
+                !isSemesterMode
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }">
+              <i data-lucide="calendar-days" class="w-3.5 h-3.5"></i>
+              <span>Xem TKB Tuần</span>
+            </button>
+            <button type="button" onclick="setTimetableViewMode('semester')"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
+                isSemesterMode
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }">
+              <i data-lucide="table-properties" class="w-3.5 h-3.5"></i>
+              <span>Xem TKB Học kỳ</span>
+            </button>
+          </div>
+
+          ${
+            !isSemesterMode
+              ? `<div class="flex items-center gap-1.5 w-full lg:w-auto justify-end shrink-0">
+                  <button type="button" onclick="goToCurrentTimetableWeek()"
+                    ${isViewingCurrentWeek ? 'disabled' : ''}
+                    title="Quay về tuần hiện tại"
+                    class="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-extrabold transition shrink-0 ${
+                      isViewingCurrentWeek
+                        ? 'bg-slate-100 text-slate-400 cursor-default'
+                        : 'bg-purple-600 hover:bg-purple-700 text-white shadow-xs shadow-purple-600/20 active:scale-[0.98]'
+                    }">
+                    <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+                    <span>Tuần hiện tại</span>
+                  </button>
+                  <button type="button" onclick="shiftTimetableWeek(-1)" aria-label="Tuần trước" title="Tuần trước"
+                    class="w-9 h-9 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex items-center justify-center shadow-xs shrink-0 transition">
+                    <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                  </button>
+                  <select aria-label="Chọn tuần học" onchange="selectTimetableWeek(this.value)"
+                    class="flex-1 sm:flex-initial min-w-0 sm:min-w-[230px] max-w-full min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+                    ${weekOptionsHtml}
+                  </select>
+                  <button type="button" onclick="shiftTimetableWeek(1)" aria-label="Tuần sau" title="Tuần sau"
+                    class="w-9 h-9 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex items-center justify-center shadow-xs shrink-0 transition">
+                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                  </button>
+                </div>`
+              : ''
+          }
+        </div>
+
+        ${
+          !isSemesterMode
+            ? `<!-- 2-Row Day Filter: Row 1 (Cả tuần / Hôm nay / Ngày mai) -> xuống dòng -> Row 2 (T2..CN) -->
+              <div class="space-y-1.5 pt-2 border-t border-slate-100">
+                <div class="flex items-center gap-1.5 flex-wrap">${quickDayPillsHtml}</div>
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">${weekdayPillsHtml}</div>
+              </div>`
+            : ''
+        }
       </div>
 
-      <!-- Timetable Grid -->
-      <div class="grid grid-cols-1 ${selectedTimetableDay === 0 ? 'md:grid-cols-2 xl:grid-cols-3' : ''} gap-4 items-start">
-        ${columnsHtml}
-      </div>
+      <!-- Main Timetable Content (Weekly Grid or 12-Column Semester Table) -->
+      ${mainContentHtml}
     </div>
   `;
 
@@ -766,13 +1285,9 @@ function decodeTimetableBase64Url(b64url) {
   return JSON.parse(json);
 }
 
-function importTimetableFromHutechPayload(payload) {
-  if (!payload || !Array.isArray(payload.items) || payload.items.length === 0) return false;
-
-  const baseId = Date.now();
+function normalizeHutechClassList(rawItems, baseId) {
   const normalized = [];
-
-  payload.items.forEach((raw, idx) => {
+  (rawItems || []).forEach((raw, idx) => {
     const subject = String(raw.subject || '').trim();
     const day = parseInt(raw.day, 10);
     const startPeriod = Math.max(1, Math.min(15, parseInt(raw.startPeriod, 10) || 2));
@@ -794,10 +1309,178 @@ function importTimetableFromHutechPayload(payload) {
       note: String(raw.note || '').trim(),
     });
   });
+  return normalized;
+}
 
+function importTimetableFromHutechPayload(payload) {
+  if (!payload) return false;
+  const baseId = Date.now();
+  const currentMon = getMondayIso(new Date());
+
+  // Combined bundle payload (e.g. from PC -> Mobile QR / Share Link: contains BOTH weeks & semesterRows)
+  if (
+    payload.mode === 'bundle' ||
+    (payload.weeks && typeof payload.weeks === 'object' && Array.isArray(payload.semesterRows) && payload.semesterRows.length > 0)
+  ) {
+    const importedWeekKeys = [];
+    let totalClasses = 0;
+    if (payload.weeks && typeof payload.weeks === 'object' && !Array.isArray(payload.weeks)) {
+      Object.entries(payload.weeks).forEach(([wkRaw, rawList], wIdx) => {
+        if (!Array.isArray(rawList) || rawList.length === 0) return;
+        const monIso = getMondayIso(wkRaw);
+        const list = normalizeHutechClassList(rawList, `${baseId}_b${wIdx}`);
+        if (monIso && list.length > 0) {
+          timetableWeeks[monIso] = list;
+          importedWeekKeys.push(monIso);
+          totalClasses += list.length;
+        }
+      });
+    }
+
+    let semCount = 0;
+    if (Array.isArray(payload.semesterRows) && payload.semesterRows.length > 0) {
+      const normalizedRows = payload.semesterRows.map(normalizeSemesterRow).filter((r) => r.code || r.name);
+      if (normalizedRows.length > 0) {
+        timetableSemesterState = {
+          semesterLabel: String(payload.semesterLabel || 'Học kỳ hiện tại').trim() || 'Học kỳ hiện tại',
+          rows: normalizedRows,
+        };
+        saveTimetableSemester();
+        semCount = normalizedRows.length;
+      }
+    }
+
+    if (importedWeekKeys.length === 0 && semCount === 0) return false;
+
+    if (importedWeekKeys.length > 0) {
+      importedWeekKeys.sort();
+      selectedTimetableWeekStart = importedWeekKeys.includes(currentMon) ? currentMon : importedWeekKeys[0];
+      timetableState = getActiveWeekTimetable();
+      if (selectedTimetableWeekStart !== currentMon && (selectedTimetableDay === -1 || selectedTimetableDay === -2)) {
+        selectedTimetableDay = 0;
+      }
+      saveTimetable();
+    } else if (semCount > 0) {
+      timetableViewMode = 'semester';
+    }
+
+    const summaryParts = [];
+    if (importedWeekKeys.length > 0) summaryParts.push(`${importedWeekKeys.length} tuần (${totalClasses} ca)`);
+    if (semCount > 0) summaryParts.push(`${semCount} dòng học kỳ`);
+    const summaryText = summaryParts.join(' + ');
+
+    try {
+      localStorage.setItem(
+        TIMETABLE_SYNC_META_KEY,
+        JSON.stringify({
+          source: payload.source || 'qr-sync',
+          syncedAt: payload.syncedAt || new Date().toISOString(),
+          weekLabel: summaryText,
+          count: totalClasses + semCount,
+        })
+      );
+    } catch (e) {}
+
+    if (typeof switchTab === 'function') switchTab('timetable');
+    else renderTimetableView();
+    if (typeof triggerHaptic === 'function') triggerHaptic(15);
+    if (typeof showToast === 'function') {
+      showToast(`Đã nhận TKB: ${summaryText}!`);
+    }
+    return true;
+  }
+
+  // Semester 12-column table payload (from HUTECH "XEM TKB HỌC KỲ")
+  if (payload.mode === 'semester' && Array.isArray(payload.semesterRows) && payload.semesterRows.length > 0) {
+    const normalizedRows = payload.semesterRows.map(normalizeSemesterRow).filter((r) => r.code || r.name);
+    if (normalizedRows.length === 0) return false;
+
+    timetableSemesterState = {
+      semesterLabel: String(payload.semesterLabel || 'Học kỳ hiện tại').trim() || 'Học kỳ hiện tại',
+      rows: normalizedRows,
+    };
+    saveTimetableSemester();
+
+    try {
+      localStorage.setItem(
+        TIMETABLE_SYNC_META_KEY,
+        JSON.stringify({
+          source: payload.source || 'hutech-semester',
+          syncedAt: payload.syncedAt || new Date().toISOString(),
+          weekLabel: `${timetableSemesterState.semesterLabel} (${normalizedRows.length} lịch)`,
+          count: normalizedRows.length,
+        })
+      );
+    } catch (e) {}
+
+    timetableViewMode = 'semester';
+    if (typeof switchTab === 'function') switchTab('timetable');
+    else renderTimetableView();
+    if (typeof triggerHaptic === 'function') triggerHaptic(15);
+    if (typeof showToast === 'function') {
+      showToast(`Đã đồng bộ ${normalizedRows.length} dòng TKB Học kỳ từ HUTECH!`);
+    }
+    return true;
+  }
+
+  // Multi-week batch payload (from HUTECH API capture or auto-scan)
+  if (payload.weeks && typeof payload.weeks === 'object' && !Array.isArray(payload.weeks)) {
+    const importedWeekKeys = [];
+    let totalClasses = 0;
+
+    Object.entries(payload.weeks).forEach(([wkRaw, rawList], wIdx) => {
+      if (!Array.isArray(rawList) || rawList.length === 0) return;
+      const monIso = getMondayIso(wkRaw);
+      const list = normalizeHutechClassList(rawList, `${baseId}_w${wIdx}`);
+      if (monIso && list.length > 0) {
+        timetableWeeks[monIso] = list;
+        importedWeekKeys.push(monIso);
+        totalClasses += list.length;
+      }
+    });
+
+    if (importedWeekKeys.length === 0) return false;
+
+    importedWeekKeys.sort();
+    selectedTimetableWeekStart = importedWeekKeys.includes(currentMon) ? currentMon : importedWeekKeys[0];
+    timetableState = getActiveWeekTimetable();
+    if (selectedTimetableWeekStart !== currentMon && (selectedTimetableDay === -1 || selectedTimetableDay === -2)) {
+      selectedTimetableDay = 0;
+    }
+    saveTimetable();
+
+    try {
+      localStorage.setItem(
+        TIMETABLE_SYNC_META_KEY,
+        JSON.stringify({
+          source: payload.source || 'hutech-api',
+          syncedAt: payload.syncedAt || new Date().toISOString(),
+          weekLabel: `${importedWeekKeys.length} tuần (${totalClasses} ca)`,
+          count: totalClasses,
+        })
+      );
+    } catch (e) {}
+
+    if (typeof switchTab === 'function') switchTab('timetable');
+    else renderTimetableView();
+    if (typeof triggerHaptic === 'function') triggerHaptic(15);
+    if (typeof showToast === 'function') {
+      showToast(`Đã đồng bộ ${importedWeekKeys.length} tuần (${totalClasses} ca học) từ HUTECH!`);
+    }
+    return true;
+  }
+
+  // Single-week payload
+  if (!Array.isArray(payload.items) || payload.items.length === 0) return false;
+  const normalized = normalizeHutechClassList(payload.items, baseId);
   if (normalized.length === 0) return false;
 
-  timetableState = normalized;
+  const targetWeekStart = payload.weekStart ? getMondayIso(payload.weekStart) : currentMon;
+  selectedTimetableWeekStart = targetWeekStart;
+  setActiveWeekTimetable(normalized);
+  if (targetWeekStart !== currentMon && (selectedTimetableDay === -1 || selectedTimetableDay === -2)) {
+    selectedTimetableDay = 0;
+  }
   saveTimetable();
 
   try {
@@ -826,12 +1509,768 @@ function importTimetableFromHutechPayload(payload) {
   return true;
 }
 
-function checkTimetableHashImport() {
+const KANO_PUBLIC_SHARE_URL = 'https://vuonghoawork.github.io/kano-sinh-vien/';
+let lastGeneratedTimetableShareUrl = '';
+let currentTimetableQrScope = 'bundle';
+
+function bytesToBase64Url(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToBytes(b64url) {
+  const b64 = String(b64url || '').replace(/-/g, '+').replace(/_/g, '/');
+  const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+  const bin = atob(b64 + pad);
+  return Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+}
+
+async function compressPayloadToHashToken(obj) {
+  const rawBytes = new TextEncoder().encode(JSON.stringify(obj));
+  if (typeof CompressionStream === 'function') {
+    try {
+      const cs = new CompressionStream('deflate-raw');
+      const writer = cs.writable.getWriter();
+      writer.write(rawBytes);
+      writer.close();
+      const compressedBuf = await new Response(cs.readable).arrayBuffer();
+      const compressedBytes = new Uint8Array(compressedBuf);
+      if (compressedBytes.length < rawBytes.length) {
+        return { token: 'z.' + bytesToBase64Url(compressedBytes), compressed: true };
+      }
+    } catch (e) {}
+  }
+  return { token: bytesToBase64Url(rawBytes), compressed: false };
+}
+
+async function decodeTimetableHashToken(encoded) {
+  const str = String(encoded || '').trim();
+  if (str.startsWith('z.') && typeof DecompressionStream === 'function') {
+    const compressedBytes = base64UrlToBytes(str.slice(2));
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    writer.write(compressedBytes);
+    writer.close();
+    const decompressedBuf = await new Response(ds.readable).arrayBuffer();
+    const json = new TextDecoder().decode(decompressedBuf);
+    return expandCompactTimetablePayload(JSON.parse(json));
+  }
+  return expandCompactTimetablePayload(decodeTimetableBase64Url(str));
+}
+
+function packTimetableCompactPayload(scope = 'bundle') {
+  const packed = { v: 2 };
+  if (scope === 'bundle' || scope === 'current_week') {
+    const wkObj = {};
+    if (scope === 'current_week') {
+      const wk = selectedTimetableWeekStart || getMondayIso(new Date());
+      const arr = getActiveWeekTimetable();
+      if (arr.length > 0) {
+        wkObj[wk] = arr.map((c) => [
+          Number(c.day) || 2,
+          Number(c.startPeriod) || 2,
+          Number(c.endPeriod) || Number(c.startPeriod) || 2,
+          String(c.subject || '').trim(),
+          String(c.room || '').trim(),
+          String(c.note || '').trim(),
+        ]);
+      }
+    } else {
+      Object.entries(timetableWeeks || {}).forEach(([wk, arr]) => {
+        if (!Array.isArray(arr) || arr.length === 0) return;
+        wkObj[wk] = arr.map((c) => [
+          Number(c.day) || 2,
+          Number(c.startPeriod) || 2,
+          Number(c.endPeriod) || Number(c.startPeriod) || 2,
+          String(c.subject || '').trim(),
+          String(c.room || '').trim(),
+          String(c.note || '').trim(),
+        ]);
+      });
+    }
+    if (Object.keys(wkObj).length > 0) packed.w = wkObj;
+  }
+
+  if (scope === 'bundle' || scope === 'semester') {
+    const semRows = Array.isArray(timetableSemesterState.rows) ? timetableSemesterState.rows : [];
+    if (semRows.length > 0) {
+      packed.sl = timetableSemesterState.semesterLabel || 'Học kỳ hiện tại';
+      packed.s = semRows.map((r) => [
+        r.code || '',
+        r.name || '',
+        r.group || '',
+        r.labGroup || '',
+        r.credits || '',
+        r.status || '',
+        r.day || '',
+        r.startPeriod || '',
+        r.periodCount || '',
+        r.room || '',
+        r.dateRange || '',
+        r.note || '',
+      ]);
+    }
+  }
+  return packed;
+}
+
+function expandCompactTimetablePayload(raw) {
+  if (!raw || typeof raw !== 'object' || raw.v !== 2) return raw;
+  const weeks = {};
+  if (raw.w && typeof raw.w === 'object') {
+    Object.entries(raw.w).forEach(([wk, tuples]) => {
+      if (!Array.isArray(tuples)) return;
+      weeks[wk] = tuples.map((t) => ({
+        day: t[0],
+        startPeriod: t[1],
+        endPeriod: t[2],
+        subject: t[3] || '',
+        room: t[4] || '',
+        note: t[5] || '',
+      }));
+    });
+  }
+  const semesterRows = Array.isArray(raw.s)
+    ? raw.s.map((t) => ({
+        code: t[0] || '',
+        name: t[1] || '',
+        group: t[2] || '',
+        labGroup: t[3] || '',
+        credits: t[4] || '',
+        status: t[5] || 'Đã khóa',
+        day: t[6] || '',
+        startPeriod: t[7] || '',
+        periodCount: t[8] || '',
+        room: t[9] || '',
+        dateRange: t[10] || '',
+        note: t[11] || '',
+      }))
+    : [];
+
+  return {
+    mode: 'bundle',
+    source: 'qr-sync',
+    syncedAt: new Date().toISOString(),
+    weeks: Object.keys(weeks).length > 0 ? weeks : null,
+    semesterLabel: raw.sl || 'Học kỳ hiện tại',
+    semesterRows,
+  };
+}
+
+function getMobileShareBaseUrl() {
+  try {
+    const loc = window.location;
+    if (
+      loc &&
+      loc.protocol === 'https:' &&
+      loc.hostname &&
+      loc.hostname !== 'localhost' &&
+      loc.hostname !== '127.0.0.1'
+    ) {
+      return `${loc.origin}${loc.pathname}`;
+    }
+  } catch (e) {}
+  return KANO_PUBLIC_SHARE_URL;
+}
+
+let currentTimetableQrTab = ''; // 'send' | 'receive'
+let ttQrCameraStream = null;
+let ttQrScanTimer = null;
+let ttQrScanningActive = false;
+
+function stopTimetableQrScanner() {
+  ttQrScanningActive = false;
+  if (ttQrScanTimer) {
+    clearTimeout(ttQrScanTimer);
+    ttQrScanTimer = null;
+  }
+  if (ttQrCameraStream) {
+    try {
+      ttQrCameraStream.getTracks().forEach((t) => t.stop());
+    } catch (e) {}
+    ttQrCameraStream = null;
+  }
+  const video = document.getElementById('ttQrVideo');
+  if (video) {
+    try {
+      video.pause();
+      video.srcObject = null;
+    } catch (e) {}
+  }
+}
+
+function openTimetableQrSyncModal(defaultTab = '') {
+  const modal = document.getElementById('timetableQrSyncModal');
+  if (!modal) return;
+  stopTimetableQrScanner();
+  currentTimetableQrTab = defaultTab || (window.innerWidth < 768 ? 'receive' : 'send');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  renderTimetableQrSyncBody(currentTimetableQrScope);
+  lucide.createIcons();
+}
+
+function closeTimetableQrSyncModal() {
+  stopTimetableQrScanner();
+  const modal = document.getElementById('timetableQrSyncModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function setTimetableQrTab(tab) {
+  stopTimetableQrScanner();
+  currentTimetableQrTab = tab === 'receive' ? 'receive' : 'send';
+  renderTimetableQrSyncBody(currentTimetableQrScope);
+}
+
+function extractTimetableTokenFromText(rawText) {
+  const txt = String(rawText || '').trim();
+  if (!txt) return '';
+  const hashIdx = txt.indexOf('#import-tkb=');
+  if (hashIdx >= 0) {
+    return txt
+      .slice(hashIdx + '#import-tkb='.length)
+      .trim()
+      .split(/[\s"'<>]/)[0];
+  }
+  const paramIdx = txt.indexOf('import-tkb=');
+  if (paramIdx >= 0) {
+    return txt
+      .slice(paramIdx + 'import-tkb='.length)
+      .trim()
+      .split(/[\s"'<>]/)[0];
+  }
+  return txt.split(/\s+/)[0];
+}
+
+function setQrReceiveStatus(msg, tone = 'info') {
+  const el = document.getElementById('ttQrReceiveStatus');
+  if (!el) return;
+  const cls =
+    tone === 'error'
+      ? 'bg-rose-50 border-rose-200 text-rose-700'
+      : tone === 'success'
+      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+      : 'bg-blue-50 border-blue-200 text-blue-700';
+  el.className = `p-2.5 rounded-xl border text-[11px] font-semibold text-center ${cls}`;
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+function renderScannedQrContentBox(rawText, statusHtml = '', isSuccess = false) {
+  const inp = document.getElementById('ttReceiveLinkInput');
+  if (inp) inp.value = String(rawText || '');
+
+  const box = document.getElementById('ttQrScannedResultBox');
+  if (!box) return;
+  box.className = `p-3 rounded-xl border space-y-2 ${
+    isSuccess ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200'
+  }`;
+  box.innerHTML = `
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[11px] font-extrabold ${isSuccess ? 'text-emerald-800' : 'text-amber-800'}">
+        ${isSuccess ? '✓ Nội dung QR đã quét & nạp thành công' : 'Nội dung QR vừa quét được'}
+      </span>
+      ${
+        isSuccess
+          ? `<button type="button" onclick="closeTimetableQrSyncModal()"
+              class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition">
+              Xem TKB →
+            </button>`
+          : ''
+      }
+    </div>
+    ${statusHtml ? `<div class="text-[11px] font-semibold ${isSuccess ? 'text-emerald-700' : 'text-amber-800'}">${statusHtml}</div>` : ''}
+    <div class="p-2 rounded-lg bg-white/90 border border-slate-200/80 text-[11px] font-mono text-slate-700 break-all max-h-24 overflow-y-auto select-all">${escapeHtml(
+      String(rawText || '')
+    )}</div>
+  `;
+  box.classList.remove('hidden');
+}
+
+function summarizeTimetablePayloadForPreview(payload) {
+  if (!payload || typeof payload !== 'object') return '';
+  const parts = [];
+  if (payload.weeks && typeof payload.weeks === 'object') {
+    const wks = Object.values(payload.weeks).filter((a) => Array.isArray(a) && a.length > 0);
+    const totalCa = wks.reduce((s, a) => s + a.length, 0);
+    if (wks.length > 0) parts.push(`${wks.length} tuần (${totalCa} ca học)`);
+  }
+  if (Array.isArray(payload.semesterRows) && payload.semesterRows.length > 0) {
+    parts.push(`${payload.semesterRows.length} dòng TKB Học kỳ`);
+  }
+  if (parts.length === 0 && Array.isArray(payload.items) && payload.items.length > 0) {
+    parts.push(`${payload.items.length} ca học`);
+  }
+  return parts.join(' + ');
+}
+
+async function importTimetableFromRawText(rawText, options = {}) {
+  const keepModalOpen = Boolean(options.keepModalOpen);
+  const cleanedRaw = String(rawText || '').trim();
+  const inp = document.getElementById('ttReceiveLinkInput');
+  if (inp && cleanedRaw) inp.value = cleanedRaw;
+
+  const token = extractTimetableTokenFromText(cleanedRaw);
+  if (!token) {
+    setQrReceiveStatus('Vui lòng dán link hoặc mã đồng bộ TKB hợp lệ.', 'error');
+    if (cleanedRaw) renderScannedQrContentBox(cleanedRaw, 'Không tìm thấy mã đồng bộ TKB trong nội dung này.', false);
+    return false;
+  }
+  try {
+    const payload = await decodeTimetableHashToken(token);
+    const ok = importTimetableFromHutechPayload(payload);
+    if (ok) {
+      stopTimetableQrScanner();
+      const wrap = document.getElementById('ttQrCameraWrap');
+      const startBtn = document.getElementById('ttStartCamBtn');
+      const stopBtn = document.getElementById('ttStopCamBtn');
+      if (wrap) wrap.classList.add('hidden');
+      if (startBtn) startBtn.classList.remove('hidden');
+      if (stopBtn) stopBtn.classList.add('hidden');
+
+      const summary = summarizeTimetablePayloadForPreview(payload);
+      if (keepModalOpen) {
+        setQrReceiveStatus(`Đã nạp thành công: ${summary || 'Thời khóa biểu'}!`, 'success');
+        renderScannedQrContentBox(cleanedRaw, summary ? `Dữ liệu đã nạp: ${escapeHtml(summary)}` : '', true);
+      } else {
+        closeTimetableQrSyncModal();
+      }
+      return true;
+    }
+    setQrReceiveStatus('Mã không chứa dữ liệu thời khóa biểu hợp lệ.', 'error');
+    renderScannedQrContentBox(cleanedRaw, 'Nội dung không chứa lịch học hợp lệ.', false);
+    return false;
+  } catch (err) {
+    setQrReceiveStatus('Không giải mã được link/QR này — hãy kiểm tra xem mã có đúng của Kano không.', 'error');
+    renderScannedQrContentBox(cleanedRaw, 'Đây không phải mã đồng bộ TKB Kano (hoặc link bị thiếu ký tự).', false);
+    return false;
+  }
+}
+
+async function handleTimetableManualLinkImport(e) {
+  if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  const inp = document.getElementById('ttReceiveLinkInput');
+  if (!inp) return;
+  await importTimetableFromRawText(inp.value);
+}
+
+async function pasteTimetableLinkFromClipboard() {
+  const inp = document.getElementById('ttReceiveLinkInput');
+  if (!inp) return;
+  try {
+    const txt = await navigator.clipboard.readText();
+    if (txt) {
+      inp.value = txt.trim();
+      setQrReceiveStatus('Đã dán từ bộ nhớ tạm — bấm "Nạp TKB ngay" để nhập!', 'info');
+    } else {
+      setQrReceiveStatus('Bộ nhớ tạm đang trống.', 'error');
+    }
+  } catch (err) {
+    inp.focus();
+    setQrReceiveStatus('Hãy nhấn giữ vào ô nhập liệu bên trên và chọn "Dán (Paste)".', 'info');
+  }
+}
+
+async function startTimetableQrScanner() {
+  stopTimetableQrScanner();
+  const wrap = document.getElementById('ttQrCameraWrap');
+  const video = document.getElementById('ttQrVideo');
+  const startBtn = document.getElementById('ttStartCamBtn');
+  const stopBtn = document.getElementById('ttStopCamBtn');
+  if (!wrap || !video) return;
+
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    setQrReceiveStatus(
+      'Trình duyệt không hỗ trợ bật Camera ở địa chỉ này (cần mở qua HTTPS). Bạn hãy chọn ảnh QR hoặc dán link bên dưới.',
+      'error'
+    );
+    return;
+  }
+
+  setQrReceiveStatus('Đang mở Camera... Hãy cho phép quyền truy cập Camera nếu được hỏi.', 'info');
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+    ttQrCameraStream = stream;
+    video.srcObject = stream;
+    video.setAttribute('playsinline', 'true');
+    video.muted = true;
+    await video.play();
+
+    wrap.classList.remove('hidden');
+    if (startBtn) startBtn.classList.add('hidden');
+    if (stopBtn) stopBtn.classList.remove('hidden');
+    setQrReceiveStatus('Đưa Mã QR từ màn hình máy tính vào giữa khung hình...', 'info');
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    let detector = null;
+    if (typeof window.BarcodeDetector === 'function') {
+      try {
+        detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      } catch (e) {
+        detector = null;
+      }
+    }
+
+    ttQrScanningActive = true;
+    const scanTick = async () => {
+      if (!ttQrScanningActive || !video || video.readyState < 2) {
+        if (ttQrScanningActive) ttQrScanTimer = setTimeout(scanTick, 160);
+        return;
+      }
+
+      let foundText = '';
+      try {
+        if (detector) {
+          const codes = await detector.detect(video);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            foundText = codes[0].rawValue;
+          }
+        }
+        if (!foundText && typeof window.jsQR === 'function') {
+          const vw = video.videoWidth || 640;
+          const vh = video.videoHeight || 480;
+          const scale = Math.min(1, 720 / Math.max(vw, vh));
+          canvas.width = Math.max(1, Math.round(vw * scale));
+          canvas.height = Math.max(1, Math.round(vh * scale));
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const res = window.jsQR(imgData.data, canvas.width, canvas.height, { inversionAttempts: 'attemptBoth' });
+          if (res && res.data) foundText = res.data;
+        }
+      } catch (err) {}
+
+      if (foundText) {
+        stopTimetableQrScanner();
+        if (wrap) wrap.classList.add('hidden');
+        if (startBtn) startBtn.classList.remove('hidden');
+        if (stopBtn) stopBtn.classList.add('hidden');
+
+        if (foundText.includes('import-tkb=') || foundText.startsWith('z.')) {
+          setQrReceiveStatus('Đã nhận diện Mã QR! Đang giải nén và nạp TKB...', 'success');
+          await importTimetableFromRawText(foundText, { keepModalOpen: true });
+        } else {
+          setQrReceiveStatus('Đã quét thấy Mã QR (nhưng không phải mã TKB Kano).', 'error');
+          renderScannedQrContentBox(foundText, 'Mã QR này không phải link đồng bộ TKB Kano.', false);
+        }
+        return;
+      }
+
+      if (ttQrScanningActive) {
+        ttQrScanTimer = setTimeout(scanTick, 180);
+      }
+    };
+
+    ttQrScanTimer = setTimeout(scanTick, 250);
+  } catch (err) {
+    stopTimetableQrScanner();
+    setQrReceiveStatus(
+      'Không mở được Camera (chưa cấp quyền hoặc thiết bị không có Camera). Bạn có thể chọn ảnh QR hoặc dán link bên dưới.',
+      'error'
+    );
+  }
+}
+
+function handleStopTimetableQrScannerClick() {
+  stopTimetableQrScanner();
+  const wrap = document.getElementById('ttQrCameraWrap');
+  const startBtn = document.getElementById('ttStartCamBtn');
+  const stopBtn = document.getElementById('ttStopCamBtn');
+  if (wrap) wrap.classList.add('hidden');
+  if (startBtn) startBtn.classList.remove('hidden');
+  if (stopBtn) stopBtn.classList.add('hidden');
+  setQrReceiveStatus('Đã tắt Camera.', 'info');
+}
+
+function handleTimetableQrImageUpload(event) {
+  const file = event && event.target && event.target.files ? event.target.files[0] : null;
+  if (!file) return;
+  setQrReceiveStatus('Đang đọc Mã QR từ ảnh...', 'info');
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = async () => {
+      try {
+        const canvas = document.createElement('canvas');
+        const maxSide = 1400;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        let decoded = '';
+        if (typeof window.BarcodeDetector === 'function') {
+          try {
+            const det = new window.BarcodeDetector({ formats: ['qr_code'] });
+            const codes = await det.detect(canvas);
+            if (codes && codes.length > 0 && codes[0].rawValue) decoded = codes[0].rawValue;
+          } catch (e) {}
+        }
+        if (!decoded && typeof window.jsQR === 'function') {
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const res = window.jsQR(imgData.data, canvas.width, canvas.height, { inversionAttempts: 'attemptBoth' });
+          if (res && res.data) decoded = res.data;
+        }
+
+        if (decoded) {
+          await importTimetableFromRawText(decoded, { keepModalOpen: true });
+        } else {
+          setQrReceiveStatus('Không tìm thấy Mã QR rõ nét trong ảnh này — hãy thử chụp gần hơn hoặc dán link.', 'error');
+        }
+      } catch (err) {
+        setQrReceiveStatus('Không đọc được ảnh QR này.', 'error');
+      } finally {
+        if (event && event.target) event.target.value = '';
+      }
+    };
+    img.onerror = () => {
+      setQrReceiveStatus('File ảnh không hợp lệ.', 'error');
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function copyTimetableQrShareLink() {
+  if (!lastGeneratedTimetableShareUrl) return;
+  try {
+    await navigator.clipboard.writeText(lastGeneratedTimetableShareUrl);
+    if (typeof showToast === 'function') showToast('Đã sao chép link đồng bộ TKB — gửi qua Zalo/Messenger hoặc dán vào mục Nhận TKB!');
+  } catch (err) {
+    const inp = document.getElementById('ttShareLinkInput');
+    if (inp) {
+      inp.select();
+      document.execCommand('copy');
+      if (typeof showToast === 'function') showToast('Đã sao chép link đồng bộ TKB!');
+    }
+  }
+}
+
+async function renderTimetableQrSyncBody(scope = 'bundle') {
+  currentTimetableQrScope = scope;
+  const body = document.getElementById('timetableQrSyncModalBody');
+  if (!body) return;
+
+  const isReceive = currentTimetableQrTab === 'receive';
+  const tabSwitcherHtml = `
+    <div class="grid grid-cols-2 p-1 rounded-xl bg-slate-100 border border-slate-200/70 gap-1">
+      <button type="button" onclick="setTimetableQrTab('receive')"
+        class="inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-extrabold transition ${
+          isReceive ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+        }">
+        <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
+        <span>Nhận TKB (Quét / Dán)</span>
+      </button>
+      <button type="button" onclick="setTimetableQrTab('send')"
+        class="inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-extrabold transition ${
+          !isReceive ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+        }">
+        <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+        <span>Gửi TKB (Tạo QR)</span>
+      </button>
+    </div>
+  `;
+
+  if (isReceive) {
+    body.innerHTML = `
+      <div class="space-y-3.5">
+        ${tabSwitcherHtml}
+
+        <!-- Camera QR Scanner Section -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h4 class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                <i data-lucide="camera" class="w-3.5 h-3.5 text-emerald-600"></i>
+                Quét Mã QR trực tiếp bằng Camera
+              </h4>
+              <p class="text-[11px] text-slate-500 mt-0.5">Quét xong nạp thẳng vào app, không cần chuyển trình duyệt.</p>
+            </div>
+          </div>
+
+          <div id="ttQrCameraWrap" class="hidden relative rounded-2xl overflow-hidden bg-slate-950 border-2 border-emerald-500/70 aspect-square max-h-[260px] mx-auto">
+            <video id="ttQrVideo" class="w-full h-full object-cover" playsinline muted autoplay></video>
+            <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div class="w-44 h-44 rounded-2xl border-2 border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="ttStartCamBtn" onclick="startTimetableQrScanner()"
+              class="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition">
+              <i data-lucide="camera" class="w-4 h-4"></i>
+              <span>Bật Camera quét QR</span>
+            </button>
+            <button type="button" id="ttStopCamBtn" onclick="handleStopTimetableQrScannerClick()"
+              class="hidden flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs transition">
+              <i data-lucide="camera-off" class="w-4 h-4"></i>
+              <span>Tắt Camera</span>
+            </button>
+            <label
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold cursor-pointer transition">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i>
+              <span>Chọn ảnh QR</span>
+              <input type="file" accept="image/*" class="hidden" onchange="handleTimetableQrImageUpload(event)" />
+            </label>
+          </div>
+
+          <div id="ttQrReceiveStatus" class="hidden"></div>
+          <div id="ttQrScannedResultBox" class="hidden"></div>
+        </div>
+
+        <!-- Manual Link / Token Paste Section -->
+        <form onsubmit="handleTimetableManualLinkImport(event)" class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="ttReceiveLinkInput" class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+              <i data-lucide="link" class="w-3.5 h-3.5 text-blue-600"></i>
+              Hoặc dán link đồng bộ (từ Zalo / Messenger)
+            </label>
+            <button type="button" onclick="pasteTimetableLinkFromClipboard()"
+              class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition">
+              Dán nhanh
+            </button>
+          </div>
+          <textarea id="ttReceiveLinkInput" rows="2"
+            placeholder="Dán link https://vuonghoawork.github.io/kano-sinh-vien/#import-tkb=z.... vào đây"
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"></textarea>
+          <button type="submit"
+            class="w-full min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition">
+            Nạp Thời khóa biểu ngay
+          </button>
+        </form>
+      </div>
+    `;
+    lucide.createIcons();
+    return;
+  }
+
+  const packed = packTimetableCompactPayload(scope);
+  const weekCount = packed.w ? Object.keys(packed.w).length : 0;
+  const semCount = Array.isArray(packed.s) ? packed.s.length : 0;
+
+  const scopeBtnsHtml = [
+    { id: 'bundle', label: 'Tất cả (Tuần + HK)' },
+    { id: 'current_week', label: 'Tuần đang xem' },
+    { id: 'semester', label: 'Chỉ TKB Học kỳ' },
+  ]
+    .map(
+      (b) => `
+      <button type="button" onclick="renderTimetableQrSyncBody('${b.id}')"
+        class="flex-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition ${
+          scope === b.id ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+        }">
+        ${b.label}
+      </button>
+    `
+    )
+    .join('');
+
+  if (weekCount === 0 && semCount === 0) {
+    body.innerHTML = `
+      <div class="space-y-3.5">
+        ${tabSwitcherHtml}
+        <div class="flex items-center gap-1.5">${scopeBtnsHtml}</div>
+        <div class="p-6 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center text-xs text-slate-500">
+          Chưa có dữ liệu TKB trong mục này để tạo Mã QR. Hãy đồng bộ từ HUTECH hoặc chuyển sang tab <strong>Nhận TKB</strong>.
+        </div>
+      </div>
+    `;
+    lucide.createIcons();
+    return;
+  }
+
+  const { token, compressed } = await compressPayloadToHashToken(packed);
+  const baseUrl = getMobileShareBaseUrl().replace(/#.*$/, '');
+  const shareUrl = `${baseUrl}#import-tkb=${token}`;
+  lastGeneratedTimetableShareUrl = shareUrl;
+
+  let qrHtml = '';
+  let qrStatusNote = '';
+  const qrMaxChars = 2300;
+
+  if (shareUrl.length > qrMaxChars) {
+    qrHtml = `
+      <div class="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-2">
+        <p class="text-xs font-bold text-amber-900">Dữ liệu (${shareUrl.length} ký tự) hơi lớn cho 1 Mã QR</p>
+        <p class="text-[11px] text-amber-800">Bạn có thể bấm <strong>Sao chép link</strong> bên dưới gửi qua Zalo/Messenger, hoặc chọn <strong>Tuần đang xem / Chỉ TKB Học kỳ</strong> để quét QR nhanh hơn.</p>
+      </div>
+    `;
+  } else if (typeof window.qrcode === 'function') {
+    try {
+      const qr = window.qrcode(0, 'L');
+      qr.addData(shareUrl);
+      qr.make();
+      const svgTag = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      qrHtml = `
+        <div class="flex justify-center">
+          <div class="w-56 h-56 sm:w-60 sm:h-60 p-3 bg-white rounded-2xl border-2 border-slate-200 shadow-xs flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">
+            ${svgTag}
+          </div>
+        </div>
+      `;
+      qrStatusNote = `${compressed ? 'Đã nén gzip' : 'Base64'} · ${shareUrl.length} ký tự · Mở tab "Nhận TKB" trên điện thoại để quét`;
+    } catch (err) {
+      qrHtml = `<div class="p-4 rounded-xl bg-amber-50 text-xs text-amber-800 text-center">Không tạo được QR cho độ dài này — hãy dùng nút <strong>Sao chép link</strong> bên dưới.</div>`;
+    }
+  } else {
+    qrHtml = `<div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 text-center">Đang ngoại tuyến nên không tải được thư viện QR — bạn vẫn có thể bấm <strong>Sao chép link</strong> bên dưới để chuyển sang điện thoại.</div>`;
+  }
+
+  const summaryBits = [];
+  if (weekCount > 0) summaryBits.push(`${weekCount} tuần`);
+  if (semCount > 0) summaryBits.push(`${semCount} dòng TKB Học kỳ`);
+
+  body.innerHTML = `
+    <div class="space-y-3.5">
+      ${tabSwitcherHtml}
+      <div class="flex items-center gap-1.5">${scopeBtnsHtml}</div>
+
+      <div class="text-center space-y-1">
+        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold">
+          Đóng gói: ${summaryBits.join(' + ')}
+        </div>
+      </div>
+
+      ${qrHtml}
+
+      ${qrStatusNote ? `<p class="text-[11px] text-center text-slate-500 font-medium">${qrStatusNote}</p>` : ''}
+
+      <div class="space-y-1.5 pt-1">
+        <label for="ttShareLinkInput" class="block text-[11px] font-bold text-slate-600">Hoặc sao chép link gửi qua Zalo / Messenger:</label>
+        <div class="flex items-center gap-1.5">
+          <input id="ttShareLinkInput" type="text" readonly value="${escapeHtml(shareUrl)}"
+            class="flex-1 min-w-0 px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-mono text-slate-600" />
+          <button type="button" onclick="copyTimetableQrShareLink()"
+            class="shrink-0 min-h-[36px] px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
+            Copy link
+          </button>
+        </div>
+        <p class="text-[10.5px] text-slate-400 leading-relaxed">
+          Trên điện thoại, mở app Kano → <strong>Thời khóa biểu → Đồng bộ QR → Nhận TKB</strong> để quét mã hoặc dán link này trực tiếp.
+        </p>
+      </div>
+    </div>
+  `;
+  lucide.createIcons();
+}
+
+async function checkTimetableHashImport() {
   const hash = window.location.hash || '';
   if (!hash.startsWith('#import-tkb=')) return;
   try {
     const encoded = hash.slice('#import-tkb='.length);
-    const payload = decodeTimetableBase64Url(encoded);
+    const payload = await decodeTimetableHashToken(encoded);
     importTimetableFromHutechPayload(payload);
   } catch (err) {
     if (typeof showToast === 'function') showToast('Không đọc được dữ liệu TKB từ đường dẫn đồng bộ.');

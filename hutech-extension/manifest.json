@@ -9,6 +9,8 @@
   ],
   "host_permissions": [
     "https://hocvudientu.hutech.edu.vn/*",
+    "https://apisvhvdt.hutech.edu.vn/*",
+    "https://vuonghoawork.github.io/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
@@ -25,14 +27,26 @@
         "https://hocvudientu.hutech.edu.vn/*"
       ],
       "js": [
+        "page-api-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://hocvudientu.hutech.edu.vn/*"
+      ],
+      "js": [
         "content-hutech.js"
       ],
       "run_at": "document_idle"
     },
     {
       "matches": [
+        "https://vuonghoawork.github.io/*",
         "http://localhost/*",
-        "http://127.0.0.1/*"
+        "http://127.0.0.1/*",
+        "file:///*"
       ],
       "js": [
         "content-kano.js"

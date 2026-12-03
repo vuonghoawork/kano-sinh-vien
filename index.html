@@ -46,6 +46,10 @@
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
+  <!-- QR Code Generator & Decoder (for PC <-> Mobile Timetable Sync) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
@@ -1558,6 +1562,86 @@
           </button>
         </div>
 
+        <!-- 2-Way Realtime Cloud Sync (Firebase Auth + Realtime Database) -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
+              <span>Đồng bộ 2 chiều Realtime (Firebase)</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
+              Tự động 2 chiều
+            </span>
+          </div>
+          <div id="firebaseCloudSyncContainer">
+            <div class="text-[11px] text-slate-400">Đang tải trạng thái đồng bộ Realtime...</div>
+          </div>
+        </div>
+
+        <!-- Personal GitHub Gist Cloud Sync (Private Gist for Full JSON Backup) -->
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="cloud" class="w-4 h-4 text-blue-600"></i>
+              <span>Đồng bộ Cloud qua GitHub Gist cá nhân</span>
+            </div>
+            <a href="https://github.com/settings/tokens/new?scopes=gist&description=Kano%20Sinh%20Vien%20Sync"
+              target="_blank" rel="noopener noreferrer"
+              class="text-[11px] font-bold text-blue-600 hover:underline shrink-0">
+              Tạo Token →
+            </a>
+          </div>
+
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            Lưu toàn bộ dữ liệu (TKB, Kanban, Nhật ký, Sức khỏe, Tài chính...) vào <strong>Private Gist</strong> trên chính tài khoản GitHub của bạn. Token chỉ lưu cục bộ trên máy, không gửi đi đâu khác.
+          </p>
+
+          <div class="space-y-2">
+            <div class="flex items-center gap-1.5">
+              <input type="password" id="gistTokenInput" autocomplete="off"
+                placeholder="Dán GitHub Token (chỉ cần quyền gist)..."
+                class="flex-1 min-w-0 min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+              <button type="button" onclick="toggleGistTokenVisibility()" title="Hiện / ẩn token"
+                class="min-h-[38px] px-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold shrink-0 transition">
+                <i id="gistTokenEyeIcon" data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <input type="text" id="gistIdInput" autocomplete="off"
+                placeholder="Gist ID (để trống = tự tìm hoặc tự tạo Private Gist)"
+                class="flex-1 min-w-0 min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-mono text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+              <button type="button" onclick="saveGistSyncSettings(true)"
+                class="min-h-[36px] px-3 rounded-xl bg-slate-200/80 hover:bg-slate-200 text-slate-700 text-[11px] font-bold shrink-0 transition">
+                Lưu
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <button type="button" id="gistPushBtn" onclick="pushBackupToGitHubGist()"
+              class="min-h-[40px] px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition">
+              <i data-lucide="cloud-upload" class="w-4 h-4"></i>
+              <span>Đẩy lên Gist</span>
+            </button>
+            <button type="button" id="gistPullBtn" onclick="pullBackupFromGitHubGist()"
+              class="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition">
+              <i data-lucide="cloud-download" class="w-4 h-4"></i>
+              <span>Tải về từ Gist</span>
+            </button>
+          </div>
+
+          <div id="gistSyncStatusBox" class="hidden"></div>
+
+          <div class="flex items-center justify-between gap-2 text-[10.5px] text-slate-400">
+            <span id="gistLastSyncMeta">Chưa đồng bộ Gist lần nào.</span>
+            <button type="button" onclick="clearGistSyncSettings()"
+              class="text-rose-500 hover:underline font-semibold shrink-0">
+              Xóa cấu hình
+            </button>
+          </div>
+        </div>
+
         <button type="button" onclick="closeInstallModal(); openOnboardingModal();"
           class="w-full py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-slate-600 text-xs font-semibold transition">
           Chạy lại màn hình thiết lập ban đầu
@@ -1816,6 +1900,27 @@
         </button>
       </div>
       <div id="timetableAddModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ==================== TIMETABLE QR / MOBILE SYNC MODAL ==================== -->
+  <div id="timetableQrSyncModal"
+    onclick="if(event.target===this && typeof closeTimetableQrSyncModal==='function') closeTimetableQrSyncModal()"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    <div
+      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between mb-3.5">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="qr-code" class="w-5 h-5 text-blue-600"></i>
+          <span>Đồng bộ TKB qua QR / Link</span>
+        </h3>
+        <button type="button" onclick="closeTimetableQrSyncModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="timetableQrSyncModalBody"></div>
     </div>
   </div>
 
@@ -2812,6 +2917,8 @@
       closeSidebar();
       updateInstallModalUI();
       if (typeof refreshKanoStoragePanel === 'function') refreshKanoStoragePanel();
+      if (typeof renderFirebaseCloudPanel === 'function') renderFirebaseCloudPanel();
+      if (typeof renderGistSyncPanel === 'function') renderGistSyncPanel();
       const modal = document.getElementById('installAppModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -3126,8 +3233,8 @@
       lucide.createIcons();
     }
 
-    function exportBackupJson() {
-      const payload = {
+    function buildFullBackupPayload() {
+      return {
         app: 'Kano Sinh Viên',
         exportedAt: new Date().toISOString(),
         weeklyBudget,
@@ -3138,6 +3245,8 @@
         financeState: typeof financeState !== 'undefined' ? financeState : null,
         mindsetState: typeof mindsetState !== 'undefined' ? mindsetState : null,
         timetableState: typeof timetableState !== 'undefined' ? timetableState : null,
+        timetableWeeks: typeof timetableWeeks !== 'undefined' ? timetableWeeks : null,
+        timetableSemesterState: typeof timetableSemesterState !== 'undefined' ? timetableSemesterState : null,
         dailyLogs: typeof dailyLogEntries !== 'undefined' ? dailyLogEntries : [],
         dailyPlans: typeof dailyLogPlans !== 'undefined' ? dailyLogPlans : [],
         userProfile: typeof userProfile !== 'undefined' ? userProfile : null,
@@ -3145,6 +3254,85 @@
         themePrefs: typeof themePrefs !== 'undefined' ? themePrefs : {},
         gamificationState: typeof gamificationState !== 'undefined' ? gamificationState : null,
       };
+    }
+
+    function applyFullBackupPayload(data) {
+      if (!data || typeof data !== 'object') {
+        throw new Error('Dữ liệu sao lưu không hợp lệ');
+      }
+      if (Array.isArray(data.tasks)) tasks = data.tasks;
+      if (Array.isArray(data.studyLogs)) studyLogs = data.studyLogs;
+      if (Array.isArray(data.weeklyHistory)) {
+        weeklyHistory = data.weeklyHistory;
+        saveWeeklyHistory();
+      }
+      if (typeof data.weeklyBudget === 'number' && data.weeklyBudget >= 5) {
+        weeklyBudget = data.weeklyBudget;
+      }
+      if (data.healthState && typeof healthState !== 'undefined') {
+        healthState = { ...healthState, ...data.healthState };
+        saveHealth();
+      }
+      if (data.financeState && typeof financeState !== 'undefined') {
+        financeState = { ...financeState, ...data.financeState };
+        saveFinance();
+      }
+      if (data.mindsetState && typeof mindsetState !== 'undefined') {
+        mindsetState = { ...mindsetState, ...data.mindsetState };
+        saveMindset();
+      }
+      if (data.timetableWeeks && typeof data.timetableWeeks === 'object' && typeof timetableWeeks !== 'undefined') {
+        timetableWeeks = data.timetableWeeks;
+        if (typeof getActiveWeekTimetable === 'function') timetableState = getActiveWeekTimetable();
+        saveTimetable();
+      } else if (Array.isArray(data.timetableState) && typeof timetableState !== 'undefined') {
+        timetableState = data.timetableState;
+        saveTimetable();
+      }
+      if (data.timetableSemesterState && typeof data.timetableSemesterState === 'object' && typeof timetableSemesterState !== 'undefined') {
+        timetableSemesterState = {
+          semesterLabel: data.timetableSemesterState.semesterLabel || 'Học kỳ hiện tại',
+          rows: Array.isArray(data.timetableSemesterState.rows) ? data.timetableSemesterState.rows : [],
+        };
+        if (typeof saveTimetableSemester === 'function') saveTimetableSemester();
+      }
+      if (Array.isArray(data.dailyLogs) && typeof dailyLogEntries !== 'undefined') {
+        dailyLogEntries = data.dailyLogs;
+        if (typeof saveDailyLogs === 'function') saveDailyLogs();
+      }
+      if (Array.isArray(data.dailyPlans) && typeof dailyLogPlans !== 'undefined') {
+        dailyLogPlans = data.dailyPlans;
+        if (typeof saveDailyPlans === 'function') saveDailyPlans();
+      }
+      if (data.userProfile && typeof userProfile !== 'undefined') {
+        userProfile = { ...userProfile, ...data.userProfile };
+        saveUserProfile();
+      }
+      if (data.gamificationState && typeof gamificationState !== 'undefined') {
+        gamificationState = { ...gamificationState, ...data.gamificationState };
+        saveGamification();
+      }
+      if (data.themePrefs && typeof themePrefs !== 'undefined') {
+        themePrefs = { ...themePrefs, ...data.themePrefs };
+      }
+      if (data.activeThemePack && typeof applyThemePack === 'function') {
+        applyThemePack(data.activeThemePack, true);
+      }
+      saveTasks();
+      saveBudget();
+      saveStudyLogs();
+      renderDashboard();
+      renderStudyTab();
+      renderReviewTab();
+      if (typeof renderTimetableView === 'function') renderTimetableView();
+      if (typeof renderDailyLogView === 'function') renderDailyLogView();
+      if (typeof renderHealthTab === 'function') renderHealthTab();
+      if (typeof renderFinanceTab === 'function') renderFinanceTab();
+      if (typeof renderMindsetModule === 'function') renderMindsetModule();
+    }
+
+    function exportBackupJson() {
+      const payload = buildFullBackupPayload();
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -3164,59 +3352,7 @@
       reader.onload = (e) => {
         try {
           const data = JSON.parse(e.target.result);
-          if (Array.isArray(data.tasks)) tasks = data.tasks;
-          if (Array.isArray(data.studyLogs)) studyLogs = data.studyLogs;
-          if (Array.isArray(data.weeklyHistory)) {
-            weeklyHistory = data.weeklyHistory;
-            saveWeeklyHistory();
-          }
-          if (typeof data.weeklyBudget === 'number' && data.weeklyBudget >= 5) {
-            weeklyBudget = data.weeklyBudget;
-          }
-          if (data.healthState && typeof healthState !== 'undefined') {
-            healthState = { ...healthState, ...data.healthState };
-            saveHealth();
-          }
-          if (data.financeState && typeof financeState !== 'undefined') {
-            financeState = { ...financeState, ...data.financeState };
-            saveFinance();
-          }
-          if (data.mindsetState && typeof mindsetState !== 'undefined') {
-            mindsetState = { ...mindsetState, ...data.mindsetState };
-            saveMindset();
-          }
-          if (Array.isArray(data.timetableState) && typeof timetableState !== 'undefined') {
-            timetableState = data.timetableState;
-            saveTimetable();
-          }
-          if (Array.isArray(data.dailyLogs) && typeof dailyLogEntries !== 'undefined') {
-            dailyLogEntries = data.dailyLogs;
-            if (typeof saveDailyLogs === 'function') saveDailyLogs();
-          }
-          if (Array.isArray(data.dailyPlans) && typeof dailyLogPlans !== 'undefined') {
-            dailyLogPlans = data.dailyPlans;
-            if (typeof saveDailyPlans === 'function') saveDailyPlans();
-          }
-          if (data.userProfile && typeof userProfile !== 'undefined') {
-            userProfile = { ...userProfile, ...data.userProfile };
-            saveUserProfile();
-          }
-          if (data.gamificationState && typeof gamificationState !== 'undefined') {
-            gamificationState = { ...gamificationState, ...data.gamificationState };
-            saveGamification();
-          }
-          if (data.themePrefs && typeof themePrefs !== 'undefined') {
-            themePrefs = { ...themePrefs, ...data.themePrefs };
-          }
-          if (data.activeThemePack && typeof applyThemePack === 'function') {
-            applyThemePack(data.activeThemePack, true);
-          }
-          saveTasks();
-          saveBudget();
-          saveStudyLogs();
-          renderDashboard();
-          renderStudyTab();
-          renderReviewTab();
+          applyFullBackupPayload(data);
           closeInstallModal();
           showToast('Đã khôi phục dữ liệu thành công!');
         } catch (err) {
@@ -3225,6 +3361,272 @@
         event.target.value = '';
       };
       reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // 3B. PERSONAL GITHUB GIST CLOUD SYNC (PRIVATE GIST FULL JSON BACKUP)
+    // =========================================================================
+    const KANO_GIST_SYNC_KEY = 'kano_sv_gist_sync_v1';
+    const KANO_GIST_FILENAME = 'kano-sinh-vien-backup.json';
+
+    function loadGistSyncConfig() {
+      try {
+        const raw = localStorage.getItem(KANO_GIST_SYNC_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed === 'object') {
+          return {
+            token: String(parsed.token || '').trim(),
+            gistId: String(parsed.gistId || '').trim(),
+            lastSyncAt: String(parsed.lastSyncAt || ''),
+            lastSyncDir: String(parsed.lastSyncDir || ''),
+          };
+        }
+      } catch (e) {}
+      return { token: '', gistId: '', lastSyncAt: '', lastSyncDir: '' };
+    }
+
+    function persistGistSyncConfig(cfg) {
+      try {
+        localStorage.setItem(KANO_GIST_SYNC_KEY, JSON.stringify(cfg));
+      } catch (e) {}
+    }
+
+    function renderGistSyncPanel() {
+      const cfg = loadGistSyncConfig();
+      const tokenInp = document.getElementById('gistTokenInput');
+      const idInp = document.getElementById('gistIdInput');
+      const metaEl = document.getElementById('gistLastSyncMeta');
+      if (tokenInp) tokenInp.value = cfg.token;
+      if (idInp) idInp.value = cfg.gistId;
+      if (metaEl) {
+        if (cfg.lastSyncAt) {
+          const dt = new Date(cfg.lastSyncAt);
+          const timeStr = Number.isNaN(dt.getTime())
+            ? cfg.lastSyncAt
+            : dt.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+          const dirLabel = cfg.lastSyncDir === 'pull' ? 'Tải về' : 'Đẩy lên';
+          metaEl.textContent = `✓ ${dirLabel} gần nhất: ${timeStr}${cfg.gistId ? ` · ID: ${cfg.gistId.slice(0, 8)}…` : ''}`;
+        } else if (cfg.token) {
+          metaEl.textContent = 'Đã lưu Token — sẵn sàng Đẩy lên hoặc Tải về từ Gist.';
+        } else {
+          metaEl.textContent = 'Chưa đồng bộ Gist lần nào.';
+        }
+      }
+    }
+
+    function setGistSyncStatus(msg, tone = 'info') {
+      const box = document.getElementById('gistSyncStatusBox');
+      if (!box) return;
+      const cls =
+        tone === 'error'
+          ? 'bg-rose-50 border-rose-200 text-rose-700'
+          : tone === 'success'
+          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+          : 'bg-blue-50 border-blue-200 text-blue-700';
+      box.className = `p-2.5 rounded-xl border text-[11px] font-semibold leading-snug ${cls}`;
+      box.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function toggleGistTokenVisibility() {
+      const inp = document.getElementById('gistTokenInput');
+      const icon = document.getElementById('gistTokenEyeIcon');
+      if (!inp) return;
+      const isPwd = inp.type === 'password';
+      inp.type = isPwd ? 'text' : 'password';
+      if (icon) {
+        icon.setAttribute('data-lucide', isPwd ? 'eye-off' : 'eye');
+        lucide.createIcons();
+      }
+    }
+
+    function saveGistSyncSettings(showFeedback = false) {
+      const prev = loadGistSyncConfig();
+      const token = (document.getElementById('gistTokenInput')?.value || '').trim();
+      const rawGistId = (document.getElementById('gistIdInput')?.value || '').trim();
+      // Allow pasting either a raw Gist ID or a full gist.github.com URL
+      const gistId = rawGistId.includes('/') ? rawGistId.replace(/\/+$/, '').split('/').pop() : rawGistId;
+      const next = { ...prev, token, gistId };
+      persistGistSyncConfig(next);
+      renderGistSyncPanel();
+      if (showFeedback) {
+        setGistSyncStatus(token ? 'Đã lưu cấu hình GitHub Gist trên thiết bị này!' : 'Vui lòng nhập GitHub Token trước khi đồng bộ.', token ? 'success' : 'error');
+      }
+      return next;
+    }
+
+    function clearGistSyncSettings() {
+      try {
+        localStorage.removeItem(KANO_GIST_SYNC_KEY);
+      } catch (e) {}
+      renderGistSyncPanel();
+      setGistSyncStatus('Đã xóa Token & Gist ID khỏi thiết bị này.', 'info');
+    }
+
+    function setGistButtonsBusy(busy) {
+      const pushBtn = document.getElementById('gistPushBtn');
+      const pullBtn = document.getElementById('gistPullBtn');
+      if (pushBtn) pushBtn.disabled = busy;
+      if (pullBtn) pullBtn.disabled = busy;
+    }
+
+    async function findExistingKanoGistId(token) {
+      const resp = await fetch('https://api.github.com/gists?per_page=50', {
+        method: 'GET',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (!resp.ok) {
+        if (resp.status === 401) throw new Error('Token GitHub không hợp lệ hoặc đã hết hạn (401).');
+        throw new Error(`Không thể kết nối GitHub API (HTTP ${resp.status}).`);
+      }
+      const list = await resp.json();
+      if (!Array.isArray(list)) return '';
+      const matched = list.find((g) => g && g.files && Object.prototype.hasOwnProperty.call(g.files, KANO_GIST_FILENAME));
+      return matched && matched.id ? matched.id : '';
+    }
+
+    async function pushBackupToGitHubGist() {
+      const cfg = saveGistSyncSettings(false);
+      if (!cfg.token) {
+        setGistSyncStatus('Vui lòng dán GitHub Personal Access Token (quyền gist) trước khi đẩy dữ liệu.', 'error');
+        return;
+      }
+
+      setGistButtonsBusy(true);
+      setGistSyncStatus('Đang kết nối GitHub Gist và tải bản sao lưu lên Cloud...', 'info');
+      try {
+        let gistId = cfg.gistId;
+        if (!gistId) {
+          gistId = await findExistingKanoGistId(cfg.token);
+        }
+
+        const payloadJson = JSON.stringify(buildFullBackupPayload(), null, 2);
+        const body = {
+          description: 'Kano Sinh Viên — Private Cloud Backup (tự động đồng bộ)',
+          public: false,
+          files: {
+            [KANO_GIST_FILENAME]: { content: payloadJson },
+          },
+        };
+
+        const endpoint = gistId
+          ? `https://api.github.com/gists/${encodeURIComponent(gistId)}`
+          : 'https://api.github.com/gists';
+        const method = gistId ? 'PATCH' : 'POST';
+
+        const resp = await fetch(endpoint, {
+          method,
+          headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${cfg.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        });
+
+        if (!resp.ok) {
+          if (resp.status === 401) throw new Error('Token GitHub không hợp lệ hoặc thiếu quyền "gist" (401).');
+          if (resp.status === 404) throw new Error('Không tìm thấy Gist ID này — hãy xóa trống ô Gist ID để tự tạo mới.');
+          throw new Error(`Đẩy dữ liệu thất bại (HTTP ${resp.status}).`);
+        }
+
+        const result = await resp.json();
+        const savedId = (result && result.id) || gistId;
+        const updatedCfg = {
+          token: cfg.token,
+          gistId: savedId,
+          lastSyncAt: new Date().toISOString(),
+          lastSyncDir: 'push',
+        };
+        persistGistSyncConfig(updatedCfg);
+        renderGistSyncPanel();
+        setGistSyncStatus(
+          `✓ Đã sao lưu toàn bộ dữ liệu lên Private Gist (${Math.round(payloadJson.length / 1024 * 10) / 10} KB)! Trên thiết bị khác, chỉ cần nhập cùng Token và bấm "Tải về từ Gist".`,
+          'success'
+        );
+        if (typeof triggerHaptic === 'function') triggerHaptic(14);
+        showToast('Đã đẩy toàn bộ dữ liệu lên GitHub Gist!');
+      } catch (err) {
+        setGistSyncStatus(err && err.message ? err.message : 'Lỗi khi đẩy dữ liệu lên GitHub Gist.', 'error');
+      } finally {
+        setGistButtonsBusy(false);
+      }
+    }
+
+    async function pullBackupFromGitHubGist() {
+      const cfg = saveGistSyncSettings(false);
+      if (!cfg.token) {
+        setGistSyncStatus('Vui lòng dán GitHub Personal Access Token (quyền gist) trước khi tải về.', 'error');
+        return;
+      }
+
+      setGistButtonsBusy(true);
+      setGistSyncStatus('Đang tìm bản sao lưu trên GitHub Gist...', 'info');
+      try {
+        let gistId = cfg.gistId;
+        if (!gistId) {
+          gistId = await findExistingKanoGistId(cfg.token);
+        }
+        if (!gistId) {
+          throw new Error('Chưa tìm thấy bản sao lưu Kano trên tài khoản GitHub này. Hãy bấm "Đẩy lên Gist" từ thiết bị kia trước.');
+        }
+
+        const resp = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${cfg.token}`,
+          },
+        });
+
+        if (!resp.ok) {
+          if (resp.status === 401) throw new Error('Token GitHub không hợp lệ hoặc thiếu quyền "gist" (401).');
+          if (resp.status === 404) throw new Error('Không tìm thấy Gist ID này — hãy xóa trống ô Gist ID để tự tìm lại.');
+          throw new Error(`Tải dữ liệu thất bại (HTTP ${resp.status}).`);
+        }
+
+        const gist = await resp.json();
+        const fileObj = gist && gist.files ? gist.files[KANO_GIST_FILENAME] : null;
+        if (!fileObj) {
+          throw new Error(`Gist này không chứa file "${KANO_GIST_FILENAME}".`);
+        }
+
+        let rawContent = fileObj.content || '';
+        if (fileObj.truncated && fileObj.raw_url) {
+          const rawResp = await fetch(fileObj.raw_url);
+          if (!rawResp.ok) throw new Error('Không tải được toàn bộ nội dung file Gist.');
+          rawContent = await rawResp.text();
+        }
+
+        const data = JSON.parse(rawContent);
+        applyFullBackupPayload(data);
+
+        const updatedCfg = {
+          token: cfg.token,
+          gistId,
+          lastSyncAt: new Date().toISOString(),
+          lastSyncDir: 'pull',
+        };
+        persistGistSyncConfig(updatedCfg);
+        renderGistSyncPanel();
+
+        const expTime = data.exportedAt
+          ? new Date(data.exportedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+          : '';
+        setGistSyncStatus(
+          `✓ Đã tải & khôi phục toàn bộ dữ liệu từ GitHub Gist${expTime ? ` (bản lưu lúc ${expTime})` : ''}!`,
+          'success'
+        );
+        if (typeof triggerHaptic === 'function') triggerHaptic(15);
+        showToast('Đã đồng bộ toàn bộ dữ liệu từ GitHub Gist!');
+      } catch (err) {
+        setGistSyncStatus(err && err.message ? err.message : 'Lỗi khi tải dữ liệu từ GitHub Gist.', 'error');
+      } finally {
+        setGistButtonsBusy(false);
+      }
     }
 
     // =========================================================================
@@ -3695,6 +4097,7 @@
         closeQuickAddModal();
         closeStudyAddModal();
         closeTimetableAddModal();
+        if (typeof closeTimetableQrSyncModal === 'function') closeTimetableQrSyncModal();
         closeFinanceAddModal();
         closeHabitAddModal();
         if (typeof closeDailyLogAddModal === 'function') closeDailyLogAddModal();
@@ -3793,6 +4196,7 @@
   <script src="./js/floating-ui.js"></script>
   <script src="./js/study.js"></script>
   <script src="./js/daily-log.js"></script>
+  <script src="./js/cloud-sync.js"></script>
   <script>
     // =========================================================================
     // 8. KANO INTERACTIVE CHART (SYNCED WITH STUDENT DATA)

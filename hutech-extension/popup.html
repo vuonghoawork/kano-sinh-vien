@@ -70,6 +70,23 @@
       padding: 8px 10px;
       font-weight: 600;
     }
+    .preset-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .preset-btn {
+      flex: 1;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .preset-btn:hover { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
     .saved {
       font-size: 11px;
       color: #059669;
@@ -87,7 +104,11 @@
 
   <div class="card">
     <label for="kanoUrlInput">Địa chỉ ứng dụng Kano Sinh Viên</label>
-    <input type="url" id="kanoUrlInput" placeholder="http://localhost:5173" />
+    <input type="text" id="kanoUrlInput" placeholder="https://vuonghoawork.github.io/kano-sinh-vien" />
+    <div class="preset-row">
+      <button type="button" id="presetGithubBtn" class="preset-btn">🌐 GitHub Pages (Mặc định)</button>
+      <button type="button" id="presetLocalBtn" class="preset-btn">💻 Localhost</button>
+    </div>
     <button type="button" id="saveUrlBtn" class="btn btn-primary">Lưu địa chỉ</button>
     <div id="savedMsg" class="saved">✓ Đã lưu địa chỉ Kano!</div>
   </div>
