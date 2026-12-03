@@ -148,6 +148,10 @@
     try {
       if (navigator.storage && typeof navigator.storage.persisted === 'function') {
         status.persisted = await navigator.storage.persisted();
+        // Automatically retry requesting persistent storage silently if not yet granted
+        if (!status.persisted && typeof navigator.storage.persist === 'function') {
+          status.persisted = Boolean(await navigator.storage.persist());
+        }
       }
       if (navigator.storage && typeof navigator.storage.estimate === 'function') {
         const est = await navigator.storage.estimate();
@@ -211,12 +215,11 @@
           ${persistBadge}
         </div>
       </div>
-      <div class="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between gap-2 flex-wrap">
-        <span>Đang dùng: <strong class="text-slate-700">${usageStr}</strong> / <strong class="text-slate-700">${quotaStr}</strong>${status.localStorageOverflow ? ' · <span class="text-blue-600 font-bold">Đã tự động chuyển kho lớn &gt;5MB</span>' : ''}</span>
+      <div class="text-[11px] text-slate-500 mt-1.5 space-y-1">
+        <div>Đang dùng: <strong class="text-slate-700">${usageStr}</strong> / <strong class="text-slate-700">${quotaStr}</strong>${status.localStorageOverflow ? ' · <span class="text-blue-600 font-bold">Đã tự động chuyển kho lớn &gt;5MB</span>' : ''}</div>
         ${
           !status.persisted && status.persistSupported
-            ? `<button type="button" onclick="requestKanoPersistentStorage(true)"
-                class="text-[11px] font-bold text-blue-600 hover:underline">Xin quyền bền vững</button>`
+            ? '<div class="text-[10px] text-slate-400">Cài ứng dụng (PWA) hoặc lưu dấu trang để trình duyệt tự bật chế độ bảo vệ bền vững.</div>'
             : ''
         }
       </div>
@@ -260,6 +263,11 @@
       requestPersistentStorage(false);
     }
   }
+
+  // Automatically re-request persistent storage right after the user installs the PWA
+  window.addEventListener('appinstalled', () => {
+    requestPersistentStorage(false);
+  });
 
   // Expose globally with a safe 600ms startup timeout so app never stalls on restricted browsers
   const hydratePromise = hydrateFromIndexedDB();
