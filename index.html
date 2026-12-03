@@ -767,6 +767,8 @@
 
     <!-- ==================== MAIN CONTENT ==================== -->
     <main class="app-main-content flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6">
+      <!-- Realtime Global Announcement Banner (from Admin via Firebase) -->
+      <div id="globalAnnouncementHost" class="hidden"></div>
 
       <!-- ========================================================== -->
       <!-- TAB 1: DASHBOARD QUẢN LÝ CÔNG VIỆC & TỶ LỆ 40-40-20        -->
@@ -1921,6 +1923,27 @@
         </button>
       </div>
       <div id="timetableQrSyncModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ==================== ADMIN CONTROL PANEL MODAL ==================== -->
+  <div id="adminControlModal"
+    onclick="if(event.target===this && typeof closeAdminControlModal==='function') closeAdminControlModal()"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    <div
+      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between mb-3.5">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-5 h-5 text-amber-500"></i>
+          <span>Bảng Quản trị viên Kano</span>
+        </h3>
+        <button type="button" onclick="closeAdminControlModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="adminControlModalBody"></div>
     </div>
   </div>
 
@@ -4098,6 +4121,7 @@
         closeStudyAddModal();
         closeTimetableAddModal();
         if (typeof closeTimetableQrSyncModal === 'function') closeTimetableQrSyncModal();
+        if (typeof closeAdminControlModal === 'function') closeAdminControlModal();
         closeFinanceAddModal();
         closeHabitAddModal();
         if (typeof closeDailyLogAddModal === 'function') closeDailyLogAddModal();

@@ -1,24 +1,16 @@
-# Hướng dẫn bật Đồng bộ 2 chiều Realtime miễn phí (Firebase Spark Plan — 0đ)
+# Hướng dẫn bật Đồng bộ 2 chiều Realtime & Phân quyền Quản trị viên (Firebase Spark — 0đ)
 
-Chỉ cần **chủ app thiết lập 1 lần duy nhất (~3 phút)**. Sau khi điền cấu hình vào `js/cloud-sync.js` (hoặc dán trong phần cài đặt), cả bạn và bạn bè chỉ cần bấm **1 nút "Đăng nhập bằng Google"** là Laptop ↔ Điện thoại tự đồng bộ 2 chiều theo thời gian thực!
+`DEFAULT_FIREBASE_CONFIG` của project `kano-sinh-vien-sync` đã được gắn sẵn trong `js/cloud-sync.js`. Thành viên mở web sẽ chỉ thấy nút **Đăng nhập bằng Google** gọn gàng (tự động ẩn phần cấu hình kỹ thuật Firebase).
 
 ---
 
-## Bước 1: Tạo Project Firebase miễn phí
-1. Truy cập `https://console.firebase.google.com/` → bấm **Add project** (đặt tên ví dụ `kano-sinh-vien`, có thể tắt Google Analytics cho nhanh).
-2. Trong Project vừa tạo, bấm biểu tượng **`</>` (Web)** để đăng ký Web App → đặt tên `Kano Web` → copy đoạn `firebaseConfig` (chứa `apiKey`, `authDomain`, `databaseURL`, `projectId`, `appId`).
-
-## Bước 2: Bật Đăng nhập Google (Authentication)
-1. Menu trái chọn **Build → Authentication → Get started**.
+## Bước 1: Bật Đăng nhập Google (Authentication)
+1. Vào Firebase Console → **Build → Authentication → Get started**.
 2. Tab **Sign-in method** → chọn **Google** → bật **Enable** → chọn email hỗ trợ → **Save**.
-3. Tab **Settings → Authorized domains** → bấm **Add domain** và thêm:
-   - `vuonghoawork.github.io`
-   - *(mặc định `localhost` đã có sẵn để test cục bộ)*
+3. Tab **Settings → Authorized domains** → thêm `vuonghoawork.github.io` *(mặc định `localhost` đã có sẵn)*.
 
-## Bước 3: Bật Realtime Database & cài Security Rules riêng tư
-1. Menu trái chọn **Build → Realtime Database → Create Database** (chọn khu vực **Singapore** cho nhanh, chọn chế độ **Start in locked mode**).
-2. Copy dòng **Database URL** (dạng `https://kano-sinh-vien-default-rtdb.asia-southeast1.firebasedatabase.app`) nếu `firebaseConfig` ở Bước 1 chưa có trường `databaseURL`.
-3. Vào tab **Rules** của Realtime Database, dán đúng đoạn quy tắc bảo mật sau rồi bấm **Publish** (đảm bảo mỗi sinh viên chỉ đọc/ghi được đúng dữ liệu của tài khoản Google của chính họ):
+## Bước 2: Cài Security Rules phân quyền Quản trị viên / Thành viên
+Vào **Build → Realtime Database → tab Rules**, dán đúng bộ quy tắc bảo mật sau rồi bấm **Publish**:
 
 ```json
 {
@@ -28,11 +20,40 @@ Chỉ cần **chủ app thiết lập 1 lần duy nhất (~3 phút)**. Sau khi �
         ".read": "auth != null && auth.uid == $uid",
         ".write": "auth != null && auth.uid == $uid"
       }
+    },
+    "admins": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid"
+      }
+    },
+    "user_directory": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".write": "auth != null && (auth.uid == $uid || root.child('admins').child(auth.uid).val() === true)"
+      }
+    },
+    "announcements": {
+      ".read": true,
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
+    },
+    "shared_templates": {
+      ".read": true,
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
     }
   }
 }
 ```
 
-## Bước 4: Gắn vào Kano Sinh Viên
-- **Cách A (Khuyên dùng để chia sẻ cho bạn bè):** Mở file `js/cloud-sync.js`, dán 5 giá trị (`apiKey`, `authDomain`, `databaseURL`, `projectId`, `appId`) vào `DEFAULT_FIREBASE_CONFIG` rồi push lên GitHub Pages → mọi người vào web chỉ cần bấm **Đăng nhập bằng Google** là dùng ngay!
-- **Cách B (Thử nhanh trên máy):** Mở app Kano → **Cài đặt App / Sao lưu** → mục **Đồng bộ 2 chiều Realtime (Firebase)** → dán `firebaseConfig` vào ô cấu hình → bấm **Lưu cấu hình Firebase** → bấm **Đăng nhập bằng Google**.
+**Đảm bảo bảo mật tuyệt đối:**
+- `users/$uid`: Dữ liệu cá nhân (Nhật ký, Tài chính, Sức khỏe, TKB, Kanban) **chỉ chính chủ tài khoản đọc/ghi được** — ngay cả Quản trị viên cũng không xem được dữ liệu riêng tư của thành viên.
+- `announcements` & `shared_templates`: Mọi người đều đọc được, **chỉ Quản trị viên** mới được phát thông báo & mẫu chung.
+- `user_directory`: Chỉ lưu tên, email và thời gian hoạt động gần nhất để Admin xem số lượng thành viên & cấp/gỡ quyền đồng quản trị.
+
+## Bước 3: Kích hoạt quyền Quản trị viên đầu tiên cho chính bạn (1 lần duy nhất)
+1. Mở web Kano với đuôi `?admin=1` (VD: `https://vuonghoawork.github.io/kano-sinh-vien/?admin=1`) → bấm **Đăng nhập bằng Google**.
+2. Mở **Bảng Quản trị viên** → tab **Thành viên & Config** → bấm **Copy UID** của bạn.
+3. Vào Firebase Console → **Realtime Database → tab Data** → bấm dấu **`+`** ở gốc dữ liệu, thêm:
+   - Name: `admins` → bên trong thêm Name: `<UID_cua_ban>`, Value: `true` → bấm **Add**.
+4. Tải lại trang Kano (bỏ `?admin=1` đi) → bạn sẽ tự động hiện huy hiệu **👑 Quản trị viên** và có toàn quyền phát thông báo, phát mẫu chung, xem danh sách thành viên, cấp/gỡ quyền Admin và chỉnh cấu hình Firebase!

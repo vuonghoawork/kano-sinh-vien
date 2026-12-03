@@ -1,23 +1,31 @@
 // ============================================================================
-// KANO SINH VIÊN — 2-WAY REALTIME CLOUD SYNC (FIREBASE AUTH + REALTIME DB)
-// Supports Google Sign-In, instant cross-device realtime updates (PC <-> Mobile),
-// debounced auto-push on local edits, and per-user isolated security rules.
+// KANO SINH VIÊN — 2-WAY REALTIME CLOUD SYNC + ADMIN / MEMBER ROLE SYSTEM
+// Features:
+// 1. Google Sign-In + Realtime 2-Way Sync (users/$uid/kano_backup)
+// 2. Role-Based Access Control: Admin (/admins/$uid === true) vs Member
+// 3. Auto-hides technical Firebase Config UI from regular Members
+// 4. Realtime Global Announcement Banner (Admin broadcast -> all users)
+// 5. Shared Starter Templates (Admin publishes Kanban/Habit pack -> 1-click import)
+// 6. Lightweight Member Directory (presence only; private data stays 100% isolated)
 // ============================================================================
 
 (function initKanoCloudSyncModule() {
   const FIREBASE_CFG_KEY = 'kano_sv_firebase_cfg_v1';
   const DEVICE_ID_KEY = 'kano_sv_device_id_v1';
   const LOCAL_META_KEY = 'kano_sv_cloud_meta_v1';
+  const DISMISSED_ANN_KEY = 'kano_sv_dismissed_ann_v1';
 
-  // Chủ app có thể dán sẵn cấu hình Firebase của mình tại đây để bạn bè chỉ cần
-  // bấm 1 nút "Đăng nhập bằng Google" mà không cần tự cấu hình gì thêm:
+  // Cấu hình mặc định của project Firebase (thành viên mở web là bấm Đăng nhập Google ngay)
   const DEFAULT_FIREBASE_CONFIG = {
-    apiKey: '',
-    authDomain: '',
-    databaseURL: '',
-    projectId: '',
-    appId: '',
+    apiKey: 'AIzaSyBt9MZjUJdpCRSl5ZefIo4uvk1yD5UgPrY',
+    authDomain: 'kano-sinh-vien-sync.firebaseapp.com',
+    databaseURL: 'https://kano-sinh-vien-sync-default-rtdb.asia-southeast1.firebasedatabase.app',
+    projectId: 'kano-sinh-vien-sync',
+    appId: '1:326981130332:web:aab08a9aed8c791121ee99',
   };
+
+  // Tùy chọn: điền thêm Gmail Admin tại đây (bảo mật thực sự vẫn khóa ở Firebase Security Rules /admins/$uid)
+  const ADMIN_EMAILS = [];
 
   // Internal state
   let fbSdkPromise = null;
@@ -25,19 +33,40 @@
   let fbAuth = null;
   let fbDb = null;
   let currentCloudUser = null;
+  let currentUserRole = 'member'; // 'admin' | 'member'
   let activeDbRef = null;
   let activeDbListener = null;
+  let activeAnnRef = null;
+  let activeAnnListener = null;
+  let activeTplRef = null;
+  let activeTplListener = null;
+  let latestAnnouncement = null;
+  let latestSharedTemplate = null;
   let isApplyingRemoteSync = false;
   let autoPushTimer = null;
   let lastAppliedRemoteTs = 0;
   let storageHookBound = false;
+  let currentAdminTab = 'broadcast'; // 'broadcast' | 'template' | 'members'
 
   const IGNORED_SYNC_KEYS = new Set([
     FIREBASE_CFG_KEY,
     DEVICE_ID_KEY,
     LOCAL_META_KEY,
+    DISMISSED_ANN_KEY,
     'kano_sv_gist_sync_v1',
   ]);
+
+  function isAdminUrlMode() {
+    try {
+      return new URLSearchParams(window.location.search).get('admin') === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isCurrentUserAdmin() {
+    return currentUserRole === 'admin';
+  }
 
   function getDeviceId() {
     try {
@@ -77,7 +106,7 @@
     if (!hasValidFirebaseConfig(cfg)) return null;
     const projectId = String(cfg.projectId || '').trim();
     const databaseURL =
-      String(cfg.databaseURL || '').trim() ||
+      String(cfg.databaseURL || '').trim().replace(/\/+$/, '') ||
       `https://${projectId}-default-rtdb.asia-southeast1.firebasedatabase.app`;
     return {
       apiKey: String(cfg.apiKey || '').trim(),
@@ -89,9 +118,7 @@
   }
 
   function getEffectiveFirebaseConfig() {
-    if (hasValidFirebaseConfig(DEFAULT_FIREBASE_CONFIG)) {
-      return { ...normalizeFirebaseConfig(DEFAULT_FIREBASE_CONFIG), source: 'bundled' };
-    }
+    // Allow local override (e.g. Admin testing a custom DB URL) first
     try {
       const raw = localStorage.getItem(FIREBASE_CFG_KEY);
       if (raw) {
@@ -101,6 +128,9 @@
         }
       }
     } catch (e) {}
+    if (hasValidFirebaseConfig(DEFAULT_FIREBASE_CONFIG)) {
+      return { ...normalizeFirebaseConfig(DEFAULT_FIREBASE_CONFIG), source: 'bundled' };
+    }
     return null;
   }
 
@@ -108,7 +138,6 @@
     const txt = String(rawText || '').trim();
     const dbUrlClean = String(manualDbUrl || '').trim().replace(/\/+$/, '');
     if (!txt) return null;
-    // Allow pasting either pure JSON or full <script> JS snippet from Firebase Console
     try {
       const parsed = JSON.parse(txt);
       if (hasValidFirebaseConfig(parsed)) {
@@ -188,19 +217,64 @@
       fbAuth = fbApp.auth();
       fbDb = fbApp.database();
 
-      fbAuth.onAuthStateChanged((user) => {
+      // Always subscribe to public/global announcements & featured template
+      attachGlobalChannels();
+
+      fbAuth.onAuthStateChanged(async (user) => {
         currentCloudUser = user || null;
+        currentUserRole = 'member';
         if (currentCloudUser) {
+          await resolveUserRole(currentCloudUser);
+          updateMemberPresence(currentCloudUser);
           attachRealtimeListener(currentCloudUser.uid);
           bindAutoPushStorageHook();
         } else {
           detachRealtimeListener();
         }
         renderFirebaseCloudPanel();
+        renderGlobalAnnouncementBanner();
       });
     }
 
     return { app: fbApp, auth: fbAuth, db: fbDb };
+  }
+
+  async function resolveUserRole(user) {
+    if (!user) {
+      currentUserRole = 'member';
+      return 'member';
+    }
+    const emailLower = String(user.email || '').toLowerCase();
+    if (ADMIN_EMAILS.some((e) => String(e || '').toLowerCase() === emailLower)) {
+      currentUserRole = 'admin';
+      return 'admin';
+    }
+    if (fbDb && user.uid) {
+      try {
+        const snap = await fbDb.ref(`admins/${user.uid}`).once('value');
+        if (snap && snap.val() === true) {
+          currentUserRole = 'admin';
+          return 'admin';
+        }
+      } catch (e) {}
+    }
+    currentUserRole = 'member';
+    return 'member';
+  }
+
+  function updateMemberPresence(user) {
+    if (!fbDb || !user || !user.uid) return;
+    try {
+      fbDb
+        .ref(`user_directory/${user.uid}`)
+        .set({
+          displayName: user.displayName || 'Sinh viên Kano',
+          email: user.email || '',
+          lastSeen: Date.now(),
+          role: currentUserRole,
+        })
+        .catch(() => {});
+    } catch (e) {}
   }
 
   function setCloudSyncStatus(msg, tone = 'info') {
@@ -217,6 +291,158 @@
     box.classList.remove('hidden');
   }
 
+  function setAdminPanelStatus(msg, tone = 'info') {
+    const box = document.getElementById('adminPanelStatusBox');
+    if (!box) return;
+    const cls =
+      tone === 'error'
+        ? 'bg-rose-50 border-rose-200 text-rose-700'
+        : tone === 'success'
+        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+        : 'bg-blue-50 border-blue-200 text-blue-700';
+    box.className = `p-2.5 rounded-xl border text-[11px] font-semibold leading-snug ${cls}`;
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  }
+
+  // =========================================================================
+  // GLOBAL ANNOUNCEMENTS & SHARED TEMPLATES (REALTIME)
+  // =========================================================================
+  function attachGlobalChannels() {
+    if (!fbDb) return;
+    if (!activeAnnRef) {
+      activeAnnRef = fbDb.ref('announcements/current');
+      activeAnnListener = (snap) => {
+        latestAnnouncement = snap && typeof snap.val === 'function' ? snap.val() : null;
+        renderGlobalAnnouncementBanner();
+      };
+      activeAnnRef.on('value', activeAnnListener, () => {});
+    }
+    if (!activeTplRef) {
+      activeTplRef = fbDb.ref('shared_templates/featured');
+      activeTplListener = (snap) => {
+        latestSharedTemplate = snap && typeof snap.val === 'function' ? snap.val() : null;
+        renderFirebaseCloudPanel();
+      };
+      activeTplRef.on('value', activeTplListener, () => {});
+    }
+  }
+
+  function renderGlobalAnnouncementBanner() {
+    const host = document.getElementById('globalAnnouncementHost');
+    if (!host) return;
+    const ann = latestAnnouncement;
+    if (!ann || !ann.active || !ann.message) {
+      host.classList.add('hidden');
+      host.innerHTML = '';
+      return;
+    }
+
+    try {
+      const dismissedId = localStorage.getItem(DISMISSED_ANN_KEY) || '';
+      if (dismissedId && String(ann.id || ann.updatedAt) === dismissedId) {
+        host.classList.add('hidden');
+        return;
+      }
+    } catch (e) {}
+
+    const escapeSafe = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
+    const toneMap = {
+      warning: 'bg-amber-50 border-amber-200 text-amber-900',
+      success: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+      info: 'bg-blue-50 border-blue-200 text-blue-900',
+    };
+    const toneCls = toneMap[ann.tone] || toneMap.info;
+    const annKey = String(ann.id || ann.updatedAt || '1');
+
+    host.className = `mb-4 rounded-2xl border px-3.5 py-2.5 flex items-start sm:items-center justify-between gap-3 shadow-xs ${toneCls}`;
+    host.innerHTML = `
+      <div class="flex items-start gap-2.5 min-w-0">
+        <i data-lucide="megaphone" class="w-4 h-4 shrink-0 mt-0.5"></i>
+        <div class="text-xs leading-snug min-w-0">
+          ${ann.title ? `<strong class="font-extrabold mr-1">${escapeSafe(ann.title)}:</strong>` : ''}
+          <span>${escapeSafe(ann.message)}</span>
+          ${
+            ann.linkUrl
+              ? `<a href="${escapeSafe(ann.linkUrl)}" target="_blank" rel="noopener noreferrer"
+                  class="inline-flex items-center gap-0.5 ml-2 font-extrabold underline">
+                  ${escapeSafe(ann.linkLabel || 'Xem chi tiết →')}
+                </a>`
+              : ''
+          }
+        </div>
+      </div>
+      <button type="button" onclick="dismissGlobalAnnouncement('${escapeSafe(annKey)}')" title="Đóng thông báo"
+        class="p-1 rounded-lg hover:bg-black/5 shrink-0 transition">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    `;
+    host.classList.remove('hidden');
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  function dismissGlobalAnnouncement(annKey) {
+    try {
+      localStorage.setItem(DISMISSED_ANN_KEY, String(annKey || ''));
+    } catch (e) {}
+    const host = document.getElementById('globalAnnouncementHost');
+    if (host) host.classList.add('hidden');
+  }
+
+  function importFeaturedSharedTemplate() {
+    const tpl = latestSharedTemplate;
+    if (!tpl) return;
+    let addedTasks = 0;
+    let addedHabits = 0;
+
+    if (Array.isArray(tpl.tasks) && typeof tasks !== 'undefined' && Array.isArray(tasks)) {
+      const existingTitles = new Set(tasks.map((t) => String(t.title || '').trim().toLowerCase()));
+      tpl.tasks.forEach((item, idx) => {
+        const title = String(item.title || '').trim();
+        if (!title || existingTitles.has(title.toLowerCase())) return;
+        tasks.unshift({
+          id: 't_tpl_' + Date.now() + '_' + idx,
+          title,
+          hours: Number(item.hours) || 2,
+          category: ['must', 'perf', 'attr'].includes(item.category) ? item.category : 'perf',
+          deadline: typeof getOffsetDateStr === 'function' ? getOffsetDateStr(Number(item.daysFromNow) || 3) : '',
+          completed: false,
+        });
+        addedTasks++;
+      });
+      if (addedTasks > 0 && typeof saveTasks === 'function') saveTasks();
+    }
+
+    if (Array.isArray(tpl.habits) && typeof mindsetState !== 'undefined' && Array.isArray(mindsetState.habits)) {
+      const existingH = new Set(mindsetState.habits.map((h) => String(h.title || '').trim().toLowerCase()));
+      tpl.habits.forEach((h, idx) => {
+        const title = String(h.title || h || '').trim();
+        if (!title || existingH.has(title.toLowerCase())) return;
+        mindsetState.habits.unshift({
+          id: 'h_tpl_' + Date.now() + '_' + idx,
+          title,
+          principle: h.principle || 'Mẫu từ Quản trị viên',
+          dates: [],
+        });
+        addedHabits++;
+      });
+      if (addedHabits > 0 && typeof saveMindset === 'function') saveMindset();
+    }
+
+    if (typeof renderDashboard === 'function') renderDashboard();
+    if (typeof renderMindsetModule === 'function') renderMindsetModule();
+    if (typeof showToast === 'function') {
+      if (addedTasks + addedHabits > 0) {
+        showToast(`Đã nạp mẫu "${tpl.title || 'Kano'}": +${addedTasks} việc Kanban, +${addedHabits} thói quen!`);
+      } else {
+        showToast('Bạn đã có sẵn toàn bộ mục trong mẫu này rồi!');
+      }
+    }
+  }
+
+  // =========================================================================
+  // PER-USER REALTIME 2-WAY SYNC
+  // =========================================================================
   function detachRealtimeListener() {
     if (activeDbRef && activeDbListener) {
       try {
@@ -225,17 +451,6 @@
     }
     activeDbRef = null;
     activeDbListener = null;
-  }
-
-  function extractPayloadFromRemoteRecord(val) {
-    if (!val || typeof val !== 'object') return null;
-    if (typeof val.payloadJson === 'string' && val.payloadJson.trim()) {
-      return JSON.parse(val.payloadJson);
-    }
-    if (val.payload && typeof val.payload === 'object') {
-      return val.payload;
-    }
-    return null;
   }
 
   function attachRealtimeListener(uid) {
@@ -247,27 +462,17 @@
 
     activeDbListener = (snapshot) => {
       const val = snapshot && typeof snapshot.val === 'function' ? snapshot.val() : null;
-      let remotePayload = null;
-      try {
-        remotePayload = extractPayloadFromRemoteRecord(val);
-      } catch (e) {
-        remotePayload = null;
-      }
-
-      if (!remotePayload) {
+      if (!val || !val.payload) {
         if (isFirstSnapshot) {
           isFirstSnapshot = false;
-          // First time ever on this account: seed cloud with current device data
-          pushToFirebaseCloud(false);
+          pushToFirebaseCloud(true);
         }
         return;
       }
 
       const remoteTs = Number(val.updatedAt) || 0;
       const fromOtherDevice = val.deviceId && val.deviceId !== myDeviceId;
-      const shouldApply =
-        remoteTs > lastAppliedRemoteTs &&
-        (fromOtherDevice || isFirstSnapshot);
+      const shouldApply = remoteTs > lastAppliedRemoteTs && (fromOtherDevice || isFirstSnapshot);
 
       isFirstSnapshot = false;
       if (!shouldApply) return;
@@ -276,7 +481,7 @@
       isApplyingRemoteSync = true;
       try {
         if (typeof applyFullBackupPayload === 'function') {
-          applyFullBackupPayload(remotePayload);
+          applyFullBackupPayload(val.payload);
         }
         saveCloudMeta({ lastSyncAt: new Date().toISOString(), lastSyncDir: 'pull' });
         renderFirebaseCloudPanel();
@@ -292,9 +497,9 @@
       }
     };
 
-    activeDbRef.on('value', activeDbListener, (err) => {
+    activeDbRef.on('value', activeDbListener, () => {
       setCloudSyncStatus(
-        'Không đọc được Firebase Realtime DB: ' + (err && err.message ? err.message : 'Kiểm tra Security Rules cho users/$uid.'),
+        'Không đọc được Firebase Realtime DB (kiểm tra Security Rules cho users/$uid).',
         'error'
       );
     });
@@ -346,30 +551,24 @@
     if (!isSilent) setCloudSyncStatus('Đang đẩy dữ liệu lên Firebase Realtime DB...', 'info');
     try {
       const nowTs = Date.now();
-      const payloadJson = JSON.stringify(buildFullBackupPayload());
       const record = {
         updatedAt: nowTs,
         deviceId: getDeviceId(),
-        sizeBytes: payloadJson.length,
-        payloadJson,
+        payload: buildFullBackupPayload(),
       };
       lastAppliedRemoteTs = nowTs;
       await fbDb.ref(`users/${currentCloudUser.uid}/kano_backup`).set(record);
       saveCloudMeta({ lastSyncAt: new Date(nowTs).toISOString(), lastSyncDir: 'push' });
       renderFirebaseCloudPanel();
       if (!isSilent) {
-        setCloudSyncStatus(
-          `✓ Đã đẩy dữ liệu lên Cloud (${Math.round((payloadJson.length / 1024) * 10) / 10} KB) — các thiết bị khác sẽ tự nhận trong 1–2 giây!`,
-          'success'
-        );
+        setCloudSyncStatus('✓ Đã đẩy dữ liệu lên Cloud — các thiết bị khác sẽ tự nhận trong 1–2 giây!', 'success');
         if (typeof triggerHaptic === 'function') triggerHaptic(14);
         if (typeof showToast === 'function') showToast('☁️ Đã đồng bộ dữ liệu lên Cloud!');
       }
       return true;
     } catch (err) {
       const msg = err && err.message ? err.message : 'Lỗi đẩy dữ liệu lên Firebase.';
-      console.error('[KanoCloud] Push failed:', err);
-      setCloudSyncStatus(`Lỗi đẩy dữ liệu: ${msg}`, 'error');
+      if (!isSilent) setCloudSyncStatus(msg, 'error');
       return false;
     }
   }
@@ -383,15 +582,14 @@
     try {
       const snap = await fbDb.ref(`users/${currentCloudUser.uid}/kano_backup`).once('value');
       const val = snap && typeof snap.val === 'function' ? snap.val() : null;
-      const remotePayload = extractPayloadFromRemoteRecord(val);
-      if (!remotePayload) {
+      if (!val || !val.payload) {
         setCloudSyncStatus('Tài khoản này chưa có bản sao lưu trên Cloud — hãy bấm "Đẩy lên ngay".', 'info');
         return false;
       }
       isApplyingRemoteSync = true;
       lastAppliedRemoteTs = Number(val.updatedAt) || Date.now();
       if (typeof applyFullBackupPayload === 'function') {
-        applyFullBackupPayload(remotePayload);
+        applyFullBackupPayload(val.payload);
       }
       saveCloudMeta({ lastSyncAt: new Date().toISOString(), lastSyncDir: 'pull' });
       renderFirebaseCloudPanel();
@@ -418,7 +616,6 @@
       try {
         await auth.signInWithPopup(provider);
       } catch (popupErr) {
-        // Fallback to redirect on strict mobile PWAs / popup-blocked browsers
         if (
           popupErr &&
           (popupErr.code === 'auth/popup-blocked' ||
@@ -433,8 +630,12 @@
       if (typeof showToast === 'function') showToast('Đã bật đồng bộ 2 chiều Realtime!');
     } catch (err) {
       let msg = err && err.message ? err.message : 'Đăng nhập Google thất bại.';
-      if (err && err.code === 'auth/unauthorized-domain') {
-        msg = 'Domain hiện tại chưa được thêm vào Authorized domains trong Firebase Auth (Authentication → Settings → Authorized domains).';
+      if (err && err.code === 'auth/configuration-not-found') {
+        msg =
+          'Chưa bật Firebase Authentication / Google Sign-In! Vào Firebase Console → Build → Authentication → bấm "Get started" → tab Sign-in method → chọn Google → bật Enable → Save.';
+      } else if (err && err.code === 'auth/unauthorized-domain') {
+        msg =
+          'Domain hiện tại chưa được thêm vào Authorized domains trong Firebase Auth (Authentication → Settings → Authorized domains).';
       } else if (err && err.code === 'auth/popup-closed-by-user') {
         msg = 'Bạn đã đóng cửa sổ đăng nhập Google.';
       }
@@ -447,6 +648,7 @@
       detachRealtimeListener();
       if (fbAuth) await fbAuth.signOut();
       currentCloudUser = null;
+      currentUserRole = 'member';
       renderFirebaseCloudPanel();
       setCloudSyncStatus('Đã đăng xuất khỏi đồng bộ Cloud. Dữ liệu cục bộ trên máy vẫn được giữ nguyên.', 'info');
       if (typeof showToast === 'function') showToast('Đã đăng xuất Cloud Sync');
@@ -458,7 +660,9 @@
   function toggleFirebaseAutoSync(checked) {
     saveCloudMeta({ autoSync: Boolean(checked) });
     setCloudSyncStatus(
-      checked ? 'Đã bật tự động đẩy khi có thay đổi.' : 'Đã tạm tắt tự động đẩy — bạn vẫn có thể bấm nút Đẩy / Tải thủ công.',
+      checked
+        ? 'Đã bật tự động đẩy khi có thay đổi.'
+        : 'Đã tạm tắt tự động đẩy — bạn vẫn có thể bấm nút Đẩy / Tải thủ công.',
       'info'
     );
   }
@@ -483,10 +687,9 @@
     fbAuth = null;
     fbDb = null;
     renderFirebaseCloudPanel();
-    setCloudSyncStatus(
-      `✓ Đã lưu cấu hình Firebase (${parsed.projectId})! Hãy đảm bảo đã tạo Realtime Database & dán đúng Database URL nếu chọn khu vực khác Singapore.`,
-      'success'
-    );
+    const msg = `✓ Đã lưu cấu hình Firebase (${parsed.projectId})!`;
+    setCloudSyncStatus(msg, 'success');
+    setAdminPanelStatus(msg, 'success');
     try {
       await ensureFirebaseInitialized();
     } catch (e) {}
@@ -501,10 +704,398 @@
     fbAuth = null;
     fbDb = null;
     currentCloudUser = null;
+    currentUserRole = 'member';
     renderFirebaseCloudPanel();
-    setCloudSyncStatus('Đã xóa cấu hình Firebase cục bộ trên máy này.', 'info');
+    setCloudSyncStatus('Đã khôi phục về cấu hình Firebase mặc định của ứng dụng.', 'info');
   }
 
+  function copyCurrentUserUid() {
+    if (!currentCloudUser || !currentCloudUser.uid) return;
+    navigator.clipboard
+      .writeText(currentCloudUser.uid)
+      .then(() => {
+        if (typeof showToast === 'function') showToast('Đã sao chép UID của bạn!');
+      })
+      .catch(() => {});
+  }
+
+  // =========================================================================
+  // ADMIN CONTROL PANEL (BROADCAST, SHARED TEMPLATES, MEMBERS & CONFIG)
+  // =========================================================================
+  function openAdminControlModal(tab = 'broadcast') {
+    if (!isCurrentUserAdmin() && !isAdminUrlMode()) {
+      if (typeof showToast === 'function') showToast('Chỉ Quản trị viên mới có quyền mở bảng điều khiển này.');
+      return;
+    }
+    currentAdminTab = tab;
+    const modal = document.getElementById('adminControlModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    renderAdminControlModalBody();
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  function closeAdminControlModal() {
+    const modal = document.getElementById('adminControlModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  function setAdminControlTab(tab) {
+    currentAdminTab = tab;
+    renderAdminControlModalBody();
+  }
+
+  async function publishGlobalAnnouncement(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (!fbDb || !isCurrentUserAdmin()) {
+      setAdminPanelStatus('Bạn cần đăng nhập bằng tài khoản Quản trị viên (đã khai báo /admins/$uid = true) để phát thông báo.', 'error');
+      return;
+    }
+    const title = (document.getElementById('adminAnnTitle')?.value || '').trim();
+    const message = (document.getElementById('adminAnnMessage')?.value || '').trim();
+    const tone = document.getElementById('adminAnnTone')?.value || 'info';
+    const linkUrl = (document.getElementById('adminAnnLinkUrl')?.value || '').trim();
+    const linkLabel = (document.getElementById('adminAnnLinkLabel')?.value || '').trim();
+    if (!message) {
+      setAdminPanelStatus('Vui lòng nhập nội dung thông báo.', 'error');
+      return;
+    }
+    try {
+      await fbDb.ref('announcements/current').set({
+        id: 'ann_' + Date.now(),
+        active: true,
+        title,
+        message,
+        tone,
+        linkUrl,
+        linkLabel,
+        updatedAt: Date.now(),
+        author: currentCloudUser ? currentCloudUser.email || currentCloudUser.displayName : 'Admin',
+      });
+      setAdminPanelStatus('✓ Đã phát thông báo Realtime tới toàn bộ thành viên!', 'success');
+      if (typeof showToast === 'function') showToast('📢 Đã phát thông báo chung!');
+    } catch (err) {
+      setAdminPanelStatus('Không phát được thông báo — kiểm tra quyền /admins/$uid trong Firebase Rules.', 'error');
+    }
+  }
+
+  async function clearGlobalAnnouncement() {
+    if (!fbDb || !isCurrentUserAdmin()) return;
+    try {
+      await fbDb.ref('announcements/current').set({ active: false, updatedAt: Date.now() });
+      setAdminPanelStatus('✓ Đã gỡ thông báo chung khỏi màn hình mọi thành viên.', 'success');
+      renderAdminControlModalBody();
+    } catch (err) {
+      setAdminPanelStatus('Lỗi khi gỡ thông báo.', 'error');
+    }
+  }
+
+  async function publishSharedTemplate(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (!fbDb || !isCurrentUserAdmin()) {
+      setAdminPanelStatus('Chỉ Quản trị viên mới có quyền phát mẫu chung.', 'error');
+      return;
+    }
+    const title = (document.getElementById('adminTplTitle')?.value || '').trim() || 'Mẫu học tập từ Admin';
+    const tasksRaw = (document.getElementById('adminTplTasks')?.value || '').trim();
+    const habitsRaw = (document.getElementById('adminTplHabits')?.value || '').trim();
+
+    const parsedTasks = tasksRaw
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [tTitle, hrs, cat] = line.split('|').map((s) => s.trim());
+        return { title: tTitle, hours: parseFloat(hrs) || 2, category: cat || 'perf', daysFromNow: 3 };
+      });
+    const parsedHabits = habitsRaw
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((hTitle) => ({ title: hTitle, principle: title }));
+
+    if (parsedTasks.length === 0 && parsedHabits.length === 0) {
+      setAdminPanelStatus('Nhập ít nhất 1 dòng việc Kanban hoặc Thói quen.', 'error');
+      return;
+    }
+
+    try {
+      await fbDb.ref('shared_templates/featured').set({
+        id: 'tpl_' + Date.now(),
+        title,
+        tasks: parsedTasks,
+        habits: parsedHabits,
+        updatedAt: Date.now(),
+      });
+      setAdminPanelStatus(`✓ Đã phát mẫu "${title}" (${parsedTasks.length} việc, ${parsedHabits.length} thói quen) cho thành viên!`, 'success');
+      if (typeof showToast === 'function') showToast('📦 Đã phát mẫu chung cho thành viên!');
+    } catch (err) {
+      setAdminPanelStatus('Lỗi khi phát mẫu — kiểm tra Firebase Rules cho shared_templates.', 'error');
+    }
+  }
+
+  async function toggleMemberAdminRole(targetUid, makeAdmin) {
+    if (!fbDb || !isCurrentUserAdmin() || !targetUid) return;
+    if (currentCloudUser && targetUid === currentCloudUser.uid && !makeAdmin) {
+      setAdminPanelStatus('Không thể tự gỡ quyền Admin của chính mình tại đây.', 'error');
+      return;
+    }
+    try {
+      if (makeAdmin) {
+        await fbDb.ref(`admins/${targetUid}`).set(true);
+      } else {
+        await fbDb.ref(`admins/${targetUid}`).remove();
+      }
+      await fbDb.ref(`user_directory/${targetUid}/role`).set(makeAdmin ? 'admin' : 'member');
+      setAdminPanelStatus(makeAdmin ? '✓ Đã cấp quyền Quản trị viên!' : '✓ Đã chuyển về Thành viên.', 'success');
+      loadAdminMembersList();
+    } catch (err) {
+      setAdminPanelStatus('Không đổi được quyền — kiểm tra Firebase Rules cho nhánh /admins.', 'error');
+    }
+  }
+
+  async function loadAdminMembersList() {
+    const listEl = document.getElementById('adminMembersListWrap');
+    if (!listEl) return;
+    if (!fbDb || !isCurrentUserAdmin()) {
+      listEl.innerHTML = `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Đăng nhập bằng tài khoản Quản trị viên để xem danh sách thành viên.</div>`;
+      return;
+    }
+    listEl.innerHTML = `<div class="text-xs text-slate-400 py-3 text-center">Đang tải danh sách thành viên...</div>`;
+    try {
+      const [dirSnap, admSnap] = await Promise.all([
+        fbDb.ref('user_directory').once('value'),
+        fbDb.ref('admins').once('value'),
+      ]);
+      const dir = (dirSnap && dirSnap.val()) || {};
+      const adminsMap = (admSnap && admSnap.val()) || {};
+      const entries = Object.entries(dir).sort((a, b) => (b[1].lastSeen || 0) - (a[1].lastSeen || 0));
+
+      const escapeSafe = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
+      if (entries.length === 0) {
+        listEl.innerHTML = `<div class="text-xs text-slate-400 py-3 text-center">Chưa có thành viên nào đăng nhập.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = `
+        <div class="text-[11px] font-bold text-slate-500 mb-2">Tổng cộng: ${entries.length} tài khoản đã tham gia (dữ liệu cá nhân của mỗi người được khóa riêng)</div>
+        <div class="space-y-2 max-h-56 overflow-y-auto study-scroll pr-1">
+          ${entries
+            .map(([uid, info]) => {
+              const isAdm = adminsMap[uid] === true;
+              const isMe = currentCloudUser && currentCloudUser.uid === uid;
+              const seen = info.lastSeen
+                ? new Date(info.lastSeen).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+                : '—';
+              return `
+                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5 truncate">
+                      <span class="truncate">${escapeSafe(info.displayName || 'Sinh viên')}</span>
+                      <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
+                        isAdm ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'
+                      }">${isAdm ? '👑 Admin' : 'Thành viên'}</span>
+                    </div>
+                    <div class="text-[10.5px] text-slate-500 truncate">${escapeSafe(info.email || '')} · Hoạt động: ${seen}</div>
+                  </div>
+                  ${
+                    !isMe
+                      ? `<button type="button" onclick="toggleMemberAdminRole('${escapeSafe(uid)}', ${!isAdm})"
+                          class="shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition ${
+                            isAdm
+                              ? 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'
+                              : 'bg-white border-blue-200 text-blue-700 hover:bg-blue-50'
+                          }">
+                          ${isAdm ? 'Gỡ Admin' : 'Cấp Admin'}
+                        </button>`
+                      : `<span class="text-[10px] font-bold text-emerald-600 shrink-0">Bạn</span>`
+                  }
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `;
+    } catch (err) {
+      listEl.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">Không đọc được danh sách thành viên (kiểm tra Security Rules cho user_directory).</div>`;
+    }
+  }
+
+  function renderAdminControlModalBody() {
+    const body = document.getElementById('adminControlModalBody');
+    if (!body) return;
+    const escapeSafe = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
+    const cfg = getEffectiveFirebaseConfig();
+    const ann = latestAnnouncement || {};
+    const tpl = latestSharedTemplate || {};
+
+    const tabsHtml = [
+      { id: 'broadcast', label: '📢 Thông báo chung' },
+      { id: 'template', label: '📦 Phát mẫu' },
+      { id: 'members', label: '👥 Thành viên & Config' },
+    ]
+      .map(
+        (t) => `
+        <button type="button" onclick="setAdminControlTab('${t.id}')"
+          class="flex-1 py-2 px-2 rounded-lg text-[11px] font-extrabold transition ${
+            currentAdminTab === t.id ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }">
+          ${t.label}
+        </button>
+      `
+      )
+      .join('');
+
+    let panelHtml = '';
+    if (currentAdminTab === 'broadcast') {
+      panelHtml = `
+        <form onsubmit="publishGlobalAnnouncement(event)" class="space-y-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input type="text" id="adminAnnTitle" value="${escapeSafe(ann.active ? ann.title || '' : '')}"
+              placeholder="Tiêu đề ngắn (VD: Lịch thi)"
+              class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold" />
+            <select id="adminAnnTone" class="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold">
+              <option value="info" ${ann.tone === 'info' ? 'selected' : ''}>Thông tin (Xanh)</option>
+              <option value="warning" ${ann.tone === 'warning' ? 'selected' : ''}>Lưu ý (Vàng)</option>
+              <option value="success" ${ann.tone === 'success' ? 'selected' : ''}>Tin vui (Lục)</option>
+            </select>
+          </div>
+          <textarea id="adminAnnMessage" rows="2" required placeholder="Nội dung thông báo gửi Realtime tới mọi thành viên..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs">${escapeSafe(
+              ann.active ? ann.message || '' : ''
+            )}</textarea>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="url" id="adminAnnLinkUrl" value="${escapeSafe(ann.active ? ann.linkUrl || '' : '')}"
+              placeholder="Link đính kèm (tùy chọn)"
+              class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
+            <input type="text" id="adminAnnLinkLabel" value="${escapeSafe(ann.active ? ann.linkLabel || '' : '')}"
+              placeholder="Chữ nút link (VD: Tải Extension mới)"
+              class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <button type="submit"
+              class="flex-1 min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold shadow-xs transition">
+              📢 Phát thông báo ngay
+            </button>
+            <button type="button" onclick="clearGlobalAnnouncement()"
+              class="min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 text-xs font-bold transition">
+              Gỡ thông báo
+            </button>
+          </div>
+        </form>
+      `;
+    } else if (currentAdminTab === 'template') {
+      const existingTasksTxt = Array.isArray(tpl.tasks)
+        ? tpl.tasks.map((t) => `${t.title} | ${t.hours || 2} | ${t.category || 'perf'}`).join('\n')
+        : 'Ôn tập đề cương giữa kỳ | 3 | must\nLàm bài tập thực hành tuần | 2 | perf';
+      const existingHabitsTxt = Array.isArray(tpl.habits)
+        ? tpl.habits.map((h) => h.title || h).join('\n')
+        : 'Ôn bài cũ 20 phút mỗi tối\nĐọc tài liệu tiếng Anh 15 phút';
+
+      panelHtml = `
+        <form onsubmit="publishSharedTemplate(event)" class="space-y-2.5">
+          <input type="text" id="adminTplTitle" value="${escapeSafe(tpl.title || 'Bộ mẫu ôn thi cuối kỳ')}"
+            placeholder="Tên gói mẫu chung..."
+            class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold" />
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Việc Kanban (mỗi dòng: Tên việc | Số giờ | must/perf/attr)</label>
+            <textarea id="adminTplTasks" rows="3"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono">${escapeSafe(existingTasksTxt)}</textarea>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Thói quen kỷ luật (mỗi dòng 1 thói quen)</label>
+            <textarea id="adminTplHabits" rows="2"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs">${escapeSafe(existingHabitsTxt)}</textarea>
+          </div>
+          <button type="submit"
+            class="w-full min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs transition">
+            📦 Phát mẫu cho toàn bộ thành viên
+          </button>
+        </form>
+      `;
+    } else {
+      const cfgJsonPreview = cfg
+        ? JSON.stringify(
+            {
+              apiKey: cfg.apiKey,
+              authDomain: cfg.authDomain,
+              databaseURL: cfg.databaseURL,
+              projectId: cfg.projectId,
+              appId: cfg.appId || '',
+            },
+            null,
+            2
+          )
+        : '';
+
+      panelHtml = `
+        <div class="space-y-3">
+          ${
+            currentCloudUser
+              ? `<div class="p-2.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2 text-[11px]">
+                  <div class="min-w-0">
+                    <span class="font-bold text-blue-900">UID của bạn:</span>
+                    <code class="font-mono text-blue-700 break-all">${escapeSafe(currentCloudUser.uid)}</code>
+                  </div>
+                  <button type="button" onclick="copyCurrentUserUid()"
+                    class="shrink-0 px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10.5px] font-bold">Copy UID</button>
+                </div>`
+              : ''
+          }
+
+          <div id="adminMembersListWrap"></div>
+
+          <details class="rounded-xl border border-slate-200/80 bg-slate-50 p-3">
+            <summary class="text-xs font-bold text-slate-700 cursor-pointer select-none">
+              ⚙️ Cấu hình Firebase (chỉ hiển thị cho Quản trị viên)
+            </summary>
+            <div class="mt-2.5 space-y-2">
+              <textarea id="firebaseConfigInput" rows="4"
+                placeholder="Dán đoạn firebaseConfig từ Firebase Console..."
+                class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-[11px] font-mono text-slate-700">${escapeSafe(
+                  cfgJsonPreview
+                )}</textarea>
+              <input type="text" id="firebaseDbUrlInput" value="${escapeSafe(cfg && cfg.databaseURL ? cfg.databaseURL : '')}"
+                placeholder="Database URL (https://...firebasedatabase.app)"
+                class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-[11px] font-mono text-slate-700" />
+              <div class="flex items-center justify-between gap-2">
+                <button type="button" onclick="saveFirebaseConfigFromInput()"
+                  class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition">
+                  Lưu cấu hình
+                </button>
+                <button type="button" onclick="clearFirebaseConfig()"
+                  class="text-[11px] font-semibold text-rose-500 hover:underline">
+                  Về mặc định
+                </button>
+              </div>
+            </div>
+          </details>
+        </div>
+      `;
+    }
+
+    body.innerHTML = `
+      <div class="space-y-3.5">
+        <div class="grid grid-cols-3 p-1 rounded-xl bg-slate-100 border border-slate-200/70 gap-1">
+          ${tabsHtml}
+        </div>
+        ${panelHtml}
+        <div id="adminPanelStatusBox" class="hidden"></div>
+      </div>
+    `;
+
+    if (currentAdminTab === 'members') {
+      loadAdminMembersList();
+    }
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  // =========================================================================
+  // MAIN CLOUD PANEL INSIDE #installAppModal
+  // =========================================================================
   function renderFirebaseCloudPanel() {
     const container = document.getElementById('firebaseCloudSyncContainer');
     if (!container) return;
@@ -521,19 +1112,44 @@
       : 'Chưa đồng bộ lần nào';
 
     const escapeSafe = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
+    const isAdmin = isCurrentUserAdmin();
+    const showTechConfig = !cfg || isAdmin || isAdminUrlMode();
+
+    const sharedTplBannerHtml =
+      latestSharedTemplate && (latestSharedTemplate.tasks?.length || latestSharedTemplate.habits?.length)
+        ? `<div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[11px] font-extrabold text-indigo-900 truncate">📦 Mẫu mới: ${escapeSafe(
+                latestSharedTemplate.title || 'Mẫu từ Admin'
+              )}</div>
+              <div class="text-[10px] text-indigo-700">${(latestSharedTemplate.tasks || []).length} việc Kanban · ${(
+            latestSharedTemplate.habits || []
+          ).length} thói quen</div>
+            </div>
+            <button type="button" onclick="importFeaturedSharedTemplate()"
+              class="shrink-0 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-extrabold transition">
+              Nạp mẫu
+            </button>
+          </div>`
+        : '';
 
     if (currentCloudUser) {
       const displayName = currentCloudUser.displayName || currentCloudUser.email || 'Tài khoản Google';
       const email = currentCloudUser.email || '';
+      const roleBadge = isAdmin
+        ? `<span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold shrink-0">👑 Quản trị viên</span>`
+        : `<span class="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold shrink-0">Thành viên</span>`;
+
       container.innerHTML = `
         <div class="space-y-2.5">
           <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/80">
             <div class="min-w-0">
-              <div class="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5 truncate">
+              <div class="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5 flex-wrap">
                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
                 <span class="truncate">${escapeSafe(displayName)}</span>
+                ${roleBadge}
               </div>
-              <div class="text-[10.5px] text-emerald-700 truncate">${escapeSafe(email)} · ${escapeSafe(lastTxt)}</div>
+              <div class="text-[10.5px] text-emerald-700 truncate mt-0.5">${escapeSafe(email)} · ${escapeSafe(lastTxt)}</div>
             </div>
             <button type="button" onclick="signOutFirebaseCloud()"
               class="shrink-0 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold transition">
@@ -554,6 +1170,18 @@
             </button>
           </div>
 
+          ${
+            isAdmin || isAdminUrlMode()
+              ? `<button type="button" onclick="openAdminControlModal('broadcast')"
+                  class="w-full min-h-[38px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="shield-check" class="w-4 h-4 text-amber-600"></i>
+                  <span>Mở Bảng Quản trị viên (Thông báo · Mẫu · Thành viên · Config)</span>
+                </button>`
+              : ''
+          }
+
+          ${sharedTplBannerHtml}
+
           <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-600 cursor-pointer">
             <input type="checkbox" ${meta.autoSync !== false ? 'checked' : ''} onchange="toggleFirebaseAutoSync(this.checked)"
               class="w-3.5 h-3.5 rounded text-blue-600 focus:ring-blue-500" />
@@ -566,18 +1194,25 @@
       return;
     }
 
-    const cfgJsonPreview = cfg && cfg.source === 'local' ? JSON.stringify({
-      apiKey: cfg.apiKey,
-      authDomain: cfg.authDomain,
-      databaseURL: cfg.databaseURL,
-      projectId: cfg.projectId,
-      appId: cfg.appId || '',
-    }, null, 2) : '';
+    const cfgJsonPreview =
+      cfg && cfg.source === 'local'
+        ? JSON.stringify(
+            {
+              apiKey: cfg.apiKey,
+              authDomain: cfg.authDomain,
+              databaseURL: cfg.databaseURL,
+              projectId: cfg.projectId,
+              appId: cfg.appId || '',
+            },
+            null,
+            2
+          )
+        : '';
 
     container.innerHTML = `
       <div class="space-y-2.5">
         <p class="text-[11px] text-slate-500 leading-relaxed">
-          Đăng nhập cùng 1 tài khoản Google trên Laptop &amp; Điện thoại để <strong>tự động đồng bộ 2 chiều Realtime</strong> toàn bộ TKB, Kanban, Nhật ký, Tài chính, Sức khỏe.
+          Đăng nhập bằng tài khoản Google trên Laptop &amp; Điện thoại để <strong>tự động đồng bộ 2 chiều Realtime</strong> toàn bộ dữ liệu (dữ liệu của mỗi tài khoản được bảo mật riêng biệt).
         </p>
 
         ${
@@ -588,36 +1223,40 @@
                 <span>Đăng nhập bằng Google (Đồng bộ 2 chiều)</span>
               </button>`
             : `<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-semibold">
-                Chưa kết nối Firebase Project. Dán cấu hình <code>firebaseConfig</code> miễn phí bên dưới (hoặc dán sẵn vào <code>js/cloud-sync.js</code> để bạn bè dùng 1 chạm).
+                Chưa kết nối Firebase Project.
               </div>`
         }
 
-        <details ${!cfg ? 'open' : ''} class="rounded-xl border border-slate-200/80 bg-white p-2.5">
-          <summary class="text-[11px] font-bold text-slate-700 cursor-pointer select-none">
-            ⚙️ Cấu hình Firebase Realtime DB ${cfg ? '(Đã kết nối)' : '(Thiết lập 1 lần)'}
-          </summary>
-          <div class="mt-2 space-y-2">
-            <textarea id="firebaseConfigInput" rows="4"
-              placeholder='Dán nguyên đoạn firebaseConfig từ Firebase Console...'
-              class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30">${escapeSafe(
-                cfgJsonPreview
-              )}</textarea>
-            <input type="text" id="firebaseDbUrlInput" value="${escapeSafe(cfg && cfg.databaseURL ? cfg.databaseURL : '')}"
-              placeholder="Database URL (trong Build → Realtime Database, VD: https://...firebasedatabase.app)"
-              class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
-            <div class="flex items-center justify-between gap-2">
-              <button type="button" onclick="saveFirebaseConfigFromInput()"
-                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition">
-                Lưu cấu hình Firebase
-              </button>
-              ${
-                cfg && cfg.source === 'local'
-                  ? `<button type="button" onclick="clearFirebaseConfig()" class="text-[11px] font-semibold text-rose-500 hover:underline">Xóa cấu hình</button>`
-                  : `<a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-blue-600 hover:underline">Mở Firebase Console →</a>`
-              }
-            </div>
-          </div>
-        </details>
+        ${sharedTplBannerHtml}
+
+        ${
+          showTechConfig
+            ? `<details ${!cfg ? 'open' : ''} class="rounded-xl border border-slate-200/80 bg-white p-2.5">
+                <summary class="text-[11px] font-bold text-slate-700 cursor-pointer select-none">
+                  ⚙️ Cấu hình Firebase Realtime DB (Chế độ Quản trị)
+                </summary>
+                <div class="mt-2 space-y-2">
+                  <textarea id="firebaseConfigInput" rows="4"
+                    placeholder="Dán nguyên đoạn firebaseConfig từ Firebase Console..."
+                    class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30">${escapeSafe(
+                      cfgJsonPreview
+                    )}</textarea>
+                  <input type="text" id="firebaseDbUrlInput" value="${escapeSafe(cfg && cfg.databaseURL ? cfg.databaseURL : '')}"
+                    placeholder="Database URL (VD: https://...firebasedatabase.app)"
+                    class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+                  <div class="flex items-center justify-between gap-2">
+                    <button type="button" onclick="saveFirebaseConfigFromInput()"
+                      class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition">
+                      Lưu cấu hình Firebase
+                    </button>
+                    <button type="button" onclick="clearFirebaseConfig()" class="text-[11px] font-semibold text-rose-500 hover:underline">
+                      Về mặc định
+                    </button>
+                  </div>
+                </div>
+              </details>`
+            : ''
+        }
 
         <div id="firebaseSyncStatusBox" class="hidden"></div>
       </div>
@@ -625,7 +1264,6 @@
     if (typeof lucide !== 'undefined') lucide.createIcons();
   }
 
-  // Auto-resume existing Firebase session silently on page load if configured
   function bootFirebaseCloudSyncIfConfigured() {
     if (!getEffectiveFirebaseConfig()) return;
     ensureFirebaseInitialized().catch(() => {});
@@ -640,6 +1278,16 @@
   window.toggleFirebaseAutoSync = toggleFirebaseAutoSync;
   window.saveFirebaseConfigFromInput = saveFirebaseConfigFromInput;
   window.clearFirebaseConfig = clearFirebaseConfig;
+  window.copyCurrentUserUid = copyCurrentUserUid;
+  window.openAdminControlModal = openAdminControlModal;
+  window.closeAdminControlModal = closeAdminControlModal;
+  window.setAdminControlTab = setAdminControlTab;
+  window.publishGlobalAnnouncement = publishGlobalAnnouncement;
+  window.clearGlobalAnnouncement = clearGlobalAnnouncement;
+  window.dismissGlobalAnnouncement = dismissGlobalAnnouncement;
+  window.publishSharedTemplate = publishSharedTemplate;
+  window.importFeaturedSharedTemplate = importFeaturedSharedTemplate;
+  window.toggleMemberAdminRole = toggleMemberAdminRole;
 
   if (document.readyState === 'complete') {
     setTimeout(bootFirebaseCloudSyncIfConfigured, 600);
