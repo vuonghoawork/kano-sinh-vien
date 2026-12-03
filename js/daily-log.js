@@ -192,6 +192,13 @@ function openDailyLogAddModal() {
   lucide.createIcons();
 }
 
+function syncDailyLogEndHint() {
+  const endEl = document.getElementById('dailyLogEditEndInput');
+  const hintEl = document.getElementById('dailyLogEditEndHint');
+  if (!endEl || !hintEl) return;
+  hintEl.classList.toggle('hidden', Boolean(endEl.value && endEl.value.trim()));
+}
+
 function openEditDailyLogModal(id) {
   const item = dailyLogEntries.find((x) => x.id === id);
   const modal = document.getElementById('dailyLogAddModal');
@@ -215,6 +222,7 @@ function openEditDailyLogModal(id) {
       ? ''
       : item.endTime || (item.endMs ? formatDateToHHMM(new Date(item.endMs)) : '');
   }
+  syncDailyLogEndHint();
 
   setDailyLogModalMode(true);
   modal.classList.remove('hidden');
