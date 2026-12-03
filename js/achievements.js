@@ -170,18 +170,22 @@ function recordGamificationEvent(eventType, meta = {}) {
 
   if (eventType === 'task_complete') {
     gamificationState.tasksCompleted += 1;
+    if (typeof recordDailyMetricAction === 'function') recordDailyMetricAction('tasksCompletedToday', 1);
     xpGain = meta.category === 'attr' ? 30 : meta.category === 'perf' ? 25 : 20;
     celebrateText = getCurrentThemePack().lexicon.doneBanner;
   } else if (eventType === 'deep_work_done') {
     gamificationState.deepWorkCount += 1;
+    if (typeof recordDailyMetricAction === 'function') recordDailyMetricAction('focusSessionsToday', 1);
     xpGain = 35;
     celebrateText = activeThemePack === 'wuxia' ? 'Bế Quan Viên Mãn!' : activeThemePack === 'pixel' ? 'FOCUS BUFF COMPLETE!' : 'Hoàn thành Deep Work!';
   } else if (eventType === 'study_log') {
     gamificationState.studyActions += 1;
+    if (typeof recordDailyMetricAction === 'function') recordDailyMetricAction('studyActionsToday', 1);
     xpGain = 15;
     celebrateText = activeThemePack === 'wuxia' ? 'Ghi Chép Bí Kíp!' : 'Lưu ghi chép tự học!';
   } else if (eventType === 'study_review') {
     gamificationState.studyActions += 1;
+    if (typeof recordDailyMetricAction === 'function') recordDailyMetricAction('studyActionsToday', 1);
     xpGain = 25;
     celebrateText = activeThemePack === 'wuxia' ? 'Ôn Cố Tri Tân!' : activeThemePack === 'pixel' ? 'SKILL UP!' : 'Ôn tập thành công!';
   } else if (eventType === 'weekly_review') {
@@ -195,6 +199,7 @@ function recordGamificationEvent(eventType, meta = {}) {
     xpGain = 25;
     celebrateText = 'Đạt chuẩn Sức khỏe (100/100)!';
   } else if (eventType === 'brain_warmup') {
+    if (typeof recordDailyMetricAction === 'function') recordDailyMetricAction('warmupsToday', 1);
     xpGain = 10;
     celebrateText = 'Não đã sẵn sàng học!';
   } else if (eventType === 'theme_switch' && meta.themeId) {

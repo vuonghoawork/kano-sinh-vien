@@ -82,15 +82,23 @@ function loadUserProfile() {
     if (rawM) {
       const parsed = JSON.parse(rawM);
       if (parsed.date === today) {
-        dailyMetrics = { ...dailyMetrics, ...parsed };
+        dailyMetrics = {
+          date: today,
+          appUsageSeconds: parsed.appUsageSeconds || 0,
+          studyMinutes: parsed.studyMinutes || 0,
+          focusSessionsToday: parsed.focusSessionsToday || 0,
+          tasksCompletedToday: parsed.tasksCompletedToday || 0,
+          studyActionsToday: parsed.studyActionsToday || 0,
+          warmupsToday: parsed.warmupsToday || 0,
+        };
       } else {
-        dailyMetrics = { date: today, appUsageSeconds: 0, studyMinutes: 0, focusSessionsToday: 0 };
+        dailyMetrics = createEmptyDailyMetrics(today);
       }
     } else {
-      dailyMetrics.date = today;
+      dailyMetrics = createEmptyDailyMetrics(today);
     }
   } catch (e) {
-    dailyMetrics.date = today;
+    dailyMetrics = createEmptyDailyMetrics(today);
   }
 
   try {
@@ -199,6 +207,45 @@ function saveDailyMetrics() {
   try { localStorage.setItem(DAILY_METRICS_KEY, JSON.stringify(dailyMetrics)); } catch (e) {}
 }
 
+function createEmptyDailyMetrics(todayStr) {
+  return {
+    date: todayStr || '',
+    appUsageSeconds: 0,
+    studyMinutes: 0,
+    focusSessionsToday: 0,
+    tasksCompletedToday: 0,
+    studyActionsToday: 0,
+    warmupsToday: 0,
+  };
+}
+
+function ensureDailyMetricsToday() {
+  const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+  if (dailyMetrics.date !== today) {
+    dailyMetrics = createEmptyDailyMetrics(today);
+    saveDailyMetrics();
+    // Also reset daily health counters if day rolled over while tab remained open
+    if (typeof healthState !== 'undefined' && healthState.date !== today) {
+      healthState.date = today;
+      healthState.sleepHours = 0;
+      healthState.waterCups = 0;
+      healthState.exerciseMins = 0;
+      healthState.energyLevel = 0;
+      healthState.rewardedToday = false;
+      if (typeof saveHealth === 'function') saveHealth();
+    }
+    if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+  }
+  return today;
+}
+
+function recordDailyMetricAction(field, delta = 1) {
+  ensureDailyMetricsToday();
+  dailyMetrics[field] = (Number(dailyMetrics[field]) || 0) + delta;
+  saveDailyMetrics();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+}
+
 let usageTrackerStarted = false;
 function startDailyUsageTracker() {
   if (usageTrackerStarted) return;
@@ -206,10 +253,7 @@ function startDailyUsageTracker() {
 
   setInterval(() => {
     if (document.visibilityState === 'visible') {
-      const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
-      if (dailyMetrics.date !== today) {
-        dailyMetrics = { date: today, appUsageSeconds: 0, studyMinutes: 0, focusSessionsToday: 0 };
-      }
+      ensureDailyMetricsToday();
       dailyMetrics.appUsageSeconds += 15;
       saveDailyMetrics();
     }
@@ -217,13 +261,11 @@ function startDailyUsageTracker() {
 }
 
 function addDailyStudyMinutes(mins = 1, isSessionComplete = false) {
-  const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
-  if (dailyMetrics.date !== today) {
-    dailyMetrics = { date: today, appUsageSeconds: 0, studyMinutes: 0, focusSessionsToday: 0 };
-  }
+  ensureDailyMetricsToday();
   dailyMetrics.studyMinutes += mins;
   if (isSessionComplete) dailyMetrics.focusSessionsToday += 1;
   saveDailyMetrics();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
 }
 
 function formatDurationMinutes(totalMins) {
@@ -240,90 +282,230 @@ function updateProfileHeaderChips() {
 }
 
 // ============================================================================
-// COMPUTE 6-AXIS HEXAGON SCORES (0..100) FROM LIVE APP DATA
+// COMPUTE 6-AXIS HEXAGON SCORES (0..100) — DAILY RESET TO 0 EVERY NEW DAY
 // ============================================================================
+const FINANCE_DAILY_INCOME_TARGET = 450000;
+
+const SCORE_GUIDE_DEFS = {
+  time: {
+    title: 'Chỉ số Quản lý thời gian',
+    color: 'text-blue-600',
+    badgeBg: 'bg-blue-50 text-blue-700 border-blue-200',
+    summary: 'Ghi nhận hiệu suất hoàn thành công việc & tập trung trong ngày hôm nay (đặt lại về 0 vào ngày mới).',
+    actions: [
+      { label: 'Hoàn thành công việc trên bảng Kanban / Hôm nay', points: '+30 điểm / việc (tối đa 60đ)' },
+      { label: 'Hoàn thành phiên Deep Work trong ngày', points: '+25 điểm / phiên (tối đa 40đ)' },
+      { label: 'Ghi nhận hoạt động nhóm Học tập & Công việc trong Nhật ký sinh hoạt', points: '+10 điểm / hoạt động (tối đa 20đ)' },
+    ],
+  },
+  study: {
+    title: 'Chỉ số Kỹ năng tự học',
+    color: 'text-indigo-600',
+    badgeBg: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    summary: 'Đo lường các hoạt động tự học chủ động trong ngày hôm nay (đặt lại về 0 vào ngày mới).',
+    actions: [
+      { label: 'Tạo ghi chép Feynman / Active Recall mới trong ngày', points: '+30 điểm / ghi chép (tối đa 60đ)' },
+      { label: 'Ôn tập 1 chủ đề đến hạn (chu kỳ 1–3–7–14 ngày)', points: '+30 điểm / lần ôn (tối đa 60đ)' },
+      { label: 'Tick Checklist 60 giây chống "Bận rộn ảo"', points: '+10 điểm / mục (tối đa 40đ)' },
+    ],
+  },
+  health: {
+    title: 'Chỉ số Thể chất & Sức khỏe',
+    color: 'text-emerald-600',
+    badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    summary: 'Tính từ các chỉ số sức khỏe bạn cập nhật trong ngày hôm nay (đặt lại về 0 vào ngày mới).',
+    actions: [
+      { label: 'Cập nhật giấc ngủ đủ chuẩn (≥ 7 giờ)', points: 'Tối đa 40 điểm (theo tỷ lệ giờ ngủ / 7h)' },
+      { label: 'Ghi nhận uống đủ nước theo mục tiêu ngày (8 ly)', points: 'Tối đa 30 điểm' },
+      { label: 'Ghi nhận thời gian vận động / thể dục trong ngày (30p)', points: 'Tối đa 30 điểm' },
+    ],
+  },
+  finance: {
+    title: 'Chỉ số Tài chính trong ngày',
+    color: 'text-amber-600',
+    badgeBg: 'bg-amber-50 text-amber-700 border-amber-200',
+    summary: 'Tính trực tiếp từ tổng Thu nhập bạn ghi nhận trong ngày hôm nay (đặt lại về 0 vào ngày mới).',
+    actions: [
+      { label: 'Ghi nhận giao dịch Thu nhập trong ngày hôm nay', points: 'Tỷ lệ thuận theo mốc 450.000đ' },
+      { label: 'Đạt tổng thu nhập trong ngày ≥ 450.000đ', points: 'Đạt tối đa 100 / 100 điểm' },
+    ],
+  },
+  discipline: {
+    title: 'Chỉ số Kỷ luật & Thói quen',
+    color: 'text-blue-600',
+    badgeBg: 'bg-blue-50 text-blue-700 border-blue-200',
+    summary: 'Tính theo tỷ lệ hoàn thành danh sách thói quen hàng ngày hôm nay (đặt lại về 0 vào ngày mới).',
+    actions: [
+      { label: 'Tick hoàn thành từng thói quen trong mục Tư duy & Thói quen', points: 'Chia đều 100 điểm theo tổng số thói quen' },
+      { label: 'Hoàn thành toàn bộ thói quen trong ngày', points: 'Đạt tối đa 100 / 100 điểm' },
+    ],
+  },
+  focus: {
+    title: 'Chỉ số Tập trung sâu',
+    color: 'text-purple-600',
+    badgeBg: 'bg-purple-50 text-purple-700 border-purple-200',
+    summary: 'Đo mức độ tập trung sâu thực tế trong ngày hôm nay (đặt lại về 0 vào ngày mới).',
+    actions: [
+      { label: 'Hoàn thành phiên Deep Work 25p / 50p', points: '+40 điểm / phiên (tối đa 80đ)' },
+      { label: 'Chơi Khởi động não 30 giây trước khi học', points: '+20 điểm / lượt (tối đa 40đ)' },
+      { label: 'Tích lũy phút học tập trung trong ngày', points: '+1 điểm / 2 phút (tối đa 30đ)' },
+    ],
+  },
+};
+
 function computeHexagonStats() {
-  // 1. Thời gian
-  let timeScore = 50;
-  if (typeof tasks !== 'undefined' && Array.isArray(tasks) && tasks.length > 0) {
-    const doneRatio = tasks.filter((t) => t.completed).length / tasks.length;
-    const totalH = tasks.reduce((s, t) => s + (Number(t.hours) || 0), 0);
-    const wastedH = tasks
-      .filter((t) => t.category === 'indiff' || t.category === 'rev')
-      .reduce((s, t) => s + (Number(t.hours) || 0), 0);
-    const cleanRatio = totalH > 0 ? Math.max(0, 1 - (wastedH / totalH) * 2) : 1;
-    timeScore = Math.min(100, Math.round(30 + doneRatio * 40 + cleanRatio * 30));
+  const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+  const isTodayMetrics = dailyMetrics && dailyMetrics.date === today;
+  const tasksDoneToday = isTodayMetrics ? Number(dailyMetrics.tasksCompletedToday) || 0 : 0;
+  const studyActionsToday = isTodayMetrics ? Number(dailyMetrics.studyActionsToday) || 0 : 0;
+  const focusSessionsToday = isTodayMetrics ? Number(dailyMetrics.focusSessionsToday) || 0 : 0;
+  const warmupsToday = isTodayMetrics ? Number(dailyMetrics.warmupsToday) || 0 : 0;
+  const studyMinsToday = isTodayMetrics ? Number(dailyMetrics.studyMinutes) || 0 : 0;
+
+  // 1. Thời gian (tính theo ngày hôm nay, bắt đầu từ 0)
+  let dailyLogStudyCount = 0;
+  if (typeof dailyLogEntries !== 'undefined' && Array.isArray(dailyLogEntries)) {
+    dailyLogStudyCount = dailyLogEntries.filter((x) => x.date === today && x.category === 'study').length;
+  }
+  const timeScore = Math.min(
+    100,
+    Math.min(60, tasksDoneToday * 30) +
+      Math.min(40, focusSessionsToday * 25) +
+      Math.min(20, dailyLogStudyCount * 10)
+  );
+
+  // 2. Tự học (tính theo ngày hôm nay, bắt đầu từ 0)
+  const preChecksDone =
+    typeof document !== 'undefined' ? document.querySelectorAll('.pre-study-check:checked').length : 0;
+  const studyScore = Math.min(
+    100,
+    Math.min(60, studyActionsToday * 30) + Math.min(40, preChecksDone * 10)
+  );
+
+  // 3. Sức khỏe (tính theo ngày hôm nay, bắt đầu từ 0)
+  let healthScore = 0;
+  if (typeof healthState !== 'undefined' && healthState.date === today) {
+    const sleepHrs = Math.max(0, Number(healthState.sleepHours) || 0);
+    const waterRatio = Math.min(1, (Number(healthState.waterCups) || 0) / (healthState.waterGoal || 8));
+    const exRatio = Math.min(1, (Number(healthState.exerciseMins) || 0) / (healthState.exerciseGoal || 30));
+    const sleepPart = Math.min(1, sleepHrs / 7) * 40;
+    healthScore = Math.min(100, Math.round(sleepPart + waterRatio * 30 + exRatio * 30));
   }
 
-  // 2. Tự học
-  let studyScore = 40;
-  if (typeof studyLogs !== 'undefined' && Array.isArray(studyLogs)) {
-    const countPart = Math.min(40, studyLogs.length * 10);
-    const masteredPart = Math.min(30, studyLogs.filter((l) => l.mastered).length * 15);
-    const actionsPart = typeof gamificationState !== 'undefined' ? Math.min(30, (gamificationState.studyActions || 0) * 6) : 0;
-    studyScore = Math.min(100, Math.max(25, countPart + masteredPart + actionsPart));
-  }
-
-  // 3. Sức khỏe
-  let healthScore = 55;
-  if (typeof healthState !== 'undefined') {
-    const sleepOk = healthState.sleepHours >= 7;
-    const waterPct = Math.min(100, Math.round((healthState.waterCups / (healthState.waterGoal || 8)) * 100));
-    const exPct = Math.min(100, Math.round((healthState.exerciseMins / (healthState.exerciseGoal || 30)) * 100));
-    healthScore = Math.min(100, Math.round(((sleepOk ? 1 : healthState.sleepHours / 7) * 40) + (waterPct * 0.3) + (exPct * 0.3)));
-  }
-
-  // 4. Tài chính
-  let financeScore = 60;
+  // 4. Tài chính (tính theo thu nhập ngày hôm nay: >= 450.000đ đạt 100 điểm, đầu ngày = 0)
+  let todayIncome = 0;
   if (typeof financeState !== 'undefined' && Array.isArray(financeState.transactions)) {
-    let totalExp = 0, impulseExp = 0, investSaving = 0;
     financeState.transactions.forEach((tx) => {
-      if (tx.type !== 'income') {
-        const amt = Number(tx.amount) || 0;
-        totalExp += amt;
-        if (tx.category === 'impulse') impulseExp += amt;
-        if (tx.category === 'invest' || tx.category === 'saving') investSaving += amt;
+      if (tx.type === 'income' && tx.date === today) {
+        todayIncome += Math.max(0, Number(tx.amount) || 0);
       }
     });
-    const underBudget = totalExp <= (financeState.monthlyBudget || 3500000) ? 45 : 20;
-    const lowImpulse = totalExp > 0 ? Math.max(0, 30 - Math.round((impulseExp / totalExp) * 100)) : 25;
-    const investBonus = totalExp > 0 ? Math.min(25, Math.round((investSaving / totalExp) * 50)) : 15;
-    financeScore = Math.min(100, underBudget + lowImpulse + investBonus);
   }
+  const financeScore = Math.min(100, Math.round((todayIncome / FINANCE_DAILY_INCOME_TARGET) * 100));
 
-  // 5. Kỷ luật
-  let disciplineScore = 45;
+  // 5. Kỷ luật (tính theo tỷ lệ thói quen hoàn thành hôm nay, đầu ngày = 0)
+  let disciplineScore = 0;
   if (typeof mindsetState !== 'undefined' && Array.isArray(mindsetState.habits) && mindsetState.habits.length > 0) {
-    const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
     const doneToday = mindsetState.habits.filter((h) => (h.dates || []).includes(today)).length;
-    const habitRatio = doneToday / mindsetState.habits.length;
-    const streakBonus = typeof gamificationState !== 'undefined' ? Math.min(35, (gamificationState.streak || 1) * 7) : 7;
-    disciplineScore = Math.min(100, Math.round(25 + habitRatio * 40 + streakBonus));
+    disciplineScore = Math.min(100, Math.round((doneToday / mindsetState.habits.length) * 100));
   }
 
-  // 6. Tập trung
-  let focusScore = 40;
-  if (typeof gamificationState !== 'undefined') {
-    const dwPart = Math.min(50, (gamificationState.deepWorkCount || 0) * 15);
-    const taskPart = Math.min(35, (gamificationState.tasksCompleted || 0) * 5);
-    const studyTodayBonus = Math.min(15, Math.round((dailyMetrics.studyMinutes || 0) / 4));
-    focusScore = Math.min(100, Math.max(30, 20 + dwPart + taskPart + studyTodayBonus));
-  }
+  // 6. Tập trung (tính theo ngày hôm nay, đầu ngày = 0)
+  const focusScore = Math.min(
+    100,
+    Math.min(80, focusSessionsToday * 40) +
+      Math.min(40, warmupsToday * 20) +
+      Math.min(30, Math.floor(studyMinsToday / 2))
+  );
 
   const axes = [
-    { key: 'time', label: 'Thời gian', score: timeScore, target: 'dashboard', tip: 'Hoàn thành các việc Sống còn & cắt giảm việc Cần loại bỏ để tăng điểm Thời gian.' },
-    { key: 'study', label: 'Tự học', score: studyScore, target: 'study', tip: 'Tạo thêm ghi chép Feynman và ôn tập đúng hạn 1–3–7–14 ngày ở mục Tự học.' },
-    { key: 'health', label: 'Sức khỏe', score: healthScore, target: 'health', tip: 'Cập nhật giấc ngủ ≥7h, uống đủ 8 ly nước và vận động 30p ở mục Sức khỏe.' },
-    { key: 'finance', label: 'Tài chính', score: financeScore, target: 'finance', tip: 'Giữ chi tiêu trong hạn mức tháng và hạn chế khoản chi cảm tính dưới 10%.' },
-    { key: 'discipline', label: 'Kỷ luật', score: disciplineScore, target: 'mindset', tip: 'Tick đủ các thói quen hàng ngày và duy trì chuỗi Streak liên tiếp.' },
-    { key: 'focus', label: 'Tập trung', score: focusScore, target: 'focus', tip: 'Khởi động não 30s rồi chạy ít nhất 1 phiên Deep Work 25p trong Zen Mode.' },
+    { key: 'time', label: 'Thời gian', score: timeScore, target: 'dashboard', tip: 'Hoàn thành công việc trong ngày hoặc chạy phiên Deep Work để tăng điểm Thời gian.' },
+    { key: 'study', label: 'Tự học', score: studyScore, target: 'study', tip: 'Ghi chép Feynman, ôn tập Active Recall hoặc hoàn thành Checklist 60s hôm nay.' },
+    { key: 'health', label: 'Sức khỏe', score: healthScore, target: 'health', tip: 'Cập nhật giấc ngủ ≥7h, uống đủ nước và vận động trong ngày hôm nay.' },
+    { key: 'finance', label: 'Tài chính', score: financeScore, target: 'finance', tip: 'Ghi nhận thu nhập trong ngày (đạt từ 450.000đ trở lên để nhận đủ 100 điểm).' },
+    { key: 'discipline', label: 'Kỷ luật', score: disciplineScore, target: 'mindset', tip: 'Tick hoàn thành các thói quen hàng ngày trong mục Tư duy & Thói quen.' },
+    { key: 'focus', label: 'Tập trung', score: focusScore, target: 'focus', tip: 'Khởi động não 30s rồi hoàn thành phiên Deep Work 25p trong Zen Mode.' },
   ];
 
   const overall = Math.round(axes.reduce((s, a) => s + a.score, 0) / axes.length);
   const weakest = [...axes].sort((a, b) => a.score - b.score)[0];
   const byKey = {};
   axes.forEach((a) => { byKey[a.key] = a.score; });
-  return { axes, byKey, overall, weakest };
+  return { axes, byKey, overall, weakest, todayIncome };
+}
+
+function openScoreGuideModal(axisKey) {
+  const modal = document.getElementById('scoreGuideModal');
+  const body = document.getElementById('scoreGuideBody');
+  const titleEl = document.getElementById('scoreGuideTitle');
+  if (!modal || !body) return;
+
+  const def = SCORE_GUIDE_DEFS[axisKey] || SCORE_GUIDE_DEFS.time;
+  const stats = computeHexagonStats();
+  const score = stats.byKey[axisKey] !== undefined ? stats.byKey[axisKey] : 0;
+
+  if (titleEl) titleEl.textContent = def.title;
+
+  const extraFinanceNote =
+    axisKey === 'finance'
+      ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900">
+           Thu nhập hôm nay: <strong>${typeof formatVnd === 'function' ? formatVnd(stats.todayIncome || 0) : (stats.todayIncome || 0) + 'đ'}</strong> / <strong>450.000đ</strong> (${score}/100 điểm)
+         </div>`
+      : '';
+
+  body.innerHTML = `
+    <div class="space-y-3.5">
+      <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[11px] font-bold text-slate-500">Điểm hôm nay</div>
+          <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">${def.summary}</p>
+        </div>
+        <div class="text-right shrink-0">
+          <div class="text-2xl font-extrabold ${def.color} tabular-nums">${score}<span class="text-xs text-slate-400">/100</span></div>
+        </div>
+      </div>
+
+      ${extraFinanceNote}
+
+      <div>
+        <div class="text-xs font-extrabold text-slate-800 mb-2">Các hành động giúp tăng điểm:</div>
+        <div class="space-y-2">
+          ${def.actions
+            .map(
+              (act) => `
+              <div class="p-3 rounded-xl border border-slate-200/80 bg-white flex items-start justify-between gap-2.5">
+                <div class="flex items-start gap-2 min-w-0">
+                  <span class="w-1.5 h-1.5 rounded-full bg-blue-600 mt-1.5 shrink-0"></span>
+                  <span class="text-xs font-semibold text-slate-800 leading-snug">${act.label}</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-lg border text-[10px] font-extrabold shrink-0 ${def.badgeBg}">${act.points}</span>
+              </div>
+            `
+            )
+            .join('')}
+        </div>
+      </div>
+
+      <div class="pt-1 flex items-center justify-between gap-2">
+        <button type="button" onclick="closeScoreGuideModal(); openProfileModal();"
+          class="text-xs font-bold text-blue-600 hover:underline">Xem Sơ đồ Lục giác →</button>
+        <button type="button" onclick="closeScoreGuideModal()"
+          class="min-h-[38px] px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">Đã hiểu</button>
+      </div>
+    </div>
+  `;
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+  lucide.createIcons();
+}
+
+function closeScoreGuideModal() {
+  const modal = document.getElementById('scoreGuideModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
 }
 
 function navigateFromProfileAxis(target) {

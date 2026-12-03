@@ -13,12 +13,12 @@ let timetableState = [];
 let selectedTimetableDay = null; // null = auto-init (0 on desktop, -1 today on mobile); 0=All, -1=Today, -2=Tomorrow, 2..8=T2..CN
 let healthState = {
   date: '',
-  sleepHours: 7,
-  waterCups: 3,
+  sleepHours: 0,
+  waterCups: 0,
   waterGoal: 8,
   exerciseMins: 0,
   exerciseGoal: 30,
-  energyLevel: 4, // 1..5
+  energyLevel: 0, // 0..5
   rewardedToday: false,
 };
 
@@ -108,12 +108,14 @@ function loadLifeModules() {
       if (parsed.date === today) {
         healthState = { ...healthState, ...parsed };
       } else {
-        // New day reset for daily counters while keeping goals
+        // New day reset for all daily counters while keeping goals (starts from 0/100)
         healthState = {
           ...healthState,
           date: today,
+          sleepHours: 0,
           waterCups: 0,
           exerciseMins: 0,
+          energyLevel: 0,
           rewardedToday: false,
           waterGoal: parsed.waterGoal || 8,
           exerciseGoal: parsed.exerciseGoal || 30,
@@ -372,6 +374,39 @@ function setTimetableDayFilter(dayNum) {
   renderTimetableView();
 }
 
+// Shared Quick-Pick Combo Helper (reused by Timetable & Daily Activity Log)
+function buildQuickPickOptionHtml(items = []) {
+  const unique = [...new Set(items.map((s) => String(s || '').trim()).filter(Boolean))];
+  return {
+    items: unique,
+    datalistHtml: unique.map((s) => `<option value="${escapeHtml(s)}"></option>`).join(''),
+    selectOptionsHtml: unique.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join(''),
+  };
+}
+
+function applyQuickPickSelection(inputId, selectId, val) {
+  if (!val) return;
+  const input = document.getElementById(inputId);
+  if (input) {
+    input.value = val;
+    input.focus();
+  }
+  const sel = document.getElementById(selectId);
+  if (sel) sel.value = '';
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+}
+
+function syncQuickPickCombo(datalistId, selectId, items = [], labelPrefix = 'Đã có') {
+  const { items: unique, datalistHtml, selectOptionsHtml } = buildQuickPickOptionHtml(items);
+  const dl = document.getElementById(datalistId);
+  if (dl) dl.innerHTML = datalistHtml;
+  const sel = document.getElementById(selectId);
+  if (sel) {
+    sel.innerHTML = `<option value="">▾ ${labelPrefix} (${unique.length})</option>${selectOptionsHtml}`;
+    sel.classList.toggle('hidden', unique.length === 0);
+  }
+}
+
 function renderTimetableAddFormInModal() {
   const body = document.getElementById('timetableAddModalBody');
   if (!body) return;
@@ -388,10 +423,8 @@ function renderTimetableAddFormInModal() {
   const existingSubjects = [...new Set(timetableState.map((c) => (c.subject || '').trim()).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b, 'vi')
   );
-  const subjectDatalistHtml = existingSubjects.map((s) => `<option value="${escapeHtml(s)}"></option>`).join('');
-  const subjectQuickPickHtml = existingSubjects
-    .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`)
-    .join('');
+  const { datalistHtml: subjectDatalistHtml, selectOptionsHtml: subjectQuickPickHtml } =
+    buildQuickPickOptionHtml(existingSubjects);
 
   body.innerHTML = `
     <form onsubmit="addTimetableClass(event)" class="space-y-3.5">
@@ -761,11 +794,11 @@ function renderHealthTab() {
             Sức khỏe là nhóm <strong>Sống còn</strong> gốc rễ — giữ năng lượng ổn định giúp hiệu suất học tập tăng gấp đôi.
           </p>
         </div>
-        <button type="button" onclick="openProfileModal()" title="Xem chi tiết trên Sơ đồ mạng nhện Hồ sơ cá nhân"
+        <button type="button" onclick="openScoreGuideModal('health')" title="Ấn để xem các hành động giúp tăng điểm Thể chất"
           class="px-4 py-2.5 rounded-2xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-300 text-center shrink-0 transition">
           <div class="text-[11px] font-semibold text-slate-500 flex items-center justify-center gap-1">
             <span>Chỉ số thể chất</span>
-            <i data-lucide="hexagon" class="w-3 h-3 text-emerald-600"></i>
+            <i data-lucide="help-circle" class="w-3.5 h-3.5 text-emerald-600"></i>
           </div>
           <div id="healthModuleScoreVal" class="text-2xl font-extrabold text-emerald-600">${score}<span class="text-xs text-slate-400">/100</span></div>
         </button>
@@ -1011,11 +1044,11 @@ function renderFinanceTab() {
             <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Kiểm soát dòng tiền theo chuẩn <strong>50% Thiết yếu · 20% Học tập · 20% Dự phòng · ≤10% Cảm tính</strong>.</p>
           </div>
           <div class="flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
-            <button type="button" onclick="openProfileModal()" title="Đồng bộ với Sơ đồ mạng nhện Hồ sơ cá nhân"
+            <button type="button" onclick="openScoreGuideModal('finance')" title="Ấn để xem các hành động giúp tăng điểm Tài chính"
               class="px-3.5 py-2 rounded-2xl bg-slate-50 hover:bg-amber-50 border border-slate-200/80 hover:border-amber-300 text-center shrink-0 transition">
               <div class="text-[10px] font-semibold text-slate-500 flex items-center justify-center gap-1">
                 <span>Chỉ số tài chính</span>
-                <i data-lucide="hexagon" class="w-3 h-3 text-amber-600"></i>
+                <i data-lucide="help-circle" class="w-3.5 h-3.5 text-amber-600"></i>
               </div>
               <div id="financeModuleScoreVal" class="text-lg font-extrabold text-amber-600 leading-tight">${finScore}<span class="text-xs text-slate-400">/100</span></div>
             </button>
@@ -1194,11 +1227,11 @@ function renderMindsetModule() {
             <h3 class="text-base font-bold text-slate-900">Thói quen thành công hàng ngày</h3>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <button type="button" onclick="openProfileModal()" title="Đồng bộ với Sơ đồ mạng nhện Hồ sơ cá nhân"
+            <button type="button" onclick="openScoreGuideModal('discipline')" title="Ấn để xem các hành động giúp tăng điểm Kỷ luật"
               class="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200/80 hover:border-blue-300 text-center transition">
               <div class="text-[10px] font-semibold text-slate-500 flex items-center gap-1">
                 <span>Kỷ luật</span>
-                <i data-lucide="hexagon" class="w-3 h-3 text-blue-600"></i>
+                <i data-lucide="help-circle" class="w-3.5 h-3.5 text-blue-600"></i>
               </div>
               <div id="mindsetModuleScoreVal" class="text-sm font-extrabold text-blue-600 leading-tight">${discScore}<span class="text-[10px] text-slate-400">/100</span></div>
             </button>

@@ -71,6 +71,17 @@
       padding-bottom: max(0.5rem, var(--safe-bottom));
     }
 
+    /* Guarantee mobile/tablet content scrolls completely clear of fixed bottom nav & floating FABs */
+    .app-main-content {
+      padding-bottom: calc(11rem + var(--safe-bottom)) !important;
+    }
+
+    @media (min-width: 1024px) {
+      .app-main-content {
+        padding-bottom: 2rem !important;
+      }
+    }
+
     /* Custom smooth range slider (larger touch thumb for mobile) */
     input[type='range'] {
       -webkit-appearance: none;
@@ -553,6 +564,14 @@
               </span>
             </button>
 
+            <button type="button" onclick="switchTab('dailylog')" id="nav-dailylog"
+              class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="pie-chart" class="w-4 h-4 shrink-0"></i>
+                <span id="nav-label-dailylog" class="truncate">Nhật ký sinh hoạt</span>
+              </span>
+            </button>
+
             <button type="button" onclick="switchTab('guide')" id="nav-guide"
               class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
               <span class="flex items-center gap-2.5 min-w-0">
@@ -735,14 +754,14 @@
     </div>
 
     <!-- ==================== MAIN CONTENT ==================== -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-8">
+    <main class="app-main-content flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6">
 
       <!-- ========================================================== -->
       <!-- TAB 1: DASHBOARD QUẢN LÝ CÔNG VIỆC & TỶ LỆ 40-40-20        -->
       <!-- ========================================================== -->
       <section id="tab-dashboard" class="tab-panel space-y-4 sm:space-y-5">
-        <!-- Quick Life Pulse: 4-Module Glanceable Summary Strip -->
-        <div id="lifePulseStrip" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <!-- Quick Life Pulse: 6-Axis Glanceable Summary Strip + Hexagon Shortcut -->
+        <div id="lifePulseStrip" class="grid grid-cols-3 xl:grid-cols-7 gap-2 sm:gap-2.5">
           <!-- Populated dynamically by renderLifePulseStrip() -->
         </div>
 
@@ -766,13 +785,13 @@
               </p>
             </div>
             <div class="flex items-center gap-2.5 flex-wrap shrink-0">
-              <button type="button" onclick="openProfileModal()" title="Đồng bộ với Sơ đồ mạng nhện Hồ sơ cá nhân"
+              <button type="button" onclick="openScoreGuideModal('time')" title="Ấn để xem các hành động giúp tăng điểm Thời gian"
                 class="px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200/80 hover:border-blue-300 text-center shrink-0 transition">
                 <div class="text-[10px] font-semibold text-slate-500 flex items-center justify-center gap-1">
                   <span>Chỉ số thời gian</span>
-                  <i data-lucide="hexagon" class="w-3 h-3 text-blue-600"></i>
+                  <i data-lucide="help-circle" class="w-3.5 h-3.5 text-blue-600"></i>
                 </div>
-                <div id="timeModuleScoreVal" class="text-lg font-extrabold text-blue-600 leading-tight">50<span
+                <div id="timeModuleScoreVal" class="text-lg font-extrabold text-blue-600 leading-tight">0<span
                     class="text-xs text-slate-400">/100</span></div>
               </button>
               <div id="budgetCard"
@@ -810,7 +829,7 @@
               <!-- Segments injected by JS -->
             </div>
             <!-- Ideal marker legend -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5 pt-2.5" id="ratioLegendGrid">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5 pt-2.5" id="ratioLegendGrid">
               <!-- Cards injected by JS -->
             </div>
           </div>
@@ -934,6 +953,13 @@
       </section>
 
       <!-- ========================================================== -->
+      <!-- TAB DAILY LOG: NHẬT KÝ SINH HOẠT TRONG NGÀY & BIỂU ĐỒ TRÒN -->
+      <!-- ========================================================== -->
+      <section id="tab-dailylog" class="tab-panel hidden space-y-5 sm:space-y-6">
+        <div id="dailyLogViewWrap"></div>
+      </section>
+
+      <!-- ========================================================== -->
       <!-- TAB 2: KỸ NĂNG TỰ HỌC ĐỒNG BỘ THEO KANO                    -->
       <!-- ========================================================== -->
       <section id="tab-study" class="tab-panel hidden space-y-5 sm:space-y-6">
@@ -959,13 +985,13 @@
                     (1–3–7–14 ngày)</strong> để đồng bộ trực tiếp vào lịch tuần của bạn.
                 </p>
               </div>
-              <button type="button" onclick="openProfileModal()" title="Đồng bộ với Sơ đồ mạng nhện Hồ sơ cá nhân"
+              <button type="button" onclick="openScoreGuideModal('study')" title="Ấn để xem các hành động giúp tăng điểm Tự học"
                 class="px-3.5 py-2 rounded-2xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 hover:border-indigo-300 text-center shrink-0 transition">
                 <div class="text-[10px] font-semibold text-slate-500 flex items-center justify-center gap-1">
                   <span>Chỉ số tự học</span>
-                  <i data-lucide="hexagon" class="w-3 h-3 text-indigo-600"></i>
+                  <i data-lucide="help-circle" class="w-3.5 h-3.5 text-indigo-600"></i>
                 </div>
-                <div id="studyModuleScoreVal" class="text-lg font-extrabold text-indigo-600 leading-tight">40<span
+                <div id="studyModuleScoreVal" class="text-lg font-extrabold text-indigo-600 leading-tight">0<span
                     class="text-xs text-slate-400">/100</span></div>
               </button>
             </div>
@@ -1359,6 +1385,13 @@
   <!-- ==================== FLOATING TRANSLUCENT HEXAGON RADAR HUD ==================== -->
   <div id="floatingHexHud" class="fixed bottom-20 left-3 lg:bottom-5 lg:left-auto lg:right-5 z-30 hidden"></div>
 
+  <!-- ==================== MOBILE QUICK DAILY LOG FAB (OPPOSITE OF +) ==================== -->
+  <button type="button" id="mobileDailyLogFab" onclick="openDailyLogAddModal()"
+    aria-label="Ghi nhanh nhật ký sinh hoạt" title="Ghi nhanh hoạt động trong ngày"
+    class="fixed bottom-[86px] left-4 z-30 lg:hidden w-11 h-11 rounded-xl bg-white/95 backdrop-blur-md text-blue-600 border border-slate-200/90 shadow-lg flex items-center justify-center active:scale-95 transition">
+    <i data-lucide="pie-chart" class="w-5 h-5"></i>
+  </button>
+
   <!-- ==================== CONTEXTUAL MOBILE FAB (+) ==================== -->
   <button type="button" id="mobileContextFab" onclick="handleMobileFabClick()" aria-label="Thêm nhanh"
     title="Thêm nhanh"
@@ -1488,6 +1521,11 @@
         </div>
       </div>
 
+      <!-- Persistent Storage & IndexedDB Health Box -->
+      <div id="storageHealthPanel" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 mb-4">
+        <div class="text-xs font-bold text-slate-700">Đang kiểm tra bộ nhớ ứng dụng...</div>
+      </div>
+
       <!-- Cross-Device Backup (JSON Export / Import) -->
       <div class="pt-4 border-t border-slate-200/80 space-y-3">
         <div class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
@@ -1496,12 +1534,6 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2.5">
-          <button type="button" onclick="exportBackupJson()"
-            class="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-xs font-bold flex items-center justify-center gap-1.5 transition">
-            <i data-lucide="download" class="w-4 h-4"></i>
-            <span>Xuất dữ liệu (.json)</span>
-          </button>
-
           <label
             class="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200/80 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
             <i data-lucide="upload" class="w-4 h-4"></i>
@@ -1509,6 +1541,12 @@
             <input type="file" id="importJsonInput" accept="application/json,.json" onchange="importBackupJson(event)"
               class="hidden" />
           </label>
+
+          <button type="button" onclick="exportBackupJson()"
+            class="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Xuất dữ liệu (.json)</span>
+          </button>
         </div>
 
         <button type="button" onclick="closeInstallModal(); openOnboardingModal();"
@@ -1867,6 +1905,129 @@
     </div>
   </div>
 
+  <!-- ==================== DAILY LOG ADD MODAL ==================== -->
+  <div id="dailyLogAddModal"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    <div
+      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="pie-chart" class="w-5 h-5 text-blue-600"></i>
+          <span id="dailyLogModalTitle">Ghi nhận hoạt động trong ngày</span>
+        </h3>
+        <button type="button" onclick="closeDailyLogAddModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="dailyLogPresetsWrap" class="mb-3.5">
+        <div class="text-[11px] font-bold text-slate-500 mb-1.5">Gợi ý nhanh 1 chạm</div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="applyDailyLogPreset('Học bài / Làm bài tập', 'study')"
+            class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition">📚 Học bài</button>
+          <button type="button" onclick="applyDailyLogPreset('Ngủ / Nghỉ trưa', 'health')"
+            class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition">😴 Ngủ trưa</button>
+          <button type="button" onclick="applyDailyLogPreset('Thể dục / Đi bộ', 'health')"
+            class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition">🏃 Thể dục</button>
+          <button type="button" onclick="applyDailyLogPreset('Ăn uống', 'life')"
+            class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold transition">🍚 Ăn uống</button>
+          <button type="button" onclick="applyDailyLogPreset('Di chuyển', 'other')"
+            class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition">🛵 Di chuyển</button>
+          <button type="button" onclick="applyDailyLogPreset('Giải trí / Lướt mạng', 'leisure')"
+            class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 text-[11px] font-bold transition">🎮 Giải trí</button>
+        </div>
+      </div>
+
+      <form id="dailyLogForm" onsubmit="addDailyLogEntry(event)" class="space-y-3.5">
+        <input type="hidden" id="dailyLogEditId" value="" />
+        <div>
+          <label for="dailyLogCatSelect" class="block text-xs font-semibold text-slate-700 mb-1">
+            Nhóm sinh hoạt
+          </label>
+          <select id="dailyLogCatSelect" onchange="syncDailyLogQuickPick()"
+            class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+            <option value="study">Học tập &amp; Công việc</option>
+            <option value="health">Ngủ &amp; Thể chất</option>
+            <option value="life">Ăn uống &amp; Sinh hoạt</option>
+            <option value="leisure">Giải trí &amp; Nghỉ ngơi</option>
+            <option value="other">Di chuyển &amp; Khác</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="dailyLogNameInput" class="block text-xs font-semibold text-slate-700 mb-1">
+            Tên hoạt động <span class="text-red-500">*</span>
+          </label>
+          <div class="flex flex-col sm:flex-row gap-1.5">
+            <input type="text" id="dailyLogNameInput" list="dailyLogNameDatalist" required autocomplete="off"
+              placeholder="Nhập tên hoạt động hoặc chọn hoạt động đã có..."
+              class="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-medium" />
+            <datalist id="dailyLogNameDatalist"></datalist>
+            <select id="dailyLogNameQuickPick" aria-label="Chọn nhanh hoạt động đã có"
+              onchange="applyQuickPickSelection('dailyLogNameInput', 'dailyLogNameQuickPick', this.value)"
+              title="Chọn nhanh từ các hoạt động đã có trong nhóm"
+              class="sm:w-44 min-h-[42px] px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700">
+              <option value="">▾ Đã có (0)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="dailyLogEditTimeRow" class="hidden grid grid-cols-2 gap-3">
+          <div>
+            <label for="dailyLogEditStartInput" class="block text-xs font-semibold text-slate-700 mb-1">
+              Giờ bắt đầu
+            </label>
+            <input type="time" id="dailyLogEditStartInput"
+              class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          </div>
+          <div>
+            <label for="dailyLogEditEndInput" class="block text-xs font-semibold text-slate-700 mb-1">
+              Giờ kết thúc <span class="text-slate-400 font-normal">(trống = đang chạy)</span>
+            </label>
+            <input type="time" id="dailyLogEditEndInput"
+              class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          </div>
+        </div>
+
+        <p id="dailyLogHintText" class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200/70 rounded-xl px-3 py-2 leading-relaxed">
+          Thời gian bắt đầu sẽ <strong>tự động tính ngay khi ấn Bắt đầu hoạt động</strong> và hoạt động trước đó sẽ tự kết thúc.
+        </p>
+
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" onclick="closeDailyLogAddModal()"
+            class="min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Hủy</button>
+          <button type="submit"
+            class="min-h-[42px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm flex items-center gap-1.5 transition">
+            <i data-lucide="play" id="dailyLogSubmitIcon" class="w-4 h-4"></i>
+            <span id="dailyLogSubmitLabel">Bắt đầu hoạt động</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== SCORE GUIDE MODAL (HÀNH ĐỘNG TĂNG ĐIỂM) ==================== -->
+  <div id="scoreGuideModal"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    <div
+      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[88vh] overflow-y-auto">
+      <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="help-circle" class="w-5 h-5 text-blue-600"></i>
+          <span id="scoreGuideTitle">Cách tăng điểm chỉ số</span>
+        </h3>
+        <button type="button" onclick="closeScoreGuideModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="scoreGuideBody"></div>
+    </div>
+  </div>
+
   <div id="quickModal"
     class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
     <div
@@ -1981,7 +2142,7 @@
 
   <!-- ==================== FLOATING DEEP WORK WIDGET (ULTRA-COMPACT DRAGGABLE) ==================== -->
   <div id="focusTimerWidget"
-    class="fixed bottom-20 left-3 lg:bottom-5 lg:left-[17rem] z-40 hidden w-[min(270px,calc(100vw-24px))] bg-slate-900/95 backdrop-blur-md text-white rounded-2xl shadow-2xl border border-slate-700/80 px-3.5 py-2.5 modal-sheet">
+    class="fixed bottom-20 left-[4.25rem] lg:bottom-5 lg:left-[17rem] z-40 hidden w-[min(220px,calc(100vw-148px))] sm:w-[270px] bg-slate-900/95 backdrop-blur-md text-white rounded-2xl shadow-2xl border border-slate-700/80 px-2.5 sm:px-3 py-2.5 modal-sheet">
     <div id="focusWidgetDragHandle" title="Kéo để di chuyển · Bấm biểu tượng phóng to để điều khiển đầy đủ"
       class="flex items-center justify-between gap-2.5 cursor-grab active:cursor-grabbing touch-none select-none">
       <div class="flex items-center gap-2 min-w-0 flex-1">
@@ -2242,7 +2403,8 @@
     <span id="toastMessage" class="truncate">Đã lưu!</span>
   </div>
 
-  <!-- ==================== THEME, GAMIFICATION, LIFE, WARMUP & PROFILE MODULES ==================== -->
+  <!-- ==================== PERSISTENT STORAGE, THEME, GAMIFICATION, LIFE, WARMUP & PROFILE MODULES ==================== -->
+  <script src="./js/storage-engine.js"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
   <script src="./js/life-modules.js"></script>
@@ -2579,6 +2741,7 @@
     function openInstallModal() {
       closeSidebar();
       updateInstallModalUI();
+      if (typeof refreshKanoStoragePanel === 'function') refreshKanoStoragePanel();
       const modal = document.getElementById('installAppModal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -2905,6 +3068,7 @@
         financeState: typeof financeState !== 'undefined' ? financeState : null,
         mindsetState: typeof mindsetState !== 'undefined' ? mindsetState : null,
         timetableState: typeof timetableState !== 'undefined' ? timetableState : null,
+        dailyLogs: typeof dailyLogEntries !== 'undefined' ? dailyLogEntries : [],
         userProfile: typeof userProfile !== 'undefined' ? userProfile : null,
         activeThemePack: typeof activeThemePack !== 'undefined' ? activeThemePack : 'default',
         themePrefs: typeof themePrefs !== 'undefined' ? themePrefs : {},
@@ -2953,6 +3117,10 @@
           if (Array.isArray(data.timetableState) && typeof timetableState !== 'undefined') {
             timetableState = data.timetableState;
             saveTimetable();
+          }
+          if (Array.isArray(data.dailyLogs) && typeof dailyLogEntries !== 'undefined') {
+            dailyLogEntries = data.dailyLogs;
+            if (typeof saveDailyLogs === 'function') saveDailyLogs();
           }
           if (data.userProfile && typeof userProfile !== 'undefined') {
             userProfile = { ...userProfile, ...data.userProfile };
@@ -3405,6 +3573,7 @@
       finance: 'Quản lý tài chính',
       mindset: 'Tư duy & Thói quen',
       timetable: 'Thời khóa biểu',
+      dailylog: 'Nhật ký sinh hoạt',
       guide: 'Cẩm nang Kano',
     };
 
@@ -3456,6 +3625,8 @@
         closeTimetableAddModal();
         closeFinanceAddModal();
         closeHabitAddModal();
+        if (typeof closeDailyLogAddModal === 'function') closeDailyLogAddModal();
+        if (typeof closeScoreGuideModal === 'function') closeScoreGuideModal();
         closeQuickModal();
         closeEditTaskModal();
         closeBudgetModal();
@@ -3514,6 +3685,8 @@
         }
       } else if (tabId === 'timetable') {
         if (typeof renderTimetableView === 'function') renderTimetableView();
+      } else if (tabId === 'dailylog') {
+        if (typeof renderDailyLogView === 'function') renderDailyLogView();
       } else if (tabId === 'health') {
         if (typeof renderHealthTab === 'function') renderHealthTab();
       } else if (tabId === 'finance') {
@@ -3533,12 +3706,21 @@
 
       window.scrollTo({ top: 0, behavior: 'instant' });
       lucide.createIcons();
+
+      if (typeof animateCountUpElements === 'function' && target) {
+        const splash = document.getElementById('appSplash');
+        const splashVisible = splash && !splash.classList.contains('hidden') && !splash.classList.contains('opacity-0');
+        setTimeout(() => {
+          animateCountUpElements(target, 620);
+        }, splashVisible ? 290 : 30);
+      }
     }
 
   </script>
   <script src="./js/tasks.js"></script>
   <script src="./js/floating-ui.js"></script>
   <script src="./js/study.js"></script>
+  <script src="./js/daily-log.js"></script>
   <script>
     // =========================================================================
     // 8. KANO INTERACTIVE CHART (SYNCED WITH STUDENT DATA)
@@ -3952,13 +4134,19 @@
     // =========================================================================
     // 11. INITIALIZATION
     // =========================================================================
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
+      if (window.kanoStorageReady) {
+        try {
+          await window.kanoStorageReady;
+        } catch (err) { }
+      }
       initTheme();
       initPWA();
       loadTasks();
       loadStudyLogs();
       loadWeeklyHistory();
       if (typeof loadLifeModules === 'function') loadLifeModules();
+      if (typeof loadDailyLogs === 'function') loadDailyLogs();
       if (typeof loadUserProfile === 'function') loadUserProfile();
       loadGamification();
       loadThemePackSettings();

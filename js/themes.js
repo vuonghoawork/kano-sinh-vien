@@ -37,6 +37,7 @@ const THEME_PACKS = {
         finance: 'Quản lý tài chính',
         mindset: 'Tư duy & Thói quen',
         timetable: 'Thời khóa biểu',
+        dailylog: 'Nhật ký sinh hoạt',
         guide: 'Cẩm nang Kano',
       },
     },
@@ -700,7 +701,7 @@ function getTabDisplayTitle(tabId) {
   if (themePrefs.roleplayLabels && pack.lexicon && pack.lexicon.tabs[tabId]) {
     return pack.lexicon.tabs[tabId];
   }
-  return THEME_PACKS.default.lexicon.tabs[tabId] || tabId;
+  return THEME_PACKS.default.lexicon.tabs[tabId] || (typeof TAB_TITLES !== 'undefined' && TAB_TITLES[tabId]) || tabId;
 }
 
 function isThemeUnlocked(themeId) {
@@ -783,7 +784,7 @@ function applyThemePack(themeId, silent = false) {
   }
 
   // Update Sidebar & Header Tab Labels (positions remain 100% fixed)
-  ['dashboard', 'study', 'health', 'finance', 'mindset', 'timetable', 'guide'].forEach((tid) => {
+  ['dashboard', 'study', 'health', 'finance', 'mindset', 'timetable', 'dailylog', 'guide'].forEach((tid) => {
     const navLabel = document.getElementById(`nav-label-${tid}`);
     if (navLabel) navLabel.textContent = getTabDisplayTitle(tid);
   });

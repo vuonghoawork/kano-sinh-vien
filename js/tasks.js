@@ -163,6 +163,24 @@ function renderDashboard() {
     legendEl.appendChild(card);
   });
 
+  // 6th shortcut card: Distinct utility button to jump to Cẩm nang Kano
+  const guideCard = document.createElement('button');
+  guideCard.type = 'button';
+  guideCard.onclick = () => switchTab('guide');
+  guideCard.title = 'Mở Cẩm nang Kano & biểu đồ phân tích';
+  guideCard.className = 'theme-accent-gradient text-white text-left p-2.5 rounded-xl shadow-sm hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] flex flex-col justify-between transition cursor-pointer';
+  guideCard.innerHTML = `
+    <div class="flex items-center justify-between gap-1 w-full">
+      <span class="text-[10px] font-bold uppercase tracking-wider text-white/80 truncate">Hướng dẫn</span>
+      <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 text-white/90 shrink-0"></i>
+    </div>
+    <div class="mt-1 flex items-center gap-1.5 w-full">
+      <i data-lucide="book-open" class="w-4 h-4 text-white shrink-0"></i>
+      <span class="text-xs font-extrabold text-white truncate">Cẩm nang Kano</span>
+    </div>
+  `;
+  legendEl.appendChild(guideCard);
+
   // Smart Alerts
   const alertsEl = document.getElementById('smartAlertsContainer');
   const alerts = [];
@@ -243,59 +261,72 @@ function renderDashboard() {
 const ONBOARDED_KEY = 'kano_sv_onboarded_v1';
 let selectedOnboardTheme = 'default';
 
+const LIFE_PULSE_META = {
+  time: { icon: 'clock', boxCls: 'bg-blue-50 text-blue-600', hoverCls: 'hover:border-blue-400', action: "openScoreGuideModal('time')" },
+  study: { icon: 'brain', boxCls: 'bg-indigo-50 text-indigo-600', hoverCls: 'hover:border-indigo-400', action: "switchTab('study')" },
+  health: { icon: 'heart-pulse', boxCls: 'bg-emerald-50 text-emerald-600', hoverCls: 'hover:border-emerald-400', action: "switchTab('health')" },
+  finance: { icon: 'wallet', boxCls: 'bg-amber-50 text-amber-600', hoverCls: 'hover:border-amber-400', action: "switchTab('finance')" },
+  discipline: { icon: 'award', boxCls: 'bg-sky-50 text-sky-600', hoverCls: 'hover:border-sky-400', action: "switchTab('mindset')" },
+  focus: { icon: 'zap', boxCls: 'bg-purple-50 text-purple-600', hoverCls: 'hover:border-purple-400', action: "openScoreGuideModal('focus')" },
+};
+
 function renderLifePulseStrip() {
   const el = document.getElementById('lifePulseStrip');
   if (!el) return;
 
-  const scores = typeof computeHexagonStats === 'function'
-    ? computeHexagonStats().byKey
-    : { study: 40, health: 55, finance: 60, discipline: 45 };
+  const stats =
+    typeof computeHexagonStats === 'function'
+      ? computeHexagonStats()
+      : {
+          overall: 0,
+          axes: [
+            { key: 'time', label: 'Thời gian', score: 0 },
+            { key: 'study', label: 'Tự học', score: 0 },
+            { key: 'health', label: 'Sức khỏe', score: 0 },
+            { key: 'finance', label: 'Tài chính', score: 0 },
+            { key: 'discipline', label: 'Kỷ luật', score: 0 },
+            { key: 'focus', label: 'Tập trung', score: 0 },
+          ],
+        };
 
-  el.innerHTML = `
-    <button type="button" onclick="switchTab('study')"
-      class="bg-white rounded-2xl border border-slate-200/80 p-3 text-left hover:border-indigo-400 transition flex items-center gap-2.5 shadow-xs">
-      <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-        <i data-lucide="brain" class="w-4 h-4"></i>
-      </div>
-      <div class="min-w-0">
-        <div class="text-[11px] font-semibold text-slate-500 truncate">Tự học</div>
-        <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${scores.study}/100 điểm</div>
-      </div>
-    </button>
+  const axisCardsHtml = stats.axes
+    .map((axis) => {
+      const m = LIFE_PULSE_META[axis.key] || LIFE_PULSE_META.time;
+      return `
+        <button type="button" onclick="${m.action}" title="${escapeHtml(axis.tip || axis.label)}"
+          class="bg-white rounded-2xl border border-slate-200/80 p-2.5 sm:p-3 text-left ${m.hoverCls} transition flex items-center gap-2 sm:gap-2.5 shadow-xs min-w-0">
+          <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl ${m.boxCls} flex items-center justify-center shrink-0">
+            <i data-lucide="${m.icon}" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-[10px] sm:text-[11px] font-semibold text-slate-500 truncate">${escapeHtml(axis.label)}</div>
+            <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate tabular-nums">${axis.score}<span class="text-[10px] font-semibold text-slate-400">/100</span></div>
+          </div>
+        </button>
+      `;
+    })
+    .join('');
 
-    <button type="button" onclick="switchTab('health')"
-      class="bg-white rounded-2xl border border-slate-200/80 p-3 text-left hover:border-emerald-400 transition flex items-center gap-2.5 shadow-xs">
-      <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-        <i data-lucide="heart-pulse" class="w-4 h-4"></i>
+  const hexShortcutHtml = `
+    <button type="button" onclick="openProfileModal()" title="Mở xem Sơ đồ Lục giác chi tiết (${stats.overall}/100 điểm)"
+      class="theme-accent-gradient col-span-3 xl:col-span-1 rounded-2xl p-2.5 sm:p-3 text-left text-white shadow-sm hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] transition flex items-center justify-between gap-2 min-w-0 cursor-pointer">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+          <i data-lucide="hexagon" class="w-4 h-4 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-white/80 truncate">Tổng hợp</div>
+          <div class="text-xs sm:text-sm font-extrabold text-white truncate">Sơ đồ lục giác</div>
+        </div>
       </div>
-      <div class="min-w-0">
-        <div class="text-[11px] font-semibold text-slate-500 truncate">Thể chất</div>
-        <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${scores.health}/100 điểm</div>
-      </div>
-    </button>
-
-    <button type="button" onclick="switchTab('finance')"
-      class="bg-white rounded-2xl border border-slate-200/80 p-3 text-left hover:border-amber-400 transition flex items-center gap-2.5 shadow-xs">
-      <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-        <i data-lucide="wallet" class="w-4 h-4"></i>
-      </div>
-      <div class="min-w-0">
-        <div class="text-[11px] font-semibold text-slate-500 truncate">Tài chính</div>
-        <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${scores.finance}/100 điểm</div>
-      </div>
-    </button>
-
-    <button type="button" onclick="switchTab('mindset')"
-      class="bg-white rounded-2xl border border-slate-200/80 p-3 text-left hover:border-blue-400 transition flex items-center gap-2.5 shadow-xs">
-      <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-        <i data-lucide="award" class="w-4 h-4"></i>
-      </div>
-      <div class="min-w-0">
-        <div class="text-[11px] font-semibold text-slate-500 truncate">Kỷ luật</div>
-        <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${scores.discipline}/100 điểm</div>
+      <div class="flex items-center gap-1 shrink-0">
+        <span class="xl:hidden px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-extrabold tabular-nums">${stats.overall}/100</span>
+        <i data-lucide="arrow-up-right" class="w-4 h-4 text-white/90"></i>
       </div>
     </button>
   `;
+
+  el.innerHTML = axisCardsHtml + hexShortcutHtml;
   lucide.createIcons();
 }
 
@@ -398,6 +429,8 @@ function handleMobileFabClick() {
     openFinanceAddModal();
   } else if (currentActiveTab === 'mindset') {
     openHabitAddModal();
+  } else if (currentActiveTab === 'dailylog') {
+    if (typeof openDailyLogAddModal === 'function') openDailyLogAddModal();
   } else {
     openQuickAddModal();
   }
@@ -411,6 +444,8 @@ function initModalBackdropDismiss() {
     ['timetableAddModal', closeTimetableAddModal],
     ['financeAddModal', closeFinanceAddModal],
     ['habitAddModal', closeHabitAddModal],
+    ['dailyLogAddModal', typeof closeDailyLogAddModal === 'function' ? closeDailyLogAddModal : null],
+    ['scoreGuideModal', typeof closeScoreGuideModal === 'function' ? closeScoreGuideModal : null],
     ['quickModal', closeQuickModal],
     ['confirmModal', closeConfirmModal],
     ['editTaskModal', closeEditTaskModal],
@@ -618,17 +653,24 @@ function cycleTimeOfDayPreview() {
   }
 }
 
+function formatTimeAmPm(dateObj = new Date()) {
+  const h24 = dateObj.getHours();
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+  const hh = String(h12).padStart(2, '0');
+  const mm = String(dateObj.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm} ${period}`;
+}
+
 function updateLiveClock() {
   const timeEl = document.getElementById('liveClockTime');
   const dateEl = document.getElementById('liveClockDate');
   if (!timeEl || !dateEl) return;
   const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
   const mo = String(now.getMonth() + 1).padStart(2, '0');
   const dayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
-  timeEl.textContent = `${hh}:${mm}`;
+  timeEl.textContent = formatTimeAmPm(now);
   dateEl.textContent = `${dayNames[now.getDay()]}, ${dd}/${mo}`;
   applyTimeOfDayVisuals(now);
 }
@@ -1700,4 +1742,105 @@ function confirmClearAll() {
       showToast('Đã xóa toàn bộ công việc');
     }
   );
+}
+
+// =========================================================================
+// SMOOTH COUNT-UP ANIMATION FOR KPI / METRIC NUMBERS ON ENTRY & TAB SWITCH
+// =========================================================================
+const COUNTUP_SELECTOR = [
+  '#statTotalHours',
+  '#statDoneCount',
+  '#statFocusRatio',
+  '#statOverdueCount',
+  '#studyStatsTotal',
+  '#studyStatsDue',
+  '#studyStatsMastered',
+  '#studyModuleScoreVal',
+  '#lifePulseStrip .font-extrabold',
+  '#budgetLegendGrid .font-extrabold',
+  '#budgetUsageBadge',
+  '[data-countup]',
+  '.text-lg.font-extrabold',
+  '.text-xl.font-extrabold',
+  '.text-2xl.font-extrabold',
+  '.text-3xl.font-extrabold',
+].join(',');
+
+function animateSingleTextNodeCountUp(el, textNode, duration = 620) {
+  const original = textNode.nodeValue || '';
+  // Match Vietnamese thousand-grouped ints (1.250.000), decimals (12.5), or plain ints (40)
+  const tokenRegex = /\d{1,3}(?:\.\d{3})+(?!\d)|\d+(?:\.\d+)?/g;
+  const matches = [...original.matchAll(tokenRegex)];
+  if (matches.length === 0) return;
+
+  const parts = [];
+  let lastIdx = 0;
+  let hasNonZero = false;
+
+  matches.forEach((m) => {
+    if (m.index > lastIdx) {
+      parts.push({ isNum: false, text: original.slice(lastIdx, m.index) });
+    }
+    const raw = m[0];
+    const isGroupedInt = /^\d{1,3}(?:\.\d{3})+$/.test(raw);
+    const decimals = !isGroupedInt && raw.includes('.') ? raw.split('.')[1].length : 0;
+    const targetVal = isGroupedInt ? parseInt(raw.replace(/\./g, ''), 10) : parseFloat(raw);
+    if (targetVal > 0) hasNonZero = true;
+    parts.push({ isNum: true, targetVal, isGroupedInt, decimals, raw });
+    lastIdx = m.index + raw.length;
+  });
+  if (lastIdx < original.length) {
+    parts.push({ isNum: false, text: original.slice(lastIdx) });
+  }
+  if (!hasNonZero) return;
+
+  if (el._countUpRaf) {
+    cancelAnimationFrame(el._countUpRaf);
+    el._countUpRaf = null;
+  }
+
+  const startTime = performance.now();
+  const formatPart = (p, ease) => {
+    if (!p.isNum) return p.text;
+    const cur = p.targetVal * ease;
+    if (p.isGroupedInt) return Math.round(cur).toLocaleString('vi-VN');
+    if (p.decimals > 0) return cur.toFixed(p.decimals);
+    return String(Math.round(cur));
+  };
+
+  // Start from 0 immediately
+  textNode.nodeValue = parts.map((p) => formatPart(p, 0)).join('');
+
+  const step = (now) => {
+    const progress = Math.min(1, (now - startTime) / duration);
+    const ease = 1 - Math.pow(1 - progress, 3);
+    if (progress >= 1) {
+      textNode.nodeValue = original;
+      el._countUpRaf = null;
+      return;
+    }
+    textNode.nodeValue = parts.map((p) => formatPart(p, ease)).join('');
+    el._countUpRaf = requestAnimationFrame(step);
+  };
+  el._countUpRaf = requestAnimationFrame(step);
+}
+
+function animateCountUpElements(rootEl, duration = 620) {
+  const scope = rootEl || document;
+  if (!scope || !scope.querySelectorAll) return;
+  const skipIds = new Set(['headerLiveClock', 'focusTimeDisplay', 'zenTimeDisplay']);
+  const nodes = scope.querySelectorAll(COUNTUP_SELECTOR);
+
+  nodes.forEach((el) => {
+    if (skipIds.has(el.id) || el.hasAttribute('data-live-timer') || el.closest('[data-live-timer]')) return;
+    if (el.offsetParent === null) return;
+    // Animate the first numeric text node (preserves child spans like "/100")
+    for (let i = 0; i < el.childNodes.length; i++) {
+      const child = el.childNodes[i];
+      if (child.nodeType === 3 && /\d/.test(child.nodeValue || '')) {
+        animateSingleTextNodeCountUp(el, child, duration);
+        break;
+      }
+    }
+  });
 }

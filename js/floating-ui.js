@@ -114,7 +114,7 @@ function getFloatingObstacleRects(el) {
   const rects = [];
   if (!el) return rects;
   const partnerId = el.id === 'focusTimerWidget' ? 'floatingHexHud' : 'focusTimerWidget';
-  [partnerId, 'mobileContextFab'].forEach((id) => {
+  [partnerId, 'mobileContextFab', 'mobileDailyLogFab'].forEach((id) => {
     const node = document.getElementById(id);
     if (!node || node.classList.contains('hidden')) return;
     const r = node.getBoundingClientRect();
@@ -135,45 +135,75 @@ function rectsOverlapWithGap(l1, t1, w1, h1, r2, gap = 12) {
 function resolveFloatingWidgetPos(el, left, top, snapToNearestEdge = true) {
   const bounds = getFloatingSafeBounds(el);
   const { minLeft, maxLeft, minTop, maxTop, w, h } = bounds;
-  let finalLeft = Math.min(Math.max(minLeft, left), maxLeft);
-  let finalTop = Math.min(Math.max(minTop, top), maxTop);
+  const dropLeft = Math.min(Math.max(minLeft, left), maxLeft);
+  const dropTop = Math.min(Math.max(minTop, top), maxTop);
+
+  let finalLeft = dropLeft;
+  let finalTop = dropTop;
 
   if (snapToNearestEdge) {
-    const distLeft = Math.abs(finalLeft - minLeft);
-    const distRight = Math.abs(maxLeft - finalLeft);
+    const distLeft = Math.abs(dropLeft - minLeft);
+    const distRight = Math.abs(maxLeft - dropLeft);
     finalLeft = distLeft <= distRight ? minLeft : maxLeft;
   }
 
-  // Mutual collision avoidance against partner widget AND mobile (+) FAB
+  // Directional nearest-slot collision avoidance (Down / Left / Right / Up)
   const obstacles = getFloatingObstacleRects(el);
   const gap = 12;
   const hitsAny = (l, t) => obstacles.some((r) => rectsOverlapWithGap(l, t, w, h, r, gap));
 
   if (obstacles.length > 0 && hitsAny(finalLeft, finalTop)) {
+    const hitObs = obstacles.find((r) => rectsOverlapWithGap(finalLeft, finalTop, w, h, r, gap)) || obstacles[0];
+    const dropCenterY = dropTop + h / 2;
+    const obsCenterY = hitObs.top + hitObs.height / 2;
+    const droppedBelow = dropCenterY >= obsCenterY;
+
     const oppLeft = finalLeft === minLeft ? maxLeft : minLeft;
     const candidates = [];
+
     obstacles.forEach((r) => {
-      candidates.push({ l: finalLeft, t: r.top - h - gap });
+      const bottomAlignedT = Math.min(maxTop, Math.max(minTop, r.bottom - h));
+      // 1. Adjacent horizontally (left or right of obstacle — e.g. right next to + FAB)
+      candidates.push({ l: r.left - w - gap, t: dropTop });
+      candidates.push({ l: r.left - w - gap, t: bottomAlignedT });
+      candidates.push({ l: r.right + gap, t: dropTop });
+      candidates.push({ l: r.right + gap, t: bottomAlignedT });
+      // 2. Directly below obstacle
       candidates.push({ l: finalLeft, t: r.bottom + gap });
-    });
-    candidates.push({ l: oppLeft, t: finalTop });
-    obstacles.forEach((r) => {
-      candidates.push({ l: oppLeft, t: r.top - h - gap });
+      candidates.push({ l: dropLeft, t: r.bottom + gap });
+      // 3. Directly above obstacle
+      candidates.push({ l: finalLeft, t: r.top - h - gap });
+      candidates.push({ l: dropLeft, t: r.top - h - gap });
+      // 4. Opposite edge
+      candidates.push({ l: oppLeft, t: dropTop });
+      candidates.push({ l: oppLeft, t: bottomAlignedT });
       candidates.push({ l: oppLeft, t: r.bottom + gap });
+      candidates.push({ l: oppLeft, t: r.top - h - gap });
     });
     candidates.push({ l: oppLeft, t: maxTop }, { l: oppLeft, t: minTop }, { l: finalLeft, t: minTop });
 
-    const best = candidates.find(
-      (c) =>
-        c.l >= minLeft &&
-        c.l <= maxLeft &&
-        c.t >= minTop &&
-        c.t <= maxTop &&
-        !hitsAny(c.l, c.t)
-    );
-    if (best) {
-      finalLeft = best.l;
-      finalTop = best.t;
+    const scoreCandidate = (c) => {
+      let score = Math.hypot(c.l - dropLeft, c.t - dropTop);
+      // Respect user's vertical intent: if dropped mostly below obstacle, strongly prefer below/beside over jumping up
+      if (droppedBelow && c.t + h <= hitObs.top) score += 90;
+      if (!droppedBelow && c.t >= hitObs.bottom) score += 90;
+      return score;
+    };
+
+    const valid = candidates
+      .filter(
+        (c) =>
+          c.l >= minLeft &&
+          c.l <= maxLeft &&
+          c.t >= minTop &&
+          c.t <= maxTop &&
+          !hitsAny(c.l, c.t)
+      )
+      .sort((a, b) => scoreCandidate(a) - scoreCandidate(b));
+
+    if (valid.length > 0) {
+      finalLeft = valid[0].l;
+      finalTop = valid[0].t;
     } else {
       finalLeft = oppLeft;
     }

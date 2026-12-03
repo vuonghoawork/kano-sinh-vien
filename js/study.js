@@ -39,6 +39,7 @@ function updatePreStudyProgress() {
       : `<i data-lucide="lock" class="w-3.5 h-3.5 shrink-0"></i><span>Tick chọn đủ ${total}/${total} mục trên để mở khóa 2 nút khởi động bên dưới (${checked}/${total}).</span>`;
     lucide.createIcons();
   }
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
 }
 
 function startPreStudyDeepWork(customTitle = 'Phiên tự học chủ động (Active Recall)') {
