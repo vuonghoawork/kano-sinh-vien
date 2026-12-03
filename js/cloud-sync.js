@@ -227,6 +227,17 @@
     activeDbListener = null;
   }
 
+  function extractPayloadFromRemoteRecord(val) {
+    if (!val || typeof val !== 'object') return null;
+    if (typeof val.payloadJson === 'string' && val.payloadJson.trim()) {
+      return JSON.parse(val.payloadJson);
+    }
+    if (val.payload && typeof val.payload === 'object') {
+      return val.payload;
+    }
+    return null;
+  }
+
   function attachRealtimeListener(uid) {
     if (!fbDb || !uid) return;
     detachRealtimeListener();
@@ -236,11 +247,18 @@
 
     activeDbListener = (snapshot) => {
       const val = snapshot && typeof snapshot.val === 'function' ? snapshot.val() : null;
-      if (!val || !val.payload) {
+      let remotePayload = null;
+      try {
+        remotePayload = extractPayloadFromRemoteRecord(val);
+      } catch (e) {
+        remotePayload = null;
+      }
+
+      if (!remotePayload) {
         if (isFirstSnapshot) {
           isFirstSnapshot = false;
           // First time ever on this account: seed cloud with current device data
-          pushToFirebaseCloud(true);
+          pushToFirebaseCloud(false);
         }
         return;
       }
@@ -258,7 +276,7 @@
       isApplyingRemoteSync = true;
       try {
         if (typeof applyFullBackupPayload === 'function') {
-          applyFullBackupPayload(val.payload);
+          applyFullBackupPayload(remotePayload);
         }
         saveCloudMeta({ lastSyncAt: new Date().toISOString(), lastSyncDir: 'pull' });
         renderFirebaseCloudPanel();
@@ -276,7 +294,7 @@
 
     activeDbRef.on('value', activeDbListener, (err) => {
       setCloudSyncStatus(
-        'Không đọc được Firebase Realtime DB (kiểm tra Security Rules cho users/$uid).',
+        'Không đọc được Firebase Realtime DB: ' + (err && err.message ? err.message : 'Kiểm tra Security Rules cho users/$uid.'),
         'error'
       );
     });
@@ -328,24 +346,30 @@
     if (!isSilent) setCloudSyncStatus('Đang đẩy dữ liệu lên Firebase Realtime DB...', 'info');
     try {
       const nowTs = Date.now();
+      const payloadJson = JSON.stringify(buildFullBackupPayload());
       const record = {
         updatedAt: nowTs,
         deviceId: getDeviceId(),
-        payload: buildFullBackupPayload(),
+        sizeBytes: payloadJson.length,
+        payloadJson,
       };
       lastAppliedRemoteTs = nowTs;
       await fbDb.ref(`users/${currentCloudUser.uid}/kano_backup`).set(record);
       saveCloudMeta({ lastSyncAt: new Date(nowTs).toISOString(), lastSyncDir: 'push' });
       renderFirebaseCloudPanel();
       if (!isSilent) {
-        setCloudSyncStatus('✓ Đã đẩy dữ liệu lên Cloud — các thiết bị khác sẽ tự nhận trong 1–2 giây!', 'success');
+        setCloudSyncStatus(
+          `✓ Đã đẩy dữ liệu lên Cloud (${Math.round((payloadJson.length / 1024) * 10) / 10} KB) — các thiết bị khác sẽ tự nhận trong 1–2 giây!`,
+          'success'
+        );
         if (typeof triggerHaptic === 'function') triggerHaptic(14);
         if (typeof showToast === 'function') showToast('☁️ Đã đồng bộ dữ liệu lên Cloud!');
       }
       return true;
     } catch (err) {
       const msg = err && err.message ? err.message : 'Lỗi đẩy dữ liệu lên Firebase.';
-      if (!isSilent) setCloudSyncStatus(msg, 'error');
+      console.error('[KanoCloud] Push failed:', err);
+      setCloudSyncStatus(`Lỗi đẩy dữ liệu: ${msg}`, 'error');
       return false;
     }
   }
@@ -359,14 +383,15 @@
     try {
       const snap = await fbDb.ref(`users/${currentCloudUser.uid}/kano_backup`).once('value');
       const val = snap && typeof snap.val === 'function' ? snap.val() : null;
-      if (!val || !val.payload) {
+      const remotePayload = extractPayloadFromRemoteRecord(val);
+      if (!remotePayload) {
         setCloudSyncStatus('Tài khoản này chưa có bản sao lưu trên Cloud — hãy bấm "Đẩy lên ngay".', 'info');
         return false;
       }
       isApplyingRemoteSync = true;
       lastAppliedRemoteTs = Number(val.updatedAt) || Date.now();
       if (typeof applyFullBackupPayload === 'function') {
-        applyFullBackupPayload(val.payload);
+        applyFullBackupPayload(remotePayload);
       }
       saveCloudMeta({ lastSyncAt: new Date().toISOString(), lastSyncDir: 'pull' });
       renderFirebaseCloudPanel();
