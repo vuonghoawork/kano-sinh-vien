@@ -209,13 +209,57 @@ function openStudyLogForTask(taskId) {
   }
 }
 
+function openEditStudyModal(logId) {
+  const log = studyLogs.find((l) => l.id === logId);
+  const modal = document.getElementById('studyAddModal');
+  if (!log || !modal) return;
+  populateStudySyncSelect();
+  const editEl = document.getElementById('studyEditId');
+  if (editEl) editEl.value = log.id;
+  const titleEl = document.getElementById('studyModalTitleText');
+  if (titleEl) titleEl.textContent = 'Chỉnh sửa lịch ôn tập';
+  const submitEl = document.getElementById('studyModalSubmitText');
+  if (submitEl) submitEl.textContent = 'Lưu thay đổi';
+
+  document.getElementById('studyTopicInput').value = log.topic || '';
+  document.getElementById('studyMethodSelect').value = log.method || 'Feynman';
+  document.getElementById('studySummaryInput').value = log.summary || '';
+  document.getElementById('studyGapInput').value = log.gap || '';
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  setTimeout(() => {
+    const inp = document.getElementById('studyTopicInput');
+    if (inp) inp.focus();
+  }, 60);
+  lucide.createIcons();
+}
+
 document.getElementById('studyLogForm').addEventListener('submit', (e) => {
   e.preventDefault();
+  const editId = document.getElementById('studyEditId')?.value.trim() || '';
   const topic = document.getElementById('studyTopicInput').value.trim();
   const method = document.getElementById('studyMethodSelect').value;
   const summary = document.getElementById('studySummaryInput').value.trim();
   const gap = document.getElementById('studyGapInput').value.trim();
   if (!topic || !summary) return;
+
+  if (editId) {
+    const existing = studyLogs.find((l) => l.id === editId);
+    if (existing) {
+      existing.topic = topic;
+      existing.method = method;
+      existing.summary = summary;
+      existing.gap = gap;
+    }
+    saveStudyLogs();
+    e.target.reset();
+    if (document.getElementById('studyEditId')) document.getElementById('studyEditId').value = '';
+    closeStudyAddModal();
+    renderStudyTab();
+    showToast(`Đã cập nhật lịch ôn tập "${topic}"!`);
+    return;
+  }
 
   studyLogs.unshift({
     id: 's_' + Date.now(),
@@ -367,10 +411,16 @@ function renderStudyLogs() {
               </div>
               <h4 class="text-sm font-bold text-slate-900 break-words">${escapeHtml(log.topic)}</h4>
             </div>
-            <button type="button" onclick="deleteStudyLog('${log.id}')" title="Xóa"
-              class="hover-reveal-inline p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0 transition">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-            </button>
+            <div class="flex items-center gap-0.5 shrink-0">
+              <button type="button" onclick="openEditStudyModal('${log.id}')" title="Chỉnh sửa nội dung ôn tập"
+                class="hover-reveal-inline p-2 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+              <button type="button" onclick="deleteStudyLog('${log.id}')" title="Xóa"
+                class="hover-reveal-inline p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
           </div>
 
           <div class="mt-2.5 text-xs text-slate-700">

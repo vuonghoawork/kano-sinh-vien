@@ -2517,13 +2517,58 @@ function renderHealthTab() {
 // ============================================================================
 // MODULE 4: QUẢN LÝ TÀI CHÍNH (Nguồn lực & Đầu tư học tập theo 50-20-20-10)
 // ============================================================================
+function openEditFinanceModal(id) {
+  const tx = financeState.transactions.find((t) => t.id === id);
+  const modal = document.getElementById('financeAddModal');
+  if (!tx || !modal) return;
+  const editEl = document.getElementById('finEditId');
+  if (editEl) editEl.value = tx.id;
+  const titleEl = document.getElementById('finModalTitleText');
+  if (titleEl) titleEl.textContent = 'Chỉnh sửa giao dịch';
+  const submitEl = document.getElementById('finModalSubmitText');
+  if (submitEl) submitEl.textContent = 'Lưu thay đổi';
+
+  document.getElementById('finTypeSelect').value = tx.type || 'expense';
+  document.getElementById('finAmountInput').value = tx.amount || '';
+  document.getElementById('finTitleInput').value = tx.title || '';
+  document.getElementById('finCategorySelect').value = tx.category || 'essential';
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  setTimeout(() => {
+    const inp = document.getElementById('finTitleInput');
+    if (inp) inp.focus();
+  }, 60);
+  lucide.createIcons();
+}
+
 function addFinanceTransaction(e) {
   e.preventDefault();
+  const editId = document.getElementById('finEditId')?.value.trim() || '';
   const type = document.getElementById('finTypeSelect').value;
   const title = document.getElementById('finTitleInput').value.trim();
   const amount = parseInt(document.getElementById('finAmountInput').value, 10) || 0;
   const category = document.getElementById('finCategorySelect').value;
   if (!title || amount <= 0) return;
+
+  if (editId) {
+    const existing = financeState.transactions.find((t) => t.id === editId);
+    if (existing) {
+      existing.type = type;
+      existing.title = title;
+      existing.amount = amount;
+      existing.category = category;
+    }
+    saveFinance();
+    e.target.reset();
+    if (document.getElementById('finEditId')) document.getElementById('finEditId').value = '';
+    if (typeof closeFinanceAddModal === 'function') closeFinanceAddModal();
+    renderFinanceTab();
+    if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+    if (typeof triggerHaptic === 'function') triggerHaptic(10);
+    showToast(`Đã cập nhật giao dịch "${title}" (${formatVnd(amount)})`);
+    return;
+  }
 
   financeState.transactions.unshift({
     id: 'f_' + Date.now(),
@@ -2629,10 +2674,14 @@ function renderFinanceTab() {
                   </div>
                   <p class="text-xs sm:text-sm font-bold text-slate-800 truncate mt-1">${escapeHtml(tx.title)}</p>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                  <span class="text-xs sm:text-sm font-extrabold ${isInc ? 'text-emerald-600' : 'text-rose-600'}">
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span class="text-xs sm:text-sm font-extrabold ${isInc ? 'text-emerald-600' : 'text-rose-600'} mr-0.5">
                     ${isInc ? '+' : '-'}${formatVnd(tx.amount)}
                   </span>
+                  <button type="button" onclick="openEditFinanceModal('${tx.id}')" title="Chỉnh sửa giao dịch"
+                    class="hover-reveal-inline p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
                   <button type="button" onclick="deleteFinanceTransaction('${tx.id}')" title="Xóa"
                     class="hover-reveal-inline p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
@@ -2745,19 +2794,63 @@ function toggleHabitToday(habitId) {
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
 }
 
+function openEditHabitModal(habitId) {
+  const habit = mindsetState.habits.find((h) => h.id === habitId);
+  const modal = document.getElementById('habitAddModal');
+  if (!habit || !modal) return;
+  const editEl = document.getElementById('habitEditId');
+  if (editEl) editEl.value = habit.id;
+  const titleEl = document.getElementById('habitModalTitleText');
+  if (titleEl) titleEl.textContent = 'Chỉnh sửa thói quen';
+  const submitEl = document.getElementById('habitModalSubmitText');
+  if (submitEl) submitEl.textContent = 'Lưu thay đổi';
+
+  const input = document.getElementById('newHabitInput');
+  if (input) input.value = habit.title || '';
+  const prinInput = document.getElementById('newHabitPrincipleInput');
+  if (prinInput) prinInput.value = habit.principle || '';
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  setTimeout(() => {
+    if (input) input.focus();
+  }, 60);
+  lucide.createIcons();
+}
+
 function addNewHabit(e) {
   e.preventDefault();
+  const editId = document.getElementById('habitEditId')?.value.trim() || '';
   const input = document.getElementById('newHabitInput');
+  const prinInput = document.getElementById('newHabitPrincipleInput');
   const title = input.value.trim();
+  const principle = (prinInput ? prinInput.value.trim() : '') || 'Thói quen mới';
   if (!title) return;
+
+  if (editId) {
+    const existing = mindsetState.habits.find((h) => h.id === editId);
+    if (existing) {
+      existing.title = title;
+      existing.principle = principle;
+    }
+    saveMindset();
+    e.target.reset();
+    if (document.getElementById('habitEditId')) document.getElementById('habitEditId').value = '';
+    if (typeof closeHabitAddModal === 'function') closeHabitAddModal();
+    renderMindsetModule();
+    showToast(`Đã cập nhật thói quen "${title}"!`);
+    return;
+  }
+
   mindsetState.habits.unshift({
     id: 'h_' + Date.now(),
     title,
-    principle: 'Thói quen mới',
+    principle,
     dates: [],
   });
   saveMindset();
   input.value = '';
+  if (prinInput) prinInput.value = '';
   if (typeof closeHabitAddModal === 'function') closeHabitAddModal();
   renderMindsetModule();
   showToast('Đã thêm thói quen kỷ luật mới!');
@@ -2770,11 +2863,61 @@ function deleteHabit(habitId) {
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
 }
 
+function openEditDailyReflection(reflId) {
+  const r = mindsetState.reflections.find((item) => item.id === reflId);
+  if (!r) return;
+  const editEl = document.getElementById('reflectEditId');
+  const winEl = document.getElementById('reflectWinInput');
+  const impEl = document.getElementById('reflectImproveInput');
+  const btnEl = document.getElementById('reflectSubmitBtn');
+  const cancelEl = document.getElementById('reflectCancelEditBtn');
+  if (editEl) editEl.value = r.id;
+  if (winEl) winEl.value = r.win || '';
+  if (impEl) impEl.value = r.improve || '';
+  if (btnEl) btnEl.textContent = 'Lưu chỉnh sửa phản tư';
+  if (cancelEl) cancelEl.classList.remove('hidden');
+  if (winEl) winEl.focus();
+}
+
+function cancelEditDailyReflection() {
+  const editEl = document.getElementById('reflectEditId');
+  const winEl = document.getElementById('reflectWinInput');
+  const impEl = document.getElementById('reflectImproveInput');
+  const btnEl = document.getElementById('reflectSubmitBtn');
+  const cancelEl = document.getElementById('reflectCancelEditBtn');
+  if (editEl) editEl.value = '';
+  if (winEl) winEl.value = '';
+  if (impEl) impEl.value = '';
+  if (btnEl) btnEl.textContent = 'Lưu phản tư (+10 điểm)';
+  if (cancelEl) cancelEl.classList.add('hidden');
+}
+
+function deleteDailyReflection(reflId) {
+  mindsetState.reflections = mindsetState.reflections.filter((item) => item.id !== reflId);
+  saveMindset();
+  renderMindsetModule();
+  showToast('Đã xóa dòng phản tư');
+}
+
 function saveDailyReflection(e) {
   e.preventDefault();
+  const editId = document.getElementById('reflectEditId')?.value.trim() || '';
   const win = document.getElementById('reflectWinInput').value.trim();
   const improve = document.getElementById('reflectImproveInput').value.trim();
   if (!win && !improve) return;
+
+  if (editId) {
+    const existing = mindsetState.reflections.find((item) => item.id === editId);
+    if (existing) {
+      existing.win = win;
+      existing.improve = improve;
+    }
+    saveMindset();
+    e.target.reset();
+    renderMindsetModule();
+    showToast('Đã cập nhật nhật ký phản tư!');
+    return;
+  }
 
   mindsetState.reflections.unshift({
     id: 'r_' + Date.now(),
@@ -2813,10 +2956,16 @@ function renderMindsetModule() {
               <div class="text-[11px] text-slate-500">${escapeHtml(h.principle)} · Đã giữ ${count} ngày</div>
             </div>
           </label>
-          <button type="button" onclick="deleteHabit('${h.id}')" title="Xóa"
-            class="hover-reveal-inline p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0">
-            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-          </button>
+          <div class="flex items-center gap-0.5 shrink-0">
+            <button type="button" onclick="openEditHabitModal('${h.id}')" title="Chỉnh sửa thói quen"
+              class="hover-reveal-inline p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" onclick="deleteHabit('${h.id}')" title="Xóa"
+              class="hover-reveal-inline p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
         </div>
       `;
     })
@@ -2826,11 +2975,23 @@ function renderMindsetModule() {
     mindsetState.reflections.length === 0
       ? `<p class="text-xs text-slate-400 text-center py-3">Chưa có dòng phản tư nào.</p>`
       : mindsetState.reflections
-          .slice(0, 4)
+          .slice(0, 6)
           .map(
             (r) => `
-            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs space-y-1">
-              <div class="font-bold text-blue-600">${formatShortDate(r.date)}</div>
+            <div class="hover-card p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-bold text-blue-600">${formatShortDate(r.date)}</div>
+                <div class="flex items-center gap-0.5 shrink-0">
+                  <button type="button" onclick="openEditDailyReflection('${r.id}')" title="Chỉnh sửa phản tư"
+                    class="hover-reveal-inline p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
+                    <i data-lucide="pencil" class="w-3 h-3"></i>
+                  </button>
+                  <button type="button" onclick="deleteDailyReflection('${r.id}')" title="Xóa phản tư"
+                    class="hover-reveal-inline p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                    <i data-lucide="trash-2" class="w-3 h-3"></i>
+                  </button>
+                </div>
+              </div>
               ${r.win ? `<p class="text-slate-700"><strong>Điểm sáng:</strong> ${escapeHtml(r.win)}</p>` : ''}
               ${r.improve ? `<p class="text-slate-600"><strong>Cải thiện:</strong> ${escapeHtml(r.improve)}</p>` : ''}
             </div>
@@ -2875,13 +3036,20 @@ function renderMindsetModule() {
           Phản tư 2 phút cuối ngày
         </h3>
         <form onsubmit="saveDailyReflection(event)" class="space-y-2.5 shrink-0">
+          <input type="hidden" id="reflectEditId" value="" />
           <input type="text" id="reflectWinInput" placeholder="1 việc làm tốt nhất hôm nay..."
             class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
           <input type="text" id="reflectImproveInput" placeholder="1 điều nhỏ cần cải thiện ngày mai..."
             class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
-          <button type="submit" class="w-full min-h-[40px] py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">
-            Lưu phản tư (+10 điểm)
-          </button>
+          <div class="flex items-center gap-2">
+            <button type="submit" id="reflectSubmitBtn" class="flex-1 min-h-[40px] py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
+              Lưu phản tư (+10 điểm)
+            </button>
+            <button type="button" id="reflectCancelEditBtn" onclick="cancelEditDailyReflection()"
+              class="hidden min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">
+              Hủy
+            </button>
+          </div>
         </form>
         <div class="study-scroll vp-scroll-fill space-y-2 pt-1">${reflHtml}</div>
       </div>

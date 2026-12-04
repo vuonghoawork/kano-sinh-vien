@@ -1498,6 +1498,41 @@ html[data-theme].dark .kanban-col.kanban-highlight-pulse {
   }
 }
 
+/* Sticky Header for ALL Scrollable Popup Modals (Title + Close X stay pinned & inherit active theme) */
+.modal-sheet[class*="overflow-y-auto"] > .flex.items-center.justify-between:first-child,
+.modal-sheet[class*="overflow-y-auto"] > .w-10 + .flex.items-center.justify-between {
+  position: sticky;
+  top: -1.25rem;
+  z-index: 25;
+  margin-left: -1.25rem;
+  margin-right: -1.25rem;
+  padding: 0.9rem 1.25rem 0.75rem 1.25rem;
+  background-color: inherit;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.modal-sheet[class*="overflow-y-auto"] > .flex.items-center.justify-between:first-child {
+  margin-top: -1.25rem;
+  border-top-left-radius: 1.5rem;
+  border-top-right-radius: 1.5rem;
+}
+.modal-sheet[class*="overflow-y-auto"] > .w-10 + .flex.items-center.justify-between {
+  margin-top: -0.35rem;
+}
+@media (min-width: 640px) {
+  .modal-sheet[class*="overflow-y-auto"] > .flex.items-center.justify-between:first-child,
+  .modal-sheet[class*="overflow-y-auto"] > .w-10 + .flex.items-center.justify-between {
+    top: -1.5rem;
+    margin-left: -1.5rem;
+    margin-right: -1.5rem;
+    margin-top: -1.5rem;
+    padding: 1.1rem 1.5rem 0.85rem 1.5rem;
+    border-top-left-radius: 1rem;
+    border-top-right-radius: 1rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -335,6 +335,15 @@ function renderLifePulseStrip() {
 function openStudyAddModal(prefillTopic = '') {
   const modal = document.getElementById('studyAddModal');
   if (!modal) return;
+  const form = document.getElementById('studyLogForm');
+  if (form) form.reset();
+  const editEl = document.getElementById('studyEditId');
+  if (editEl) editEl.value = '';
+  const titleEl = document.getElementById('studyModalTitleText');
+  if (titleEl) titleEl.textContent = 'Ghi chép Feynman & Active Recall';
+  const submitEl = document.getElementById('studyModalSubmitText');
+  if (submitEl) submitEl.textContent = 'Lưu & Tạo lịch ôn';
+
   populateStudySyncSelect();
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -379,6 +388,15 @@ function closeTimetableAddModal() {
 function openFinanceAddModal() {
   const modal = document.getElementById('financeAddModal');
   if (!modal) return;
+  const form = document.getElementById('financeTransactionForm');
+  if (form) form.reset();
+  const editEl = document.getElementById('finEditId');
+  if (editEl) editEl.value = '';
+  const titleEl = document.getElementById('finModalTitleText');
+  if (titleEl) titleEl.textContent = 'Ghi nhận Thu / Chi nhanh';
+  const submitEl = document.getElementById('finModalSubmitText');
+  if (submitEl) submitEl.textContent = 'Lưu giao dịch';
+
   modal.classList.remove('hidden');
   modal.classList.add('flex');
   setTimeout(() => {
@@ -398,6 +416,15 @@ function closeFinanceAddModal() {
 function openHabitAddModal() {
   const modal = document.getElementById('habitAddModal');
   if (!modal) return;
+  const form = document.getElementById('habitForm');
+  if (form) form.reset();
+  const editEl = document.getElementById('habitEditId');
+  if (editEl) editEl.value = '';
+  const titleEl = document.getElementById('habitModalTitleText');
+  if (titleEl) titleEl.textContent = 'Thêm thói quen kỷ luật mới';
+  const submitEl = document.getElementById('habitModalSubmitText');
+  if (submitEl) submitEl.textContent = '+ Thêm thói quen';
+
   modal.classList.remove('hidden');
   modal.classList.add('flex');
   setTimeout(() => {
