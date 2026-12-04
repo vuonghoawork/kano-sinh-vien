@@ -365,10 +365,10 @@ function closeStudyAddModal() {
   modal.classList.remove('flex');
 }
 
-function openTimetableAddModal() {
+function openTimetableAddModal(prefillDay = null) {
   const modal = document.getElementById('timetableAddModal');
   if (!modal) return;
-  if (typeof renderTimetableAddFormInModal === 'function') renderTimetableAddFormInModal();
+  if (typeof renderTimetableAddFormInModal === 'function') renderTimetableAddFormInModal(null, prefillDay);
   modal.classList.remove('hidden');
   modal.classList.add('flex');
   setTimeout(() => {
@@ -765,40 +765,121 @@ function formatTaskElapsed(totalSec) {
   return parts.join(' ');
 }
 
+const taskTimerAlertSent = {}; // { [taskId]: { near: boolean, over: boolean } }
+
+function getTaskTimerThresholdState(task, elapsedSec) {
+  const estSec = Math.max(0, (Number(task && task.hours) || 0) * 3600);
+  if (estSec <= 0) return { state: 'normal', estSec: 0, pct: 0, remainSec: 0, overSec: 0 };
+  const pct = Math.round((elapsedSec / estSec) * 100);
+  const remainSec = Math.max(0, estSec - elapsedSec);
+  const overSec = Math.max(0, elapsedSec - estSec);
+  if (elapsedSec >= estSec) return { state: 'over', estSec, pct, remainSec: 0, overSec };
+  if (elapsedSec >= estSec * 0.8 || (estSec >= 1200 && remainSec <= 600)) {
+    return { state: 'near', estSec, pct, remainSec, overSec: 0 };
+  }
+  return { state: 'normal', estSec, pct, remainSec, overSec: 0 };
+}
+
 function tickActiveTaskTimers() {
+  if (typeof tasks === 'undefined' || !Array.isArray(tasks)) return;
+
+  // 1. Check all running tasks for 80% (near limit) & 100% (overtime) alerts — works even on other tabs!
+  tasks.forEach((task) => {
+    if (!task || !task.inProgress || task.completed) return;
+    const elapsed = getTaskElapsedSec(task);
+    const info = getTaskTimerThresholdState(task, elapsed);
+    if (!taskTimerAlertSent[task.id]) {
+      taskTimerAlertSent[task.id] = { near: false, over: false };
+    }
+    const flags = taskTimerAlertSent[task.id];
+
+    if (info.state === 'over' && !flags.over) {
+      flags.over = true;
+      flags.near = true;
+      const msg = `"${task.title}" đã vượt thời gian dự kiến (${task.hours}h)! Hãy chốt hoàn thành hoặc điều chỉnh thêm giờ.`;
+      if (typeof dispatchSmartReminder === 'function') {
+        dispatchSmartReminder('🔥 Vượt quá thời gian dự kiến', msg, 'dashboard');
+      } else if (typeof showToast === 'function') {
+        showToast(`🔥 ${msg}`);
+      }
+    } else if (info.state === 'near' && !flags.near) {
+      flags.near = true;
+      const msg = `"${task.title}" đã dùng ${info.pct}% quỹ giờ (${task.hours}h) — còn khoảng ${formatTaskElapsed(info.remainSec)}.`;
+      if (typeof dispatchSmartReminder === 'function') {
+        dispatchSmartReminder('⏰ Sắp hết thời gian dự kiến', msg, 'dashboard');
+      } else if (typeof showToast === 'function') {
+        showToast(`⏰ ${msg}`);
+      }
+    }
+  });
+
+  // 2. Update visible timer badges & switch badge color/label live
   const nodes = document.querySelectorAll('[data-task-timer]');
   if (!nodes.length) return;
   nodes.forEach((el) => {
     const tid = el.getAttribute('data-task-timer');
     const task = tasks.find((x) => x.id === tid);
-    if (task && task.inProgress && !task.completed) {
-      el.textContent = formatTaskElapsed(getTaskElapsedSec(task));
+    if (!task || !task.inProgress || task.completed) return;
+    const elapsed = getTaskElapsedSec(task);
+    const info = getTaskTimerThresholdState(task, elapsed);
+    el.textContent = info.state === 'over'
+      ? `${formatTaskElapsed(elapsed)} (+${formatTaskElapsed(info.overSec)})`
+      : formatTaskElapsed(elapsed);
+
+    const badge = el.closest('[data-task-timer-badge]');
+    const labelEl = badge ? badge.querySelector('[data-task-timer-label]') : null;
+    if (badge && badge.dataset.timerState !== info.state) {
+      badge.dataset.timerState = info.state;
+      badge.classList.remove('bg-blue-600', 'bg-amber-500', 'bg-rose-600');
+      if (info.state === 'over') {
+        badge.classList.add('bg-rose-600');
+        if (labelEl) labelEl.textContent = 'Quá giờ';
+      } else if (info.state === 'near') {
+        badge.classList.add('bg-amber-500');
+        if (labelEl) labelEl.textContent = 'Sắp hết giờ';
+      } else {
+        badge.classList.add('bg-blue-600');
+        if (labelEl) labelEl.textContent = 'Đang thực hiện';
+      }
     }
   });
 }
 
 function renderInProgressBadge(t) {
   const elapsed = getTaskElapsedSec(t);
+  const info = getTaskTimerThresholdState(t, elapsed);
   if (t.inProgress && !t.completed) {
+    const bgCls = info.state === 'over' ? 'bg-rose-600' : info.state === 'near' ? 'bg-amber-500' : 'bg-blue-600';
+    const statusLbl = info.state === 'over' ? 'Quá giờ' : info.state === 'near' ? 'Sắp hết giờ' : 'Đang thực hiện';
+    const timeText =
+      info.state === 'over'
+        ? `${formatTaskElapsed(elapsed)} (+${formatTaskElapsed(info.overSec)})`
+        : formatTaskElapsed(elapsed);
     return `
-      <button type="button" onclick="event.stopPropagation(); toggleTaskInProgress('${t.id}')" onmousedown="event.stopPropagation()"
-        title="Đang thực hiện — Bấm để tạm dừng đếm giờ"
-        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white shadow-xs transition hover:opacity-90">
+      <button type="button" data-task-timer-badge="${t.id}" data-timer-state="${info.state}"
+        onclick="event.stopPropagation(); toggleTaskInProgress('${t.id}')" onmousedown="event.stopPropagation()"
+        title="${statusLbl} (${info.pct}% so với dự kiến ${t.hours || 0}h) — Bấm để tạm dừng đếm giờ"
+        class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-extrabold ${bgCls} text-white shadow-xs transition hover:opacity-90">
         <span class="relative flex h-2 w-2">
           <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
           <span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
         </span>
-        <span>Đang thực hiện</span>
+        <span data-task-timer-label>${statusLbl}</span>
         <span class="opacity-60">·</span>
-        <span data-task-timer="${t.id}" class="font-mono tabular-nums">${formatTaskElapsed(elapsed)}</span>
+        <span data-task-timer="${t.id}" class="font-mono tabular-nums">${timeText}</span>
       </button>
     `;
   }
   if (elapsed > 0) {
+    const isOver = info.state === 'over';
     return `
-      <span title="Thời gian đã thực hiện"
-        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70 font-mono tabular-nums">
-        ⏱ ${formatTaskElapsed(elapsed)}
+      <span title="${isOver ? `Đã vượt thời gian dự kiến ${t.hours}h` : 'Thời gian đã thực hiện'}"
+        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+          isOver
+            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+            : 'bg-indigo-50 text-indigo-700 border border-indigo-200/70'
+        } font-mono tabular-nums">
+        ${isOver ? '🔥' : '⏱'} ${formatTaskElapsed(elapsed)}${isOver ? ` (+${formatTaskElapsed(info.overSec)})` : ''}
       </span>
     `;
   }
@@ -1435,11 +1516,14 @@ function deleteTask(taskId) {
   const idx = tasks.findIndex((t) => t.id === taskId);
   if (idx < 0) return;
   const removed = tasks[idx];
+  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(taskId);
   tasks = tasks.filter((t) => t.id !== taskId);
   saveTasks();
   renderDashboard();
   if (typeof pushUndoAction === 'function') {
     pushUndoAction(`Đã xóa "${removed.title || 'công việc'}"`, () => {
+      if (typeof clearSyncDeletion === 'function') clearSyncDeletion(taskId);
+      removed.updatedAt = Date.now();
       tasks.splice(Math.min(idx, tasks.length), 0, removed);
       saveTasks();
       renderDashboard();

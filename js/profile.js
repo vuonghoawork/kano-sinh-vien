@@ -169,6 +169,18 @@ function renderFloatingHexHud() {
   });
   const dataPoints = dataCoords.map((d) => d.pt.join(',')).join(' ');
 
+  // Optional Self-Assessment Baseline Polygon (Khung tự đánh giá — dashed amber)
+  let baselinePolygonHtml = '';
+  if (typeof userProfile !== 'undefined' && userProfile && userProfile.baselineScores) {
+    const basePoints = axes
+      .map((a, i) => {
+        const bVal = Number(userProfile.baselineScores[a.key]) || 60;
+        return getPt(i, Math.max(0, Math.min(1, bVal / 100))).join(',');
+      })
+      .join(' ');
+    baselinePolygonHtml = `<polygon points="${basePoints}" fill="#f59e0b" fill-opacity="0.09" stroke="#f59e0b" stroke-opacity="0.85" stroke-width="1.35" stroke-dasharray="3 2.2" stroke-linejoin="round" />`;
+  }
+
   const spokes = Array.from({ length: 6 }, (_, i) => {
     const [x, y] = getPt(i, 1);
     return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="currentColor" stroke-opacity="0.18" stroke-width="1" />`;
@@ -211,11 +223,10 @@ function renderFloatingHexHud() {
         <polygon points="${ringPoints(0.66)}" fill="none" stroke="currentColor" stroke-opacity="0.14" stroke-width="0.9" />
         <polygon points="${ringPoints(0.33)}" fill="none" stroke="currentColor" stroke-opacity="0.11" stroke-width="0.8" />
         ${spokes}
+        ${baselinePolygonHtml}
         ${hasAnyScore ? `<polygon points="${dataPoints}" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="1.8" stroke-linejoin="round" />` : ''}
         ${activeSpikesAndDots}
         ${labelNodes}
-        <circle cx="${cx}" cy="${cy}" r="11" fill="${centerFill}" fill-opacity="0.92" stroke="${accent}" stroke-opacity="0.28" stroke-width="1" />
-        <text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="800" fill="${accent}">${overall}</text>
       </svg>
     </div>
   `;
@@ -714,6 +725,7 @@ function submitAssessmentForm(e) {
   saveUserProfile();
   profileModalMode = 'view';
   renderProfileModal();
+  renderFloatingHexHud();
   if (typeof triggerHaptic === 'function') triggerHaptic(15);
   if (typeof showToast === 'function') showToast('Đã lưu khung năng lực tự đánh giá (Lớp nét đứt)!');
 }

@@ -345,6 +345,7 @@ function pushStudyToKanban(logId) {
 }
 
 function deleteStudyLog(logId) {
+  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(logId);
   studyLogs = studyLogs.filter((l) => l.id !== logId);
   saveStudyLogs();
   renderStudyTab();

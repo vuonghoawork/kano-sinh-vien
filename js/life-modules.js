@@ -963,7 +963,7 @@ function syncQuickPickCombo(datalistId, selectId, items = [], labelPrefix = 'Đ�
   }
 }
 
-function renderTimetableAddFormInModal(editItem = null) {
+function renderTimetableAddFormInModal(editItem = null, prefillDay = null) {
   const body = document.getElementById('timetableAddModalBody');
   if (!body) return;
 
@@ -973,9 +973,12 @@ function renderTimetableAddFormInModal(editItem = null) {
 
   const todayNum = getTodayVnDayNum();
   const tomorrowNum = getTomorrowVnDayNum();
+  const explicitDay = Number(prefillDay);
   const preDay = isEdit
     ? Number(editItem.day) || todayNum
-    : selectedTimetableDay === -2
+    : explicitDay >= 2 && explicitDay <= 8
+      ? explicitDay
+      : selectedTimetableDay === -2
       ? tomorrowNum
       : selectedTimetableDay >= 2 && selectedTimetableDay <= 8
       ? selectedTimetableDay
@@ -1180,7 +1183,14 @@ function renderTimetableView() {
 
       const cards =
         items.length === 0
-          ? `<div class="py-5 text-center rounded-xl border border-dashed border-slate-300/80 text-xs text-slate-400">Trống lịch — thích hợp để tự học</div>`
+          ? `<div class="py-4 px-3 text-center rounded-xl border border-dashed border-slate-300/80 bg-slate-50/60 space-y-2">
+              <div class="text-xs text-slate-400">Trống lịch — thích hợp để tự học</div>
+              <button type="button" onclick="openTimetableAddModal(${d.id})"
+                class="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-xs font-bold transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>Tự thêm lịch học</span>
+              </button>
+            </div>`
           : items
               .map((c) => {
                 const startM = toMin(c.start);
@@ -2604,6 +2614,7 @@ function updateCustomHealthMetric(id, delta) {
 function deleteHealthCategory(id) {
   if (!Array.isArray(healthState.customMetrics)) return;
   const item = healthState.customMetrics.find((m) => m.id === id);
+  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
   healthState.customMetrics = healthState.customMetrics.filter((m) => m.id !== id);
   saveHealth();
   renderHealthTab();
@@ -2937,6 +2948,7 @@ function saveFinanceCategory(e) {
 function deleteFinanceCategory(id) {
   if (!Array.isArray(financeState.customCategories)) return;
   const item = financeState.customCategories.find((c) => c.id === id);
+  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
   financeState.customCategories = financeState.customCategories.filter((c) => c.id !== id);
   // Safely fallback any transactions using this deleted category to 'essential'
   financeState.transactions.forEach((tx) => {
@@ -3023,12 +3035,15 @@ function deleteFinanceTransaction(id) {
   const idx = financeState.transactions.findIndex((tx) => tx.id === id);
   if (idx < 0) return;
   const removed = financeState.transactions[idx];
+  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
   financeState.transactions = financeState.transactions.filter((tx) => tx.id !== id);
   saveFinance();
   renderFinanceTab();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof pushUndoAction === 'function') {
     pushUndoAction(`Đã xóa giao dịch "${removed.title || ''}"`, () => {
+      if (typeof clearSyncDeletion === 'function') clearSyncDeletion(id);
+      removed.updatedAt = Date.now();
       financeState.transactions.splice(Math.min(idx, financeState.transactions.length), 0, removed);
       saveFinance();
       renderFinanceTab();
@@ -3322,6 +3337,7 @@ function addNewHabit(e) {
 }
 
 function deleteHabit(habitId) {
+  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(habitId);
   mindsetState.habits = mindsetState.habits.filter((h) => h.id !== habitId);
   saveMindset();
   renderMindsetModule();

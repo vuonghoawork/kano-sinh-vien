@@ -939,6 +939,12 @@
                 <i data-lucide="timer" class="w-4 h-4"></i>
                 <span id="toolbarDeepWorkLabel">Deep Work</span>
               </button>
+              <button type="button" onclick="openBrainWarmupModal('schulte')"
+                title="Khởi động não 30 giây tăng tập trung trước khi làm việc"
+                class="min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="zap" class="w-4 h-4"></i>
+                <span>Khởi động não</span>
+              </button>
               <button type="button" onclick="openQuickClassifierModal()" title="Phân vân việc này thuộc nhóm Kano nào?"
                 class="min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
                 <i data-lucide="sparkles" class="w-4 h-4"></i>
@@ -3779,10 +3785,53 @@
       lucide.createIcons();
     }
 
+    const SYNC_TOMBSTONES_KEY = 'kano_sv_sync_tombstones_v1';
+    let syncTombstones = {}; // { [itemId]: deletedAtMs }
+
+    function loadSyncTombstones() {
+      try {
+        const raw = localStorage.getItem(SYNC_TOMBSTONES_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        const cutoff = Date.now() - 30 * 86400000; // Keep tombstones for 30 days
+        syncTombstones = {};
+        if (parsed && typeof parsed === 'object') {
+          Object.entries(parsed).forEach(([k, ts]) => {
+            const n = Number(ts) || 0;
+            if (n >= cutoff) syncTombstones[k] = n;
+          });
+        }
+      } catch (e) {
+        syncTombstones = {};
+      }
+    }
+
+    function saveSyncTombstones() {
+      try {
+        localStorage.setItem(SYNC_TOMBSTONES_KEY, JSON.stringify(syncTombstones));
+      } catch (e) {}
+    }
+
+    function recordSyncDeletion(id) {
+      if (!id) return;
+      syncTombstones[String(id)] = Date.now();
+      saveSyncTombstones();
+    }
+
+    function clearSyncDeletion(id) {
+      if (!id) return;
+      if (syncTombstones[String(id)] !== undefined) {
+        delete syncTombstones[String(id)];
+        saveSyncTombstones();
+      }
+    }
+
+    loadSyncTombstones();
+
     function buildFullBackupPayload() {
       return {
         app: 'Kano Sinh Viên',
         exportedAt: new Date().toISOString(),
+        deletedIds: syncTombstones,
         weeklyBudget,
         tasks,
         studyLogs,
@@ -3805,9 +3854,10 @@
       };
     }
 
-    function mergeItemListsById(localArr, remoteArr) {
+    function mergeItemListsById(localArr, remoteArr, tombstones = syncTombstones) {
       const a = Array.isArray(localArr) ? localArr : [];
       const b = Array.isArray(remoteArr) ? remoteArr : [];
+      const tb = tombstones && typeof tombstones === 'object' ? tombstones : {};
       const map = new Map();
       const getTs = (item) => {
         if (!item || typeof item !== 'object') return 0;
@@ -3816,13 +3866,21 @@
         const parsed = Date.parse(raw);
         return Number.isNaN(parsed) ? 0 : parsed;
       };
+      const isDeleted = (item) => {
+        if (!item || !item.id) return false;
+        const delTs = Number(tb[String(item.id)]) || 0;
+        if (!delTs) return false;
+        const itemTs = getTs(item);
+        // Deleted if deletion timestamp is newer than or equal to item's last update
+        return delTs >= itemTs;
+      };
       a.forEach((item) => {
-        if (!item || typeof item !== 'object') return;
+        if (!item || typeof item !== 'object' || isDeleted(item)) return;
         const key = String(item.id || `${item.code || ''}__${item.name || item.title || ''}`);
         map.set(key, item);
       });
       b.forEach((item) => {
-        if (!item || typeof item !== 'object') return;
+        if (!item || typeof item !== 'object' || isDeleted(item)) return;
         const key = String(item.id || `${item.code || ''}__${item.name || item.title || ''}`);
         const prev = map.get(key);
         if (!prev || getTs(item) >= getTs(prev)) {
@@ -3838,14 +3896,22 @@
       Object.entries(remoteMap).forEach(([k, rSem]) => {
         if (!rSem || typeof rSem !== 'object') return;
         if (!out[k]) {
-          out[k] = rSem;
+          out[k] = {
+            ...rSem,
+            rows: mergeItemListsById([], rSem.rows, syncTombstones),
+          };
         } else {
           out[k] = {
             ...out[k],
             ...rSem,
-            rows: mergeItemListsById(out[k].rows, rSem.rows),
+            rows: mergeItemListsById(out[k].rows, rSem.rows, syncTombstones),
             summary: { ...(out[k].summary || {}), ...(rSem.summary || {}) },
           };
+        }
+      });
+      Object.keys(out).forEach((k) => {
+        if (out[k] && Array.isArray(out[k].rows) && out[k].rows.length === 0) {
+          delete out[k];
         }
       });
       return out;
@@ -3856,6 +3922,19 @@
         throw new Error('Dữ liệu sao lưu không hợp lệ');
       }
       const isMerge = Boolean(opts && opts.merge);
+      if (data.deletedIds && typeof data.deletedIds === 'object') {
+        if (isMerge) {
+          Object.entries(data.deletedIds).forEach(([id, ts]) => {
+            const n = Number(ts) || 0;
+            if (n > (Number(syncTombstones[id]) || 0)) {
+              syncTombstones[id] = n;
+            }
+          });
+        } else {
+          syncTombstones = { ...data.deletedIds };
+        }
+        saveSyncTombstones();
+      }
       if (Array.isArray(data.tasks)) {
         tasks = isMerge ? mergeItemListsById(tasks, data.tasks) : data.tasks;
       }

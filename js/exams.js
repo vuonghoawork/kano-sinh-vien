@@ -675,6 +675,7 @@ function deleteExamRow(semKey, rowId) {
   if (idx < 0) return;
   const removed = sem.rows[idx];
   const savedSemMeta = { label: sem.label || semKey, maHocKy: sem.maHocKy || '' };
+  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(rowId);
   sem.rows = sem.rows.filter((r) => r.id !== rowId);
   if (sem.rows.length === 0) {
     delete examsState.semesters[semKey];
@@ -683,6 +684,8 @@ function deleteExamRow(semKey, rowId) {
   renderExamsView();
   if (typeof pushUndoAction === 'function') {
     pushUndoAction(`Đã xóa lịch thi "${removed.name || removed.code}"`, () => {
+      if (typeof clearSyncDeletion === 'function') clearSyncDeletion(rowId);
+      removed.updatedAt = Date.now();
       if (!examsState.semesters[semKey]) {
         examsState.semesters[semKey] = { label: savedSemMeta.label, maHocKy: savedSemMeta.maHocKy, rows: [] };
       }

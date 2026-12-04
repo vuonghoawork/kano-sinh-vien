@@ -840,6 +840,7 @@ function deleteGradeRow(semKey, rowId) {
   if (idx < 0) return;
   const removed = sem.rows[idx];
   const savedSemMeta = { label: sem.label || semKey, summary: { ...(sem.summary || {}) } };
+  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(rowId);
   sem.rows = sem.rows.filter((r) => r.id !== rowId);
   if (sem.rows.length === 0) {
     delete gradesState.semesters[semKey];
@@ -848,6 +849,8 @@ function deleteGradeRow(semKey, rowId) {
   renderGradesView();
   if (typeof pushUndoAction === 'function') {
     pushUndoAction(`Đã xóa môn "${removed.name || removed.code}" khỏi Bảng điểm`, () => {
+      if (typeof clearSyncDeletion === 'function') clearSyncDeletion(rowId);
+      removed.updatedAt = Date.now();
       if (!gradesState.semesters[semKey]) {
         gradesState.semesters[semKey] = { label: savedSemMeta.label, rows: [], summary: savedSemMeta.summary };
       }
