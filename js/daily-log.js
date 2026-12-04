@@ -133,6 +133,38 @@ function formatDurationSeconds(totalSec, includeSeconds = false) {
   return s > 0 ? `${s}s` : '0p';
 }
 
+function dedupeDailyPlans(list, recordTombstones = false) {
+  if (!Array.isArray(list) || list.length <= 1) return Array.isArray(list) ? list : [];
+  const byKey = new Map();
+  const droppedIds = [];
+
+  list.forEach((p) => {
+    if (!p || typeof p !== 'object') return;
+    const key = `${p.date || ''}__${p.startTime || ''}__${p.endTime || ''}__${String(p.name || '').trim().toLowerCase()}`;
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, p);
+      return;
+    }
+    const prevDet = String(prev.id || '').startsWith('dp_tpl_') || String(prev.id || '').startsWith('dp_tkb_');
+    const curDet = String(p.id || '').startsWith('dp_tpl_') || String(p.id || '').startsWith('dp_tkb_');
+    const prevTs = Number(prev.updatedAt || prev.createdAt || 0);
+    const curTs = Number(p.updatedAt || p.createdAt || 0);
+    const keepCur = (curDet && !prevDet) || (curDet === prevDet && curTs > prevTs);
+    if (keepCur) {
+      if (prev.id && prev.id !== p.id) droppedIds.push(prev.id);
+      byKey.set(key, p);
+    } else {
+      if (p.id && p.id !== prev.id) droppedIds.push(p.id);
+    }
+  });
+
+  if (recordTombstones && droppedIds.length > 0 && typeof recordSyncDeletion === 'function') {
+    droppedIds.forEach((id) => recordSyncDeletion(id));
+  }
+  return Array.from(byKey.values());
+}
+
 function loadDailyLogs() {
   try {
     const raw = localStorage.getItem(DAILY_LOG_KEY);
@@ -144,7 +176,11 @@ function loadDailyLogs() {
   try {
     const rawP = localStorage.getItem(DAILY_PLAN_KEY);
     const parsedP = rawP ? JSON.parse(rawP) : [];
-    dailyLogPlans = Array.isArray(parsedP) ? parsedP : [];
+    const rawList = Array.isArray(parsedP) ? parsedP : [];
+    dailyLogPlans = dedupeDailyPlans(rawList, true);
+    if (dailyLogPlans.length !== rawList.length) {
+      saveDailyPlans();
+    }
   } catch (e) {
     dailyLogPlans = [];
   }
@@ -234,8 +270,9 @@ function autoSyncTimetableForDate(dateStr) {
     );
     if (exists) return;
 
+    const tkbId = `dp_tkb_${dateStr}_${startVal.replace(':', '')}_${endVal.replace(':', '')}_${idx}`;
     dailyLogPlans.push({
-      id: `dp_tkb_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+      id: tkbId,
       date: dateStr,
       name,
       category: 'study',
@@ -488,16 +525,28 @@ function syncFullDayTemplateBtnVisibility() {
 
 function applyFullDayPlanTemplate(isRestore = false) {
   const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  const nextIds = new Set(FULL_DAY_PLAN_TEMPLATE.map((_, idx) => `dp_tpl_${dateStr}_${idx}`));
 
-  // Replace current date's plans with the full 24h template
+  // Tombstone any replaced custom/random-ID plans for this date so cloud sync won't resurrect duplicates
+  if (typeof recordSyncDeletion === 'function') {
+    dailyLogPlans.forEach((p) => {
+      if (p && p.date === dateStr && p.id && !nextIds.has(p.id)) {
+        recordSyncDeletion(p.id);
+      }
+    });
+  }
+
+  // Replace current date's plans with the full 24h template using deterministic IDs
   dailyLogPlans = dailyLogPlans.filter((p) => p.date !== dateStr);
-  const baseId = Date.now();
+  const nowTs = Date.now();
   FULL_DAY_PLAN_TEMPLATE.forEach((slot, idx) => {
+    const id = `dp_tpl_${dateStr}_${idx}`;
+    if (typeof clearSyncDeletion === 'function') clearSyncDeletion(id);
     const startMs = hhmmToMsOnDate(dateStr, slot.start);
     const endMs = hhmmToMsOnDate(dateStr, slot.end);
     const sec = Math.max(60, Math.floor((endMs - startMs) / 1000));
     dailyLogPlans.push({
-      id: `dp_${baseId}_${idx}`,
+      id,
       date: dateStr,
       name: slot.name,
       category: slot.category,
@@ -508,6 +557,7 @@ function applyFullDayPlanTemplate(isRestore = false) {
       seconds: sec,
       minutes: Math.max(1, Math.round(sec / 60)),
       fromTemplate: true,
+      updatedAt: nowTs,
     });
   });
 
@@ -1449,19 +1499,19 @@ function renderDailyLogView(opts = {}) {
                 : startLabel;
 
             return `
-              <div class="hover-card p-3 rounded-xl ${active ? 'bg-blue-50/70 border-blue-300 ring-1 ring-blue-400/20' : 'bg-slate-50 border-slate-200/80'} border flex items-center justify-between gap-2.5">
-                <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span class="w-2.5 h-2.5 rounded-full shrink-0 ${active ? 'animate-pulse' : ''}" style="background-color:${meta.color}"></span>
+              <div class="hover-card p-3 rounded-xl ${active ? 'bg-blue-50 border-blue-300 ring-1 ring-blue-400/20' : 'bg-slate-50 border-slate-200/80'} border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1 sm:mt-0 ${active ? 'animate-pulse' : ''}" style="background-color:${meta.color}"></span>
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(item.name)}</span>
-                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${meta.badge}">${meta.label}</span>
-                      ${active ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500 text-white">Đang chạy</span>' : ''}
+                      <span class="text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(item.name)}</span>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${meta.label}</span>
+                      ${active ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500 text-white whitespace-nowrap">Đang chạy</span>' : ''}
                     </div>
                     <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">${timeRangeLabel}</div>
                   </div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center justify-end gap-1.5 shrink-0 pt-2 border-t border-slate-200/60 sm:pt-0 sm:border-t-0">
                   <span ${active ? `data-dailylog-live-id="${item.id}" data-live-timer="1"` : ''}
                     class="px-2.5 py-1 rounded-lg ${active ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-800 border-slate-200'} border text-xs font-extrabold tabular-nums">
                     ${formatDurationSeconds(sec, active)}
@@ -1535,26 +1585,26 @@ function renderDailyLogView(opts = {}) {
             const isNowSlot = isViewingToday && p.startMs && p.endMs && nowMs >= p.startMs && nowMs <= p.endMs;
             return `
               <div data-plan-row-idx="${idx}"
-                class="hover-card p-2.5 sm:p-3 rounded-xl flex items-center justify-between gap-2.5 transition ${
+                class="hover-card p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition ${
                   isNowSlot
-                    ? 'bg-blue-50/75 border-2 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
-                    : 'bg-indigo-50/40 border border-indigo-200/70'
+                    ? 'bg-blue-50 border-2 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
+                    : 'bg-indigo-50 border border-indigo-200'
                 }">
-                <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span class="w-2.5 h-2.5 rounded-full shrink-0 ${isNowSlot ? 'animate-pulse' : ''}" style="background-color:${meta.color}"></span>
+                <div class="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1 sm:mt-0 ${isNowSlot ? 'animate-pulse' : ''}" style="background-color:${meta.color}"></span>
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(p.name)}</span>
-                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${meta.badge}">${meta.label}</span>
-                      ${isNowSlot ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white">● Khung giờ này</span>' : ''}
-                      <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
+                      <span class="text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(p.name)}</span>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${meta.label}</span>
+                      ${isNowSlot ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white whitespace-nowrap">● Khung giờ này</span>' : ''}
+                      <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold whitespace-nowrap ${
                         prog.pct >= 80 ? 'bg-emerald-100 text-emerald-800' : prog.pct > 0 ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-600'
                       }">Đạt ${prog.pct}%</span>
                     </div>
                     <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">${range} · Dự kiến ${formatDurationSeconds(prog.planSec, false)}</div>
                   </div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center justify-end gap-1.5 shrink-0 pt-2 border-t border-slate-200/60 sm:pt-0 sm:border-t-0">
                   <button type="button" onclick="startActivityFromPlan('${p.id}')" title="Bắt đầu thực hiện ngay hoạt động này"
                     class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 transition">
                     <i data-lucide="play" class="w-3 h-3"></i>

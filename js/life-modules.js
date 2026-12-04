@@ -1183,8 +1183,8 @@ function renderTimetableView() {
 
       const cards =
         items.length === 0
-          ? `<div class="py-4 px-3 text-center rounded-xl border border-dashed border-slate-300/80 bg-slate-50/60 space-y-2">
-              <div class="text-xs text-slate-400">Trống lịch — thích hợp để tự học</div>
+          ? `<div class="py-4 px-3 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50 space-y-2">
+              <div class="text-xs text-slate-500">Trống lịch — thích hợp để tự học</div>
               <button type="button" onclick="openTimetableAddModal(${d.id})"
                 class="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-xs font-bold transition">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i>

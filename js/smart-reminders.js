@@ -62,11 +62,11 @@ function updateSmartReminderHeaderBtn() {
   if (!btn) return;
   if (smartReminderCfg.enabled) {
     btn.className =
-      'relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/80 transition shrink-0';
+      'relative inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/80 transition shrink-0';
     if (dot) dot.classList.remove('hidden');
   } else {
     btn.className =
-      'relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-400 transition shrink-0';
+      'relative inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-400 transition shrink-0';
     if (dot) dot.classList.add('hidden');
   }
 }

@@ -1366,12 +1366,9 @@ function renderKanbanBoard() {
       `;
     }
 
-    const hasMoreThanFour = colTasks.length > 4;
-    const listWrapClass = hasMoreThanFour
-      ? 'study-scroll vp-scroll-main space-y-2.5 max-h-[545px] overflow-y-auto pr-1'
-      : 'study-scroll vp-scroll-main space-y-2.5';
-    const scrollHintHtml = hasMoreThanFour
-      ? `<div class="text-center text-[11px] font-medium text-slate-400 -mt-1">Cuộn xuống để xem thêm ${colTasks.length - 4} nhiệm vụ</div>`
+    const listWrapClass = 'study-scroll vp-scroll-main space-y-2.5 max-h-[320px] overflow-y-auto pr-1';
+    const scrollHintHtml = colTasks.length > 2
+      ? `<div class="text-center text-[11px] font-medium text-slate-400 -mt-1">Cuộn trong ô để xem đầy đủ ${colTasks.length} nhiệm vụ</div>`
       : '';
 
     colEl.innerHTML = `${headerHtml}<div class="${listWrapClass}">${cardsHtml}</div>${scrollHintHtml}${footerHtml}`;

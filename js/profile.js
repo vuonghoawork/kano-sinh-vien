@@ -129,8 +129,8 @@ function renderFloatingHexHud() {
 
   if (headerToggle) {
     headerToggle.className = isHexHudEnabled
-      ? 'inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/80 transition shrink-0'
-      : 'inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-400 transition shrink-0';
+      ? 'hidden sm:inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/80 transition shrink-0'
+      : 'hidden sm:inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-400 transition shrink-0';
   }
 
   if (!hud) return;
