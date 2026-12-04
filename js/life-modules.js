@@ -2450,11 +2450,14 @@ function updateHealthMetric(key, val) {
 
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
 
-  // Reward once per day when all 3 core pillars hit healthy baseline
+  // Reward once per day when ALL current health categories (3 core + custom) hit 100%
+  const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
+  const allCustomMet = customList.every((m) => (Number(m.value) || 0) >= Math.max(1, Number(m.goal) || 1));
   const allMet =
     healthState.sleepHours >= 7 &&
     healthState.waterCups >= healthState.waterGoal &&
-    healthState.exerciseMins >= healthState.exerciseGoal;
+    healthState.exerciseMins >= healthState.exerciseGoal &&
+    allCustomMet;
 
   if (allMet && !healthState.rewardedToday) {
     healthState.rewardedToday = true;
@@ -2563,6 +2566,7 @@ function saveHealthCategory(e) {
   saveHealth();
   closeHealthCategoryModal();
   renderHealthTab();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
 }
 
@@ -2577,6 +2581,21 @@ function updateCustomHealthMetric(id, delta) {
   const maxVal = Math.max(item.goal * 5, item.step * 20, 100);
   item.value = Math.max(0, Math.min(maxVal, (Number(item.value) || 0) + Number(delta)));
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
+
+  const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
+  const allCustomMet = customList.every((m) => (Number(m.value) || 0) >= Math.max(1, Number(m.goal) || 1));
+  const allMet =
+    healthState.sleepHours >= 7 &&
+    healthState.waterCups >= healthState.waterGoal &&
+    healthState.exerciseMins >= healthState.exerciseGoal &&
+    allCustomMet;
+  if (allMet && !healthState.rewardedToday) {
+    healthState.rewardedToday = true;
+    if (typeof recordGamificationEvent === 'function') {
+      recordGamificationEvent('health_goal');
+    }
+  }
+
   saveHealth();
   renderHealthTab();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
@@ -2588,6 +2607,7 @@ function deleteHealthCategory(id) {
   healthState.customMetrics = healthState.customMetrics.filter((m) => m.id !== id);
   saveHealth();
   renderHealthTab();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   showToast(`Đã xóa danh mục "${item ? item.name : 'sức khỏe'}"`);
 }
 
@@ -2610,14 +2630,24 @@ function renderHealthTab() {
   const container = document.getElementById('healthModuleContainer');
   if (!container) return;
 
-  const sleepOk = healthState.sleepHours >= 7;
+  const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
+  const totalHealthCats = 3 + customList.length;
   const waterPct = Math.min(100, Math.round((healthState.waterCups / healthState.waterGoal) * 100));
   const exPct = Math.min(100, Math.round((healthState.exerciseMins / healthState.exerciseGoal) * 100));
-  const score = Math.round(
-    ((sleepOk ? 1 : healthState.sleepHours / 7) * 40) +
-    (waterPct * 0.3) +
-    (exPct * 0.3)
-  );
+  const score =
+    typeof computeHealthModuleScore === 'function'
+      ? computeHealthModuleScore()
+      : Math.min(
+          100,
+          Math.round(
+            (([
+              Math.min(1, Math.max(0, healthState.sleepHours) / 7),
+              waterPct / 100,
+              exPct / 100,
+              ...customList.map((m) => Math.min(1, (Number(m.value) || 0) / Math.max(1, Number(m.goal) || 1))),
+            ].reduce((a, b) => a + b, 0)) / totalHealthCats) * 100
+          )
+        );
 
   const energyLabels = ['', 'Kiệt sức', 'Hơi mệt', 'Ổn định', 'Khá tốt', 'Sung mãn'];
   const energyBtns = [1, 2, 3, 4, 5]
@@ -2654,7 +2684,7 @@ function renderHealthTab() {
     alertHtml = `
       <div class="flex items-start gap-2.5 p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs sm:text-sm">
         <i data-lucide="heart-pulse" class="w-4 h-4 shrink-0 mt-0.5"></i>
-        <div><strong>Điểm thể chất hôm nay: ${score}/100.</strong> Hoàn thành đủ 7h ngủ, ${healthState.waterGoal} ly nước và ${healthState.exerciseGoal}p vận động để đạt <strong>100/100 điểm</strong> (+25 điểm thưởng)!</div>
+        <div><strong>Điểm thể chất hôm nay: ${score}/100.</strong> Chia đều trên <strong>${totalHealthCats} danh mục</strong> hiện có — hoàn thành đủ mục tiêu tất cả các mục để đạt <strong>100/100 điểm</strong> (+25 điểm thưởng)!</div>
       </div>
     `;
   }

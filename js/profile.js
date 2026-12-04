@@ -139,14 +139,19 @@ function renderFloatingHexHud() {
     return;
   }
 
+  const wasHidden = hud.classList.contains('hidden') || !hud.innerHTML.trim();
   hud.classList.remove('hidden');
   const { axes, overall } = computeHexagonStats();
   const pack = typeof getCurrentThemePack === 'function' ? getCurrentThemePack() : { previewAccent: '#2563eb' };
   const accent = pack.previewAccent || '#2563eb';
+  const isDarkSurface =
+    document.documentElement.classList.contains('dark') ||
+    (typeof activeThemePack !== 'undefined' && (activeThemePack === 'lofi' || activeThemePack === 'cyber'));
+  const centerFill = isDarkSurface ? '#0f172a' : '#ffffff';
 
   const cx = 56;
   const cy = 56;
-  const maxR = 38;
+  const maxR = 36;
 
   const getPt = (idx, ratio) => {
     const angle = (-Math.PI / 2) + (idx * Math.PI * 2) / 6;
@@ -157,11 +162,27 @@ function renderFloatingHexHud() {
   };
 
   const ringPoints = (ratio) => Array.from({ length: 6 }, (_, i) => getPt(i, ratio).join(',')).join(' ');
-  const dataPoints = axes.map((a, i) => getPt(i, Math.max(0.12, (a.score || 0) / 100)).join(',')).join(' ');
+  const hasAnyScore = axes.some((a) => (Number(a.score) || 0) > 0);
+  const dataCoords = axes.map((a, i) => {
+    const ratio = Math.max(0, Math.min(1, (Number(a.score) || 0) / 100));
+    return { pt: getPt(i, ratio), score: Number(a.score) || 0, label: a.label };
+  });
+  const dataPoints = dataCoords.map((d) => d.pt.join(',')).join(' ');
+
   const spokes = Array.from({ length: 6 }, (_, i) => {
     const [x, y] = getPt(i, 1);
-    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="currentColor" stroke-opacity="0.14" stroke-width="1" />`;
+    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="currentColor" stroke-opacity="0.18" stroke-width="1" />`;
   }).join('');
+
+  // Draw crisp radial spikes & vertex dots for axes with score > 0 (so even 1-2 active axes render accurately)
+  const activeSpikesAndDots = dataCoords
+    .map((d) => {
+      if (d.score <= 0) return '';
+      const [x, y] = d.pt;
+      return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${accent}" stroke-opacity="0.55" stroke-width="1.6" />
+        <circle cx="${x}" cy="${y}" r="2.6" fill="${accent}" stroke="${centerFill}" stroke-width="1" />`;
+    })
+    .join('');
 
   const shortLabels =
     typeof getThemeAxisShortLabels === 'function'
@@ -169,34 +190,38 @@ function renderFloatingHexHud() {
       : ['TG', 'TH', 'SK', 'TC', 'KL', 'TT'];
   const labelNodes = shortLabels
     .map((lbl, i) => {
-      const [x, y] = getPt(i, 1.24);
-      return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="7.5" font-weight="700" fill="currentColor" opacity="0.65">${lbl}</text>`;
+      const [x, y] = getPt(i, 1.28);
+      const sc = dataCoords[i] ? dataCoords[i].score : 0;
+      return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="7.5" font-weight="800" fill="${sc > 0 ? accent : 'currentColor'}" opacity="${sc > 0 ? '0.95' : '0.55'}">${lbl}</text>`;
     })
     .join('');
 
+  const detailTip = axes.map((a) => `${a.label}: ${a.score}/100`).join(' · ');
+
   hud.innerHTML = `
-    <div class="hover-card relative bg-white/80 backdrop-blur-md border border-slate-200/80 rounded-2xl p-2 shadow-lg cursor-grab active:cursor-grabbing touch-none opacity-60 hover:opacity-100 transition-opacity duration-200 select-none"
-      onclick="if (document.getElementById('floatingHexHud')?.dataset.justDragged === '1') return; openProfileModal();"
-      title="Sơ đồ lục giác hôm nay (${overall}/100 điểm) — Kéo để di chuyển, bấm để mở Hồ sơ">
+    <div class="hover-card relative bg-white border border-slate-200/80 rounded-2xl p-2 shadow-lg cursor-grab active:cursor-grabbing touch-none opacity-85 hover:opacity-100 transition-opacity duration-200 select-none"
+      onclick="if (document.getElementById('floatingHexHud')?.dataset.justDragged === '1') return; openProfileModal('view', 'profileRadarSection');"
+      title="Sơ đồ lục giác hôm nay (${overall}/100) — ${escapeHtml(detailTip)} — Kéo để di chuyển, bấm để mở Hồ sơ">
       <button type="button" onclick="event.stopPropagation(); toggleFloatingHexHud();" title="Ẩn sơ đồ lục giác nổi"
         class="hover-reveal-inline absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-800 text-white text-[10px] font-bold flex items-center justify-center shadow-xs hover:bg-rose-600 transition">
         ×
       </button>
-      <svg viewBox="0 0 112 112" class="w-24 h-24 sm:w-28 sm:h-28 text-slate-700 pointer-events-none">
-        <polygon points="${ringPoints(1)}" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="1" />
-        <polygon points="${ringPoints(0.66)}" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="0.9" />
-        <polygon points="${ringPoints(0.33)}" fill="none" stroke="currentColor" stroke-opacity="0.10" stroke-width="0.8" />
+      <svg viewBox="0 0 112 112" class="w-24 h-24 sm:w-28 sm:h-28 text-slate-600 pointer-events-none">
+        <polygon points="${ringPoints(1)}" fill="none" stroke="currentColor" stroke-opacity="0.20" stroke-width="1" />
+        <polygon points="${ringPoints(0.66)}" fill="none" stroke="currentColor" stroke-opacity="0.14" stroke-width="0.9" />
+        <polygon points="${ringPoints(0.33)}" fill="none" stroke="currentColor" stroke-opacity="0.11" stroke-width="0.8" />
         ${spokes}
-        <polygon points="${dataPoints}" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="2" stroke-linejoin="round" />
+        ${hasAnyScore ? `<polygon points="${dataPoints}" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="1.8" stroke-linejoin="round" />` : ''}
+        ${activeSpikesAndDots}
         ${labelNodes}
-        <circle cx="${cx}" cy="${cy}" r="11" fill="white" fill-opacity="0.85" />
+        <circle cx="${cx}" cy="${cy}" r="11" fill="${centerFill}" fill-opacity="0.92" stroke="${accent}" stroke-opacity="0.28" stroke-width="1" />
         <text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="800" fill="${accent}">${overall}</text>
       </svg>
     </div>
   `;
 
   if (typeof initDraggableHexHud === 'function') initDraggableHexHud();
-  if (typeof positionFloatingHexHud === 'function') {
+  if (wasHidden && typeof positionFloatingHexHud === 'function') {
     requestAnimationFrame(() => positionFloatingHexHud(false));
   }
 }
@@ -319,21 +344,20 @@ const SCORE_GUIDE_DEFS = {
     title: 'Chỉ số Thể chất & Sức khỏe',
     color: 'text-emerald-600',
     badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    summary: 'Tính từ các chỉ số sức khỏe bạn cập nhật trong ngày hôm nay (đặt lại về 0 vào ngày mới).',
+    summary: 'Chia đều 100 điểm theo tổng số danh mục sức khỏe hiện có (3 mục chuẩn + các danh mục tự tạo, đặt lại về 0 vào ngày mới).',
     actions: [
-      { label: 'Cập nhật giấc ngủ đủ chuẩn (≥ 7 giờ)', points: 'Tối đa 40 điểm (theo tỷ lệ giờ ngủ / 7h)' },
-      { label: 'Ghi nhận uống đủ nước theo mục tiêu ngày (8 ly)', points: 'Tối đa 30 điểm' },
-      { label: 'Ghi nhận thời gian vận động / thể dục trong ngày (30p)', points: 'Tối đa 30 điểm' },
+      { label: 'Hoàn thành từng danh mục (Giấc ngủ ≥7h, Nước uống, Vận động + mục tự tạo)', points: 'Chia đều 100 điểm / tổng danh mục hiện có' },
+      { label: 'Hoàn thành đủ 100% tất cả danh mục sức khỏe trong ngày', points: 'Đạt tối đa 100 / 100 điểm (+25 XP)' },
     ],
   },
   finance: {
     title: 'Chỉ số Tài chính trong ngày',
     color: 'text-amber-600',
     badgeBg: 'bg-amber-50 text-amber-700 border-amber-200',
-    summary: 'Tính trực tiếp từ tổng Thu nhập bạn ghi nhận trong ngày hôm nay (đặt lại về 0 vào ngày mới).',
+    summary: 'Tính theo thu nhập hôm nay (mốc 450.000đ) hoặc tỷ lệ các danh mục chi tiêu đạt chuẩn mục tiêu % (đặt lại về 0 vào ngày mới).',
     actions: [
-      { label: 'Ghi nhận giao dịch Thu nhập trong ngày hôm nay', points: 'Tỷ lệ thuận theo mốc 450.000đ' },
-      { label: 'Đạt tổng thu nhập trong ngày ≥ 450.000đ', points: 'Đạt tối đa 100 / 100 điểm' },
+      { label: 'Ghi nhận giao dịch Thu nhập trong ngày hôm nay', points: 'Tỷ lệ thuận theo mốc 450.000đ (tối đa 100đ)' },
+      { label: 'Ghi nhận chi tiêu hôm nay đúng tỷ lệ mục tiêu trên tổng các danh mục hiện có', points: 'Chia đều 100 điểm / tổng danh mục tài chính' },
     ],
   },
   discipline: {
@@ -359,6 +383,25 @@ const SCORE_GUIDE_DEFS = {
   },
 };
 
+function computeHealthModuleScore() {
+  const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+  if (typeof healthState === 'undefined' || !healthState || healthState.date !== today) return 0;
+  const ratios = [
+    Math.min(1, Math.max(0, Number(healthState.sleepHours) || 0) / 7),
+    Math.min(1, Math.max(0, Number(healthState.waterCups) || 0) / Math.max(1, Number(healthState.waterGoal) || 8)),
+    Math.min(1, Math.max(0, Number(healthState.exerciseMins) || 0) / Math.max(1, Number(healthState.exerciseGoal) || 30)),
+  ];
+  const customs = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
+  customs.forEach((m) => {
+    const goal = Math.max(1, Number(m && m.goal) || 1);
+    const val = Math.max(0, Number(m && m.value) || 0);
+    ratios.push(Math.min(1, val / goal));
+  });
+  const totalCats = ratios.length || 1;
+  const sum = ratios.reduce((acc, r) => acc + r, 0);
+  return Math.min(100, Math.round((sum / totalCats) * 100));
+}
+
 function computeHexagonStats() {
   const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
   const isTodayMetrics = dailyMetrics && dailyMetrics.date === today;
@@ -368,46 +411,82 @@ function computeHexagonStats() {
   const warmupsToday = isTodayMetrics ? Number(dailyMetrics.warmupsToday) || 0 : 0;
   const studyMinsToday = isTodayMetrics ? Number(dailyMetrics.studyMinutes) || 0 : 0;
 
-  // 1. Thời gian (tính theo ngày hôm nay, bắt đầu từ 0)
+  // 1. Thời gian (tính theo ngày hôm nay, chia theo tổng công việc cần làm + phiên tập trung)
   let dailyLogStudyCount = 0;
   if (typeof dailyLogEntries !== 'undefined' && Array.isArray(dailyLogEntries)) {
     dailyLogStudyCount = dailyLogEntries.filter((x) => x.date === today && x.category === 'study').length;
   }
+  const remainingTasks =
+    typeof tasks !== 'undefined' && Array.isArray(tasks) ? tasks.filter((t) => !t.completed).length : 0;
+  const totalTaskPool = Math.max(1, remainingTasks + tasksDoneToday);
+  const taskPart =
+    tasksDoneToday > 0
+      ? Math.min(60, Math.max(tasksDoneToday * 30, Math.round((tasksDoneToday / totalTaskPool) * 60)))
+      : 0;
   const timeScore = Math.min(
     100,
-    Math.min(60, tasksDoneToday * 30) +
+    taskPart +
       Math.min(40, focusSessionsToday * 25) +
       Math.min(20, dailyLogStudyCount * 10)
   );
 
-  // 2. Tự học (tính theo ngày hôm nay, bắt đầu từ 0)
+  // 2. Tự học (tính theo ngày hôm nay, chia checklist theo tổng số mục hiện có)
+  const preChecksAll =
+    typeof document !== 'undefined' ? document.querySelectorAll('.pre-study-check').length : 0;
   const preChecksDone =
     typeof document !== 'undefined' ? document.querySelectorAll('.pre-study-check:checked').length : 0;
+  const preCheckPart =
+    preChecksAll > 0 ? Math.round((preChecksDone / preChecksAll) * 40) : Math.min(40, preChecksDone * 10);
   const studyScore = Math.min(
     100,
-    Math.min(60, studyActionsToday * 30) + Math.min(40, preChecksDone * 10)
+    Math.min(60, studyActionsToday * 30) + preCheckPart
   );
 
-  // 3. Sức khỏe (tính theo ngày hôm nay, bắt đầu từ 0)
-  let healthScore = 0;
-  if (typeof healthState !== 'undefined' && healthState.date === today) {
-    const sleepHrs = Math.max(0, Number(healthState.sleepHours) || 0);
-    const waterRatio = Math.min(1, (Number(healthState.waterCups) || 0) / (healthState.waterGoal || 8));
-    const exRatio = Math.min(1, (Number(healthState.exerciseMins) || 0) / (healthState.exerciseGoal || 30));
-    const sleepPart = Math.min(1, sleepHrs / 7) * 40;
-    healthScore = Math.min(100, Math.round(sleepPart + waterRatio * 30 + exRatio * 30));
-  }
+  // 3. Sức khỏe (chia đều 100 điểm theo tổng số danh mục hiện có: 3 mục chuẩn + N mục tự tạo)
+  const healthScore = computeHealthModuleScore();
 
-  // 4. Tài chính (tính theo thu nhập ngày hôm nay: >= 450.000đ đạt 100 điểm, đầu ngày = 0)
+  // 4. Tài chính (tính theo thu nhập hôm nay hoặc tỷ lệ đạt chuẩn mục tiêu % trên tổng các danh mục hiện có)
   let todayIncome = 0;
+  let todayExpense = 0;
+  let todayTxCount = 0;
+  const todayExpByCat = {};
+  const allFinCats =
+    typeof getAllFinanceCategories === 'function'
+      ? getAllFinanceCategories()
+      : { essential: { target: 50 }, invest: { target: 20 }, saving: { target: 20 }, impulse: { target: 10 } };
+  Object.keys(allFinCats).forEach((cid) => { todayExpByCat[cid] = 0; });
+
   if (typeof financeState !== 'undefined' && Array.isArray(financeState.transactions)) {
     financeState.transactions.forEach((tx) => {
-      if (tx.type === 'income' && tx.date === today) {
-        todayIncome += Math.max(0, Number(tx.amount) || 0);
+      if (tx.date !== today) return;
+      const amt = Math.max(0, Number(tx.amount) || 0);
+      todayTxCount++;
+      if (tx.type === 'income') {
+        todayIncome += amt;
+      } else {
+        todayExpense += amt;
+        const cid = todayExpByCat[tx.category] !== undefined ? tx.category : 'essential';
+        todayExpByCat[cid] += amt;
       }
     });
   }
-  const financeScore = Math.min(100, Math.round((todayIncome / FINANCE_DAILY_INCOME_TARGET) * 100));
+  const incomeScore = Math.min(100, Math.round((todayIncome / FINANCE_DAILY_INCOME_TARGET) * 100));
+  let finCatScore = 0;
+  if (todayExpense > 0) {
+    const catKeys = Object.keys(allFinCats);
+    let onTarget = 0;
+    catKeys.forEach((cid) => {
+      const target = Number(allFinCats[cid].target) || 0;
+      const pct = Math.round(((todayExpByCat[cid] || 0) / todayExpense) * 100);
+      if (cid === 'saving' || cid === 'invest') {
+        if (pct >= Math.min(target, 10) || todayExpByCat[cid] > 0) onTarget++;
+      } else {
+        if (pct <= target + 5) onTarget++;
+      }
+    });
+    finCatScore = catKeys.length > 0 ? Math.min(100, Math.round((onTarget / catKeys.length) * 100)) : 0;
+  }
+  const financeScore = todayTxCount > 0 ? Math.max(incomeScore, finCatScore) : 0;
 
   // 5. Kỷ luật (tính theo tỷ lệ thói quen hoàn thành hôm nay, đầu ngày = 0)
   let disciplineScore = 0;
@@ -495,7 +574,7 @@ function openScoreGuideModal(axisKey) {
       </div>
 
       <div class="pt-1 flex items-center justify-between gap-2">
-        <button type="button" onclick="closeScoreGuideModal(); openProfileModal();"
+        <button type="button" onclick="closeScoreGuideModal(); openProfileModal('view', 'profileRadarSection');"
           class="text-xs font-bold text-blue-600 hover:underline">Xem Sơ đồ Lục giác →</button>
         <button type="button" onclick="closeScoreGuideModal()"
           class="min-h-[38px] px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">Đã hiểu</button>
@@ -565,7 +644,7 @@ function syncProfileScoresLive() {
 // ============================================================================
 // OPEN / CLOSE / MODES / ASSESSMENT FORM
 // ============================================================================
-function openProfileModal(mode = 'view') {
+function openProfileModal(mode = 'view', scrollTargetId = '') {
   if (typeof closeSidebar === 'function') closeSidebar();
   profileModalMode = mode;
   const modal = document.getElementById('profileModal');
@@ -574,6 +653,15 @@ function openProfileModal(mode = 'view') {
   modal.classList.add('flex');
   renderProfileModal();
   lucide.createIcons();
+  if (scrollTargetId) {
+    const el = document.getElementById(scrollTargetId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'instant', block: 'center' });
+      requestAnimationFrame(() => {
+        el.scrollIntoView({ behavior: 'instant', block: 'center' });
+      });
+    }
+  }
 }
 
 function closeProfileModal() {
@@ -932,7 +1020,7 @@ function renderProfileModal() {
       </div>
 
       <!-- Dual-Layer Hexagon Radar Chart + Smart Coaching Tip -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+      <div id="profileRadarSection" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
         <div class="lg:col-span-7 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
           <div class="flex items-center justify-between mb-2">
             <h4 class="text-xs sm:text-sm font-extrabold text-slate-800 flex items-center gap-1.5">

@@ -257,44 +257,64 @@ function attachFloatingWidgetDrag(el, handleEl, storageKey) {
   if (!el || !handleEl || handleEl.dataset.dragBound === '1') return;
   handleEl.dataset.dragBound = '1';
 
+  let pointerDown = false;
   let dragging = false;
+  let activePointerId = null;
   let movedDist = 0;
   let startX = 0, startY = 0, origLeft = 0, origTop = 0;
 
   handleEl.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button')) return;
-    dragging = true;
+    pointerDown = true;
+    dragging = false;
+    activePointerId = e.pointerId;
     movedDist = 0;
     const rect = el.getBoundingClientRect();
     origLeft = rect.left;
     origTop = rect.top;
     startX = e.clientX;
     startY = e.clientY;
-    el.style.transition = 'none';
-    el.style.left = `${origLeft}px`;
-    el.style.top = `${origTop}px`;
-    el.style.bottom = 'auto';
-    el.style.right = 'auto';
-    handleEl.setPointerCapture(e.pointerId);
   });
 
   handleEl.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (!pointerDown) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
     movedDist = Math.max(movedDist, Math.hypot(dx, dy));
-    // Free drag across workspace without hard edge lock
+    // Only engage drag + pointer capture after passing tap threshold (prevents swallowing click events!)
+    if (!dragging && movedDist > 6) {
+      dragging = true;
+      el.style.transition = 'none';
+      el.style.left = `${origLeft}px`;
+      el.style.top = `${origTop}px`;
+      el.style.bottom = 'auto';
+      el.style.right = 'auto';
+      try {
+        if (activePointerId !== null) handleEl.setPointerCapture(activePointerId);
+      } catch (err) {}
+    }
+    if (!dragging) return;
     el.style.left = `${origLeft + dx}px`;
     el.style.top = `${origTop + dy}px`;
   });
 
   const endDrag = () => {
-    if (!dragging) return;
+    if (!pointerDown) return;
+    const wasDragging = dragging;
+    pointerDown = false;
     dragging = false;
-    if (movedDist > 5) {
-      el.dataset.justDragged = '1';
-      setTimeout(() => { el.dataset.justDragged = '0'; }, 180);
+    if (activePointerId !== null) {
+      try {
+        if (handleEl.hasPointerCapture && handleEl.hasPointerCapture(activePointerId)) {
+          handleEl.releasePointerCapture(activePointerId);
+        }
+      } catch (err) {}
+      activePointerId = null;
     }
+    if (!wasDragging) return;
+    el.dataset.justDragged = '1';
+    setTimeout(() => { el.dataset.justDragged = '0'; }, 220);
+
     const rect = el.getBoundingClientRect();
     // Smoothly glide & dock to nearest safe edge + avoid overlapping partner widget
     const snapped = resolveFloatingWidgetPos(el, rect.left, rect.top, true);

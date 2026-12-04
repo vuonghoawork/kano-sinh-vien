@@ -582,29 +582,42 @@
           </button>
 
           <div class="pt-1.5 mt-1.5 border-t border-slate-200/70 space-y-1">
-            <button type="button" onclick="switchTab('timetable')" id="nav-timetable"
-              class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
-              <span class="flex items-center gap-2.5 min-w-0">
-                <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i>
-                <span id="nav-label-timetable" class="truncate">Thời khóa biểu</span>
-              </span>
-            </button>
+            <div class="space-y-1">
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="switchTab('timetable')" id="nav-timetable"
+                  class="nav-btn flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+                  <span class="flex items-center gap-2.5 min-w-0">
+                    <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i>
+                    <span id="nav-label-timetable" class="truncate">Thời khóa biểu</span>
+                  </span>
+                </button>
+                <button type="button" id="timetableSubmenuToggleBtn" onclick="toggleTimetableSubmenu()"
+                  aria-expanded="false" aria-controls="timetableSubmenuItems" title="Xem thêm: Lịch thi & Bảng điểm"
+                  class="shrink-0 inline-flex items-center gap-0.5 px-2 py-2 rounded-xl text-[10px] font-bold text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+                  <span id="timetableSubmenuToggleLabel">Thêm</span>
+                  <i id="timetableSubmenuToggleIcon" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform duration-200"></i>
+                </button>
+              </div>
 
-            <button type="button" onclick="switchTab('grades')" id="nav-grades"
-              class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
-              <span class="flex items-center gap-2.5 min-w-0">
-                <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
-                <span id="nav-label-grades" class="truncate">Bảng điểm</span>
-              </span>
-            </button>
+              <!-- Collapsible Academic Sub-items under Thời khóa biểu (Lịch thi → Bảng điểm) -->
+              <div id="timetableSubmenuItems" class="hidden pl-3 ml-3 border-l border-slate-200/80 space-y-1">
+                <button type="button" onclick="switchTab('exams')" id="nav-exams"
+                  class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+                  <span class="flex items-center gap-2.5 min-w-0">
+                    <i data-lucide="calendar-check-2" class="w-4 h-4 shrink-0"></i>
+                    <span id="nav-label-exams" class="truncate">Lịch thi</span>
+                  </span>
+                </button>
 
-            <button type="button" onclick="switchTab('exams')" id="nav-exams"
-              class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
-              <span class="flex items-center gap-2.5 min-w-0">
-                <i data-lucide="calendar-check-2" class="w-4 h-4 shrink-0"></i>
-                <span id="nav-label-exams" class="truncate">Lịch thi</span>
-              </span>
-            </button>
+                <button type="button" onclick="switchTab('grades')" id="nav-grades"
+                  class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+                  <span class="flex items-center gap-2.5 min-w-0">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
+                    <span id="nav-label-grades" class="truncate">Bảng điểm</span>
+                  </span>
+                </button>
+              </div>
+            </div>
 
             <button type="button" onclick="switchTab('dailylog')" id="nav-dailylog"
               class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
@@ -4590,9 +4603,25 @@
     let currentActiveTab = 'dashboard';
     let currentSelectedYear = 1;
 
+    function toggleTimetableSubmenu(forceOpen) {
+      const items = document.getElementById('timetableSubmenuItems');
+      const btn = document.getElementById('timetableSubmenuToggleBtn');
+      const lbl = document.getElementById('timetableSubmenuToggleLabel');
+      const icon = document.getElementById('timetableSubmenuToggleIcon');
+      if (!items) return;
+      const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : items.classList.contains('hidden');
+      items.classList.toggle('hidden', !shouldOpen);
+      if (btn) btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+      if (lbl) lbl.textContent = shouldOpen ? 'Ẩn' : 'Thêm';
+      if (icon) icon.style.transform = shouldOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+    }
+
     function switchTab(tabId) {
       if (!TAB_TITLES[tabId]) tabId = 'dashboard';
       currentActiveTab = tabId;
+      if (tabId === 'exams' || tabId === 'grades') {
+        toggleTimetableSubmenu(true);
+      }
 
       document.querySelectorAll('.tab-panel').forEach((el) => el.classList.add('hidden'));
       const target = document.getElementById(`tab-${tabId}`);
