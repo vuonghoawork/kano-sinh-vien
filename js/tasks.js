@@ -1366,7 +1366,7 @@ function renderKanbanBoard() {
       `;
     }
 
-    const listWrapClass = 'study-scroll vp-scroll-main space-y-2.5 max-h-[320px] overflow-y-auto pr-1';
+    const listWrapClass = 'kanban-list-scroll study-scroll space-y-2.5 overflow-y-auto pr-1 shrink-0';
     const scrollHintHtml = colTasks.length > 2
       ? `<div class="text-center text-[11px] font-medium text-slate-400 -mt-1">Cuộn trong ô để xem đầy đủ ${colTasks.length} nhiệm vụ</div>`
       : '';

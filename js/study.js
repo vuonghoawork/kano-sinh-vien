@@ -369,7 +369,7 @@ function renderStudyLogs() {
 
   if (studyLogs.length === 0) {
     listEl.innerHTML = `
-      <div class="py-10 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">
+      <div class="col-span-full py-10 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">
         Chưa có chủ đề tự học nào. Hãy ghi chép ở mục bên cạnh để bắt đầu chu kỳ 1–3–7–14 ngày!
       </div>
     `;
@@ -377,7 +377,7 @@ function renderStudyLogs() {
     return;
   }
 
-  hintEl.classList.toggle('hidden', studyLogs.length <= 2);
+  hintEl.classList.toggle('hidden', studyLogs.length <= 3);
 
   const sorted = [...studyLogs].sort((a, b) => {
     if (a.mastered !== b.mastered) return a.mastered ? 1 : -1;
@@ -393,7 +393,7 @@ function renderStudyLogs() {
       const hiddenContent = isRecallMode && !revealedLogIds.has(log.id);
 
       return `
-        <div class="hover-card rounded-2xl border p-4 transition ${log.mastered
+        <div class="hover-card h-full flex flex-col rounded-xl border p-3 shadow-xs transition ${log.mastered
           ? 'bg-emerald-50 border-emerald-200'
           : isDue
             ? 'bg-amber-50/30 border-amber-300'
@@ -424,7 +424,7 @@ function renderStudyLogs() {
             </div>
           </div>
 
-          <div class="mt-2.5 text-xs text-slate-700">
+          <div class="mt-2.5 text-xs text-slate-700 flex-1">
             ${hiddenContent
           ? `<button type="button" onclick="toggleRevealLog('${log.id}')"
                     class="w-full py-3 px-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/50 text-indigo-700 font-semibold flex items-center justify-center gap-1.5 hover:bg-indigo-100 transition">
@@ -442,7 +442,7 @@ function renderStudyLogs() {
         }
           </div>
 
-          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200/70">
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
             <div class="flex items-center gap-1.5">
               <button type="button" onclick="startPreStudyDeepWork('Ôn tập: ${escapeHtml(log.topic)}')"
                 class="px-2.5 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center gap-1 transition">

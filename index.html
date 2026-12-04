@@ -229,6 +229,29 @@
       height: 6px;
     }
 
+    /* Unified, viewport-proportional group height (same ratio on Desktop & Mobile) */
+    :root {
+      --kano-group-list-h: clamp(260px, 46vh, 520px);
+    }
+    @supports (height: 1dvh) {
+      :root {
+        --kano-group-list-h: clamp(260px, 46dvh, 520px);
+      }
+    }
+    /* Same height on every breakpoint: override any per-breakpoint caps (e.g. .vp-scroll-main) */
+    #kanbanBoard .kanban-list-scroll {
+      flex: 0 0 auto !important;
+      height: var(--kano-group-list-h) !important;
+      max-height: var(--kano-group-list-h) !important;
+      min-height: 0;
+      overflow-y: auto !important;
+    }
+    #studyLogsList.study-group-scroll,
+    #studyMethodsGrid.study-group-scroll {
+      max-height: calc(var(--kano-group-list-h) + 56px) !important;
+      align-content: start;
+    }
+
     /* Drag & drop visual states */
     .kanban-col.drag-over {
       box-shadow: inset 0 0 0 2px #2563eb;
@@ -730,18 +753,12 @@
         <div class="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-3">
           <!-- Left: Mobile Drawer Toggle + Desktop Sidebar Toggle + Page Title -->
           <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
-            <button type="button" onclick="toggleSidebar()" id="sidebarToggleBtn" aria-label="Mở thanh menu"
+            <button type="button" onclick="handleHeaderMenuClick()" id="sidebarToggleBtn" aria-label="Mở thanh menu"
               title="Mở thanh menu"
-              class="lg:hidden relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0">
+              class="relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0">
               <i data-lucide="menu" class="w-5 h-5"></i>
               <span id="menuDueDot"
                 class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white"></span>
-            </button>
-
-            <button type="button" onclick="toggleDesktopSidebar()" id="desktopSidebarToggleBtn"
-              aria-label="Ẩn / Hiện thanh menu bên trái" title="Ẩn / Hiện thanh menu bên trái"
-              class="hidden lg:inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0">
-              <i data-lucide="panel-left" class="w-4 h-4"></i>
             </button>
 
             <div class="min-w-0 flex-1">
@@ -798,10 +815,16 @@
             <button type="button" onclick="openCommandPalette()" id="headerCmdKBtn"
               title="Tìm nhanh công việc, lịch thi, bảng điểm & lệnh (Ctrl + K)"
               aria-label="Tìm nhanh (Ctrl + K)"
-              class="inline-flex items-center gap-1.5 h-8 sm:h-10 px-2 sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition shrink-0">
+              class="hidden sm:inline-flex items-center gap-1.5 h-8 sm:h-10 px-2 sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition shrink-0">
               <i data-lucide="search" class="w-4 h-4"></i>
               <span class="hidden lg:inline">Tìm nhanh</span>
               <kbd class="hidden lg:inline-block px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-extrabold text-slate-500">Ctrl K</kbd>
+            </button>
+
+            <button type="button" onclick="toggleFloatingHexHud()" id="headerHexHudToggle"
+              title="Bật / Tắt Sơ đồ Lục giác nổi theo dõi điểm trong ngày" aria-label="Bật/tắt sơ đồ lục giác nổi"
+              class="inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/80 transition shrink-0">
+              <i data-lucide="hexagon" class="w-4 h-4"></i>
             </button>
 
             <button type="button" onclick="openSmartReminderModal()" id="headerReminderBtn"
@@ -810,12 +833,6 @@
               class="relative inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/80 transition shrink-0">
               <i data-lucide="bell-ring" class="w-4 h-4"></i>
               <span id="headerReminderDot" class="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white"></span>
-            </button>
-
-            <button type="button" onclick="toggleFloatingHexHud()" id="headerHexHudToggle"
-              title="Bật / Tắt Sơ đồ Lục giác nổi theo dõi điểm trong ngày" aria-label="Bật/tắt sơ đồ lục giác nổi"
-              class="hidden sm:inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/80 transition shrink-0">
-              <i data-lucide="hexagon" class="w-4 h-4"></i>
             </button>
 
             <button type="button" onclick="openProfileModal()" title="Hồ sơ cá nhân & Sơ đồ mạng nhện"
@@ -829,8 +846,8 @@
     </header>
 
     <!-- ==================== PWA INSTALL SMART BANNER (AUTO-SHOWN WHEN INSTALLABLE) ==================== -->
-    <div id="pwaInstallBanner" class="hidden theme-accent-gradient text-white">
-      <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
+    <div id="pwaInstallBanner" class="hidden w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4">
+      <div class="theme-accent-gradient text-white rounded-2xl shadow-sm px-3 sm:px-4 py-2.5 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
             <i data-lucide="smartphone" class="w-4 h-4"></i>
@@ -1036,7 +1053,7 @@
 
         <!-- VIEW 1: Kanban Board Grid (5 Original Kano Groups) -->
         <div id="kanbanViewWrap" class="pb-2">
-          <div id="kanbanBoard" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
+          <div id="kanbanBoard" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
             <!-- 5 Columns injected by JS -->
           </div>
         </div>
@@ -1216,7 +1233,7 @@
               <!-- Filter buttons injected by JS -->
             </div>
           </div>
-          <div id="studyMethodsGrid" class="study-scroll vp-scroll-main grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div id="studyMethodsGrid" class="study-scroll study-group-scroll grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 overflow-y-auto pr-1.5">
             <!-- Method cards injected by JS -->
           </div>
         </div>
@@ -1248,7 +1265,7 @@
             </div>
           </div>
 
-          <div id="studyLogsList" class="study-scroll space-y-3 max-h-[370px] overflow-y-auto pr-1.5">
+          <div id="studyLogsList" class="study-scroll study-group-scroll grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 overflow-y-auto pr-1.5">
             <!-- Study logs injected by JS -->
           </div>
           <div id="studyScrollHint" class="hidden mt-2.5 text-center text-[11px] font-medium text-slate-400">
@@ -4911,16 +4928,42 @@
 
     function applyDesktopSidebarState(collapsed) {
       document.documentElement.classList.toggle('sidebar-collapsed', Boolean(collapsed));
-      const btn = document.getElementById('desktopSidebarToggleBtn');
-      if (btn) {
-        btn.title = collapsed ? 'Hiện thanh menu bên trái' : 'Ẩn thanh menu bên trái';
-        btn.setAttribute('aria-pressed', collapsed ? 'true' : 'false');
-      }
+      syncHeaderMenuBtnLabel();
       setTimeout(() => {
         if (typeof positionFloatingHexHud === 'function') positionFloatingHexHud(false);
         if (typeof applySavedFocusPosition === 'function') applySavedFocusPosition(false);
       }, 220);
     }
+
+    function isDesktopSidebarViewport() {
+      return window.matchMedia ? window.matchMedia('(min-width: 1024px)').matches : window.innerWidth >= 1024;
+    }
+
+    function syncHeaderMenuBtnLabel() {
+      const btn = document.getElementById('sidebarToggleBtn');
+      if (!btn) return;
+      let label = 'Mở thanh menu';
+      if (isDesktopSidebarViewport()) {
+        const collapsed = document.documentElement.classList.contains('sidebar-collapsed');
+        label = collapsed ? 'Hiện thanh menu bên trái' : 'Ẩn thanh menu bên trái';
+        btn.setAttribute('aria-pressed', collapsed ? 'false' : 'true');
+      } else {
+        btn.removeAttribute('aria-pressed');
+      }
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+    }
+
+    // One unified hamburger button: opens the drawer on mobile/tablet, collapses/expands the sidebar on desktop
+    function handleHeaderMenuClick() {
+      if (isDesktopSidebarViewport()) {
+        toggleDesktopSidebar();
+      } else {
+        toggleSidebar();
+      }
+    }
+
+    window.addEventListener('resize', () => syncHeaderMenuBtnLabel());
 
     function toggleDesktopSidebar() {
       const next = !document.documentElement.classList.contains('sidebar-collapsed');
@@ -4934,6 +4977,7 @@
           applyDesktopSidebarState(true);
         }
       } catch (e) {}
+      syncHeaderMenuBtnLabel();
     }
 
     function toggleMobileAcademicSheet(forceOpen) {
