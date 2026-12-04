@@ -51,9 +51,9 @@ Vào **Build → Realtime Database → tab Rules**, dán đúng bộ quy tắc b
 - `announcements` & `shared_templates`: Mọi người đều đọc được, **chỉ Quản trị viên** mới được phát thông báo & mẫu chung.
 - `user_directory`: Chỉ lưu tên, email và thời gian hoạt động gần nhất để Admin xem số lượng thành viên & cấp/gỡ quyền đồng quản trị.
 
-## Bước 3: Kích hoạt quyền Quản trị viên đầu tiên cho chính bạn (1 lần duy nhất)
-1. Mở web Kano với đuôi `?admin=1` (VD: `https://vuonghoawork.github.io/kano-sinh-vien/?admin=1`) → bấm **Đăng nhập bằng Google**.
-2. Mở **Bảng Quản trị viên** → tab **Thành viên & Config** → bấm **Copy UID** của bạn.
-3. Vào Firebase Console → **Realtime Database → tab Data** → bấm dấu **`+`** ở gốc dữ liệu, thêm:
+## Bước 3: Kích hoạt quyền Quản trị viên đầu tiên cho chính bạn (1 lần duy nhất — không cần `?admin=1`)
+1. Mở web Kano bình thường → bấm **Đăng nhập bằng Google** với tài khoản Gmail của bạn.
+2. Vào Firebase Console → **Build → Authentication → tab Users** → copy mã ở cột **User UID** tương ứng với Gmail của bạn *(hoặc xem trong Realtime Database → Data → `user_directory`)*.
+3. Vào Firebase Console → **Build → Realtime Database → tab Data** → bấm dấu **`+`** ở gốc dữ liệu, thêm:
    - Name: `admins` → bên trong thêm Name: `<UID_cua_ban>`, Value: `true` → bấm **Add**.
-4. Tải lại trang Kano (bỏ `?admin=1` đi) → bạn sẽ tự động hiện huy hiệu **👑 Quản trị viên** và có toàn quyền phát thông báo, phát mẫu chung, xem danh sách thành viên, cấp/gỡ quyền Admin và chỉnh cấu hình Firebase!
+4. Tải lại trang Kano (`F5`) → bạn sẽ tự động hiện huy hiệu **👑 Quản trị viên** và có toàn quyền phát thông báo, phát mẫu chung, xem danh sách thành viên, cấp/gỡ quyền Admin và chỉnh cấu hình Firebase!

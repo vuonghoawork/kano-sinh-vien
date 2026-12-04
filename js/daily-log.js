@@ -1378,8 +1378,22 @@ function renderDailyLogView(opts = {}) {
   // Planned list HTML
   const planListHtml =
     dayPlans.length === 0
-      ? `<div class="py-8 px-4 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">
-          Chưa có kế hoạch khung giờ cho ngày này. Bấm <strong>+ Lên kế hoạch</strong> để vẽ vòng kế hoạch và theo dõi % hoàn thành!
+      ? `<div class="py-7 px-4 text-center rounded-xl border border-dashed border-slate-300 bg-slate-50 space-y-3">
+          <p class="text-xs text-slate-500">
+            Chưa có kế hoạch khung giờ cho ngày này. Tạo nhanh khung mẫu 24h hoặc tự thêm mục kế hoạch để theo dõi % hoàn thành!
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button type="button" onclick="applyFullDayPlanTemplate(false)"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Tạo nhanh khung kế hoạch cả ngày (24h)</span>
+            </button>
+            <button type="button" onclick="openDailyLogAddModal('plan')"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Tự thêm kế hoạch</span>
+            </button>
+          </div>
         </div>`
       : dayPlans
           .map((p, idx) => {

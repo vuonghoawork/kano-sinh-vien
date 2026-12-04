@@ -311,12 +311,25 @@
   function attachGlobalChannels() {
     if (!fbDb) return;
     if (!activeAnnRef) {
+      let lastSeenAnnId = '';
+      let isFirstAnnSnap = true;
       activeAnnRef = fbDb.ref('announcements/current');
       activeAnnListener = (snap) => {
-        latestAnnouncement = snap && typeof snap.val === 'function' ? snap.val() : null;
+        const nextAnn = snap && typeof snap.val === 'function' ? snap.val() : null;
+        latestAnnouncement = nextAnn;
         renderGlobalAnnouncementBanner();
+        const annId = nextAnn && nextAnn.active ? String(nextAnn.id || nextAnn.updatedAt || '') : '';
+        if (!isFirstAnnSnap && annId && annId !== lastSeenAnnId && nextAnn && nextAnn.message) {
+          if (typeof showToast === 'function') {
+            showToast(`📢 ${nextAnn.title ? `${nextAnn.title}: ` : ''}${nextAnn.message}`);
+          }
+        }
+        if (annId) lastSeenAnnId = annId;
+        isFirstAnnSnap = false;
       };
-      activeAnnRef.on('value', activeAnnListener, () => {});
+      activeAnnRef.on('value', activeAnnListener, (err) => {
+        console.warn('[KanoCloud] Không đọc được announcements/current (kiểm tra Security Rules):', err);
+      });
     }
     if (!activeTplRef) {
       activeTplRef = fbDb.ref('shared_templates/featured');
@@ -324,7 +337,9 @@
         latestSharedTemplate = snap && typeof snap.val === 'function' ? snap.val() : null;
         renderFirebaseCloudPanel();
       };
-      activeTplRef.on('value', activeTplListener, () => {});
+      activeTplRef.on('value', activeTplListener, (err) => {
+        console.warn('[KanoCloud] Không đọc được shared_templates/featured:', err);
+      });
     }
   }
 
@@ -723,8 +738,8 @@
   // ADMIN CONTROL PANEL (BROADCAST, SHARED TEMPLATES, MEMBERS & CONFIG)
   // =========================================================================
   function openAdminControlModal(tab = 'broadcast') {
-    if (!isCurrentUserAdmin() && !isAdminUrlMode()) {
-      if (typeof showToast === 'function') showToast('Chỉ Quản trị viên mới có quyền mở bảng điều khiển này.');
+    if (!currentCloudUser || !isCurrentUserAdmin()) {
+      if (typeof showToast === 'function') showToast('Chỉ Quản trị viên đã xác thực mới có quyền mở bảng điều khiển này.');
       return;
     }
     currentAdminTab = tab;
@@ -1113,7 +1128,6 @@
 
     const escapeSafe = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
     const isAdmin = isCurrentUserAdmin();
-    const showTechConfig = !cfg || isAdmin || isAdminUrlMode();
 
     const sharedTplBannerHtml =
       latestSharedTemplate && (latestSharedTemplate.tasks?.length || latestSharedTemplate.habits?.length)
@@ -1171,7 +1185,7 @@
           </div>
 
           ${
-            isAdmin || isAdminUrlMode()
+            isAdmin
               ? `<button type="button" onclick="openAdminControlModal('broadcast')"
                   class="w-full min-h-[38px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
                   <i data-lucide="shield-check" class="w-4 h-4 text-amber-600"></i>
@@ -1194,21 +1208,6 @@
       return;
     }
 
-    const cfgJsonPreview =
-      cfg && cfg.source === 'local'
-        ? JSON.stringify(
-            {
-              apiKey: cfg.apiKey,
-              authDomain: cfg.authDomain,
-              databaseURL: cfg.databaseURL,
-              projectId: cfg.projectId,
-              appId: cfg.appId || '',
-            },
-            null,
-            2
-          )
-        : '';
-
     container.innerHTML = `
       <div class="space-y-2.5">
         <p class="text-[11px] text-slate-500 leading-relaxed">
@@ -1228,35 +1227,6 @@
         }
 
         ${sharedTplBannerHtml}
-
-        ${
-          showTechConfig
-            ? `<details ${!cfg ? 'open' : ''} class="rounded-xl border border-slate-200/80 bg-white p-2.5">
-                <summary class="text-[11px] font-bold text-slate-700 cursor-pointer select-none">
-                  ⚙️ Cấu hình Firebase Realtime DB (Chế độ Quản trị)
-                </summary>
-                <div class="mt-2 space-y-2">
-                  <textarea id="firebaseConfigInput" rows="4"
-                    placeholder="Dán nguyên đoạn firebaseConfig từ Firebase Console..."
-                    class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30">${escapeSafe(
-                      cfgJsonPreview
-                    )}</textarea>
-                  <input type="text" id="firebaseDbUrlInput" value="${escapeSafe(cfg && cfg.databaseURL ? cfg.databaseURL : '')}"
-                    placeholder="Database URL (VD: https://...firebasedatabase.app)"
-                    class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
-                  <div class="flex items-center justify-between gap-2">
-                    <button type="button" onclick="saveFirebaseConfigFromInput()"
-                      class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition">
-                      Lưu cấu hình Firebase
-                    </button>
-                    <button type="button" onclick="clearFirebaseConfig()" class="text-[11px] font-semibold text-rose-500 hover:underline">
-                      Về mặc định
-                    </button>
-                  </div>
-                </div>
-              </details>`
-            : ''
-        }
 
         <div id="firebaseSyncStatusBox" class="hidden"></div>
       </div>
