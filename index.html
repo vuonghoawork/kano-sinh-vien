@@ -317,21 +317,27 @@
     }
 
     /* Semantic Soft Backgrounds & Borders in Dark Mode */
-    html.dark .bg-orange-50 {
+    html.dark .bg-orange-50,
+    html.dark .bg-orange-50\/85,
+    html.dark .bg-orange-50\/90 {
       background-color: rgba(234, 88, 12, 0.14) !important;
     }
 
-    html.dark .bg-orange-100 {
+    html.dark .bg-orange-100,
+    html.dark .hover\:bg-orange-100:hover {
       background-color: rgba(234, 88, 12, 0.24) !important;
     }
 
     html.dark .border-orange-200,
-    html.dark .border-orange-200\/70 {
+    html.dark .border-orange-200\/70,
+    html.dark .border-orange-200\/80 {
       border-color: rgba(251, 146, 60, 0.35) !important;
     }
 
+    html.dark .text-orange-600,
     html.dark .text-orange-700,
     html.dark .text-orange-800,
+    html.dark .text-orange-900,
     html.dark .text-orange-950 {
       color: #fdba74 !important;
     }
@@ -378,20 +384,24 @@
     }
 
     html.dark .bg-amber-50,
-    html.dark .bg-amber-50\/30 {
+    html.dark .bg-amber-50\/30,
+    html.dark .bg-amber-50\/85 {
       background-color: rgba(245, 158, 11, 0.14) !important;
     }
 
-    html.dark .bg-amber-100 {
+    html.dark .bg-amber-100,
+    html.dark .hover\:bg-amber-100:hover {
       background-color: rgba(245, 158, 11, 0.24) !important;
     }
 
     html.dark .border-amber-200,
     html.dark .border-amber-200\/70,
+    html.dark .border-amber-200\/80,
     html.dark .border-amber-300 {
       border-color: rgba(251, 191, 36, 0.38) !important;
     }
 
+    html.dark .text-amber-600,
     html.dark .text-amber-700,
     html.dark .text-amber-800,
     html.dark .text-amber-900,
@@ -399,18 +409,22 @@
       color: #fcd34d !important;
     }
 
-    html.dark .bg-rose-50 {
+    html.dark .bg-rose-50,
+    html.dark .bg-rose-50\/90 {
       background-color: rgba(225, 29, 72, 0.16) !important;
     }
 
-    html.dark .bg-rose-100 {
+    html.dark .bg-rose-100,
+    html.dark .hover\:bg-rose-100:hover {
       background-color: rgba(225, 29, 72, 0.26) !important;
     }
 
-    html.dark .border-rose-200 {
+    html.dark .border-rose-200,
+    html.dark .border-rose-200\/80 {
       border-color: rgba(251, 113, 133, 0.38) !important;
     }
 
+    html.dark .text-rose-600,
     html.dark .text-rose-700,
     html.dark .text-rose-800,
     html.dark .text-rose-900,
@@ -573,6 +587,22 @@
               <span class="flex items-center gap-2.5 min-w-0">
                 <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i>
                 <span id="nav-label-timetable" class="truncate">Thời khóa biểu</span>
+              </span>
+            </button>
+
+            <button type="button" onclick="switchTab('grades')" id="nav-grades"
+              class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
+                <span id="nav-label-grades" class="truncate">Bảng điểm</span>
+              </span>
+            </button>
+
+            <button type="button" onclick="switchTab('exams')" id="nav-exams"
+              class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="calendar-check-2" class="w-4 h-4 shrink-0"></i>
+                <span id="nav-label-exams" class="truncate">Lịch thi</span>
               </span>
             </button>
 
@@ -978,6 +1008,20 @@
       </section>
 
       <!-- ========================================================== -->
+      <!-- TAB GRADES: BẢNG ĐIỂM SINH VIÊN (12 CỘT + ĐỒNG BỘ HUTECH)  -->
+      <!-- ========================================================== -->
+      <section id="tab-grades" class="tab-panel hidden space-y-5 sm:space-y-6">
+        <div id="gradesViewWrap"></div>
+      </section>
+
+      <!-- ========================================================== -->
+      <!-- TAB EXAMS: LỊCH THI SINH VIÊN (10 CỘT + ĐỒNG BỘ HUTECH)    -->
+      <!-- ========================================================== -->
+      <section id="tab-exams" class="tab-panel hidden space-y-5 sm:space-y-6">
+        <div id="examsViewWrap"></div>
+      </section>
+
+      <!-- ========================================================== -->
       <!-- TAB DAILY LOG: NHẬT KÝ SINH HOẠT TRONG NGÀY & BIỂU ĐỒ TRÒN -->
       <!-- ========================================================== -->
       <section id="tab-dailylog" class="tab-panel hidden space-y-5 sm:space-y-6">
@@ -1373,37 +1417,37 @@
     aria-label="Điều hướng điện thoại">
     <div class="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
       <button type="button" onclick="switchTab('dashboard')" id="mnav-dashboard"
-        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition">
-        <i data-lucide="clock" class="w-5 h-5"></i>
-        <span class="text-[10px] font-bold leading-none">Thời gian</span>
+        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
+        <i data-lucide="clock" class="w-5 h-5 shrink-0"></i>
+        <span id="mnav-label-dashboard" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Thời gian</span>
       </button>
 
       <button type="button" onclick="switchTab('study')" id="mnav-study"
-        class="mnav-btn relative flex flex-col items-center justify-center gap-1 rounded-xl transition">
+        class="mnav-btn relative flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
         <span class="relative">
-          <i data-lucide="brain" class="w-5 h-5"></i>
+          <i data-lucide="brain" class="w-5 h-5 shrink-0"></i>
           <span id="mnavStudyDueBadge"
             class="hidden absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-extrabold bg-amber-400 text-slate-900 flex items-center justify-center">0</span>
         </span>
-        <span class="text-[10px] font-bold leading-none">Tự học</span>
+        <span id="mnav-label-study" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Tự học</span>
       </button>
 
       <button type="button" onclick="switchTab('health')" id="mnav-health"
-        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition">
-        <i data-lucide="heart-pulse" class="w-5 h-5"></i>
-        <span class="text-[10px] font-bold leading-none">Sức khỏe</span>
+        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
+        <i data-lucide="heart-pulse" class="w-5 h-5 shrink-0"></i>
+        <span id="mnav-label-health" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Sức khỏe</span>
       </button>
 
       <button type="button" onclick="switchTab('finance')" id="mnav-finance"
-        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition">
-        <i data-lucide="wallet" class="w-5 h-5"></i>
-        <span class="text-[10px] font-bold leading-none">Tài chính</span>
+        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
+        <i data-lucide="wallet" class="w-5 h-5 shrink-0"></i>
+        <span id="mnav-label-finance" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Tài chính</span>
       </button>
 
       <button type="button" onclick="switchTab('mindset')" id="mnav-mindset"
-        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition">
-        <i data-lucide="award" class="w-5 h-5"></i>
-        <span class="text-[10px] font-bold leading-none">Tư duy</span>
+        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
+        <i data-lucide="award" class="w-5 h-5 shrink-0"></i>
+        <span id="mnav-label-mindset" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Tư duy</span>
       </button>
     </div>
   </nav>
@@ -1691,9 +1735,9 @@
         </div>
 
         <!-- Expandable Step-by-Step Plan (auto-reveals after entering task title) -->
-        <div id="quickPlanWrap" class="hidden p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/80 space-y-2.5">
+        <div id="quickPlanWrap" class="hidden p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-2.5">
           <div>
-            <span class="text-xs font-extrabold text-blue-900 flex items-center gap-1.5">
+            <span class="text-xs font-extrabold text-blue-700 flex items-center gap-1.5">
               <i data-lucide="list-checks" class="w-3.5 h-3.5 text-blue-600"></i>
               Lên kế hoạch từng bước
             </span>
@@ -1779,14 +1823,14 @@
 
         <!-- Mandatory Consequence Section for Must-be (Sống còn) tasks -->
         <div id="quickConsequenceWrap"
-          class="hidden p-3.5 rounded-xl bg-orange-50/80 border border-orange-200 space-y-2.5">
+          class="hidden consequence-surface p-3.5 rounded-xl bg-orange-50 border border-orange-200 text-orange-900 space-y-2.5 transition-colors">
           <div class="flex items-center justify-between gap-2">
-            <label for="quickConsequenceLevel" class="text-xs font-extrabold text-orange-900 flex items-center gap-1.5">
-              <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-orange-600"></i>
+            <label id="quickConsequenceLabel" for="quickConsequenceLevel" class="text-xs font-extrabold text-orange-800 flex items-center gap-1.5">
+              <i id="quickConsequenceIcon" data-lucide="alert-triangle" class="w-3.5 h-3.5 text-orange-600"></i>
               Hậu quả nếu KHÔNG thực hiện <span class="text-red-500">*</span>
             </label>
-            <select id="quickConsequenceLevel"
-              class="px-2 py-1 rounded-lg border border-orange-200 bg-white text-[11px] font-bold text-orange-900">
+            <select id="quickConsequenceLevel" onchange="syncQuickConsequenceUI()"
+              class="px-2 py-1 rounded-lg border border-orange-200 bg-white text-[11px] font-bold text-orange-800">
               <option value="medium">🟡 Trung bình</option>
               <option value="high" selected>🟠 Nghiêm trọng</option>
               <option value="critical">🔴 Rất nghiêm trọng</option>
@@ -1917,6 +1961,209 @@
     </div>
   </div>
 
+  <!-- ==================== GRADE ADD / EDIT MODAL ==================== -->
+  <div id="gradeAddModal"
+    onclick="if(event.target===this && typeof closeGradeAddModal==='function') closeGradeAddModal()"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    <div
+      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="bar-chart-3" class="w-5 h-5 text-blue-600"></i>
+          <span id="gradeModalTitleText">Thêm học phần vào Bảng điểm</span>
+        </h3>
+        <button type="button" onclick="closeGradeAddModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="gradeEntryForm" onsubmit="saveGradeEntry(event)" class="space-y-3">
+        <input type="hidden" id="gradeEditId" value="" />
+        <input type="hidden" id="gradeEditOrigSem" value="" />
+        <div>
+          <label for="gradeSemesterInput" class="block text-xs font-semibold text-slate-700 mb-1">Học kỳ</label>
+          <input type="text" id="gradeSemesterInput" required placeholder="VD: Học kỳ 1 năm học 2026 - 2027"
+            class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label for="gradeCodeInput" class="block text-xs font-semibold text-slate-700 mb-1">Mã HP <span class="text-red-500">*</span></label>
+            <input type="text" id="gradeCodeInput" required placeholder="VD: COS120"
+              class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold uppercase" />
+          </div>
+          <div class="sm:col-span-2">
+            <label for="gradeNameInput" class="block text-xs font-semibold text-slate-700 mb-1">Tên HP <span class="text-red-500">*</span></label>
+            <input type="text" id="gradeNameInput" required placeholder="VD: Cấu trúc dữ liệu và giải thuật"
+              class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="gradeCreditsInput" class="block text-[11px] font-semibold text-slate-700 mb-1">STC</label>
+            <input type="number" id="gradeCreditsInput" min="0" max="15" step="1" placeholder="3"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs" />
+          </div>
+          <div>
+            <label for="gradePctKtInput" class="block text-[11px] font-semibold text-slate-700 mb-1">%KT</label>
+            <input type="number" id="gradePctKtInput" min="0" max="100" placeholder="50"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs" />
+          </div>
+          <div>
+            <label for="gradePctThiInput" class="block text-[11px] font-semibold text-slate-700 mb-1">%Thi</label>
+            <input type="number" id="gradePctThiInput" min="0" max="100" placeholder="50"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="gradeKt1Input" class="block text-[11px] font-semibold text-slate-700 mb-1">Điểm KT1</label>
+            <input type="text" id="gradeKt1Input" placeholder="—"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs" />
+          </div>
+          <div>
+            <label for="gradeKt2Input" class="block text-[11px] font-semibold text-slate-700 mb-1">Điểm KT2</label>
+            <input type="text" id="gradeKt2Input" placeholder="7.0"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs" />
+          </div>
+          <div>
+            <label for="gradeThi1Input" class="block text-[11px] font-semibold text-slate-700 mb-1">Thi L1</label>
+            <input type="text" id="gradeThi1Input" placeholder="7.5 / V"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label for="gradeTk10Input" class="block text-[11px] font-semibold text-slate-700 mb-1">TK(10)</label>
+            <input type="text" id="gradeTk10Input" placeholder="7.3"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold" />
+          </div>
+          <div>
+            <label for="gradeTkChInput" class="block text-[11px] font-semibold text-slate-700 mb-1">TK(CH)</label>
+            <input type="text" id="gradeTkChInput" placeholder="B / A / C"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold uppercase" />
+          </div>
+          <div>
+            <label for="gradeTk4Input" class="block text-[11px] font-semibold text-slate-700 mb-1">TK(4)</label>
+            <input type="text" id="gradeTk4Input" placeholder="3.0"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold" />
+          </div>
+        </div>
+        <div>
+          <label for="gradeInProgramSelect" class="block text-xs font-semibold text-slate-700 mb-1">HP trong CTĐT</label>
+          <select id="gradeInProgramSelect" class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold">
+            <option value="Trong CTĐT">🛡️ Trong CTĐT</option>
+            <option value="Ngoài CTĐT">Ngoài CTĐT</option>
+          </select>
+        </div>
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" onclick="closeGradeAddModal()"
+            class="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Hủy</button>
+          <button type="submit" id="gradeModalSubmitText"
+            class="min-h-[40px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition">
+            Lưu điểm môn
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== EXAM ADD / EDIT MODAL ==================== -->
+  <div id="examAddModal"
+    onclick="if(event.target===this && typeof closeExamAddModal==='function') closeExamAddModal()"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    <div
+      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="calendar-check-2" class="w-5 h-5 text-blue-600"></i>
+          <span id="examModalTitleText">Thêm môn vào Lịch thi</span>
+        </h3>
+        <button type="button" onclick="closeExamAddModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="examEntryForm" onsubmit="saveExamEntry(event)" class="space-y-3">
+        <input type="hidden" id="examEditId" value="" />
+        <input type="hidden" id="examEditOrigSem" value="" />
+        <div>
+          <label for="examSemesterInput" class="block text-xs font-semibold text-slate-700 mb-1">Học kỳ</label>
+          <input type="text" id="examSemesterInput" required placeholder="VD: Học kỳ 1 năm học 2026 - 2027"
+            class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label for="examCodeInput" class="block text-xs font-semibold text-slate-700 mb-1">Mã HP <span class="text-red-500">*</span></label>
+            <input type="text" id="examCodeInput" required placeholder="COS120"
+              class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold uppercase" />
+          </div>
+          <div class="col-span-2">
+            <label for="examNameInput" class="block text-xs font-semibold text-slate-700 mb-1">Tên HP <span class="text-red-500">*</span></label>
+            <input type="text" id="examNameInput" required placeholder="Cấu trúc dữ liệu và giải thuật"
+              class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium" />
+          </div>
+        </div>
+        <div class="grid grid-cols-4 gap-2">
+          <div>
+            <label for="examGroupInput" class="block text-[11px] font-semibold text-slate-700 mb-1">Nhóm thi</label>
+            <input type="text" id="examGroupInput" placeholder="09"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-center" />
+          </div>
+          <div>
+            <label for="examLabGroupInput" class="block text-[11px] font-semibold text-slate-700 mb-1">Tổ thi</label>
+            <input type="text" id="examLabGroupInput" placeholder="001"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-center" />
+          </div>
+          <div>
+            <label for="examTimeInput" class="block text-[11px] font-semibold text-slate-700 mb-1">Giờ BĐ</label>
+            <input type="text" id="examTimeInput" placeholder="15:30"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-center" />
+          </div>
+          <div>
+            <label for="examDurationInput" class="block text-[11px] font-semibold text-slate-700 mb-1">Số phút</label>
+            <input type="text" id="examDurationInput" placeholder="90"
+              class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-center" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="examDateInput" class="block text-xs font-semibold text-slate-700 mb-1">Ngày thi (dd/mm/yyyy)</label>
+            <input type="text" id="examDateInput" placeholder="03/11/2026"
+              class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+          </div>
+          <div>
+            <label for="examRoomInput" class="block text-xs font-semibold text-slate-700 mb-1">Phòng thi</label>
+            <input type="text" id="examRoomInput" placeholder="E1-06.07"
+              class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="examFormatInput" class="block text-xs font-semibold text-slate-700 mb-1">Hình thức thi</label>
+            <input type="text" id="examFormatInput" placeholder="Tự luận / TN máy tính"
+              class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
+          </div>
+          <div>
+            <label for="examStatusInput" class="block text-xs font-semibold text-slate-700 mb-1">Tình trạng lịch thi</label>
+            <input type="text" id="examStatusInput" placeholder="(Để trống nếu bình thường)"
+              class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium" />
+          </div>
+        </div>
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" onclick="closeExamAddModal()"
+            class="min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Hủy</button>
+          <button type="submit" id="examModalSubmitText"
+            class="min-h-[40px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition">
+            Lưu lịch thi
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== TIMETABLE QR / MOBILE SYNC MODAL ==================== -->
   <div id="timetableQrSyncModal"
     onclick="if(event.target===this && typeof closeTimetableQrSyncModal==='function') closeTimetableQrSyncModal()"
@@ -2014,6 +2261,150 @@
           <button type="submit" id="finModalSubmitText"
             class="min-h-[42px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition">
             Lưu giao dịch
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== HEALTH CUSTOM CATEGORY MODAL ==================== -->
+  <div id="healthCategoryModal"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    <div
+      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="heart-pulse" class="w-5 h-5 text-emerald-600"></i>
+          <span id="healthCatModalTitle">Thêm danh mục Sức khỏe</span>
+        </h3>
+        <button type="button" onclick="closeHealthCategoryModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="healthCategoryForm" onsubmit="saveHealthCategory(event)" class="space-y-3.5">
+        <input type="hidden" id="healthCatEditId" value="" />
+        <div>
+          <span class="block text-[11px] font-semibold text-slate-500 mb-1.5">Gợi ý nhanh:</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="fillHealthCatPreset('Thiền / Thở sâu', 'phút', 15, 5, 'indigo')"
+              class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition">🧘 Thiền (15p)</button>
+            <button type="button" onclick="fillHealthCatPreset('Đi bộ ngoài trời', 'phút', 30, 10, 'emerald')"
+              class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition">🚶 Đi bộ (30p)</button>
+            <button type="button" onclick="fillHealthCatPreset('Uống Vitamin / Khoáng', 'lần', 2, 1, 'amber')"
+              class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition">💊 Vitamin (2 lần)</button>
+            <button type="button" onclick="fillHealthCatPreset('Giãn cơ / Nghỉ mắt', 'lần', 4, 1, 'blue')"
+              class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition">🤸 Giãn cơ (4 lần)</button>
+          </div>
+        </div>
+        <div>
+          <label for="healthCatNameInput" class="block text-xs font-semibold text-slate-700 mb-1">Tên danh mục <span class="text-red-500">*</span></label>
+          <input type="text" id="healthCatNameInput" required maxlength="60" placeholder="VD: Thiền, Đọc sách, Đi bộ, Vitamin..."
+            class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-medium" />
+        </div>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label for="healthCatUnitInput" class="block text-xs font-semibold text-slate-700 mb-1">Đơn vị <span class="text-red-500">*</span></label>
+            <input type="text" id="healthCatUnitInput" required maxlength="20" value="phút" placeholder="phút, ly, lần..."
+              class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-medium" />
+          </div>
+          <div>
+            <label for="healthCatGoalInput" class="block text-xs font-semibold text-slate-700 mb-1">Mục tiêu/ngày</label>
+            <input type="number" id="healthCatGoalInput" required min="1" max="10000" step="1" value="15"
+              class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-bold" />
+          </div>
+          <div>
+            <label for="healthCatStepInput" class="block text-xs font-semibold text-slate-700 mb-1">Mỗi lần bấm (+)</label>
+            <input type="number" id="healthCatStepInput" required min="1" max="5000" step="1" value="5"
+              class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-bold" />
+          </div>
+        </div>
+        <div>
+          <label for="healthCatColorSelect" class="block text-xs font-semibold text-slate-700 mb-1">Màu thẻ hiển thị</label>
+          <select id="healthCatColorSelect"
+            class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold">
+            <option value="indigo">🟣 Tím chàm (Indigo)</option>
+            <option value="blue">🔵 Xanh dương (Blue)</option>
+            <option value="emerald" selected>🟢 Xanh ngọc (Emerald)</option>
+            <option value="amber">🟡 Vàng hổ phách (Amber)</option>
+            <option value="orange">🟠 Cam năng lượng (Orange)</option>
+            <option value="rose">🔴 Hồng đỏ (Rose)</option>
+          </select>
+        </div>
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" onclick="closeHealthCategoryModal()"
+            class="min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Hủy</button>
+          <button type="submit" id="healthCatSubmitBtn"
+            class="min-h-[42px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition">
+            Lưu danh mục
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== FINANCE CUSTOM CATEGORY MODAL ==================== -->
+  <div id="financeCategoryModal"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    <div
+      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="folder-plus" class="w-5 h-5 text-amber-600"></i>
+          <span id="finCatModalTitle">Thêm danh mục Tài chính</span>
+        </h3>
+        <button type="button" onclick="closeFinanceCategoryModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="financeCategoryForm" onsubmit="saveFinanceCategory(event)" class="space-y-3.5">
+        <input type="hidden" id="finCatEditId" value="" />
+        <div>
+          <span class="block text-[11px] font-semibold text-slate-500 mb-1.5">Gợi ý nhanh:</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="fillFinanceCatPreset('Giao lưu & Cafe', 10, 'amber')"
+              class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition">☕ Giao lưu &amp; Cafe (10%)</button>
+            <button type="button" onclick="fillFinanceCatPreset('Sức khỏe & Gym', 10, 'emerald')"
+              class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold transition">🏋️ Sức khỏe &amp; Gym (10%)</button>
+            <button type="button" onclick="fillFinanceCatPreset('Di chuyển / Xăng xe', 10, 'blue')"
+              class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition">🚌 Di chuyển (10%)</button>
+            <button type="button" onclick="fillFinanceCatPreset('Gia đình & Quà tặng', 10, 'indigo')"
+              class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition">🎁 Gia đình (10%)</button>
+          </div>
+        </div>
+        <div>
+          <label for="finCatNameInput" class="block text-xs font-semibold text-slate-700 mb-1">Tên danh mục chi tiêu <span class="text-red-500">*</span></label>
+          <input type="text" id="finCatNameInput" required maxlength="60" placeholder="VD: Giao lưu & Cafe, Di chuyển, Gym..."
+            class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-medium" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="finCatTargetInput" class="block text-xs font-semibold text-slate-700 mb-1">Mục tiêu phân bổ (%)</label>
+            <input type="number" id="finCatTargetInput" required min="0" max="100" step="1" value="10"
+              class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-bold" />
+          </div>
+          <div>
+            <label for="finCatColorSelect" class="block text-xs font-semibold text-slate-700 mb-1">Màu hiển thị</label>
+            <select id="finCatColorSelect"
+              class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold">
+              <option value="indigo" selected>🟣 Tím chàm (Indigo)</option>
+              <option value="amber">🟡 Vàng hổ phách (Amber)</option>
+              <option value="orange">🟠 Cam (Orange)</option>
+              <option value="blue">🔵 Xanh dương (Blue)</option>
+              <option value="emerald">🟢 Xanh ngọc (Emerald)</option>
+              <option value="rose">🔴 Hồng đỏ (Rose)</option>
+            </select>
+          </div>
+        </div>
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" onclick="closeFinanceCategoryModal()"
+            class="min-h-[42px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Hủy</button>
+          <button type="submit" id="finCatSubmitBtn"
+            class="min-h-[42px] px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition">
+            Lưu danh mục
           </button>
         </div>
       </form>
@@ -3290,9 +3681,12 @@
         timetableState: typeof timetableState !== 'undefined' ? timetableState : null,
         timetableWeeks: typeof timetableWeeks !== 'undefined' ? timetableWeeks : null,
         timetableSemesterState: typeof timetableSemesterState !== 'undefined' ? timetableSemesterState : null,
+        gradesState: typeof gradesState !== 'undefined' ? gradesState : null,
+        examsState: typeof examsState !== 'undefined' ? examsState : null,
         dailyLogs: typeof dailyLogEntries !== 'undefined' ? dailyLogEntries : [],
         dailyPlans: typeof dailyLogPlans !== 'undefined' ? dailyLogPlans : [],
         userProfile: typeof userProfile !== 'undefined' ? userProfile : null,
+        dailyMetrics: typeof dailyMetrics !== 'undefined' ? dailyMetrics : null,
         activeThemePack: typeof activeThemePack !== 'undefined' ? activeThemePack : 'default',
         themePrefs: typeof themePrefs !== 'undefined' ? themePrefs : {},
         gamificationState: typeof gamificationState !== 'undefined' ? gamificationState : null,
@@ -3339,6 +3733,21 @@
         };
         if (typeof saveTimetableSemester === 'function') saveTimetableSemester();
       }
+      if (data.gradesState && typeof data.gradesState === 'object' && typeof gradesState !== 'undefined') {
+        gradesState = {
+          activeSemester: typeof data.gradesState.activeSemester === 'string' ? data.gradesState.activeSemester : '',
+          semesters: data.gradesState.semesters && typeof data.gradesState.semesters === 'object' ? data.gradesState.semesters : {},
+        };
+        if (typeof saveGradesState === 'function') saveGradesState();
+      }
+      if (data.examsState && typeof data.examsState === 'object' && typeof examsState !== 'undefined') {
+        examsState = {
+          activeSemester: typeof data.examsState.activeSemester === 'string' ? data.examsState.activeSemester : '',
+          viewMode: data.examsState.viewMode === 'day' ? 'day' : 'list',
+          semesters: data.examsState.semesters && typeof data.examsState.semesters === 'object' ? data.examsState.semesters : {},
+        };
+        if (typeof saveExamsState === 'function') saveExamsState();
+      }
       if (Array.isArray(data.dailyLogs) && typeof dailyLogEntries !== 'undefined') {
         dailyLogEntries = data.dailyLogs;
         if (typeof saveDailyLogs === 'function') saveDailyLogs();
@@ -3350,6 +3759,13 @@
       if (data.userProfile && typeof userProfile !== 'undefined') {
         userProfile = { ...userProfile, ...data.userProfile };
         saveUserProfile();
+      }
+      if (data.dailyMetrics && typeof dailyMetrics !== 'undefined') {
+        const todayStr = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+        if (data.dailyMetrics.date === todayStr) {
+          dailyMetrics = { ...dailyMetrics, ...data.dailyMetrics };
+          if (typeof saveDailyMetrics === 'function') saveDailyMetrics();
+        }
       }
       if (data.gamificationState && typeof gamificationState !== 'undefined') {
         gamificationState = { ...gamificationState, ...data.gamificationState };
@@ -3368,10 +3784,12 @@
       renderStudyTab();
       renderReviewTab();
       if (typeof renderTimetableView === 'function') renderTimetableView();
+      if (typeof renderGradesView === 'function') renderGradesView();
       if (typeof renderDailyLogView === 'function') renderDailyLogView();
       if (typeof renderHealthTab === 'function') renderHealthTab();
       if (typeof renderFinanceTab === 'function') renderFinanceTab();
       if (typeof renderMindsetModule === 'function') renderMindsetModule();
+      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
     }
 
     function exportBackupJson() {
@@ -3833,22 +4251,34 @@
         label: 'Mức Trung bình',
         short: 'Trung bình',
         badgeCls: 'bg-amber-100 text-amber-800 border-amber-200',
-        boxCls: 'bg-amber-50/85 border-amber-200 text-amber-950',
-        pillCls: 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200/80',
+        boxCls: 'bg-amber-50 border-amber-200 text-amber-900',
+        pillCls: 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200',
+        titleCls: 'text-amber-800',
+        iconCls: 'text-amber-600',
+        selectCls: 'border-amber-200 text-amber-800',
+        inputCls: 'border-amber-200 focus:ring-amber-400/40',
       },
       high: {
         label: 'Mức Nghiêm trọng',
         short: 'Nghiêm trọng',
         badgeCls: 'bg-orange-100 text-orange-800 border-orange-200',
-        boxCls: 'bg-orange-50/90 border-orange-200 text-orange-950',
-        pillCls: 'bg-orange-50 hover:bg-orange-100 text-orange-800 border-orange-200/80',
+        boxCls: 'bg-orange-50 border-orange-200 text-orange-900',
+        pillCls: 'bg-orange-50 hover:bg-orange-100 text-orange-800 border-orange-200',
+        titleCls: 'text-orange-800',
+        iconCls: 'text-orange-600',
+        selectCls: 'border-orange-200 text-orange-800',
+        inputCls: 'border-orange-200 focus:ring-orange-400/40',
       },
       critical: {
         label: 'Mức Rất nghiêm trọng',
         short: 'Rất nghiêm trọng',
         badgeCls: 'bg-rose-100 text-rose-800 border-rose-200',
-        boxCls: 'bg-rose-50/90 border-rose-200 text-rose-950',
-        pillCls: 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200/80',
+        boxCls: 'bg-rose-50 border-rose-200 text-rose-900',
+        pillCls: 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200',
+        titleCls: 'text-rose-800',
+        iconCls: 'text-rose-600',
+        selectCls: 'border-rose-200 text-rose-800',
+        inputCls: 'border-rose-200 focus:ring-rose-400/40',
       },
     };
     const expandedConsequenceIds = new Set();
@@ -3890,8 +4320,8 @@
       const allDone = done === total;
       const isOpen = expandedPlanIds.has(t.id);
       const pillCls = allDone
-        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200/80'
-        : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200/80';
+        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+        : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200';
 
       return `
         <div class="mt-2" onmousedown="event.stopPropagation()">
@@ -3933,7 +4363,7 @@
             <span>${isOpen ? '▴' : '▾'}</span>
           </button>
           ${isOpen
-          ? `<div class="mt-1.5 p-2.5 rounded-xl border text-[11px] leading-relaxed space-y-1.5 ${lvl.boxCls}">
+          ? `<div class="consequence-surface mt-1.5 p-2.5 rounded-xl border text-[11px] leading-relaxed space-y-1.5 ${lvl.boxCls}">
                   <div class="flex items-center justify-between gap-2">
                     <span class="px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold ${lvl.badgeCls}">${lvl.label}</span>
                     <button type="button" onclick="openEditTaskModal('${t.id}')" class="text-[10px] font-bold underline opacity-80 hover:opacity-100">Chỉnh sửa</button>
@@ -4090,6 +4520,8 @@
       finance: 'Quản lý tài chính',
       mindset: 'Tư duy & Thói quen',
       timetable: 'Thời khóa biểu',
+      grades: 'Bảng điểm',
+      exams: 'Lịch thi',
       dailylog: 'Nhật ký sinh hoạt',
       guide: 'Cẩm nang Kano',
     };
@@ -4140,6 +4572,8 @@
         closeQuickAddModal();
         closeStudyAddModal();
         closeTimetableAddModal();
+        if (typeof closeGradeAddModal === 'function') closeGradeAddModal();
+        if (typeof closeExamAddModal === 'function') closeExamAddModal();
         if (typeof closeTimetableQrSyncModal === 'function') closeTimetableQrSyncModal();
         if (typeof closeAdminControlModal === 'function') closeAdminControlModal();
         closeFinanceAddModal();
@@ -4204,6 +4638,10 @@
         }
       } else if (tabId === 'timetable') {
         if (typeof renderTimetableView === 'function') renderTimetableView();
+      } else if (tabId === 'grades') {
+        if (typeof renderGradesView === 'function') renderGradesView();
+      } else if (tabId === 'exams') {
+        if (typeof renderExamsView === 'function') renderExamsView();
       } else if (tabId === 'dailylog') {
         if (typeof renderDailyLogView === 'function') renderDailyLogView();
       } else if (tabId === 'health') {
@@ -4240,6 +4678,8 @@
   <script src="./js/floating-ui.js"></script>
   <script src="./js/study.js"></script>
   <script src="./js/daily-log.js"></script>
+  <script src="./js/grades.js"></script>
+  <script src="./js/exams.js"></script>
   <script src="./js/cloud-sync.js"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script>
@@ -4680,6 +5120,7 @@
       if (typeof renderHealthTab === 'function') renderHealthTab();
       if (typeof renderFinanceTab === 'function') renderFinanceTab();
       if (typeof renderMindsetModule === 'function') renderMindsetModule();
+      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
       renderReviewTab();
       renderHandbook();
       selectYear(1);
@@ -4690,6 +5131,8 @@
       const hashTab = window.location.hash.replace('#', '');
       switchTab(TAB_TITLES[hashTab] ? hashTab : 'dashboard');
       if (typeof initTimetableSyncReceiver === 'function') initTimetableSyncReceiver();
+      if (typeof initGradesSyncReceiver === 'function') initGradesSyncReceiver();
+      if (typeof initExamsSyncReceiver === 'function') initExamsSyncReceiver();
       initModalBackdropDismiss();
       initDraggableFocusWidget();
       startLiveClock();

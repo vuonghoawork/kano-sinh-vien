@@ -235,6 +235,9 @@ function ensureDailyMetricsToday() {
       healthState.exerciseMins = 0;
       healthState.energyLevel = 0;
       healthState.rewardedToday = false;
+      if (Array.isArray(healthState.customMetrics)) {
+        healthState.customMetrics.forEach((m) => { m.value = 0; });
+      }
       if (typeof saveHealth === 'function') saveHealth();
     }
     if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
@@ -541,7 +544,13 @@ function syncProfileScoresLive() {
   ];
   map.forEach(([id, val]) => {
     const el = document.getElementById(id);
-    if (el) el.innerHTML = `${val}<span class="text-xs text-slate-400">/100</span>`;
+    if (el) {
+      if (el._countUpRaf) {
+        cancelAnimationFrame(el._countUpRaf);
+        el._countUpRaf = null;
+      }
+      el.innerHTML = `${val}<span class="text-xs text-slate-400">/100</span>`;
+    }
   });
 
   if (typeof renderLifePulseStrip === 'function') renderLifePulseStrip();

@@ -4,8 +4,11 @@
 // ============================================================================
 
 (function initKanoBridge() {
-  function isValidTimetablePayload(payload) {
+  function isValidPayload(payload) {
     if (!payload || typeof payload !== 'object') return false;
+    if ((payload.mode === 'grades' || payload.mode === 'exams') && payload.semesters && typeof payload.semesters === 'object' && Object.keys(payload.semesters).length > 0) {
+      return true;
+    }
     if (payload.mode === 'semester' && Array.isArray(payload.semesterRows) && payload.semesterRows.length > 0) {
       return true;
     }
@@ -16,10 +19,15 @@
   }
 
   function deliverPayload(payload) {
-    if (!isValidTimetablePayload(payload)) return;
+    if (!isValidPayload(payload)) return;
     window.postMessage(
       {
-        type: 'KANO_IMPORT_TIMETABLE',
+        type:
+          payload.mode === 'exams'
+            ? 'KANO_IMPORT_EXAMS'
+            : payload.mode === 'grades'
+            ? 'KANO_IMPORT_GRADES'
+            : 'KANO_IMPORT_TIMETABLE',
         payload,
       },
       '*'

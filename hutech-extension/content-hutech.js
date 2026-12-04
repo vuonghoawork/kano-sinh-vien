@@ -9,9 +9,24 @@
   const WRAP_ID = 'kano-hutech-sync-wrap';
   const capturedWeeksMap = {}; // { 'YYYY-MM-DD' (Monday): [items...] }
   let capturedApiCount = 0;
+  let capturedGradesApiPayload = null;
+  let capturedExamsApiPayload = null;
+  let lastCapturedExamMaHk = '';
 
   function isTimetablePage() {
     return /thoi-khoa-bieu/i.test(window.location.pathname + window.location.hash);
+  }
+
+  function isGradesPage() {
+    return /bang-diem/i.test(window.location.pathname + window.location.hash);
+  }
+
+  function isExamsPage() {
+    return /lich-thi/i.test(window.location.pathname + window.location.hash);
+  }
+
+  function isSupportedHutechPage() {
+    return isTimetablePage() || isGradesPage() || isExamsPage();
   }
 
   function formatDateToIsoLocal(d) {
@@ -130,7 +145,7 @@
         done = true;
         window.removeEventListener('message', onMsg);
         resolve({ ok: false, weeks: {} });
-      }, 8000);
+      }, 15000);
 
       function onMsg(event) {
         if (!event || !event.data || event.data.type !== 'KANO_FETCH_HUTECH_WEEKS_RESULT') return;
@@ -260,7 +275,31 @@
 
   // Listen for API JSON captures from page-api-hook.js
   window.addEventListener('message', (event) => {
-    if (!event || !event.data || event.data.type !== 'KANO_HUTECH_API_CAPTURED') return;
+    if (!event || !event.data) return;
+    if (event.data.type === 'KANO_HUTECH_EXAMS_API_CAPTURED') {
+      const mUrl = String(event.data.url || '').match(/[?&]maHK=([^&]+)/i);
+      if (mUrl && mUrl[1]) lastCapturedExamMaHk = decodeURIComponent(mUrl[1]);
+      const parsed = parseExamsApiPayload(event.data.data, detectSelectedGradesSemesterLabel());
+      if (parsed && parsed.totalRows > 0) {
+        capturedExamsApiPayload = parsed;
+        updateSyncButtonBadge();
+      }
+      return;
+    }
+    if (event.data.type === 'KANO_HUTECH_GRADES_API_CAPTURED') {
+      const parsed = parseGradesApiPayload(event.data.data);
+      if (parsed && parsed.totalRows > 0) {
+        // Prefer keeping a multi-semester (MaHK=all) capture if we already have one
+        const prevSemCount = capturedGradesApiPayload ? Object.keys(capturedGradesApiPayload.semesters || {}).length : 0;
+        const newSemCount = Object.keys(parsed.semesters || {}).length;
+        if (!capturedGradesApiPayload || newSemCount >= prevSemCount || parsed.totalRows >= capturedGradesApiPayload.totalRows) {
+          capturedGradesApiPayload = parsed;
+        }
+        updateSyncButtonBadge();
+      }
+      return;
+    }
+    if (event.data.type !== 'KANO_HUTECH_API_CAPTURED') return;
     const beforeWeeks = Object.keys(capturedWeeksMap).length;
     const beforeCount = capturedApiCount;
     extractFromApiObject(event.data.data, '');
@@ -623,9 +662,630 @@
     el._t = setTimeout(() => { el.style.opacity = '0'; }, 3500);
   }
 
+  function cleanGradeSummaryVal(raw) {
+    return String(raw || '')
+      .replace(/\?/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function detectSelectedGradesSemesterLabel() {
+    const selects = Array.from(document.querySelectorAll('select'));
+    for (const sel of selects) {
+      const opt = sel.options && sel.options[sel.selectedIndex];
+      const txt = opt ? opt.textContent.trim() : '';
+      if (/học kỳ|tất cả/i.test(txt)) return txt;
+    }
+    const candidates = Array.from(document.querySelectorAll('[role="combobox"], .ant-select-selection-item, .MuiSelect-select, .v-select__selection, input, button'));
+    for (const el of candidates) {
+      const txt = (el.value || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (/^Học kỳ\s+\d+\s+năm học\s+\d{4}\s*[-–]\s*\d{4}$/i.test(txt) || /^Tất cả$/i.test(txt)) {
+        return txt;
+      }
+    }
+    return 'Học kỳ hiện tại';
+  }
+
+  function scrapeGradesDom() {
+    if (!isGradesPage()) return null;
+    const tables = Array.from(document.querySelectorAll('table'));
+    const selectedLabel = detectSelectedGradesSemesterLabel();
+    const semesters = {};
+
+    const ensureSem = (lbl) => {
+      const key = String(lbl || 'Học kỳ hiện tại').replace(/\s+/g, ' ').trim();
+      if (!semesters[key]) {
+        semesters[key] = {
+          label: key,
+          rows: [],
+          summary: { gpaSem4: '', gpaCum4: '', creditsEarned: '', creditsCum: '' },
+        };
+      }
+      return semesters[key];
+    };
+
+    tables.forEach((table) => {
+      const trs = Array.from(table.querySelectorAll('tr'));
+      if (trs.length < 2) return;
+
+      // Locate header row containing Mã HP & Tên HP
+      let headerIdx = -1;
+      let colMap = null;
+      for (let i = 0; i < Math.min(3, trs.length); i++) {
+        const cells = Array.from(trs[i].querySelectorAll('th, td')).map((c) =>
+          (c.innerText || c.textContent || '').replace(/\?/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+        );
+        const joined = cells.join(' | ');
+        if (joined.includes('mã hp') && joined.includes('tên hp')) {
+          headerIdx = i;
+          const findCol = (re, fallback) => {
+            const idx = cells.findIndex((c) => re.test(c));
+            return idx >= 0 ? idx : fallback;
+          };
+          colMap = {
+            code: findCol(/mã\s*hp/, 0),
+            name: findCol(/tên\s*hp/, 1),
+            credits: findCol(/\bstc\b|số\s*tc/, 2),
+            pctKt: findCol(/%kt|%\s*kt/, 3),
+            pctThi: findCol(/%thi|%\s*thi/, 4),
+            kt1: findCol(/kt1|kt\s*1/, 5),
+            kt2: findCol(/kt2|kt\s*2/, 6),
+            thi1: findCol(/thi\s*l1|thi\s*1/, 7),
+            tk10: findCol(/tk\s*\(10\)/, 8),
+            tkCh: findCol(/tk\s*\(ch\)/, 9),
+            tk4: findCol(/tk\s*\(4\)/, 10),
+            inProgram: findCol(/ctđt|chương trình/, 11),
+          };
+          break;
+        }
+      }
+      if (headerIdx < 0 || !colMap) return;
+
+      let currentSem = selectedLabel && !/^tất cả$/i.test(selectedLabel) ? selectedLabel : 'Học kỳ hiện tại';
+
+      for (let r = headerIdx + 1; r < trs.length; r++) {
+        const tr = trs[r];
+        const cellEls = Array.from(tr.querySelectorAll('td, th'));
+        if (cellEls.length === 0) continue;
+        const texts = cellEls.map((c) => (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim());
+        const fullLine = texts.join(' ').trim();
+        if (!fullLine) continue;
+
+        // Check if this row is a semester title divider (common in "Tất cả" mode)
+        const semTitleMatch = fullLine.match(/Học kỳ\s+\d+\s*[-–,]?\s*năm học\s+\d{4}\s*[-–]\s*\d{4}/i);
+        if (semTitleMatch && cellEls.length <= 3) {
+          currentSem = semTitleMatch[0].replace(/\s+/g, ' ').trim();
+          ensureSem(currentSem);
+          continue;
+        }
+
+        // Check if this row is one of the 4 semester summary rows
+        const lowerLine = fullLine.toLowerCase();
+        if (/điểm trung bình học kỳ|điểm trung bình tích lũy|số tín chỉ đạt|số tín chỉ tích lũy/.test(lowerLine)) {
+          const semObj = ensureSem(currentSem);
+          const valRaw = texts.length >= 2 ? texts.slice(1).join(' ').trim() : fullLine.split(':').slice(1).join(':').trim();
+          const val = cleanGradeSummaryVal(valRaw);
+          if (lowerLine.includes('điểm trung bình học kỳ')) semObj.summary.gpaSem4 = val;
+          else if (lowerLine.includes('điểm trung bình tích lũy')) semObj.summary.gpaCum4 = val;
+          else if (lowerLine.includes('số tín chỉ đạt')) semObj.summary.creditsEarned = val;
+          else if (lowerLine.includes('số tín chỉ tích lũy')) semObj.summary.creditsCum = val;
+          continue;
+        }
+
+        // Regular course row (must have a course code or course name)
+        if (texts.length < 5) continue;
+        const getVal = (idx) => (idx >= 0 && idx < texts.length ? texts[idx] : '');
+        const code = getVal(colMap.code).trim();
+        const name = getVal(colMap.name).trim();
+        if (!code && !name) continue;
+        if (/^mã\s*hp$/i.test(code)) continue;
+
+        const semObj = ensureSem(currentSem);
+        semObj.rows.push({
+          code,
+          name,
+          credits: getVal(colMap.credits),
+          pctKt: getVal(colMap.pctKt),
+          pctThi: getVal(colMap.pctThi),
+          kt1: getVal(colMap.kt1),
+          kt2: getVal(colMap.kt2),
+          thi1: getVal(colMap.thi1),
+          tk10: getVal(colMap.tk10),
+          tkCh: getVal(colMap.tkCh),
+          tk4: getVal(colMap.tk4),
+          inProgram: getVal(colMap.inProgram) || 'Trong CTĐT',
+        });
+      }
+    });
+
+    const semKeys = Object.keys(semesters).filter((k) => semesters[k].rows.length > 0);
+    if (semKeys.length === 0) return null;
+
+    const totalRows = semKeys.reduce((s, k) => s + semesters[k].rows.length, 0);
+    return {
+      source: 'hutech-grades-dom',
+      syncedAt: new Date().toISOString(),
+      mode: 'grades',
+      activeSemester: /^tất cả$/i.test(selectedLabel) ? 'Tất cả' : semKeys[0],
+      semesters,
+      totalRows,
+    };
+  }
+
+  function formatMaHkToSemesterLabel(maHkRaw, fallbackName = '', namHocRaw = '') {
+    const fb = String(fallbackName || '').replace(/\s+/g, ' ').trim();
+    if (/học\s*kỳ\s*\d+/i.test(fb) && /\d{4}\s*[-–]\s*\d{4}/.test(fb)) {
+      return fb;
+    }
+    const ma = String(maHkRaw || '').trim();
+    const m = ma.match(/^(\d{4})(\d)$/);
+    if (m) {
+      const yr = parseInt(m[1], 10);
+      const hk = parseInt(m[2], 10);
+      return `Học kỳ ${hk} năm học ${yr} - ${yr + 1}`;
+    }
+    if (fb && namHocRaw) {
+      return `${fb} năm học ${String(namHocRaw).trim()}`.replace(/\s+/g, ' ').trim();
+    }
+    if (fb) return fb;
+    if (ma) return `Học kỳ ${ma}`;
+    return 'Học kỳ hiện tại';
+  }
+
+  function formatGpa4Text(val) {
+    if (val === undefined || val === null || val === '') return '';
+    const s = String(val).trim();
+    if (!s) return '';
+    if (s.includes('/')) return s;
+    const n = parseFloat(s.replace(',', '.'));
+    return Number.isNaN(n) ? s : `${n.toFixed(2)} / 4.00`;
+  }
+
+  function pickFieldByRegex(obj, regexes) {
+    if (!obj || typeof obj !== 'object') return undefined;
+    const objKeys = Object.keys(obj);
+    for (const re of regexes) {
+      const matched = objKeys.find((ok) => re.test(ok));
+      if (matched && obj[matched] !== undefined && obj[matched] !== null && obj[matched] !== '') {
+        return obj[matched];
+      }
+    }
+    return undefined;
+  }
+
+  function formatGradeCellVal(val) {
+    if (val === undefined || val === null) return '';
+    const s = String(val).trim();
+    return s === 'null' || s === 'undefined' ? '' : s;
+  }
+
+  function formatGradeScoreVal(val) {
+    const s = formatGradeCellVal(val);
+    if (!s) return '';
+    if (/^[+-]?\d+([.,]\d+)?$/.test(s)) {
+      const num = parseFloat(s.replace(',', '.'));
+      if (!Number.isNaN(num)) return num.toFixed(1);
+    }
+    return s;
+  }
+
+  function parseGradesApiPayload(rawJson, semesterSummaries = {}) {
+    if (!rawJson || typeof rawJson !== 'object') return null;
+
+    const semesters = {};
+    const semCodeToLabel = {};
+    const ensureSem = (lbl, maHkCode = '') => {
+      const key = String(lbl || 'Học kỳ hiện tại').replace(/\s+/g, ' ').trim();
+      if (!semesters[key]) {
+        semesters[key] = {
+          label: key,
+          maHocKy: maHkCode || '',
+          rows: [],
+          summary: { gpaSem4: '', gpaCum4: '', creditsEarned: '', creditsCum: '' },
+        };
+      }
+      if (maHkCode) {
+        semesters[key].maHocKy = semesters[key].maHocKy || maHkCode;
+        semCodeToLabel[maHkCode] = key;
+      }
+      return semesters[key];
+    };
+
+    const extractSummaryInto = (obj, semObj) => {
+      if (!obj || typeof obj !== 'object') return;
+      const gpaSem =
+        pickField(obj, ['dtb_hk', 'dtb_hk_he4', 'diemTBHK4', 'dtbHK4', 'tbhk4', 'diemTrungBinhHocKy4', 'diemTrungBinhHK4', 'gpaHocKy', 'diemTBHK_He4', 'diem_tb_hk_4', 'dtb_hk4']) ??
+        pickFieldByRegex(obj, [/(dtb|diem.*tb|gpa).*(hk|hocky)/i, /^tbhk.*4$/i]);
+      const gpaCum =
+        pickField(obj, ['dtb_tl', 'dtb_tich_luy_he_4', 'diemTBTL4', 'dtbTL4', 'tbtl4', 'diemTrungBinhTichLuy4', 'diemTrungBinhTL4', 'gpaTichLuy', 'diemTBTL_He4', 'diem_tb_tl_4', 'dtb_tl4']) ??
+        pickFieldByRegex(obj, [/(dtb|diem.*tb|gpa).*(tl|tichluy)/i, /^tbtl.*4$/i]);
+      // Note: In HUTECH diemTongKetHocKyDto, `stc` is creditsEarned and `stc_tl` is creditsCum
+      const isSummaryDto = obj.dtb_hk !== undefined || obj.dtb_tl !== undefined || obj.stc_tl !== undefined;
+      const tcDat =
+        pickField(obj, [
+          ...(isSummaryDto ? ['stc'] : []),
+          'so_tin_chi_dat_hk', 'soTCDat', 'soTinChiDat', 'tcDatHK', 'tongTCDatHK', 'soTinChiDatHK', 'tinChiDat', 'so_tc_dat',
+        ]) ?? pickFieldByRegex(obj, [/(so_?tc|tinchi|tc).*(dat)/i]);
+      const tcCum =
+        pickField(obj, ['stc_tl', 'so_tin_chi_dat_tich_luy', 'soTCTL', 'soTinChiTichLuy', 'tcTichLuy', 'tongTCTL', 'tinChiTichLuy', 'so_tc_tich_luy', 'so_tc_tl']) ??
+        pickFieldByRegex(obj, [/(so_?tc|tinchi|tc|stc).*(tl|tichluy)/i]);
+      if (gpaSem !== undefined && !semObj.summary.gpaSem4) semObj.summary.gpaSem4 = formatGpa4Text(gpaSem);
+      if (gpaCum !== undefined && !semObj.summary.gpaCum4) semObj.summary.gpaCum4 = formatGpa4Text(gpaCum);
+      if (tcDat !== undefined && !semObj.summary.creditsEarned) semObj.summary.creditsEarned = formatGradeCellVal(tcDat);
+      if (tcCum !== undefined && !semObj.summary.creditsCum) semObj.summary.creditsCum = formatGradeCellVal(tcCum);
+    };
+
+    const tryPushCourseRow = (obj, inheritedSemLabel) => {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return false;
+      const codeRaw = pickField(obj, ['ma_hp', 'maHP', 'maMH', 'ma_mh', 'maMon', 'ma_mon', 'maHocPhan', 'ma_hoc_phan', 'maMonHoc', 'ma_mon_hoc', 'courseCode']);
+      const nameRaw = pickField(obj, ['ten_hp', 'tenHP', 'tenMH', 'ten_mh', 'tenMon', 'ten_mon', 'tenHocPhan', 'ten_hoc_phan', 'tenMonHoc', 'ten_mon_hoc', 'courseName']);
+      if (!codeRaw && !nameRaw) return false;
+
+      const maHk = formatGradeCellVal(pickField(obj, ['ma_hoc_ky', 'maHK', 'ma_hk', 'hocKy', 'hoc_ky', 'maHocKy', 'nhhk', 'maNHHK']));
+      const tenHk = pickField(obj, ['ten_hoc_ky', 'tenHocKy', 'tenHK', 'ten_hk', 'hocKyNamHoc', 'tenHocKyNamHoc', 'tenNHHK']);
+      const namHoc = pickField(obj, ['nam_hoc', 'namHoc']);
+      const semLabel =
+        maHk || tenHk
+          ? formatMaHkToSemesterLabel(maHk, tenHk, namHoc)
+          : inheritedSemLabel || 'Học kỳ hiện tại';
+
+      const semObj = ensureSem(semLabel, maHk);
+
+      const inProgRaw =
+        pickField(obj, ['trong_ctdt', 'trongCTDT', 'hpTrongCTDT', 'laMonTrongCTDT', 'isTrongCTDT', 'inProgram', 'ctdt', 'laTrongCTDT', 'monTrongCTDT']) ??
+        pickFieldByRegex(obj, [/ctdt|chuongtrinh/i]);
+      let inProgram = 'Trong CTĐT';
+      if (inProgRaw === false || inProgRaw === 0 || String(inProgRaw).toLowerCase() === 'false' || /ngoài/i.test(String(inProgRaw || ''))) {
+        inProgram = 'Ngoài CTĐT';
+      } else if (typeof inProgRaw === 'string' && inProgRaw.trim() && !/^(true|1)$/i.test(inProgRaw.trim())) {
+        inProgram = inProgRaw.trim();
+      }
+
+      const code = formatGradeCellVal(codeRaw);
+      const name = formatGradeCellVal(nameRaw);
+      const dupKey = `${code}__${name}`;
+      if (semObj.rows.some((r) => `${r.code}__${r.name}` === dupKey)) return true;
+
+      const creditsRaw =
+        pickField(obj, ['stc', 'soTC', 'so_tc', 'soTinChi', 'so_tin_chi', 'tinChi', 'dvht', 'soDVHT', 'credits']) ??
+        pickFieldByRegex(obj, [/^(so_?)?(tc|tin_?chi|stc|dvht)$/i]);
+
+      const pctKtRaw =
+        pickField(obj, ['phan_tram_kiem_tra', 'phanTramKiemTra', 'phanTramKT', 'phan_tram_kt', 'tyLeKT', 'ty_le_kt', 'tiLeKT', 'ti_le_kt', 'ptKT', 'pt_kt', 'trongSoKT', 'ptKiemTra', 'phanTramQT', 'tyLeQT', 'ptQT', 'pctKt']) ??
+        pickFieldByRegex(obj, [/(pt|phan_?tram|ty_?le|ti_?le|trong_?so).*(kt|kiem_?tra|qt|qua_?trinh)/i]);
+
+      const pctThiRaw =
+        pickField(obj, ['phan_tram_thi', 'phanTramThi', 'tyLeThi', 'ty_le_thi', 'tiLeThi', 'ti_le_thi', 'ptThi', 'pt_thi', 'trongSoThi', 'ptThiCuoiKy', 'pctThi']) ??
+        pickFieldByRegex(obj, [/(pt|phan_?tram|ty_?le|ti_?le|trong_?so).*(thi|ck|cuoi_?ky)/i]);
+
+      const kt1Raw =
+        pickField(obj, ['diem_kiem_tra_1', 'diemKiemTra1', 'diemKT1', 'diem_kt1', 'diem_kt_1', 'dkt1', 'kt1', 'kT1', 'diemQuaTrinh1', 'diemQT1', 'diemCC', 'diem_cc', 'diemBT1']) ??
+        pickFieldByRegex(obj, [/^(diem_?)?(kt|kiem_?tra|qt|qua_?trinh|dkt)_?1$/i]);
+
+      const kt2Raw =
+        pickField(obj, ['diem_kiem_tra_2', 'diemKiemTra2', 'diemKT2', 'diem_kt2', 'diem_kt_2', 'dkt2', 'kt2', 'kT2', 'diemQuaTrinh2', 'diemQT2', 'diemQT', 'diem_qt', 'diemKT', 'diem_kt', 'diemGK', 'diem_gk', 'diemGiuaKy', 'diemTH', 'diemBT']) ??
+        pickFieldByRegex(obj, [/^(diem_?)?(kt|kiem_?tra|qt|qua_?trinh|dkt)_?2$/i, /^(diem_?)?(kt|qt|gk|giua_?ky)$/i]);
+
+      const thi1Raw =
+        pickField(obj, ['diem_thi', 'diemThi', 'diemThi1', 'diem_thi1', 'diem_thi_1', 'dthi1', 'thiL1', 'thi_l1', 'thi1', 'diemThiL1', 'diem_thi_l1', 'diemThiLan1', 'thiLan1', 'diemCK', 'diem_ck', 'diemCuoiKy']) ??
+        pickFieldByRegex(obj, [/^(diem_?)?(thi|dthi)(_?l(an)?_?1|_?1)?$/i, /^(diem_?)?(ck|cuoi_?ky)$/i]);
+
+      const tk10Raw =
+        pickField(obj, ['diem_he_10', 'diemHe10', 'diemTK10', 'diem_tk10', 'diem_tk_10', 'dtk10', 'tk10', 'diemTK', 'diem_tk', 'diemTongKet', 'diemTongKet10', 'diem10', 'tongKet10', 'diemHP']) ??
+        pickFieldByRegex(obj, [/^(diem_?)?(tk|tong_?ket|dtk|he)_?10$/i, /^(diem_?)?tong_?ket$/i]);
+
+      const tkChRaw =
+        pickField(obj, ['diem_chu', 'diemChu', 'diemTKCH', 'diem_tk_ch', 'diemTKChu', 'dtkCH', 'tkCH', 'tkCh', 'tkChu', 'diem_tk_chu', 'diemHeChu', 'diem_he_chu', 'diemChuHP']) ??
+        pickFieldByRegex(obj, [/^(diem_?)?(tk_?)?(ch|chu|he_?chu)$/i]);
+
+      const tk4Raw =
+        pickField(obj, ['diem_he_4', 'diemHe4', 'diemTK4', 'diem_tk4', 'diem_tk_4', 'dtk4', 'tk4', 'diem_he4', 'diem_tk_so', 'diemTongKet4', 'diem4', 'tongKet4']) ??
+        pickFieldByRegex(obj, [/^(diem_?)?(tk|tong_?ket|dtk|he)_?4$/i]);
+
+      semObj.rows.push({
+        code,
+        name,
+        credits: formatGradeCellVal(creditsRaw),
+        pctKt: formatGradeCellVal(pctKtRaw),
+        pctThi: formatGradeCellVal(pctThiRaw),
+        kt1: formatGradeScoreVal(kt1Raw),
+        kt2: formatGradeScoreVal(kt2Raw),
+        thi1: formatGradeScoreVal(thi1Raw),
+        tk10: formatGradeScoreVal(tk10Raw),
+        tkCh: formatGradeCellVal(tkChRaw).toUpperCase(),
+        tk4: formatGradeScoreVal(tk4Raw),
+        inProgram,
+        nhom: formatGradeCellVal(pickField(obj, ['nhom', 'ma_nhom'])),
+        to: formatGradeCellVal(pickField(obj, ['to', 'to_th', 'ma_to'])),
+        tichLuy: obj.tich_luy === undefined ? true : Boolean(obj.tich_luy),
+        daCoDiem: obj.da_co_diem === undefined ? Boolean(tk10Raw || tkChRaw || tk4Raw) : Boolean(obj.da_co_diem),
+        daChuyen: Boolean(obj.da_chuyen),
+        maHocKy: maHk,
+      });
+      return true;
+    };
+
+    const walk = (node, inheritedSemLabel = '') => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        node.forEach((child) => walk(child, inheritedSemLabel));
+        return;
+      }
+
+      // Detect if this object is a semester container (has semester metadata + nested course array)
+      const maHk = pickField(node, ['maHK', 'ma_hk', 'hocKy', 'hoc_ky', 'maHocKy', 'ma_hoc_ky']);
+      const tenHk = pickField(node, ['tenHocKy', 'ten_hoc_ky', 'tenHK', 'ten_hk', 'hocKyNamHoc', 'tenHocKyNamHoc']);
+      const namHoc = pickField(node, ['namHoc', 'nam_hoc']);
+      let curSemLabel = inheritedSemLabel;
+      if (maHk || tenHk) {
+        curSemLabel = formatMaHkToSemesterLabel(maHk, tenHk, namHoc);
+        const semObj = ensureSem(curSemLabel);
+        extractSummaryInto(node, semObj);
+      }
+
+      // If this node itself is a course row, record it
+      const pushed = tryPushCourseRow(node, curSemLabel);
+      if (pushed) return;
+
+      // Otherwise recurse into child arrays/objects
+      Object.values(node).forEach((val) => {
+        if (val && typeof val === 'object') walk(val, curSemLabel);
+      });
+    };
+
+    walk(rawJson, '');
+
+    // Apply top-level single-semester summary (diemTongKetHocKyDto) if present
+    const topDto = rawJson && rawJson.data && rawJson.data.diemTongKetHocKyDto;
+    if (topDto && typeof topDto === 'object') {
+      const mhk = formatGradeCellVal(topDto.ma_hoc_ky);
+      const targetLbl = (mhk && semCodeToLabel[mhk]) || Object.keys(semesters)[0];
+      if (targetLbl && semesters[targetLbl]) {
+        extractSummaryInto(topDto, semesters[targetLbl]);
+      }
+    }
+
+    // Apply per-semester official summaries fetched for each unique ma_hoc_ky
+    if (semesterSummaries && typeof semesterSummaries === 'object') {
+      Object.entries(semesterSummaries).forEach(([maHk, dto]) => {
+        const lbl = semCodeToLabel[maHk];
+        if (lbl && semesters[lbl] && dto) {
+          extractSummaryInto(dto, semesters[lbl]);
+        }
+      });
+    }
+
+    // Remove empty semesters
+    Object.keys(semesters).forEach((k) => {
+      if (!semesters[k].rows || semesters[k].rows.length === 0) delete semesters[k];
+    });
+
+    const semKeys = Object.keys(semesters);
+    if (semKeys.length === 0) return null;
+
+    const totalRows = semKeys.reduce((s, k) => s + semesters[k].rows.length, 0);
+    return {
+      source: 'hutech-grades-api-all',
+      syncedAt: new Date().toISOString(),
+      mode: 'grades',
+      activeSemester: semKeys.length > 1 ? 'Tất cả' : semKeys[0],
+      semesters,
+      totalRows,
+    };
+  }
+
+  function fetchAllGradesViaDirectApi() {
+    return new Promise((resolve) => {
+      const reqId = 'kano_grades_req_' + Date.now();
+      let done = false;
+
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        window.removeEventListener('message', onMsg);
+        resolve(null);
+      }, 10000);
+
+      function onMsg(event) {
+        if (!event || !event.data || event.data.type !== 'KANO_FETCH_HUTECH_GRADES_ALL_RESULT') return;
+        if (event.data.reqId !== reqId || done) return;
+        done = true;
+        clearTimeout(timer);
+        window.removeEventListener('message', onMsg);
+
+        if (!event.data.ok || !event.data.data) {
+          resolve(null);
+          return;
+        }
+        resolve(parseGradesApiPayload(event.data.data, event.data.semesterSummaries || {}));
+      }
+
+      window.addEventListener('message', onMsg);
+      window.postMessage({ type: 'KANO_FETCH_HUTECH_GRADES_ALL', reqId }, '*');
+    });
+  }
+
+  function parseExamsApiPayload(rawJson, fallbackSemLabel = '') {
+    if (!rawJson || typeof rawJson !== 'object') return null;
+    const list =
+      (rawJson.data && Array.isArray(rawJson.data.danh_sach_lich_thi_sinh_vien) && rawJson.data.danh_sach_lich_thi_sinh_vien) ||
+      (Array.isArray(rawJson.danh_sach_lich_thi_sinh_vien) && rawJson.danh_sach_lich_thi_sinh_vien) ||
+      (Array.isArray(rawJson.data) && rawJson.data) ||
+      [];
+    if (list.length === 0) return null;
+
+    const semesters = {};
+    list.forEach((item, idx) => {
+      if (!item || typeof item !== 'object') return;
+      const maHk = formatGradeCellVal(pickField(item, ['ma_hoc_ky', 'maHK', 'ma_hk']));
+      const semLbl = maHk
+        ? formatMaHkToSemesterLabel(maHk, fallbackSemLabel)
+        : fallbackSemLabel || 'Học kỳ hiện tại';
+      if (!semesters[semLbl]) {
+        semesters[semLbl] = { label: semLbl, maHocKy: maHk, rows: [] };
+      }
+      const code = formatGradeCellVal(pickField(item, ['ma_hp', 'maHP', 'ma_mh']));
+      const name = formatGradeCellVal(pickField(item, ['ten_hp', 'tenHP', 'ten_mh']));
+      if (!code && !name) return;
+      semesters[semLbl].rows.push({
+        id: formatGradeCellVal(pickField(item, ['ma_lich_thi'])) || `ex_${Date.now()}_${idx}`,
+        code,
+        name,
+        group: formatGradeCellVal(pickField(item, ['nhom', 'nhom_thi'])),
+        labGroup: formatGradeCellVal(pickField(item, ['to', 'to_thi'])),
+        examDate: formatGradeCellVal(pickField(item, ['ngay_thi', 'ngayThi'])),
+        startTime: formatGradeCellVal(pickField(item, ['gio_thi', 'gioThi', 'gio_bd'])),
+        duration: formatGradeCellVal(pickField(item, ['so_phut', 'soPhut'])),
+        room: formatGradeCellVal(pickField(item, ['phong_thi', 'phongThi', 'phong'])),
+        format: formatGradeCellVal(pickField(item, ['hinh_thuc_thi', 'hinhThucThi'])),
+        status: formatGradeCellVal(pickField(item, ['tinh_trang_don', 'tinh_trang_lich_thi', 'ghi_chu'])),
+        maHocKy: maHk,
+      });
+    });
+
+    const semKeys = Object.keys(semesters).filter((k) => semesters[k].rows.length > 0);
+    if (semKeys.length === 0) return null;
+    const totalRows = semKeys.reduce((s, k) => s + semesters[k].rows.length, 0);
+    return {
+      source: 'hutech-exams-api',
+      syncedAt: new Date().toISOString(),
+      mode: 'exams',
+      activeSemester: semKeys[0],
+      semesters,
+      totalRows,
+    };
+  }
+
+  function scrapeExamsDom() {
+    if (!isExamsPage()) return null;
+    const tables = Array.from(document.querySelectorAll('table'));
+    const selectedLabel = detectSelectedGradesSemesterLabel();
+    const semKey = selectedLabel && !/^tất cả$/i.test(selectedLabel) ? selectedLabel : 'Học kỳ hiện tại';
+    const rows = [];
+
+    tables.forEach((table) => {
+      const trs = Array.from(table.querySelectorAll('tr'));
+      if (trs.length < 2) return;
+      let headerIdx = -1;
+      let colMap = null;
+      for (let i = 0; i < Math.min(3, trs.length); i++) {
+        const cells = Array.from(trs[i].querySelectorAll('th, td')).map((c) =>
+          (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()
+        );
+        const joined = cells.join(' | ');
+        if (joined.includes('mã hp') && (joined.includes('ngày thi') || joined.includes('giờ bđ'))) {
+          headerIdx = i;
+          const findCol = (re, fb) => {
+            const idx = cells.findIndex((c) => re.test(c));
+            return idx >= 0 ? idx : fb;
+          };
+          colMap = {
+            code: findCol(/mã\s*hp/, 0),
+            name: findCol(/tên\s*hp/, 1),
+            group: findCol(/nhóm/, 2),
+            labGroup: findCol(/tổ/, 3),
+            examDate: findCol(/ngày\s*thi/, 4),
+            startTime: findCol(/giờ/, 5),
+            duration: findCol(/số\s*phút|phút/, 6),
+            room: findCol(/phòng/, 7),
+            format: findCol(/hình\s*thức/, 8),
+            status: findCol(/tình\s*trạng/, 9),
+          };
+          break;
+        }
+      }
+      if (headerIdx < 0 || !colMap) return;
+
+      for (let r = headerIdx + 1; r < trs.length; r++) {
+        const texts = Array.from(trs[r].querySelectorAll('td, th')).map((c) =>
+          (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim()
+        );
+        if (texts.length < 5) continue;
+        const getVal = (idx) => (idx >= 0 && idx < texts.length ? texts[idx] : '');
+        const code = getVal(colMap.code);
+        const name = getVal(colMap.name);
+        if (!code && !name) continue;
+        rows.push({
+          code,
+          name,
+          group: getVal(colMap.group),
+          labGroup: getVal(colMap.labGroup),
+          examDate: getVal(colMap.examDate),
+          startTime: getVal(colMap.startTime),
+          duration: getVal(colMap.duration),
+          room: getVal(colMap.room),
+          format: getVal(colMap.format),
+          status: getVal(colMap.status),
+        });
+      }
+    });
+
+    if (rows.length === 0) return null;
+    return {
+      source: 'hutech-exams-dom',
+      syncedAt: new Date().toISOString(),
+      mode: 'exams',
+      activeSemester: semKey,
+      semesters: { [semKey]: { label: semKey, rows } },
+      totalRows: rows.length,
+    };
+  }
+
+  function fetchExamsViaDirectApi(maHK = '') {
+    return new Promise((resolve) => {
+      const reqId = 'kano_exams_req_' + Date.now();
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        window.removeEventListener('message', onMsg);
+        resolve(null);
+      }, 10000);
+      function onMsg(event) {
+        if (!event || !event.data || event.data.type !== 'KANO_FETCH_HUTECH_EXAMS_RESULT') return;
+        if (event.data.reqId !== reqId || done) return;
+        done = true;
+        clearTimeout(timer);
+        window.removeEventListener('message', onMsg);
+        if (!event.data.ok || !event.data.data) {
+          resolve(null);
+          return;
+        }
+        if (event.data.maHK) lastCapturedExamMaHk = event.data.maHK;
+        const lbl = event.data.semesterLabel || detectSelectedGradesSemesterLabel();
+        resolve(parseExamsApiPayload(event.data.data, lbl));
+      }
+      window.addEventListener('message', onMsg);
+      window.postMessage({ type: 'KANO_FETCH_HUTECH_EXAMS', reqId, maHK: maHK || '' }, '*');
+    });
+  }
+
   function updateSyncButtonBadge() {
     const multiBtn = document.getElementById('kano-hutech-multi-btn');
     if (!multiBtn) return;
+    if (isExamsPage()) {
+      const eFound = capturedExamsApiPayload || scrapeExamsDom();
+      if (eFound && eFound.totalRows > 0) {
+        multiBtn.innerHTML = `📝 Đồng bộ Lịch thi (${eFound.totalRows} môn)`;
+      } else {
+        multiBtn.innerHTML = '📝 Đồng bộ Lịch thi → Kano';
+      }
+      return;
+    }
+    if (isGradesPage()) {
+      if (capturedGradesApiPayload && capturedGradesApiPayload.totalRows > 0) {
+        const sCnt = Object.keys(capturedGradesApiPayload.semesters || {}).length;
+        multiBtn.innerHTML = `📊 Đồng bộ Bảng điểm (${capturedGradesApiPayload.totalRows} môn · ${sCnt} HK)`;
+        return;
+      }
+      const gFound = scrapeGradesDom();
+      if (gFound && gFound.totalRows > 0) {
+        multiBtn.innerHTML = `📊 Đồng bộ toàn bộ Bảng điểm (${gFound.totalRows}+ môn)`;
+      } else {
+        multiBtn.innerHTML = '📊 Đồng bộ toàn bộ Bảng điểm → Kano';
+      }
+      return;
+    }
     const semFound = scrapeSemesterDomIfPresent();
     if (semFound && semFound.rows.length > 0) {
       multiBtn.innerHTML = `📋 Đồng bộ TKB Học kỳ (${semFound.rows.length})`;
@@ -646,7 +1306,7 @@
       typeof chrome.runtime.sendMessage !== 'function' ||
       !chrome.runtime.id
     ) {
-      showPageToast('Extension vừa được tải lại — hãy bấm F5 tải lại trang HUTECH rồi thử lại!');
+      showInlineToast('Extension vừa được tải lại — hãy bấm F5 tải lại trang HUTECH rồi thử lại!', true);
       onDone(false);
       return;
     }
@@ -654,21 +1314,21 @@
     try {
       chrome.runtime.sendMessage({ type: 'SYNC_HUTECH_TKB_TO_KANO', payload }, (resp) => {
         if (chrome.runtime && chrome.runtime.lastError) {
-          showPageToast('Không kết nối được Extension — hãy bấm F5 tải lại trang HUTECH rồi thử lại!');
-          onDone(false);
+          showInlineToast('Không kết nối được Extension — hãy bấm F5 tải lại trang HUTECH rồi thử lại!', true);
+          onDone(false, chrome.runtime.lastError.message);
           return;
         }
-        onDone(Boolean(resp && resp.ok));
+        onDone(Boolean(resp && resp.ok), resp && resp.error ? resp.error : '');
       });
     } catch (err) {
-      showPageToast('Extension vừa được cập nhật — hãy bấm F5 tải lại trang HUTECH rồi thử lại!');
-      onDone(false);
+      showInlineToast('Extension vừa được cập nhật — hãy bấm F5 tải lại trang HUTECH rồi thử lại!', true);
+      onDone(false, String(err && err.message ? err.message : err));
     }
   }
 
   function mountSyncControls() {
     const existing = document.getElementById(WRAP_ID);
-    if (!isTimetablePage()) {
+    if (!isSupportedHutechPage()) {
       if (existing) existing.remove();
       return;
     }
@@ -710,6 +1370,89 @@
     multiBtn.addEventListener('click', async () => {
       multiBtn.disabled = true;
       try {
+        // 0A. If user is on "LỊCH THI" page (works on BOTH "Xem theo ngày" and "Xem theo danh sách")
+        if (isExamsPage()) {
+          multiBtn.textContent = '⚡ Đang lấy Lịch thi từ HUTECH...';
+          let examsPayload = capturedExamsApiPayload;
+          if (!examsPayload || examsPayload.totalRows === 0) {
+            examsPayload = await fetchExamsViaDirectApi(lastCapturedExamMaHk);
+            if (examsPayload && examsPayload.totalRows > 0) {
+              capturedExamsApiPayload = examsPayload;
+            }
+          }
+          const domExams = scrapeExamsDom();
+          if ((!examsPayload || examsPayload.totalRows === 0) && domExams && domExams.totalRows > 0) {
+            examsPayload = domExams;
+          }
+          if (!examsPayload || examsPayload.totalRows === 0) {
+            showInlineToast('Không tìm thấy môn thi nào trong học kỳ đang chọn!', true);
+            return;
+          }
+          multiBtn.textContent = `⏳ Đang đẩy ${examsPayload.totalRows} môn thi...`;
+          sendPayloadToKano(examsPayload, (ok, errMsg) => {
+            if (ok) {
+              showInlineToast(`Đã đẩy ${examsPayload.totalRows} môn Lịch thi sang Kano Sinh Viên!`);
+            } else if (errMsg) {
+              showInlineToast(`Không gửi được dữ liệu (${errMsg}) — kiểm tra địa chỉ Kano trong icon Extension.`, true);
+            }
+          });
+          return;
+        }
+
+        // 0. If user is on "BẢNG ĐIỂM" page, fetch ALL semesters via MaHK=all API (fallback to DOM)
+        if (isGradesPage()) {
+          multiBtn.textContent = '⚡ Đang lấy toàn bộ Bảng điểm (MaHK=all)...';
+          let gradesPayload = await fetchAllGradesViaDirectApi();
+          if (!gradesPayload || gradesPayload.totalRows === 0) {
+            gradesPayload = capturedGradesApiPayload;
+          }
+          const domPayload = scrapeGradesDom();
+          if ((!gradesPayload || gradesPayload.totalRows === 0) && domPayload && domPayload.totalRows > 0) {
+            gradesPayload = domPayload;
+          } else if (gradesPayload && domPayload && domPayload.semesters) {
+            // Enrich any missing semester summary & cell values from currently visible DOM
+            const domRowsByCode = {};
+            Object.values(domPayload.semesters).forEach((domSem) => {
+              (domSem.rows || []).forEach((dr) => {
+                if (dr.code) domRowsByCode[dr.code.toUpperCase()] = dr;
+              });
+            });
+            Object.entries(gradesPayload.semesters).forEach(([semK, targetSem]) => {
+              const domSem = domPayload.semesters[semK];
+              if (domSem && domSem.summary) {
+                targetSem.summary.gpaSem4 = targetSem.summary.gpaSem4 || domSem.summary.gpaSem4 || '';
+                targetSem.summary.gpaCum4 = targetSem.summary.gpaCum4 || domSem.summary.gpaCum4 || '';
+                targetSem.summary.creditsEarned = targetSem.summary.creditsEarned || domSem.summary.creditsEarned || '';
+                targetSem.summary.creditsCum = targetSem.summary.creditsCum || domSem.summary.creditsCum || '';
+              }
+              (targetSem.rows || []).forEach((row) => {
+                const dr = row.code ? domRowsByCode[row.code.toUpperCase()] : null;
+                if (!dr) return;
+                ['credits', 'pctKt', 'pctThi', 'kt1', 'kt2', 'thi1', 'tk10', 'tkCh', 'tk4', 'inProgram'].forEach((f) => {
+                  if ((row[f] === '' || row[f] === undefined) && dr[f] !== '' && dr[f] !== undefined) {
+                    row[f] = dr[f];
+                  }
+                });
+              });
+            });
+          }
+
+          if (!gradesPayload || gradesPayload.totalRows === 0) {
+            showInlineToast('Không tìm thấy dữ liệu Bảng điểm — hãy tải lại trang hoặc chọn "Tất cả" rồi thử lại!', true);
+            return;
+          }
+          const semCount = Object.keys(gradesPayload.semesters || {}).length;
+          multiBtn.textContent = `⏳ Đang đẩy ${gradesPayload.totalRows} môn (${semCount} học kỳ)...`;
+          sendPayloadToKano(gradesPayload, (ok, errMsg) => {
+            if (ok) {
+              showInlineToast(`Đã đẩy toàn bộ ${gradesPayload.totalRows} môn (${semCount} học kỳ) sang Kano Sinh Viên!`);
+            } else if (errMsg) {
+              showInlineToast(`Không gửi được dữ liệu (${errMsg}) — kiểm tra địa chỉ Kano trong icon Extension.`, true);
+            }
+          });
+          return;
+        }
+
         // 1. If user is viewing "XEM TKB HỌC KỲ" table, sync the full 12-column semester table directly!
         const semData = scrapeSemesterDomIfPresent();
         if (semData && semData.rows.length > 0) {
@@ -774,7 +1517,7 @@
     if (window.location.href !== lastHref) {
       lastHref = window.location.href;
       setTimeout(mountSyncControls, 300);
-    } else if (isTimetablePage()) {
+    } else if (isSupportedHutechPage()) {
       if (!document.getElementById(WRAP_ID)) mountSyncControls();
       else updateSyncButtonBadge();
     }

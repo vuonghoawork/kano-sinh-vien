@@ -396,6 +396,7 @@ function openFinanceAddModal() {
   if (titleEl) titleEl.textContent = 'Ghi nhận Thu / Chi nhanh';
   const submitEl = document.getElementById('finModalSubmitText');
   if (submitEl) submitEl.textContent = 'Lưu giao dịch';
+  if (typeof populateFinanceCategorySelect === 'function') populateFinanceCategorySelect('essential');
 
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -450,12 +451,13 @@ function handleMobileFabClick() {
   } else if (currentActiveTab === 'timetable') {
     openTimetableAddModal();
   } else if (currentActiveTab === 'health') {
-    if (typeof updateHealthMetric === 'function' && typeof healthState !== 'undefined') {
-      updateHealthMetric('waterCups', healthState.waterCups + 1);
-      showToast(`+1 ly nước (${healthState.waterCups}/${healthState.waterGoal} ly)`);
-    }
+    if (typeof openHealthCategoryModal === 'function') openHealthCategoryModal();
   } else if (currentActiveTab === 'finance') {
     openFinanceAddModal();
+  } else if (currentActiveTab === 'grades') {
+    if (typeof openGradeAddModal === 'function') openGradeAddModal();
+  } else if (currentActiveTab === 'exams') {
+    if (typeof openExamAddModal === 'function') openExamAddModal();
   } else if (currentActiveTab === 'mindset') {
     openHabitAddModal();
   } else if (currentActiveTab === 'dailylog') {
@@ -472,6 +474,8 @@ function initModalBackdropDismiss() {
     ['studyAddModal', closeStudyAddModal],
     ['timetableAddModal', closeTimetableAddModal],
     ['financeAddModal', closeFinanceAddModal],
+    ['healthCategoryModal', typeof closeHealthCategoryModal === 'function' ? closeHealthCategoryModal : null],
+    ['financeCategoryModal', typeof closeFinanceCategoryModal === 'function' ? closeFinanceCategoryModal : null],
     ['habitAddModal', closeHabitAddModal],
     ['dailyLogAddModal', typeof closeDailyLogAddModal === 'function' ? closeDailyLogAddModal : null],
     ['scoreGuideModal', typeof closeScoreGuideModal === 'function' ? closeScoreGuideModal : null],
@@ -1248,10 +1252,10 @@ function renderKanbanBoard() {
           </div>
           ${
             catId === 'must'
-              ? `<div class="p-2.5 rounded-lg bg-orange-50/85 border border-orange-200 space-y-1.5">
+              ? `<div id="inline-cons-wrap-must" class="consequence-surface p-2.5 rounded-lg bg-orange-50 border border-orange-200 text-orange-900 space-y-1.5 transition-colors">
                   <div class="flex items-center justify-between gap-1.5">
-                    <span class="text-[10px] font-extrabold text-orange-900">⚠ Hậu quả nếu bỏ qua *</span>
-                    <select id="inline-cons-level-must" class="px-1.5 py-0.5 rounded border border-orange-200 bg-white text-[10px] font-bold text-orange-900">
+                    <span id="inline-cons-label-must" class="text-[10px] font-extrabold text-orange-800">⚠ Hậu quả nếu bỏ qua *</span>
+                    <select id="inline-cons-level-must" onchange="syncInlineMustConsequenceTheme()" class="px-1.5 py-0.5 rounded border border-orange-200 bg-white text-[10px] font-bold text-orange-800">
                       <option value="medium">🟡 Trung bình</option>
                       <option value="high" selected>🟠 Nghiêm trọng</option>
                       <option value="critical">🔴 Rất nghiêm trọng</option>
@@ -1315,6 +1319,19 @@ function syncInlineMustSubmit() {
   const inp = document.getElementById('inline-cons-must');
   if (!btn || !inp) return;
   btn.disabled = !inp.value.trim();
+}
+
+function syncInlineMustConsequenceTheme() {
+  const sel = document.getElementById('inline-cons-level-must');
+  const wrap = document.getElementById('inline-cons-wrap-must');
+  const lbl = document.getElementById('inline-cons-label-must');
+  const inp = document.getElementById('inline-cons-must');
+  const lvl = (typeof CONSEQUENCE_LEVELS !== 'undefined' && CONSEQUENCE_LEVELS[sel?.value]) || (typeof CONSEQUENCE_LEVELS !== 'undefined' ? CONSEQUENCE_LEVELS.high : null);
+  if (!lvl) return;
+  if (wrap) wrap.className = `consequence-surface p-2.5 rounded-lg border space-y-1.5 transition-colors ${lvl.boxCls}`;
+  if (lbl) lbl.className = `text-[10px] font-extrabold ${lvl.titleCls}`;
+  if (sel) sel.className = `px-1.5 py-0.5 rounded border bg-white text-[10px] font-bold ${lvl.selectCls}`;
+  if (inp) inp.className = `w-full min-h-[34px] px-2.5 py-1 rounded-lg border bg-white text-xs focus:outline-none focus:ring-2 ${lvl.inputCls}`;
 }
 
 function submitInlineTask(e, catId) {
@@ -1474,11 +1491,27 @@ function adjustTaskDeadline(inputId, previewId, mode, deltaDays = 1) {
 function syncQuickConsequenceUI() {
   const cat = document.getElementById('quickTaskCategory')?.value;
   const wrap = document.getElementById('quickConsequenceWrap');
+  const lbl = document.getElementById('quickConsequenceLabel');
+  const icon = document.getElementById('quickConsequenceIcon');
+  const sel = document.getElementById('quickConsequenceLevel');
   const inp = document.getElementById('quickTaskConsequence');
   const btn = document.getElementById('quickAddSubmitBtn');
   const hint = document.getElementById('quickConsequenceHint');
   const isMust = cat === 'must';
-  if (wrap) wrap.classList.toggle('hidden', !isMust);
+  const lvl = (typeof CONSEQUENCE_LEVELS !== 'undefined' && CONSEQUENCE_LEVELS[sel?.value]) || (typeof CONSEQUENCE_LEVELS !== 'undefined' ? CONSEQUENCE_LEVELS.high : null);
+  if (wrap) {
+    if (lvl) {
+      wrap.className = `${isMust ? '' : 'hidden '}consequence-surface p-3.5 rounded-xl border space-y-2.5 transition-colors ${lvl.boxCls}`;
+    } else {
+      wrap.classList.toggle('hidden', !isMust);
+    }
+  }
+  if (lvl) {
+    if (lbl) lbl.className = `text-xs font-extrabold flex items-center gap-1.5 ${lvl.titleCls}`;
+    if (icon) icon.setAttribute('class', `w-3.5 h-3.5 ${lvl.iconCls}`);
+    if (sel) sel.className = `px-2 py-1 rounded-lg border bg-white text-[11px] font-bold ${lvl.selectCls}`;
+    if (inp) inp.className = `w-full px-3 py-2 rounded-xl border bg-white text-base sm:text-xs focus:outline-none focus:ring-2 resize-none ${lvl.inputCls}`;
+  }
   const hasVal = Boolean(inp && inp.value.trim());
   if (btn) btn.disabled = isMust && !hasVal;
   if (hint) {
@@ -1486,7 +1519,7 @@ function syncQuickConsequenceUI() {
     hint.textContent = hasVal
       ? `✓ Đã nhận diện rõ hậu quả — bạn có thể bấm ${isEdit ? 'Lưu thay đổi' : 'Thêm công việc'}.`
       : 'Điền rõ hậu quả nếu bỏ qua để tăng nhận thức và kích hoạt nút lưu.';
-    hint.className = hasVal ? 'text-[11px] font-semibold text-emerald-700' : 'text-[11px] font-semibold text-orange-800';
+    hint.className = hasVal ? 'text-[11px] font-semibold text-emerald-700' : `text-[11px] font-semibold ${lvl ? lvl.titleCls : 'text-orange-800'}`;
   }
 }
 
@@ -1611,7 +1644,8 @@ function openEditTaskModal(taskId) {
     list.innerHTML = '';
     if (Array.isArray(task.steps) && task.steps.length > 0) {
       task.steps.forEach((s) => addPlanStepRow('quickPlanStepsList', s.text, Boolean(s.done)));
-    } else {
+    }
+    while (list.children.length < 2) {
       addPlanStepRow('quickPlanStepsList');
     }
   }
@@ -1796,7 +1830,15 @@ const COUNTUP_SELECTOR = [
 ].join(',');
 
 function animateSingleTextNodeCountUp(el, textNode, duration = 620) {
+  if (el._countUpRaf) {
+    cancelAnimationFrame(el._countUpRaf);
+    el._countUpRaf = null;
+    if (el._countUpOriginal !== undefined) {
+      textNode.nodeValue = el._countUpOriginal;
+    }
+  }
   const original = textNode.nodeValue || '';
+  el._countUpOriginal = original;
   // Match Vietnamese thousand-grouped ints (1.250.000), decimals (12.5), or plain ints (40)
   const tokenRegex = /\d{1,3}(?:\.\d{3})+(?!\d)|\d+(?:\.\d+)?/g;
   const matches = [...original.matchAll(tokenRegex)];
@@ -1823,11 +1865,6 @@ function animateSingleTextNodeCountUp(el, textNode, duration = 620) {
   }
   if (!hasNonZero) return;
 
-  if (el._countUpRaf) {
-    cancelAnimationFrame(el._countUpRaf);
-    el._countUpRaf = null;
-  }
-
   const startTime = performance.now();
   const formatPart = (p, ease) => {
     if (!p.isNum) return p.text;
@@ -1846,6 +1883,7 @@ function animateSingleTextNodeCountUp(el, textNode, duration = 620) {
     if (progress >= 1) {
       textNode.nodeValue = original;
       el._countUpRaf = null;
+      delete el._countUpOriginal;
       return;
     }
     textNode.nodeValue = parts.map((p) => formatPart(p, ease)).join('');

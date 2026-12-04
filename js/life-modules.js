@@ -27,12 +27,114 @@ let healthState = {
   exerciseGoal: 30,
   energyLevel: 0, // 0..5
   rewardedToday: false,
+  customMetrics: [], // [{ id, name, unit, goal, step, value, color }]
 };
 
 let financeState = {
   monthlyBudget: 3500000,
   transactions: [],
+  customCategories: [], // [{ id, name, target, color }]
 };
+
+const CUSTOM_MODULE_COLOR_PALETTE = {
+  indigo: {
+    barBg: 'bg-indigo-600',
+    btnBg: 'bg-indigo-600 hover:bg-indigo-700',
+    badgeBg: 'bg-indigo-100 text-indigo-800',
+    bgSoft: 'bg-indigo-50',
+    borderSoft: 'border-indigo-200',
+    textDark: 'text-indigo-800',
+    dot: '🟣',
+  },
+  blue: {
+    barBg: 'bg-blue-600',
+    btnBg: 'bg-blue-600 hover:bg-blue-700',
+    badgeBg: 'bg-blue-100 text-blue-800',
+    bgSoft: 'bg-blue-50',
+    borderSoft: 'border-blue-200',
+    textDark: 'text-blue-800',
+    dot: '🔵',
+  },
+  emerald: {
+    barBg: 'bg-emerald-500',
+    btnBg: 'bg-emerald-600 hover:bg-emerald-700',
+    badgeBg: 'bg-emerald-100 text-emerald-800',
+    bgSoft: 'bg-emerald-50',
+    borderSoft: 'border-emerald-200',
+    textDark: 'text-emerald-800',
+    dot: '🟢',
+  },
+  amber: {
+    barBg: 'bg-amber-500',
+    btnBg: 'bg-amber-600 hover:bg-amber-700',
+    badgeBg: 'bg-amber-100 text-amber-800',
+    bgSoft: 'bg-amber-50',
+    borderSoft: 'border-amber-200',
+    textDark: 'text-amber-800',
+    dot: '🟡',
+  },
+  orange: {
+    barBg: 'bg-orange-500',
+    btnBg: 'bg-orange-600 hover:bg-orange-700',
+    badgeBg: 'bg-orange-100 text-orange-800',
+    bgSoft: 'bg-orange-50',
+    borderSoft: 'border-orange-200',
+    textDark: 'text-orange-800',
+    dot: '🟠',
+  },
+  rose: {
+    barBg: 'bg-rose-500',
+    btnBg: 'bg-rose-600 hover:bg-rose-700',
+    badgeBg: 'bg-rose-100 text-rose-800',
+    bgSoft: 'bg-rose-50',
+    borderSoft: 'border-rose-200',
+    textDark: 'text-rose-800',
+    dot: '🔴',
+  },
+};
+
+function getAllFinanceCategories() {
+  const merged = {};
+  Object.keys(FINANCE_CATEGORIES).forEach((k) => {
+    merged[k] = { ...FINANCE_CATEGORIES[k], isCustom: false };
+  });
+  const list = Array.isArray(financeState.customCategories) ? financeState.customCategories : [];
+  list.forEach((item) => {
+    if (!item || !item.id || !item.name) return;
+    const pal = CUSTOM_MODULE_COLOR_PALETTE[item.color] || CUSTOM_MODULE_COLOR_PALETTE.indigo;
+    merged[item.id] = {
+      id: item.id,
+      name: item.name,
+      target: Math.max(0, Math.min(100, Number(item.target) || 0)),
+      color: item.color || 'indigo',
+      barBg: pal.barBg,
+      badgeBg: pal.badgeBg,
+      bgSoft: pal.bgSoft,
+      borderSoft: pal.borderSoft,
+      textDark: pal.textDark,
+      dot: pal.dot,
+      isCustom: true,
+    };
+  });
+  return merged;
+}
+
+function populateFinanceCategorySelect(selectedVal) {
+  const sel = document.getElementById('finCategorySelect');
+  if (!sel) return;
+  const current = selectedVal !== undefined ? selectedVal : sel.value || 'essential';
+  const allCats = getAllFinanceCategories();
+  const defaultDots = { essential: '🔴', invest: '🔵', saving: '🟢', impulse: '⚪' };
+  sel.innerHTML = Object.keys(allCats)
+    .map((cid) => {
+      const c = allCats[cid];
+      const dot = c.dot || defaultDots[cid] || '🟣';
+      const targetTxt = cid === 'impulse' ? `≤${c.target}%` : `${c.target}%`;
+      return `<option value="${escapeHtml(cid)}">${dot} ${escapeHtml(c.name)} (${targetTxt})</option>`;
+    })
+    .join('');
+  sel.value = allCats[current] ? current : 'essential';
+}
 
 let mindsetState = {
   habits: [],
@@ -113,9 +215,16 @@ function loadLifeModules() {
     if (rawH) {
       const parsed = JSON.parse(rawH);
       if (parsed.date === today) {
-        healthState = { ...healthState, ...parsed };
+        healthState = {
+          ...healthState,
+          ...parsed,
+          customMetrics: Array.isArray(parsed.customMetrics) ? parsed.customMetrics : [],
+        };
       } else {
-        // New day reset for all daily counters while keeping goals (starts from 0/100)
+        // New day reset for all daily counters while keeping goals & custom categories (starts from 0/100)
+        const preservedCustom = Array.isArray(parsed.customMetrics)
+          ? parsed.customMetrics.map((m) => ({ ...m, value: 0 }))
+          : [];
         healthState = {
           ...healthState,
           date: today,
@@ -126,6 +235,7 @@ function loadLifeModules() {
           rewardedToday: false,
           waterGoal: parsed.waterGoal || 8,
           exerciseGoal: parsed.exerciseGoal || 30,
+          customMetrics: preservedCustom,
         };
       }
     } else {
@@ -138,12 +248,19 @@ function loadLifeModules() {
   try {
     const rawF = localStorage.getItem(FINANCE_KEY);
     if (rawF) {
-      financeState = { ...financeState, ...JSON.parse(rawF) };
+      const parsedF = JSON.parse(rawF);
+      financeState = {
+        ...financeState,
+        ...parsedF,
+        customCategories: Array.isArray(parsedF.customCategories) ? parsedF.customCategories : [],
+      };
     } else {
       financeState.transactions = getDefaultFinanceTransactions();
+      financeState.customCategories = [];
     }
   } catch (err) {
     financeState.transactions = getDefaultFinanceTransactions();
+    financeState.customCategories = [];
   }
 
   try {
@@ -1676,10 +1793,19 @@ function getMobileShareBaseUrl() {
   return KANO_PUBLIC_SHARE_URL;
 }
 
-let currentTimetableQrTab = ''; // 'send' | 'receive'
+const TIMETABLE_QR_TAB_KEY = 'kano_sv_qr_tab_v1';
+let currentTimetableQrTab = ''; // 'receive' | 'send'
 let ttQrCameraStream = null;
 let ttQrScanTimer = null;
 let ttQrScanningActive = false;
+
+function getSavedTimetableQrTab() {
+  try {
+    const saved = localStorage.getItem(TIMETABLE_QR_TAB_KEY);
+    if (saved === 'send' || saved === 'receive') return saved;
+  } catch (e) {}
+  return 'receive';
+}
 
 function stopTimetableQrScanner() {
   ttQrScanningActive = false;
@@ -1706,7 +1832,7 @@ function openTimetableQrSyncModal(defaultTab = '') {
   const modal = document.getElementById('timetableQrSyncModal');
   if (!modal) return;
   stopTimetableQrScanner();
-  currentTimetableQrTab = defaultTab || (window.innerWidth < 768 ? 'receive' : 'send');
+  currentTimetableQrTab = defaultTab || currentTimetableQrTab || getSavedTimetableQrTab();
   modal.classList.remove('hidden');
   modal.classList.add('flex');
   renderTimetableQrSyncBody(currentTimetableQrScope);
@@ -1723,7 +1849,10 @@ function closeTimetableQrSyncModal() {
 
 function setTimetableQrTab(tab) {
   stopTimetableQrScanner();
-  currentTimetableQrTab = tab === 'receive' ? 'receive' : 'send';
+  currentTimetableQrTab = tab === 'send' ? 'send' : 'receive';
+  try {
+    localStorage.setItem(TIMETABLE_QR_TAB_KEY, currentTimetableQrTab);
+  } catch (e) {}
   renderTimetableQrSyncBody(currentTimetableQrScope);
 }
 
@@ -2309,6 +2438,10 @@ function saveMindset() {
 // MODULE 3: QUẢN LÝ SỨC KHỎE (Thể chất & Năng lượng phục hồi)
 // ============================================================================
 function updateHealthMetric(key, val) {
+  const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+  if (today && healthState.date !== today) {
+    healthState.date = today;
+  }
   const num = Number(val);
   if (key === 'sleepHours') healthState.sleepHours = Math.max(0, Math.min(14, num));
   if (key === 'waterCups') healthState.waterCups = Math.max(0, Math.min(20, num));
@@ -2333,6 +2466,129 @@ function updateHealthMetric(key, val) {
   saveHealth();
   renderHealthTab();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+}
+
+function openHealthCategoryModal(editId = '') {
+  const modal = document.getElementById('healthCategoryModal');
+  const form = document.getElementById('healthCategoryForm');
+  if (!modal) return;
+  if (form) form.reset();
+
+  const editEl = document.getElementById('healthCatEditId');
+  const titleEl = document.getElementById('healthCatModalTitle');
+  const submitEl = document.getElementById('healthCatSubmitBtn');
+  const existing = editId && Array.isArray(healthState.customMetrics)
+    ? healthState.customMetrics.find((m) => m.id === editId)
+    : null;
+
+  if (existing) {
+    if (editEl) editEl.value = existing.id;
+    if (titleEl) titleEl.textContent = 'Chỉnh sửa danh mục Sức khỏe';
+    if (submitEl) submitEl.textContent = 'Lưu thay đổi';
+    document.getElementById('healthCatNameInput').value = existing.name || '';
+    document.getElementById('healthCatUnitInput').value = existing.unit || 'phút';
+    document.getElementById('healthCatGoalInput').value = existing.goal || 15;
+    document.getElementById('healthCatStepInput').value = existing.step || 5;
+    document.getElementById('healthCatColorSelect').value = existing.color || 'emerald';
+  } else {
+    if (editEl) editEl.value = '';
+    if (titleEl) titleEl.textContent = 'Thêm danh mục Sức khỏe';
+    if (submitEl) submitEl.textContent = 'Thêm danh mục';
+    document.getElementById('healthCatUnitInput').value = 'phút';
+    document.getElementById('healthCatGoalInput').value = 15;
+    document.getElementById('healthCatStepInput').value = 5;
+    document.getElementById('healthCatColorSelect').value = 'emerald';
+  }
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  setTimeout(() => document.getElementById('healthCatNameInput')?.focus(), 60);
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+function closeHealthCategoryModal() {
+  const modal = document.getElementById('healthCategoryModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function fillHealthCatPreset(name, unit, goal, step, color) {
+  const nEl = document.getElementById('healthCatNameInput');
+  const uEl = document.getElementById('healthCatUnitInput');
+  const gEl = document.getElementById('healthCatGoalInput');
+  const sEl = document.getElementById('healthCatStepInput');
+  const cEl = document.getElementById('healthCatColorSelect');
+  if (nEl) nEl.value = name;
+  if (uEl) uEl.value = unit;
+  if (gEl) gEl.value = goal;
+  if (sEl) sEl.value = step;
+  if (cEl) cEl.value = color;
+}
+
+function saveHealthCategory(e) {
+  e.preventDefault();
+  const editId = document.getElementById('healthCatEditId')?.value.trim() || '';
+  const name = document.getElementById('healthCatNameInput')?.value.trim() || '';
+  const unit = document.getElementById('healthCatUnitInput')?.value.trim() || 'lần';
+  const goal = Math.max(1, parseInt(document.getElementById('healthCatGoalInput')?.value, 10) || 1);
+  const step = Math.max(1, parseInt(document.getElementById('healthCatStepInput')?.value, 10) || 1);
+  const color = document.getElementById('healthCatColorSelect')?.value || 'emerald';
+  if (!name) return;
+
+  if (!Array.isArray(healthState.customMetrics)) healthState.customMetrics = [];
+  if (editId) {
+    const item = healthState.customMetrics.find((m) => m.id === editId);
+    if (item) {
+      item.name = name;
+      item.unit = unit;
+      item.goal = goal;
+      item.step = step;
+      item.color = color;
+    }
+    showToast(`Đã cập nhật danh mục "${name}"`);
+  } else {
+    healthState.customMetrics.push({
+      id: 'hm_' + Date.now(),
+      name,
+      unit,
+      goal,
+      step,
+      value: 0,
+      color,
+    });
+    showToast(`Đã thêm danh mục sức khỏe "${name}"`);
+  }
+
+  saveHealth();
+  closeHealthCategoryModal();
+  renderHealthTab();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+}
+
+function updateCustomHealthMetric(id, delta) {
+  const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+  if (today && healthState.date !== today) {
+    healthState.date = today;
+  }
+  if (!Array.isArray(healthState.customMetrics)) return;
+  const item = healthState.customMetrics.find((m) => m.id === id);
+  if (!item) return;
+  const maxVal = Math.max(item.goal * 5, item.step * 20, 100);
+  item.value = Math.max(0, Math.min(maxVal, (Number(item.value) || 0) + Number(delta)));
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  saveHealth();
+  renderHealthTab();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+}
+
+function deleteHealthCategory(id) {
+  if (!Array.isArray(healthState.customMetrics)) return;
+  const item = healthState.customMetrics.find((m) => m.id === id);
+  healthState.customMetrics = healthState.customMetrics.filter((m) => m.id !== id);
+  saveHealth();
+  renderHealthTab();
+  showToast(`Đã xóa danh mục "${item ? item.name : 'sức khỏe'}"`);
 }
 
 function addHealthHabitToKanban(title, cat = 'must', hours = 0.5) {
@@ -2416,14 +2672,21 @@ function renderHealthTab() {
             Sức khỏe là nhóm <strong>Sống còn</strong> gốc rễ — giữ năng lượng ổn định giúp hiệu suất học tập tăng gấp đôi.
           </p>
         </div>
-        <button type="button" onclick="openScoreGuideModal('health')" title="Ấn để xem các hành động giúp tăng điểm Thể chất"
-          class="px-4 py-2.5 rounded-2xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-300 text-center shrink-0 transition">
-          <div class="text-[11px] font-semibold text-slate-500 flex items-center justify-center gap-1">
-            <span>Chỉ số ${escapeHtml(typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel('health') : 'thể chất')}</span>
-            <i data-lucide="help-circle" class="w-3.5 h-3.5 text-emerald-600"></i>
-          </div>
-          <div id="healthModuleScoreVal" class="text-2xl font-extrabold text-emerald-600">${score}<span class="text-xs text-slate-400">/100</span></div>
-        </button>
+        <div class="flex items-center gap-2.5 flex-wrap self-start sm:self-auto shrink-0">
+          <button type="button" onclick="openHealthCategoryModal()"
+            class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 shrink-0 transition">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Thêm danh mục</span>
+          </button>
+          <button type="button" onclick="openScoreGuideModal('health')" title="Ấn để xem các hành động giúp tăng điểm Thể chất"
+            class="px-4 py-2.5 rounded-2xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-300 text-center shrink-0 transition">
+            <div class="text-[11px] font-semibold text-slate-500 flex items-center justify-center gap-1">
+              <span>Chỉ số ${escapeHtml(typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel('health') : 'thể chất')}</span>
+              <i data-lucide="help-circle" class="w-3.5 h-3.5 text-emerald-600"></i>
+            </div>
+            <div id="healthModuleScoreVal" class="text-2xl font-extrabold text-emerald-600">${score}<span class="text-xs text-slate-400">/100</span></div>
+          </button>
+        </div>
       </div>
 
       ${alertHtml}
@@ -2483,6 +2746,46 @@ function renderHealthTab() {
               class="flex-1 min-h-[36px] px-2.5 rounded-xl bg-white border border-emerald-200 text-emerald-800 text-xs font-bold hover:bg-emerald-100">+30p</button>
           </div>
         </div>
+
+        ${(Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [])
+          .map((m) => {
+            const pal = CUSTOM_MODULE_COLOR_PALETTE[m.color] || CUSTOM_MODULE_COLOR_PALETTE.emerald;
+            const curVal = Number(m.value) || 0;
+            const goalVal = Math.max(1, Number(m.goal) || 1);
+            const stepVal = Math.max(1, Number(m.step) || 1);
+            const pct = Math.min(100, Math.round((curVal / goalVal) * 100));
+            return `
+              <div class="hover-card p-4 rounded-2xl ${pal.bgSoft} border ${pal.borderSoft} space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-extrabold ${pal.textDark} flex items-center gap-1.5 min-w-0 truncate">
+                    <i data-lucide="sparkles" class="w-4 h-4 shrink-0"></i>
+                    <span class="truncate">${escapeHtml(m.name)}</span>
+                  </span>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <span class="text-sm font-extrabold text-slate-900 mr-0.5">${curVal} / ${goalVal} ${escapeHtml(m.unit)}</span>
+                    <button type="button" onclick="openHealthCategoryModal('${m.id}')" title="Sửa danh mục"
+                      class="hover-reveal-inline p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white/80 transition">
+                      <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button type="button" onclick="deleteHealthCategory('${m.id}')" title="Xóa danh mục"
+                      class="hover-reveal-inline p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white/80 transition">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                  <div class="h-full ${pal.barBg} rounded-full transition-all duration-300" style="width:${pct}%"></div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="updateCustomHealthMetric('${m.id}', ${-stepVal})"
+                    class="min-h-[36px] px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100">-${stepVal}</button>
+                  <button type="button" onclick="updateCustomHealthMetric('${m.id}', ${stepVal})"
+                    class="flex-1 min-h-[36px] px-3 rounded-xl ${pal.btnBg} text-white text-xs font-bold">+${stepVal} ${escapeHtml(m.unit)}</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
       </div>
 
       <!-- Energy Level + Quick Push to Kanban -->
@@ -2517,6 +2820,104 @@ function renderHealthTab() {
 // ============================================================================
 // MODULE 4: QUẢN LÝ TÀI CHÍNH (Nguồn lực & Đầu tư học tập theo 50-20-20-10)
 // ============================================================================
+function openFinanceCategoryModal(editId = '') {
+  const modal = document.getElementById('financeCategoryModal');
+  const form = document.getElementById('financeCategoryForm');
+  if (!modal) return;
+  if (form) form.reset();
+
+  const editEl = document.getElementById('finCatEditId');
+  const titleEl = document.getElementById('finCatModalTitle');
+  const submitEl = document.getElementById('finCatSubmitBtn');
+  const existing = editId && Array.isArray(financeState.customCategories)
+    ? financeState.customCategories.find((c) => c.id === editId)
+    : null;
+
+  if (existing) {
+    if (editEl) editEl.value = existing.id;
+    if (titleEl) titleEl.textContent = 'Chỉnh sửa danh mục Tài chính';
+    if (submitEl) submitEl.textContent = 'Lưu thay đổi';
+    document.getElementById('finCatNameInput').value = existing.name || '';
+    document.getElementById('finCatTargetInput').value = existing.target ?? 10;
+    document.getElementById('finCatColorSelect').value = existing.color || 'indigo';
+  } else {
+    if (editEl) editEl.value = '';
+    if (titleEl) titleEl.textContent = 'Thêm danh mục Tài chính';
+    if (submitEl) submitEl.textContent = 'Thêm danh mục';
+    document.getElementById('finCatTargetInput').value = 10;
+    document.getElementById('finCatColorSelect').value = 'indigo';
+  }
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  setTimeout(() => document.getElementById('finCatNameInput')?.focus(), 60);
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+function closeFinanceCategoryModal() {
+  const modal = document.getElementById('financeCategoryModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function fillFinanceCatPreset(name, target, color) {
+  const nEl = document.getElementById('finCatNameInput');
+  const tEl = document.getElementById('finCatTargetInput');
+  const cEl = document.getElementById('finCatColorSelect');
+  if (nEl) nEl.value = name;
+  if (tEl) tEl.value = target;
+  if (cEl) cEl.value = color;
+}
+
+function saveFinanceCategory(e) {
+  e.preventDefault();
+  const editId = document.getElementById('finCatEditId')?.value.trim() || '';
+  const name = document.getElementById('finCatNameInput')?.value.trim() || '';
+  const target = Math.max(0, Math.min(100, parseInt(document.getElementById('finCatTargetInput')?.value, 10) || 0));
+  const color = document.getElementById('finCatColorSelect')?.value || 'indigo';
+  if (!name) return;
+
+  if (!Array.isArray(financeState.customCategories)) financeState.customCategories = [];
+  if (editId) {
+    const item = financeState.customCategories.find((c) => c.id === editId);
+    if (item) {
+      item.name = name;
+      item.target = target;
+      item.color = color;
+    }
+    showToast(`Đã cập nhật danh mục "${name}"`);
+  } else {
+    financeState.customCategories.push({
+      id: 'fc_' + Date.now(),
+      name,
+      target,
+      color,
+    });
+    showToast(`Đã thêm danh mục tài chính "${name}"`);
+  }
+
+  saveFinance();
+  populateFinanceCategorySelect();
+  closeFinanceCategoryModal();
+  renderFinanceTab();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+}
+
+function deleteFinanceCategory(id) {
+  if (!Array.isArray(financeState.customCategories)) return;
+  const item = financeState.customCategories.find((c) => c.id === id);
+  financeState.customCategories = financeState.customCategories.filter((c) => c.id !== id);
+  // Safely fallback any transactions using this deleted category to 'essential'
+  financeState.transactions.forEach((tx) => {
+    if (tx.category === id) tx.category = 'essential';
+  });
+  saveFinance();
+  populateFinanceCategorySelect();
+  renderFinanceTab();
+  showToast(`Đã xóa danh mục "${item ? item.name : 'tài chính'}"`);
+}
+
 function openEditFinanceModal(id) {
   const tx = financeState.transactions.find((t) => t.id === id);
   const modal = document.getElementById('financeAddModal');
@@ -2528,6 +2929,7 @@ function openEditFinanceModal(id) {
   const submitEl = document.getElementById('finModalSubmitText');
   if (submitEl) submitEl.textContent = 'Lưu thay đổi';
 
+  populateFinanceCategorySelect(tx.category || 'essential');
   document.getElementById('finTypeSelect').value = tx.type || 'expense';
   document.getElementById('finAmountInput').value = tx.amount || '';
   document.getElementById('finTitleInput').value = tx.title || '';
@@ -2611,9 +3013,11 @@ function renderFinanceTab() {
   const container = document.getElementById('financeModuleContainer');
   if (!container) return;
 
+  const allCats = getAllFinanceCategories();
   let totalIncome = 0;
   let totalExpense = 0;
-  const byCat = { essential: 0, invest: 0, saving: 0, impulse: 0 };
+  const byCat = {};
+  Object.keys(allCats).forEach((cid) => { byCat[cid] = 0; });
 
   financeState.transactions.forEach((tx) => {
     const amt = Number(tx.amount) || 0;
@@ -2622,38 +3026,57 @@ function renderFinanceTab() {
     } else {
       totalExpense += amt;
       if (byCat[tx.category] !== undefined) byCat[tx.category] += amt;
+      else byCat.essential = (byCat.essential || 0) + amt;
     }
   });
 
   const balance = totalIncome - totalExpense;
   const budgetLeft = financeState.monthlyBudget - totalExpense;
-  const impulsePct = totalExpense > 0 ? Math.round((byCat.impulse / totalExpense) * 100) : 0;
+  const impulsePct = totalExpense > 0 ? Math.round(((byCat.impulse || 0) / totalExpense) * 100) : 0;
 
-  const barSegs = Object.keys(FINANCE_CATEGORIES)
+  const barSegs = Object.keys(allCats)
     .map((cid) => {
-      const pct = totalExpense > 0 ? Math.round((byCat[cid] / totalExpense) * 100) : 0;
-      return pct > 0 ? `<div class="${FINANCE_CATEGORIES[cid].barBg} h-full" style="width:${pct}%" title="${FINANCE_CATEGORIES[cid].name}: ${pct}%"></div>` : '';
+      const pct = totalExpense > 0 ? Math.round(((byCat[cid] || 0) / totalExpense) * 100) : 0;
+      return pct > 0 ? `<div class="${allCats[cid].barBg} h-full" style="width:${pct}%" title="${escapeHtml(allCats[cid].name)}: ${pct}%"></div>` : '';
     })
     .join('');
 
-  const catCards = Object.keys(FINANCE_CATEGORIES)
+  const catCards = Object.keys(allCats)
     .map((cid) => {
-      const c = FINANCE_CATEGORIES[cid];
-      const pct = totalExpense > 0 ? Math.round((byCat[cid] / totalExpense) * 100) : 0;
+      const c = allCats[cid];
+      const pct = totalExpense > 0 ? Math.round(((byCat[cid] || 0) / totalExpense) * 100) : 0;
       return `
-        <div class="p-3 rounded-xl border ${c.borderSoft} ${c.bgSoft}">
+        <div class="hover-card p-3 rounded-xl border ${c.borderSoft} ${c.bgSoft}">
           <div class="flex items-center justify-between gap-1 text-[11px] font-bold ${c.textDark}">
-            <span class="truncate">${c.name}</span>
-            <span class="text-slate-500 shrink-0">MT ${c.target}%</span>
+            <span class="truncate">${escapeHtml(c.name)}</span>
+            <div class="flex items-center gap-1 shrink-0">
+              <span class="text-slate-500">MT ${c.target}%</span>
+              ${c.isCustom ? `
+                <button type="button" onclick="openFinanceCategoryModal('${cid}')" title="Sửa danh mục"
+                  class="hover-reveal-inline p-0.5 rounded text-slate-400 hover:text-blue-600 transition">
+                  <i data-lucide="pencil" class="w-3 h-3"></i>
+                </button>
+                <button type="button" onclick="deleteFinanceCategory('${cid}')" title="Xóa danh mục"
+                  class="hover-reveal-inline p-0.5 rounded text-slate-400 hover:text-rose-600 transition">
+                  <i data-lucide="trash-2" class="w-3 h-3"></i>
+                </button>
+              ` : ''}
+            </div>
           </div>
           <div class="mt-1 flex items-baseline justify-between gap-1">
             <span class="text-base font-extrabold text-slate-900">${pct}%</span>
-            <span class="text-xs font-semibold text-slate-600">${formatVnd(byCat[cid])}</span>
+            <span class="text-xs font-semibold text-slate-600">${formatVnd(byCat[cid] || 0)}</span>
           </div>
         </div>
       `;
     })
-    .join('');
+    .join('') + `
+      <button type="button" onclick="openFinanceCategoryModal()"
+        class="p-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 text-slate-500 hover:text-blue-700 flex flex-col items-center justify-center gap-0.5 min-h-[68px] transition">
+        <span class="text-xs font-bold flex items-center gap-1"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Thêm danh mục</span>
+        <span class="text-[10px] text-slate-400">Tùy chọn phân bổ %</span>
+      </button>
+    `;
 
   const txRows =
     financeState.transactions.length === 0
@@ -2661,14 +3084,14 @@ function renderFinanceTab() {
       : financeState.transactions
           .slice(0, 12)
           .map((tx) => {
-            const c = FINANCE_CATEGORIES[tx.category] || FINANCE_CATEGORIES.essential;
+            const c = allCats[tx.category] || allCats.essential;
             const isInc = tx.type === 'income';
             return `
               <div class="hover-card p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2.5">
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${isInc ? 'bg-emerald-100 text-emerald-800' : c.badgeBg}">
-                      ${isInc ? 'Thu nhập' : c.name}
+                      ${isInc ? 'Thu nhập' : escapeHtml(c.name)}
                     </span>
                     <span class="text-[11px] text-slate-400">${formatShortDate(tx.date)}</span>
                   </div>

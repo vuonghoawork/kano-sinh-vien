@@ -1,5 +1,5 @@
 const DEFAULT_KANO_URL = 'https://vuonghoawork.github.io/kano-sinh-vien';
-const LOCAL_KANO_URL = 'http://localhost:5173';
+const LOCAL_KANO_URL = 'http://localhost:5500';
 
 document.addEventListener('DOMContentLoaded', async () => {
   const urlInput = document.getElementById('kanoUrlInput');
@@ -9,6 +9,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const savedMsg = document.getElementById('savedMsg');
   const lastSyncBox = document.getElementById('lastSyncBox');
   const openHutechBtn = document.getElementById('openHutechBtn');
+  const openHutechGradesBtn = document.getElementById('openHutechGradesBtn');
+  const openHutechExamsBtn = document.getElementById('openHutechExamsBtn');
   const openKanoBtn = document.getElementById('openKanoBtn');
 
   const data = await chrome.storage.local.get(['kanoAppUrl', 'kano_last_sync_meta']);
@@ -39,6 +41,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   openHutechBtn.addEventListener('click', () => {
     chrome.tabs.create({ url: 'https://hocvudientu.hutech.edu.vn/sinh-vien/thoi-khoa-bieu' });
   });
+
+  if (openHutechGradesBtn) {
+    openHutechGradesBtn.addEventListener('click', () => {
+      chrome.tabs.create({ url: 'https://hocvudientu.hutech.edu.vn/sinh-vien/bang-diem' });
+    });
+  }
+
+  if (openHutechExamsBtn) {
+    openHutechExamsBtn.addEventListener('click', () => {
+      chrome.tabs.create({ url: 'https://hocvudientu.hutech.edu.vn/sinh-vien/lich-thi' });
+    });
+  }
 
   openKanoBtn.addEventListener('click', () => {
     const val = (urlInput.value || DEFAULT_KANO_URL).trim().replace(/\/+$/, '');

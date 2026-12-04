@@ -14,11 +14,34 @@ function encodePayloadBase64(obj) {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+function normalizeKanoUrl(rawUrl) {
+  let u = String(rawUrl || '').trim();
+  if (!u) return DEFAULT_KANO_URL;
+  if (!/^(https?:\/\/|file:\/\/\/)/i.test(u)) {
+    if (/^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(u)) {
+      u = 'http://' + u;
+    } else if (/^[a-zA-Z]:[\\/]/.test(u)) {
+      u = 'file:///' + u.replace(/\\/g, '/');
+    } else {
+      u = 'https://' + u;
+    }
+  }
+  return u.replace(/\/+$/, '') || DEFAULT_KANO_URL;
+}
+
+function canonicalUrlForMatch(u) {
+  return String(u || '')
+    .split('#')[0]
+    .split('?')[0]
+    .replace(/\/index\.html?$/i, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+}
+
 async function getKanoAppUrl() {
   try {
     const res = await chrome.storage.local.get(['kanoAppUrl']);
-    const raw = (res.kanoAppUrl || DEFAULT_KANO_URL).trim();
-    return raw.replace(/\/+$/, '') || DEFAULT_KANO_URL;
+    return normalizeKanoUrl(res.kanoAppUrl || DEFAULT_KANO_URL);
   } catch (err) {
     return DEFAULT_KANO_URL;
   }
@@ -33,15 +56,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const baseUrl = await getKanoAppUrl();
 
       // Store pending payload so any open/new Kano tab receives it via content-kano.js
-      const count =
-        payload.mode === 'semester' && Array.isArray(payload.semesterRows)
-          ? payload.semesterRows.length
-          : payload.weeks && typeof payload.weeks === 'object'
-          ? Object.values(payload.weeks).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0)
-          : Array.isArray(payload.items)
-          ? payload.items.length
-          : 0;
-      const metaLabel = payload.semesterLabel || payload.weekLabel || '';
+      const isGrades = payload && payload.mode === 'grades';
+      const isExams = payload && payload.mode === 'exams';
+      const count = isGrades || isExams
+        ? Object.values(payload.semesters || {}).reduce(
+            (sum, sem) => sum + (sem && Array.isArray(sem.rows) ? sem.rows.length : 0),
+            0
+          )
+        : payload.mode === 'semester' && Array.isArray(payload.semesterRows)
+        ? payload.semesterRows.length
+        : payload.weeks && typeof payload.weeks === 'object'
+        ? Object.values(payload.weeks).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0)
+        : Array.isArray(payload.items)
+        ? payload.items.length
+        : 0;
+      const metaLabel = isExams
+        ? `Lịch thi (${payload.activeSemester || 'HUTECH'})`
+        : isGrades
+        ? `Bảng điểm (${payload.activeSemester || 'HUTECH'})`
+        : payload.semesterLabel || payload.weekLabel || '';
 
       await chrome.storage.local.set({
         kano_pending_hutech_tkb: payload,
@@ -54,20 +87,32 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       // Check if a Kano Sinh Vien tab is already open on the target URL
       const cleanBase = baseUrl.replace(/#.*$/, '');
+      const isFileUrl = /^file:\/\//i.test(cleanBase);
+      const hashPrefix = isExams ? '#import-exams=' : isGrades ? '#import-grades=' : '#import-tkb=';
+      const cleanTabHash = isExams ? '#exams' : isGrades ? '#grades' : '';
       const buildImportUrl = (hashData) =>
         /\.html?$/i.test(cleanBase)
-          ? `${cleanBase}#import-tkb=${hashData}`
-          : `${cleanBase.replace(/\/+$/, '')}/#import-tkb=${hashData}`;
+          ? `${cleanBase}${hashPrefix}${hashData}`
+          : `${cleanBase.replace(/\/+$/, '')}/${hashPrefix}${hashData}`;
+      const buildCleanOpenUrl = () =>
+        /\.html?$/i.test(cleanBase)
+          ? `${cleanBase}${cleanTabHash}`
+          : `${cleanBase.replace(/\/+$/, '')}/${cleanTabHash}`;
 
+      const targetCanon = canonicalUrlForMatch(cleanBase);
       const allTabs = await chrome.tabs.query({});
       const existingTab = allTabs.find(
-        (t) => typeof t.url === 'string' && t.url.split('#')[0].replace(/\/+$/, '') === cleanBase.replace(/\/+$/, '')
+        (t) => typeof t.url === 'string' && canonicalUrlForMatch(t.url) === targetCanon
       );
 
       if (existingTab && existingTab.id) {
-        await chrome.tabs.update(existingTab.id, { active: true });
+        try {
+          await chrome.tabs.update(existingTab.id, { active: true });
+        } catch (e) {}
         if (existingTab.windowId) {
-          await chrome.windows.update(existingTab.windowId, { focused: true });
+          try {
+            await chrome.windows.update(existingTab.windowId, { focused: true });
+          } catch (e) {}
         }
         // Trigger direct delivery to the already-open tab
         try {
@@ -76,17 +121,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             payload,
           });
         } catch (err) {
-          // Fallback via URL hash (works even without content script on file:///)
+          // Content script wasn't active yet on this tab: use hash for small/file:// payloads, or reload for large http/https payloads (content-kano.js reads chrome.storage.local on load)
           const hashData = encodePayloadBase64(payload);
-          await chrome.tabs.update(existingTab.id, {
-            url: buildImportUrl(hashData),
-          });
+          if (isFileUrl || hashData.length <= 6000) {
+            await chrome.tabs.update(existingTab.id, {
+              url: buildImportUrl(hashData),
+            });
+          } else {
+            await chrome.tabs.reload(existingTab.id);
+          }
         }
       } else {
         const hashData = encodePayloadBase64(payload);
-        await chrome.tabs.create({
-          url: buildImportUrl(hashData),
-        });
+        const openUrl = isFileUrl || hashData.length <= 6000 ? buildImportUrl(hashData) : buildCleanOpenUrl();
+        await chrome.tabs.create({ url: openUrl });
       }
 
       sendResponse({ ok: true });

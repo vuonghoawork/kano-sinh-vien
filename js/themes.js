@@ -1165,9 +1165,25 @@ function applyThemePack(themeId, silent = false) {
   }
 
   // Update Sidebar & Header Tab Labels (positions remain 100% fixed)
-  ['dashboard', 'study', 'health', 'finance', 'mindset', 'timetable', 'dailylog', 'guide'].forEach((tid) => {
+  ['dashboard', 'study', 'health', 'finance', 'mindset', 'timetable', 'grades', 'exams', 'dailylog', 'guide'].forEach((tid) => {
     const navLabel = document.getElementById(`nav-label-${tid}`);
     if (navLabel) navLabel.textContent = getTabDisplayTitle(tid);
+  });
+
+  // Update Mobile Bottom Navigation Bar labels to sync with active theme
+  const mobileNavAxisMap = {
+    dashboard: ['time', 'Thời gian'],
+    study: ['study', 'Tự học'],
+    health: ['health', 'Sức khỏe'],
+    finance: ['finance', 'Tài chính'],
+    mindset: ['discipline', 'Tư duy'],
+  };
+  Object.entries(mobileNavAxisMap).forEach(([tid, [axisKey, fallback]]) => {
+    const mLabel = document.getElementById(`mnav-label-${tid}`);
+    if (mLabel) {
+      const themed = typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel(axisKey) : fallback;
+      mLabel.textContent = themed || fallback;
+    }
   });
 
   if (typeof currentActiveTab !== 'undefined') {
