@@ -12,6 +12,235 @@ let gradesState = {
 };
 let gradesSearchQuery = '';
 let gradesSyncListenerBound = false;
+let gpaSimOpen = false;
+let gpaSimTarget = 3.2;
+let gpaSimPicks = {}; // { [code_sem]: 4.0 | 3.5 | 3.0 | 2.5 | 2.0 | 1.5 | 1.0 }
+
+function toggleGpaSimulator() {
+  gpaSimOpen = !gpaSimOpen;
+  renderGradesView();
+}
+
+function setGpaSimTarget(val) {
+  const n = parseFloat(val);
+  if (!Number.isNaN(n)) {
+    gpaSimTarget = Math.max(1.0, Math.min(4.0, Math.round(n * 100) / 100));
+    renderGradesView();
+  }
+}
+
+function setGpaSimPick(courseKey, g4Val) {
+  const n = parseFloat(g4Val);
+  if (!Number.isNaN(n)) {
+    gpaSimPicks[courseKey] = n;
+    renderGradesView();
+  }
+}
+
+function mapGpa4ToLetterHint(g4) {
+  if (g4 <= 0) return 'Đã vượt mục tiêu 🎉';
+  if (g4 > 4.0) return 'Vượt 4.0 (cần học cải thiện thêm môn cũ)';
+  if (g4 >= 3.75) return 'A (4.0)';
+  if (g4 >= 3.25) return 'B+ (3.5) – A (4.0)';
+  if (g4 >= 2.75) return 'B (3.0) – B+ (3.5)';
+  if (g4 >= 2.25) return 'C+ (2.5) – B (3.0)';
+  if (g4 >= 1.75) return 'C (2.0) – C+ (2.5)';
+  return 'D+ (1.5) – C (2.0)';
+}
+
+function buildGpaSimulatorAndAlertsHtml(semKeys, latestCumGpaRaw, latestCumCreditsRaw) {
+  if (!semKeys || semKeys.length === 0) return '';
+
+  // 1. Collect all F / F+ courses across all semesters that need retaking/improvement
+  const fCourses = [];
+  const seenF = new Set();
+  semKeys.forEach((sk) => {
+    const rows = gradesState.semesters[sk]?.rows || [];
+    rows.forEach((r) => {
+      const ch = String(r.tkCh || '').trim().toUpperCase();
+      if (ch.startsWith('F') && !seenF.has(r.code || r.name)) {
+        seenF.add(r.code || r.name);
+        fCourses.push({ ...r, semKey: sk });
+      }
+    });
+  });
+
+  const fAlertHtml =
+    fCourses.length > 0
+      ? `<div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="font-extrabold flex items-center gap-1.5">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600 shrink-0"></i>
+              Cảnh báo ${fCourses.length} học phần điểm F/F+ cần học lại hoặc cải thiện:
+            </span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${fCourses
+              .map(
+                (fc) => `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-[11px] font-bold text-rose-800">
+                  <span>${escapeHtml(fc.code)}</span>
+                  <span class="font-medium text-slate-600 truncate max-w-[180px]">${escapeHtml(fc.name)}</span>
+                  <span class="px-1.5 py-0.2 rounded bg-rose-100 text-rose-800 font-extrabold">${escapeHtml(fc.tkCh)} (${escapeHtml(fc.credits || '?')} TC)</span>
+                </span>`
+              )
+              .join('')}
+          </div>
+        </div>`
+      : '';
+
+  if (!gpaSimOpen) return fAlertHtml;
+
+  // 2. Parse current cumulative GPA & credits
+  const parseFirstNum = (s) => {
+    const m = String(s || '').match(/\d+([.,]\d+)?/);
+    return m ? parseFloat(m[0].replace(',', '.')) : NaN;
+  };
+  let currGpa = parseFirstNum(latestCumGpaRaw);
+  let currCredits = parseFirstNum(latestCumCreditsRaw);
+  if (Number.isNaN(currGpa) || Number.isNaN(currCredits) || currCredits <= 0) {
+    let wSum = 0;
+    let cSum = 0;
+    semKeys.forEach((sk) => {
+      (gradesState.semesters[sk]?.rows || []).forEach((r) => {
+        if (r.tichLuy === false) return;
+        const stc = parseFloat(r.credits);
+        const g4 = parseFloat(r.tk4);
+        if (!Number.isNaN(stc) && stc > 0 && !Number.isNaN(g4)) {
+          wSum += g4 * stc;
+          cSum += stc;
+        }
+      });
+    });
+    currGpa = cSum > 0 ? wSum / cSum : 0;
+    currCredits = cSum;
+  }
+
+  // 3. Collect pending (ungraded) courses from the latest semester
+  const latestSemKey = semKeys[0];
+  const pendingCourses = (gradesState.semesters[latestSemKey]?.rows || []).filter((r) => {
+    if (r.tichLuy === false) return false;
+    const stc = parseFloat(r.credits);
+    const hasScore = r.tk4 !== '' && !Number.isNaN(parseFloat(r.tk4));
+    return !hasScore && !Number.isNaN(stc) && stc > 0;
+  });
+
+  const pendingCredits = pendingCourses.reduce((s, r) => s + (parseFloat(r.credits) || 0), 0);
+  const totalCreditsAfter = currCredits + pendingCredits;
+  const neededAvg4 =
+    pendingCredits > 0
+      ? (gpaSimTarget * totalCreditsAfter - currGpa * currCredits) / pendingCredits
+      : null;
+
+  // Calculate projected GPA based on user's simulated picks
+  let simAddedPoints = 0;
+  pendingCourses.forEach((r) => {
+    const key = `${latestSemKey}__${r.code || r.id}`;
+    const pick = gpaSimPicks[key] !== undefined ? gpaSimPicks[key] : 3.5;
+    simAddedPoints += pick * (parseFloat(r.credits) || 0);
+  });
+  const projectedCumGpa =
+    totalCreditsAfter > 0 ? (currGpa * currCredits + simAddedPoints) / totalCreditsAfter : currGpa;
+  const projectedPendingAvg = pendingCredits > 0 ? simAddedPoints / pendingCredits : 0;
+
+  const gradeOptions = [
+    [4.0, 'A (4.0)'],
+    [3.5, 'B+ (3.5)'],
+    [3.0, 'B (3.0)'],
+    [2.5, 'C+ (2.5)'],
+    [2.0, 'C (2.0)'],
+    [1.5, 'D+ (1.5)'],
+    [1.0, 'D (1.0)'],
+  ];
+
+  const pendingListHtml =
+    pendingCourses.length === 0
+      ? `<div class="p-3 rounded-xl bg-white border border-slate-200/80 text-xs text-slate-500">
+          Kỳ gần nhất (<strong>${escapeHtml(latestSemKey)}</strong>) hiện chưa có môn trống điểm để mô phỏng. Bạn có thể thêm môn dự kiến bằng nút <strong>+ Thêm điểm môn</strong> (để trống cột điểm).
+        </div>`
+      : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${pendingCourses
+            .map((r) => {
+              const key = `${latestSemKey}__${r.code || r.id}`;
+              const pick = gpaSimPicks[key] !== undefined ? gpaSimPicks[key] : 3.5;
+              return `
+                <div class="p-2.5 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold text-slate-800 truncate">${escapeHtml(r.code)} · ${escapeHtml(r.name)}</div>
+                    <div class="text-[10px] font-semibold text-slate-400">${escapeHtml(r.credits)} tín chỉ</div>
+                  </div>
+                  <select onchange="setGpaSimPick('${escapeHtml(key).replace(/'/g, "\\'")}', this.value)"
+                    class="px-2 py-1 rounded-lg border border-blue-200 bg-blue-50 text-blue-800 text-xs font-extrabold shrink-0">
+                    ${gradeOptions.map(([v, lbl]) => `<option value="${v}" ${pick === v ? 'selected' : ''}>${lbl}</option>`).join('')}
+                  </select>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>`;
+
+  const simCardHtml = `
+    <div class="p-4 sm:p-5 rounded-2xl bg-indigo-50 border border-indigo-200 space-y-3.5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h4 class="text-sm font-extrabold text-indigo-900 flex items-center gap-1.5">
+            <i data-lucide="target" class="w-4 h-4 text-indigo-600"></i>
+            Bộ mô phỏng GPA tích lũy (Hệ 4)
+          </h4>
+          <p class="text-[11px] text-indigo-800/80 mt-0.5">
+            Hiện tại: <strong>${currGpa.toFixed(2)} / 4.00</strong> (${currCredits} TC tích lũy) · Đang chờ điểm: <strong>${pendingCourses.length} môn (${pendingCredits} TC)</strong>
+          </p>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          ${[
+            [2.5, 'Khá 2.5'],
+            [3.2, 'Giỏi 3.2'],
+            [3.6, 'Xuất sắc 3.6'],
+          ]
+            .map(
+              ([v, lbl]) => `<button type="button" onclick="setGpaSimTarget(${v})"
+                class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${
+                  Math.abs(gpaSimTarget - v) < 0.01
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                }">${lbl}</button>`
+            )
+            .join('')}
+          <input type="number" min="1.0" max="4.0" step="0.05" value="${gpaSimTarget.toFixed(2)}"
+            onchange="setGpaSimTarget(this.value)" title="Mục tiêu GPA tích lũy"
+            class="w-16 px-2 py-1 rounded-lg border border-indigo-200 bg-white text-xs font-extrabold text-indigo-800 text-center" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="p-3 rounded-xl bg-white border border-indigo-200/80">
+          <div class="text-[11px] font-semibold text-slate-500">Để đạt mục tiêu GPA <strong>${gpaSimTarget.toFixed(2)}</strong></div>
+          <div class="text-sm sm:text-base font-extrabold ${neededAvg4 !== null && neededAvg4 > 4.0 ? 'text-rose-600' : 'text-indigo-700'} mt-0.5">
+            ${
+              neededAvg4 === null
+                ? 'Không có môn đang chờ điểm'
+                : neededAvg4 <= 0
+                ? 'Đã đạt mục tiêu 🎉'
+                : neededAvg4 > 4.0
+                ? `Cần TB ${neededAvg4.toFixed(2)}/4.0 (nên học cải thiện môn cũ)`
+                : `Cần TB ${neededAvg4.toFixed(2)}/4.0 · Mức ${mapGpa4ToLetterHint(neededAvg4)}`
+            }
+          </div>
+        </div>
+        <div class="p-3 rounded-xl bg-white border border-emerald-200/80">
+          <div class="text-[11px] font-semibold text-slate-500">GPA dự kiến theo điểm bạn chọn bên dưới</div>
+          <div class="text-sm sm:text-base font-extrabold ${projectedCumGpa >= gpaSimTarget ? 'text-emerald-700' : 'text-amber-700'} mt-0.5">
+            ${projectedCumGpa.toFixed(2)} / 4.00
+            <span class="text-[11px] font-semibold text-slate-500">(TB các môn chờ: ${projectedPendingAvg.toFixed(2)})</span>
+          </div>
+        </div>
+      </div>
+
+      ${pendingListHtml}
+    </div>
+  `;
+
+  return `<div class="space-y-3">${fAlertHtml}${simCardHtml}</div>`;
+}
 
 function normalizeGradeRow(r = {}, idx = 0) {
   return {
@@ -400,6 +629,19 @@ function renderGradesView() {
             <p class="text-xs text-slate-500 mt-0.5">Theo dõi điểm từng học phần (12 cột), GPA hệ 4 &amp; tín chỉ tích lũy — đồng bộ 1 chạm từ HUTECH.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+            ${
+              semKeys.length > 0
+                ? `<button type="button" onclick="toggleGpaSimulator()"
+                    class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl ${
+                      gpaSimOpen
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'
+                    } text-xs font-bold transition">
+                    <i data-lucide="target" class="w-3.5 h-3.5"></i>
+                    <span>Mô phỏng GPA</span>
+                  </button>`
+                : ''
+            }
             <button type="button" onclick="openHutechGradesPortal()"
               title="Mở trang Bảng điểm Học vụ điện tử HUTECH để đồng bộ qua Extension"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
@@ -456,6 +698,9 @@ function renderGradesView() {
             : ''
         }
       </div>
+
+      <!-- GPA Simulator & F/F+ Course Alerts -->
+      ${buildGpaSimulatorAndAlertsHtml(semKeys, latestCumGpa, latestCumCredits)}
 
       <!-- Semester Tables -->
       <div class="space-y-4">
@@ -591,13 +836,28 @@ function saveGradeEntry(e) {
 function deleteGradeRow(semKey, rowId) {
   const sem = gradesState.semesters[semKey];
   if (!sem || !Array.isArray(sem.rows)) return;
+  const idx = sem.rows.findIndex((r) => r.id === rowId);
+  if (idx < 0) return;
+  const removed = sem.rows[idx];
+  const savedSemMeta = { label: sem.label || semKey, summary: { ...(sem.summary || {}) } };
   sem.rows = sem.rows.filter((r) => r.id !== rowId);
   if (sem.rows.length === 0) {
     delete gradesState.semesters[semKey];
   }
   saveGradesState();
   renderGradesView();
-  if (typeof showToast === 'function') showToast('Đã xóa học phần khỏi Bảng điểm');
+  if (typeof pushUndoAction === 'function') {
+    pushUndoAction(`Đã xóa môn "${removed.name || removed.code}" khỏi Bảng điểm`, () => {
+      if (!gradesState.semesters[semKey]) {
+        gradesState.semesters[semKey] = { label: savedSemMeta.label, rows: [], summary: savedSemMeta.summary };
+      }
+      gradesState.semesters[semKey].rows.splice(Math.min(idx, gradesState.semesters[semKey].rows.length), 0, removed);
+      saveGradesState();
+      renderGradesView();
+    });
+  } else if (typeof showToast === 'function') {
+    showToast('Đã xóa học phần khỏi Bảng điểm');
+  }
 }
 
 // ============================================================================

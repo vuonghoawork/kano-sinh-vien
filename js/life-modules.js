@@ -3020,11 +3020,23 @@ function addFinanceTransaction(e) {
 }
 
 function deleteFinanceTransaction(id) {
+  const idx = financeState.transactions.findIndex((tx) => tx.id === id);
+  if (idx < 0) return;
+  const removed = financeState.transactions[idx];
   financeState.transactions = financeState.transactions.filter((tx) => tx.id !== id);
   saveFinance();
   renderFinanceTab();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
-  showToast('Đã xóa giao dịch');
+  if (typeof pushUndoAction === 'function') {
+    pushUndoAction(`Đã xóa giao dịch "${removed.title || ''}"`, () => {
+      financeState.transactions.splice(Math.min(idx, financeState.transactions.length), 0, removed);
+      saveFinance();
+      renderFinanceTab();
+      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+    });
+  } else {
+    showToast('Đã xóa giao dịch');
+  }
 }
 
 function updateFinanceBudget() {

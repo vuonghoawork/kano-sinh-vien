@@ -11,6 +11,46 @@
   --theme-accent-2: #4f46e5;
   --theme-accent-contrast: #ffffff;
   --theme-accent-soft: rgba(37, 99, 235, 0.12);
+
+  /* Unified Semantic Surface & Color Design Tokens (Light Default) */
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafc;
+  --bg-muted: #f1f5f9;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --border-default: rgba(226, 232, 240, 0.9);
+
+  --info-bg: #eff6ff;
+  --info-bg-strong: #dbeafe;
+  --info-border: #bfdbfe;
+  --info-text: #1d4ed8;
+
+  --indigo-bg: #eef2ff;
+  --indigo-bg-strong: #e0e7ff;
+  --indigo-border: #c7d2fe;
+  --indigo-text: #4338ca;
+
+  --success-bg: #ecfdf5;
+  --success-bg-strong: #d1fae5;
+  --success-border: #a7f3d0;
+  --success-text: #047857;
+
+  --warn-bg: #fffbeb;
+  --warn-bg-strong: #fef3c7;
+  --warn-border: #fde68a;
+  --warn-text: #92400e;
+
+  --orange-bg: #fff7ed;
+  --orange-bg-strong: #ffedd5;
+  --orange-border: #fed7aa;
+  --orange-text: #9a3412;
+
+  --danger-bg: #fff1f2;
+  --danger-bg-strong: #ffe4e6;
+  --danger-border: #fecdd3;
+  --danger-text: #be123c;
+
   /* Unified Floating Thin Auto-Hide Scrollbar Tokens (macOS-style) */
   --scroll-track: transparent;
   --scroll-thumb: rgba(148, 163, 184, 0.45);
@@ -19,10 +59,78 @@
   --scroll-radius: 9999px;
 }
 
-html.dark {
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) {
+  --bg-surface: #0f172a;
+  --bg-subtle: #1e293b;
+  --bg-muted: rgba(30, 41, 59, 0.75);
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --border-default: rgba(148, 163, 184, 0.25);
+
+  --info-bg: rgba(37, 99, 235, 0.16);
+  --info-bg-strong: rgba(37, 99, 235, 0.28);
+  --info-border: rgba(96, 165, 250, 0.35);
+  --info-text: #93c5fd;
+
+  --indigo-bg: rgba(99, 102, 241, 0.18);
+  --indigo-bg-strong: rgba(99, 102, 241, 0.28);
+  --indigo-border: rgba(129, 140, 248, 0.38);
+  --indigo-text: #a5b4fc;
+
+  --success-bg: rgba(16, 185, 129, 0.16);
+  --success-bg-strong: rgba(16, 185, 129, 0.26);
+  --success-border: rgba(52, 211, 153, 0.35);
+  --success-text: #6ee7b7;
+
+  --warn-bg: rgba(245, 158, 11, 0.16);
+  --warn-bg-strong: rgba(245, 158, 11, 0.26);
+  --warn-border: rgba(251, 191, 36, 0.38);
+  --warn-text: #fcd34d;
+
+  --orange-bg: rgba(234, 88, 12, 0.16);
+  --orange-bg-strong: rgba(234, 88, 12, 0.26);
+  --orange-border: rgba(251, 146, 60, 0.35);
+  --orange-text: #fdba74;
+
+  --danger-bg: rgba(225, 29, 72, 0.18);
+  --danger-bg-strong: rgba(225, 29, 72, 0.28);
+  --danger-border: rgba(251, 113, 133, 0.38);
+  --danger-text: #fda4af;
+
   --scroll-track: transparent;
   --scroll-thumb: rgba(148, 163, 184, 0.34);
   --scroll-thumb-hover: rgba(148, 163, 184, 0.62);
+}
+
+html[data-theme='lofi'] {
+  --bg-surface: #261f1a;
+  --bg-subtle: #1f1915;
+  --text-primary: #f4ebe1;
+}
+
+html[data-theme='cyber'] {
+  --bg-surface: #07141a;
+  --bg-subtle: #0b1f29;
+  --text-primary: #ecfdf5;
+}
+
+/* Reusable Semantic Design System Classes (auto-themed across all 12 themes) */
+.ds-surface { background-color: var(--bg-surface); color: var(--text-primary); border-color: var(--border-default); }
+.ds-subtle { background-color: var(--bg-subtle); color: var(--text-primary); border-color: var(--border-default); }
+.ds-info { background-color: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
+.ds-indigo { background-color: var(--indigo-bg); border-color: var(--indigo-border); color: var(--indigo-text); }
+.ds-success { background-color: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
+.ds-warn { background-color: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+.ds-orange { background-color: var(--orange-bg); border-color: var(--orange-border); color: var(--orange-text); }
+.ds-danger { background-color: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
+
+@keyframes undoBarShrink {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+.undo-countdown-bar {
+  animation: undoBarShrink 5s linear forwards;
 }
 
 /* Global Floating Thin Auto-Hide Scrollbars (Chrome/Edge/Safari + Firefox) */
@@ -1040,78 +1148,92 @@ html[data-theme='cyber'] input[type='range']::-webkit-slider-runnable-track {
 }
 
 /* ==========================================================================
-   SEMANTIC SOFT SURFACES FOR INHERENTLY DARK THEMES (LOFI & CYBER)
-   Prevents bright pastel flash when user is in Light Mode + selects Lofi/Cyber
+   TOKEN-DRIVEN SEMANTIC SURFACES FOR ALL DARK / LOFI / CYBER THEMES
+   Single source of truth driven by CSS variables above
    ========================================================================== */
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-100,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200\/80,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200\/70,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-300 {
-  border-color: rgba(148, 163, 184, 0.25) !important;
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-100,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200\/80,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200\/70,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-300 {
+  border-color: var(--border-default) !important;
 }
 
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-50,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-50\/85,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-50\/90 { background-color: rgba(234, 88, 12, 0.16) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-100,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-orange-100:hover { background-color: rgba(234, 88, 12, 0.26) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200\/70,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200\/80 { border-color: rgba(251, 146, 60, 0.35) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-600,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-700,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-800,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-900,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-950 { color: #fdba74 !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-50,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-50\/85,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-50\/90 { background-color: var(--orange-bg) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-100,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-orange-100:hover { background-color: var(--orange-bg-strong) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200\/70,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200\/80 { border-color: var(--orange-border) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-600,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-700,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-800,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-900,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-950 { color: var(--orange-text) !important; }
 
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50\/70,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50\/40 { background-color: rgba(37, 99, 235, 0.18) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-100 { background-color: rgba(37, 99, 235, 0.28) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-100,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200\/70,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200\/80 { border-color: rgba(96, 165, 250, 0.35) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-blue-800,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-blue-900 { color: #93c5fd !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50\/70,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50\/40 { background-color: var(--info-bg) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-100,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-blue-100:hover { background-color: var(--info-bg-strong) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-100,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200\/70,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200\/80 { border-color: var(--info-border) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-blue-700,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-blue-800,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-blue-900 { color: var(--info-text) !important; }
 
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.16) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.26) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200\/70,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200\/80 { border-color: rgba(52, 211, 153, 0.35) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-700,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-800,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-900 { color: #6ee7b7 !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-emerald-50 { background-color: var(--success-bg) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-emerald-100,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-emerald-100:hover { background-color: var(--success-bg-strong) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200\/70,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200\/80 { border-color: var(--success-border) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-700,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-800,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-900 { color: var(--success-text) !important; }
 
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/30,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/50,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/85 { background-color: rgba(245, 158, 11, 0.16) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-100,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-amber-100:hover { background-color: rgba(245, 158, 11, 0.26) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200\/70,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200\/80,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-300 { border-color: rgba(251, 191, 36, 0.38) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-600,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-700,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-800,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-900,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-950 { color: #fcd34d !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/30,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/50,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/85 { background-color: var(--warn-bg) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-100,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-amber-100:hover { background-color: var(--warn-bg-strong) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200\/70,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200\/80,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-300 { border-color: var(--warn-border) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-600,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-700,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-800,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-900,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-950 { color: var(--warn-text) !important; }
 
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-50,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-50\/90 { background-color: rgba(225, 29, 72, 0.18) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-100,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-rose-100:hover { background-color: rgba(225, 29, 72, 0.28) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-rose-200,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-rose-200\/80 { border-color: rgba(251, 113, 133, 0.38) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-600,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-700,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-800,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-900,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-950 { color: #fda4af !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-50,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-50\/90 { background-color: var(--danger-bg) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-100,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-rose-100:hover { background-color: var(--danger-bg-strong) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-rose-200,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-rose-200\/80 { border-color: var(--danger-border) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-600,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-700,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-800,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-900,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-950 { color: var(--danger-text) !important; }
+
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-50,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-50\/50 { background-color: var(--indigo-bg) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-100,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-indigo-100:hover { background-color: var(--indigo-bg-strong) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200\/70,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200\/80 { border-color: var(--indigo-border) !important; }
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-indigo-700,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-indigo-800,
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-indigo-900 { color: var(--indigo-text) !important; }
 
 /* Unified Theme Surface Polish for Consequence Boxes (Modal + Inline + Task Card) */
 html[data-theme='glass'] .consequence-surface {

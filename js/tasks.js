@@ -1432,10 +1432,21 @@ function toggleTaskComplete(taskId) {
 }
 
 function deleteTask(taskId) {
+  const idx = tasks.findIndex((t) => t.id === taskId);
+  if (idx < 0) return;
+  const removed = tasks[idx];
   tasks = tasks.filter((t) => t.id !== taskId);
   saveTasks();
   renderDashboard();
-  showToast('Đã xóa công việc');
+  if (typeof pushUndoAction === 'function') {
+    pushUndoAction(`Đã xóa "${removed.title || 'công việc'}"`, () => {
+      tasks.splice(Math.min(idx, tasks.length), 0, removed);
+      saveTasks();
+      renderDashboard();
+    });
+  } else {
+    showToast('Đã xóa công việc');
+  }
 }
 
 // Smart Deadline Chips Helper (Today / Incremental +N days / Clear)

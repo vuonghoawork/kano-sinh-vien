@@ -496,7 +496,7 @@
       isApplyingRemoteSync = true;
       try {
         if (typeof applyFullBackupPayload === 'function') {
-          applyFullBackupPayload(val.payload);
+          applyFullBackupPayload(val.payload, { merge: true });
         }
         saveCloudMeta({ lastSyncAt: new Date().toISOString(), lastSyncDir: 'pull' });
         renderFirebaseCloudPanel();
@@ -604,7 +604,7 @@
       isApplyingRemoteSync = true;
       lastAppliedRemoteTs = Number(val.updatedAt) || Date.now();
       if (typeof applyFullBackupPayload === 'function') {
-        applyFullBackupPayload(val.payload);
+        applyFullBackupPayload(val.payload, { merge: true });
       }
       saveCloudMeta({ lastSyncAt: new Date().toISOString(), lastSyncDir: 'pull' });
       renderFirebaseCloudPanel();

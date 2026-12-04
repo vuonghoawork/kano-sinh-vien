@@ -334,6 +334,10 @@ function renderExamsView() {
                                 <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-extrabold">
                                   <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> ${escapeHtml(r.room || 'Chưa xếp phòng')}
                                 </span>
+                                <button type="button" onclick="generateExamStudyPlan('${escapeHtml(semKey).replace(/'/g, "\\'")}', '${escapeHtml(r.id)}')" title="Tạo lộ trình ôn thi 14-7-3-1 ngày vào Kanban & Tự học"
+                                  class="p-1.5 rounded-lg text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition">
+                                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                </button>
                                 <button type="button" onclick="openEditExamModal('${escapeHtml(semKey).replace(/'/g, "\\'")}', '${escapeHtml(r.id)}')" title="Chỉnh sửa"
                                   class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
                                   <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
@@ -378,6 +382,10 @@ function renderExamsView() {
                             <td class="px-3 py-2.5 text-xs font-medium text-slate-600 min-w-[110px] border-r border-slate-100">${escapeHtml(r.status)}</td>
                             <td class="px-2 py-2 text-center whitespace-nowrap">
                               <div class="inline-flex items-center gap-0.5">
+                                <button type="button" onclick="generateExamStudyPlan('${escapeHtml(semKey).replace(/'/g, "\\'")}', '${escapeHtml(r.id)}')" title="Tạo lộ trình ôn thi 14-7-3-1 ngày vào Kanban & Tự học"
+                                  class="p-1.5 rounded-lg text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition">
+                                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                </button>
                                 <button type="button" onclick="openEditExamModal('${escapeHtml(semKey).replace(/'/g, "\\'")}', '${escapeHtml(r.id)}')" title="Chỉnh sửa lịch thi"
                                   class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
                                   <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
@@ -457,6 +465,16 @@ function renderExamsView() {
             <p class="text-xs text-slate-500 mt-0.5">Theo dõi ngày giờ thi, phòng thi, hình thức thi &amp; đếm ngược — đồng bộ 1 chạm từ HUTECH.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+            ${
+              upcomingCount > 0
+                ? `<button type="button" onclick="generateAllUpcomingExamPlans()"
+                    title="Tự động tạo chuỗi task ôn thi 14–7–3–1 ngày vào Kanban & Spaced Repetition cho tất cả môn sắp thi"
+                    class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span>Lộ trình ôn thi (${upcomingCount})</span>
+                  </button>`
+                : ''
+            }
             <button type="button" onclick="openHutechExamsPortal()"
               title="Mở trang Lịch thi Học vụ điện tử HUTECH để đồng bộ qua Extension"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
@@ -653,13 +671,202 @@ function saveExamEntry(e) {
 function deleteExamRow(semKey, rowId) {
   const sem = examsState.semesters[semKey];
   if (!sem || !Array.isArray(sem.rows)) return;
+  const idx = sem.rows.findIndex((r) => r.id === rowId);
+  if (idx < 0) return;
+  const removed = sem.rows[idx];
+  const savedSemMeta = { label: sem.label || semKey, maHocKy: sem.maHocKy || '' };
   sem.rows = sem.rows.filter((r) => r.id !== rowId);
   if (sem.rows.length === 0) {
     delete examsState.semesters[semKey];
   }
   saveExamsState();
   renderExamsView();
-  if (typeof showToast === 'function') showToast('Đã xóa môn khỏi Lịch thi');
+  if (typeof pushUndoAction === 'function') {
+    pushUndoAction(`Đã xóa lịch thi "${removed.name || removed.code}"`, () => {
+      if (!examsState.semesters[semKey]) {
+        examsState.semesters[semKey] = { label: savedSemMeta.label, maHocKy: savedSemMeta.maHocKy, rows: [] };
+      }
+      examsState.semesters[semKey].rows.splice(Math.min(idx, examsState.semesters[semKey].rows.length), 0, removed);
+      saveExamsState();
+      renderExamsView();
+    });
+  } else if (typeof showToast === 'function') {
+    showToast('Đã xóa môn khỏi Lịch thi');
+  }
+}
+
+// ============================================================================
+// SMART CROSS-MODULE: EXAM -> AUTO REVISION PLAN (14-7-3-1 DAYS) TO KANBAN + STUDY
+// ============================================================================
+function formatIsoDateLocalSimple(d) {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function buildRevisionMilestonesForExam(row) {
+  const examDt = parseVnExamDate(row.examDate, row.startTime);
+  if (!examDt) return { tasksCreated: 0, studyCreated: 0 };
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const examStart = new Date(examDt.getFullYear(), examDt.getMonth(), examDt.getDate(), 0, 0, 0, 0);
+  const diffDays = Math.round((examStart - todayStart) / 86400000);
+  if (diffDays < 0) return { tasksCreated: 0, studyCreated: 0 };
+
+  const code = row.code || 'HP';
+  const name = row.name || code;
+  const timeTxt = row.startTime ? `${row.startTime}` : 'theo lịch';
+  const roomTxt = row.room || 'xem phòng thi';
+
+  const templates = [
+    {
+      offset: 14,
+      category: 'perf',
+      hours: 2,
+      title: `[Ôn thi ${code}] Tổng hợp đề cương & kiến thức cốt lõi (${name})`,
+      steps: [
+        { text: `Liệt kê toàn bộ chương/chủ đề trọng tâm môn ${name}`, done: false },
+        { text: 'Tóm tắt sơ đồ tư duy / ghi chú Feynman các khái niệm khó', done: false },
+      ],
+    },
+    {
+      offset: 7,
+      category: 'perf',
+      hours: 2,
+      title: `[Ôn thi ${code}] Luyện đề mẫu & bài tập trọng tâm (${name})`,
+      steps: [
+        { text: `Tự giải ít nhất 1 đề thi mẫu (${row.format || 'theo hình thức thi'})`, done: false },
+        { text: 'Đánh dấu các câu sai/chưa chắc để ôn sâu ở mốc 3 ngày', done: false },
+      ],
+    },
+    {
+      offset: 3,
+      category: 'must',
+      hours: 2,
+      consequenceLevel: 'high',
+      consequence: `Bỏ qua tổng ôn trước thi 3 ngày dễ mất điểm phần kiến thức trọng tâm môn ${name} (${row.examDate}).`,
+      title: `[Ôn thi ${code}] Tổng ôn Active Recall & vá lỗ hổng (${name})`,
+      steps: [
+        { text: 'Ôn lại toàn bộ phần đánh dấu sai & câu hỏi lý thuyết cốt lõi', done: false },
+        { text: 'Tự kiểm tra nhanh không nhìn tài liệu (Active Recall)', done: false },
+      ],
+    },
+    {
+      offset: 1,
+      category: 'must',
+      hours: 1,
+      consequenceLevel: 'critical',
+      consequence: `Nguy cơ quên giờ thi (${timeTxt}), phòng thi (${roomTxt}) hoặc giấy tờ dự thi môn ${name}!`,
+      title: `[Ôn thi ${code}] Rà soát nhanh & chuẩn bị thi ${row.examDate} (${timeTxt} · ${roomTxt})`,
+      steps: [
+        { text: `Kiểm tra thẻ sinh viên, dụng cụ & phòng thi ${roomTxt} lúc ${timeTxt}`, done: false },
+        { text: 'Xem lướt lại công thức/ý chính 30 phút rồi ngủ sớm trước 23h', done: false },
+      ],
+    },
+  ];
+
+  let tasksCreated = 0;
+  let earliestDeadline = '';
+
+  if (typeof tasks !== 'undefined' && Array.isArray(tasks)) {
+    templates.forEach((tpl, idx) => {
+      let targetDt = new Date(examStart.getTime() - tpl.offset * 86400000);
+      if (targetDt < todayStart) {
+        // If exam is closer than 14/7/3 days, still keep the final milestone on today
+        if (tpl.offset === 1 || (diffDays <= 3 && tpl.offset === 3)) {
+          targetDt = new Date(todayStart.getTime());
+        } else {
+          return;
+        }
+      }
+      const dlIso = formatIsoDateLocalSimple(targetDt);
+      if (!earliestDeadline || dlIso < earliestDeadline) earliestDeadline = dlIso;
+
+      const exists = tasks.some((t) => String(t.title || '').trim() === tpl.title);
+      if (exists) return;
+
+      const newTask = {
+        id: `t_ex_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+        title: tpl.title,
+        hours: tpl.hours,
+        category: tpl.category,
+        deadline: dlIso,
+        completed: false,
+        steps: tpl.steps,
+      };
+      if (tpl.category === 'must') {
+        newTask.consequenceLevel = tpl.consequenceLevel || 'high';
+        newTask.consequence = tpl.consequence;
+      }
+      tasks.unshift(newTask);
+      tasksCreated++;
+    });
+    if (tasksCreated > 0 && typeof saveTasks === 'function') {
+      saveTasks();
+      if (typeof renderDashboard === 'function') renderDashboard();
+    }
+  }
+
+  let studyCreated = 0;
+  if (typeof studyLogs !== 'undefined' && Array.isArray(studyLogs)) {
+    const topicTitle = `Ôn thi ${code} — ${name}`;
+    const already = studyLogs.some((s) => String(s.topic || '').trim().toLowerCase() === topicTitle.toLowerCase());
+    if (!already) {
+      studyLogs.unshift({
+        id: `s_ex_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        topic: topicTitle,
+        note: `Thi ngày ${row.examDate} lúc ${timeTxt} · Phòng ${roomTxt}${row.format ? ` · ${row.format}` : ''}. Ôn theo chu kỳ 14–7–3–1 ngày.`,
+        stage: 0,
+        nextReview: earliestDeadline || formatIsoDateLocalSimple(todayStart),
+        createdAt: new Date().toISOString(),
+      });
+      studyCreated = 1;
+      if (typeof saveStudyLogs === 'function') saveStudyLogs();
+      if (typeof renderStudyTab === 'function') renderStudyTab();
+    }
+  }
+
+  return { tasksCreated, studyCreated };
+}
+
+function generateExamStudyPlan(semKey, rowId) {
+  const sem = examsState.semesters[semKey];
+  if (!sem || !Array.isArray(sem.rows)) return;
+  const row = sem.rows.find((r) => r.id === rowId);
+  if (!row) return;
+  const { tasksCreated, studyCreated } = buildRevisionMilestonesForExam(row);
+  if (tasksCreated === 0 && studyCreated === 0) {
+    if (typeof showToast === 'function') showToast(`Lộ trình ôn thi "${row.code}" đã tồn tại hoặc môn đã thi xong.`);
+    return;
+  }
+  if (typeof triggerHaptic === 'function') triggerHaptic(14);
+  if (typeof showToast === 'function') {
+    showToast(`✨ Đã tạo ${tasksCreated} mốc ôn thi vào Kanban${studyCreated ? ' + 1 chủ đề Active Recall' : ''} cho ${row.code}!`);
+  }
+}
+
+function generateAllUpcomingExamPlans() {
+  const semKeys = getSortedExamSemesterKeys();
+  let totalTasks = 0;
+  let totalStudy = 0;
+  semKeys.forEach((sk) => {
+    const rows = examsState.semesters[sk]?.rows || [];
+    rows.forEach((r) => {
+      const res = buildRevisionMilestonesForExam(r);
+      totalTasks += res.tasksCreated;
+      totalStudy += res.studyCreated;
+    });
+  });
+  if (totalTasks === 0 && totalStudy === 0) {
+    if (typeof showToast === 'function') showToast('Tất cả môn sắp thi đều đã có lộ trình ôn tập trong Kanban!');
+    return;
+  }
+  if (typeof triggerHaptic === 'function') triggerHaptic(15);
+  if (typeof showToast === 'function') {
+    showToast(`✨ Đã lập lộ trình ôn thi: +${totalTasks} task Kanban & +${totalStudy} chủ đề Tự học!`);
+  }
 }
 
 // ============================================================================

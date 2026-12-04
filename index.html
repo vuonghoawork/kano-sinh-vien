@@ -779,6 +779,23 @@
               <i data-lucide="moon" class="w-4 h-4"></i>
             </button>
 
+            <button type="button" onclick="openCommandPalette()" id="headerCmdKBtn"
+              title="Tìm nhanh công việc, lịch thi, bảng điểm & lệnh (Ctrl + K)"
+              aria-label="Tìm nhanh (Ctrl + K)"
+              class="inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition shrink-0">
+              <i data-lucide="search" class="w-4 h-4"></i>
+              <span class="hidden lg:inline">Tìm nhanh</span>
+              <kbd class="hidden lg:inline-block px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-extrabold text-slate-500">Ctrl K</kbd>
+            </button>
+
+            <button type="button" onclick="openSmartReminderModal()" id="headerReminderBtn"
+              title="Nhắc việc thông minh (Ca học 15p · Lịch thi · Uống nước · Giờ ngủ)"
+              aria-label="Mở cài đặt nhắc việc thông minh"
+              class="relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/80 transition shrink-0">
+              <i data-lucide="bell-ring" class="w-4 h-4"></i>
+              <span id="headerReminderDot" class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white"></span>
+            </button>
+
             <button type="button" onclick="toggleFloatingHexHud()" id="headerHexHudToggle"
               title="Bật / Tắt Sơ đồ Lục giác nổi theo dõi điểm trong ngày" aria-label="Bật/tắt sơ đồ lục giác nổi"
               class="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/80 transition shrink-0">
@@ -1424,11 +1441,45 @@
     </footer>
   </div>
 
-  <!-- ==================== MOBILE BOTTOM NAVIGATION BAR (5 STANDARDIZED MODULES) ==================== -->
+  <!-- ==================== MOBILE ACADEMIC QUICK POPOVER (TKB · LỊCH THI · BẢNG ĐIỂM · NHẬT KÝ) ==================== -->
+  <div id="mobileAcademicSheet"
+    onclick="if(event.target===this) toggleMobileAcademicSheet(false)"
+    class="fixed inset-0 z-40 hidden lg:hidden bg-slate-900/35 backdrop-blur-[2px] items-end justify-center pb-[72px] px-3">
+    <div class="bg-white border border-slate-200/90 rounded-2xl shadow-2xl w-full max-w-md p-3 space-y-2">
+      <div class="flex items-center justify-between px-1">
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Học vụ &amp; Theo dõi ngày</span>
+        <button type="button" onclick="toggleMobileAcademicSheet(false)" class="text-xs font-bold text-slate-400 hover:text-slate-600 px-1.5 py-0.5">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="toggleMobileAcademicSheet(false); switchTab('timetable');"
+          class="p-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200/80 text-left flex items-center gap-2.5 transition">
+          <i data-lucide="calendar-clock" class="w-4 h-4 text-blue-600 shrink-0"></i>
+          <span class="text-xs font-extrabold text-blue-800">Thời khóa biểu</span>
+        </button>
+        <button type="button" onclick="toggleMobileAcademicSheet(false); switchTab('exams');"
+          class="p-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 text-left flex items-center gap-2.5 transition">
+          <i data-lucide="calendar-check-2" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+          <span class="text-xs font-extrabold text-indigo-800">Lịch thi</span>
+        </button>
+        <button type="button" onclick="toggleMobileAcademicSheet(false); switchTab('grades');"
+          class="p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-left flex items-center gap-2.5 transition">
+          <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+          <span class="text-xs font-extrabold text-emerald-800">Bảng điểm</span>
+        </button>
+        <button type="button" onclick="toggleMobileAcademicSheet(false); switchTab('dailylog');"
+          class="p-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-left flex items-center gap-2.5 transition">
+          <i data-lucide="pie-chart" class="w-4 h-4 text-amber-600 shrink-0"></i>
+          <span class="text-xs font-extrabold text-amber-800">Nhật ký 24h</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MOBILE BOTTOM NAVIGATION BAR (5 MODULES + HỌC VỤ QUICK MENU) ==================== -->
   <nav
     class="mobile-bottom-nav fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] pb-safe"
     aria-label="Điều hướng điện thoại">
-    <div class="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
+    <div class="grid grid-cols-6 h-16 max-w-lg mx-auto px-0.5">
       <button type="button" onclick="switchTab('dashboard')" id="mnav-dashboard"
         class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
         <i data-lucide="clock" class="w-5 h-5 shrink-0"></i>
@@ -1461,6 +1512,12 @@
         class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
         <i data-lucide="award" class="w-5 h-5 shrink-0"></i>
         <span id="mnav-label-mindset" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Tư duy</span>
+      </button>
+
+      <button type="button" onclick="toggleMobileAcademicSheet()" id="mnav-academic"
+        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0 text-slate-500">
+        <i data-lucide="graduation-cap" class="w-5 h-5 shrink-0"></i>
+        <span class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Học vụ</span>
       </button>
     </div>
   </nav>
@@ -2174,6 +2231,48 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== SMART REMINDERS MODAL ==================== -->
+  <div id="smartReminderModal"
+    onclick="if(event.target===this && typeof closeSmartReminderModal==='function') closeSmartReminderModal()"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    <div
+      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="bell-ring" class="w-5 h-5 text-amber-600"></i>
+          <span>Nhắc việc thông minh</span>
+        </h3>
+        <button type="button" onclick="closeSmartReminderModal()"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="smartReminderBody"></div>
+    </div>
+  </div>
+
+  <!-- ==================== COMMAND PALETTE MODAL (Ctrl+K) ==================== -->
+  <div id="commandPaletteModal"
+    onclick="if(event.target===this && typeof closeCommandPalette==='function') closeCommandPalette()"
+    class="fixed inset-0 z-[75] hidden items-start justify-center bg-slate-900/55 backdrop-blur-sm p-3 sm:pt-20">
+    <div
+      class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200/80 flex items-center gap-2.5">
+        <i data-lucide="search" class="w-4 h-4 text-blue-600 shrink-0"></i>
+        <input type="text" id="cmdPaletteInput" oninput="renderCommandPaletteResults(this.value)"
+          placeholder="Tìm công việc, môn học, phòng thi, điểm môn, hoặc gõ lệnh..."
+          class="flex-1 bg-transparent text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none" />
+        <kbd class="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-500">ESC</kbd>
+      </div>
+      <div id="cmdPaletteResults" class="study-scroll max-h-[60vh] overflow-y-auto p-2 space-y-0.5"></div>
+      <div class="px-4 py-2 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-[10px] font-semibold text-slate-400">
+        <span>↑↓ Di chuyển · ↵ Chọn · Esc Đóng</span>
+        <span>Kano Command Palette</span>
+      </div>
     </div>
   </div>
 
@@ -3706,33 +3805,119 @@
       };
     }
 
-    function applyFullBackupPayload(data) {
+    function mergeItemListsById(localArr, remoteArr) {
+      const a = Array.isArray(localArr) ? localArr : [];
+      const b = Array.isArray(remoteArr) ? remoteArr : [];
+      const map = new Map();
+      const getTs = (item) => {
+        if (!item || typeof item !== 'object') return 0;
+        const raw = item.updatedAt || item.syncedAt || item.createdAt || 0;
+        if (typeof raw === 'number') return raw;
+        const parsed = Date.parse(raw);
+        return Number.isNaN(parsed) ? 0 : parsed;
+      };
+      a.forEach((item) => {
+        if (!item || typeof item !== 'object') return;
+        const key = String(item.id || `${item.code || ''}__${item.name || item.title || ''}`);
+        map.set(key, item);
+      });
+      b.forEach((item) => {
+        if (!item || typeof item !== 'object') return;
+        const key = String(item.id || `${item.code || ''}__${item.name || item.title || ''}`);
+        const prev = map.get(key);
+        if (!prev || getTs(item) >= getTs(prev)) {
+          map.set(key, item);
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    function mergeSemesterMap(localMap, remoteMap) {
+      const out = { ...(localMap && typeof localMap === 'object' ? localMap : {}) };
+      if (!remoteMap || typeof remoteMap !== 'object') return out;
+      Object.entries(remoteMap).forEach(([k, rSem]) => {
+        if (!rSem || typeof rSem !== 'object') return;
+        if (!out[k]) {
+          out[k] = rSem;
+        } else {
+          out[k] = {
+            ...out[k],
+            ...rSem,
+            rows: mergeItemListsById(out[k].rows, rSem.rows),
+            summary: { ...(out[k].summary || {}), ...(rSem.summary || {}) },
+          };
+        }
+      });
+      return out;
+    }
+
+    function applyFullBackupPayload(data, opts = {}) {
       if (!data || typeof data !== 'object') {
         throw new Error('Dữ liệu sao lưu không hợp lệ');
       }
-      if (Array.isArray(data.tasks)) tasks = data.tasks;
-      if (Array.isArray(data.studyLogs)) studyLogs = data.studyLogs;
+      const isMerge = Boolean(opts && opts.merge);
+      if (Array.isArray(data.tasks)) {
+        tasks = isMerge ? mergeItemListsById(tasks, data.tasks) : data.tasks;
+      }
+      if (Array.isArray(data.studyLogs)) {
+        studyLogs = isMerge ? mergeItemListsById(studyLogs, data.studyLogs) : data.studyLogs;
+      }
       if (Array.isArray(data.weeklyHistory)) {
-        weeklyHistory = data.weeklyHistory;
+        weeklyHistory = isMerge ? mergeItemListsById(weeklyHistory, data.weeklyHistory) : data.weeklyHistory;
         saveWeeklyHistory();
       }
       if (typeof data.weeklyBudget === 'number' && data.weeklyBudget >= 5) {
         weeklyBudget = data.weeklyBudget;
       }
       if (data.healthState && typeof healthState !== 'undefined') {
-        healthState = { ...healthState, ...data.healthState };
+        if (isMerge && healthState.date && data.healthState.date === healthState.date) {
+          healthState = {
+            ...healthState,
+            ...data.healthState,
+            sleepHours: Math.max(Number(healthState.sleepHours) || 0, Number(data.healthState.sleepHours) || 0),
+            waterCups: Math.max(Number(healthState.waterCups) || 0, Number(data.healthState.waterCups) || 0),
+            exerciseMins: Math.max(Number(healthState.exerciseMins) || 0, Number(data.healthState.exerciseMins) || 0),
+            customMetrics: mergeItemListsById(healthState.customMetrics, data.healthState.customMetrics),
+          };
+        } else {
+          healthState = { ...healthState, ...data.healthState };
+        }
         saveHealth();
       }
       if (data.financeState && typeof financeState !== 'undefined') {
-        financeState = { ...financeState, ...data.financeState };
+        if (isMerge) {
+          financeState = {
+            ...financeState,
+            ...data.financeState,
+            transactions: mergeItemListsById(financeState.transactions, data.financeState.transactions),
+            customCategories: mergeItemListsById(financeState.customCategories, data.financeState.customCategories),
+          };
+        } else {
+          financeState = { ...financeState, ...data.financeState };
+        }
         saveFinance();
       }
       if (data.mindsetState && typeof mindsetState !== 'undefined') {
-        mindsetState = { ...mindsetState, ...data.mindsetState };
+        if (isMerge) {
+          const mergedHabits = mergeItemListsById(mindsetState.habits, data.mindsetState.habits).map((h) => {
+            const locH = (mindsetState.habits || []).find((x) => x.id === h.id);
+            const remH = (data.mindsetState.habits || []).find((x) => x.id === h.id);
+            const dates = Array.from(new Set([...(locH?.dates || []), ...(remH?.dates || []), ...(h.dates || [])]));
+            return { ...h, dates };
+          });
+          mindsetState = {
+            ...mindsetState,
+            ...data.mindsetState,
+            habits: mergedHabits,
+            reflections: mergeItemListsById(mindsetState.reflections, data.mindsetState.reflections),
+          };
+        } else {
+          mindsetState = { ...mindsetState, ...data.mindsetState };
+        }
         saveMindset();
       }
       if (data.timetableWeeks && typeof data.timetableWeeks === 'object' && typeof timetableWeeks !== 'undefined') {
-        timetableWeeks = data.timetableWeeks;
+        timetableWeeks = isMerge ? { ...timetableWeeks, ...data.timetableWeeks } : data.timetableWeeks;
         if (typeof getActiveWeekTimetable === 'function') timetableState = getActiveWeekTimetable();
         saveTimetable();
       } else if (Array.isArray(data.timetableState) && typeof timetableState !== 'undefined') {
@@ -3748,25 +3933,33 @@
       }
       if (data.gradesState && typeof data.gradesState === 'object' && typeof gradesState !== 'undefined') {
         gradesState = {
-          activeSemester: typeof data.gradesState.activeSemester === 'string' ? data.gradesState.activeSemester : '',
-          semesters: data.gradesState.semesters && typeof data.gradesState.semesters === 'object' ? data.gradesState.semesters : {},
+          activeSemester: typeof data.gradesState.activeSemester === 'string' ? data.gradesState.activeSemester : gradesState.activeSemester || '',
+          semesters: isMerge
+            ? mergeSemesterMap(gradesState.semesters, data.gradesState.semesters)
+            : data.gradesState.semesters && typeof data.gradesState.semesters === 'object'
+            ? data.gradesState.semesters
+            : {},
         };
         if (typeof saveGradesState === 'function') saveGradesState();
       }
       if (data.examsState && typeof data.examsState === 'object' && typeof examsState !== 'undefined') {
         examsState = {
-          activeSemester: typeof data.examsState.activeSemester === 'string' ? data.examsState.activeSemester : '',
+          activeSemester: typeof data.examsState.activeSemester === 'string' ? data.examsState.activeSemester : examsState.activeSemester || '',
           viewMode: data.examsState.viewMode === 'day' ? 'day' : 'list',
-          semesters: data.examsState.semesters && typeof data.examsState.semesters === 'object' ? data.examsState.semesters : {},
+          semesters: isMerge
+            ? mergeSemesterMap(examsState.semesters, data.examsState.semesters)
+            : data.examsState.semesters && typeof data.examsState.semesters === 'object'
+            ? data.examsState.semesters
+            : {},
         };
         if (typeof saveExamsState === 'function') saveExamsState();
       }
       if (Array.isArray(data.dailyLogs) && typeof dailyLogEntries !== 'undefined') {
-        dailyLogEntries = data.dailyLogs;
+        dailyLogEntries = isMerge ? mergeItemListsById(dailyLogEntries, data.dailyLogs) : data.dailyLogs;
         if (typeof saveDailyLogs === 'function') saveDailyLogs();
       }
       if (Array.isArray(data.dailyPlans) && typeof dailyLogPlans !== 'undefined') {
-        dailyLogPlans = data.dailyPlans;
+        dailyLogPlans = isMerge ? mergeItemListsById(dailyLogPlans, data.dailyPlans) : data.dailyPlans;
         if (typeof saveDailyPlans === 'function') saveDailyPlans();
       }
       if (data.userProfile && typeof userProfile !== 'undefined') {
@@ -3776,7 +3969,18 @@
       if (data.dailyMetrics && typeof dailyMetrics !== 'undefined') {
         const todayStr = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
         if (data.dailyMetrics.date === todayStr) {
-          dailyMetrics = { ...dailyMetrics, ...data.dailyMetrics };
+          dailyMetrics = isMerge
+            ? {
+                ...dailyMetrics,
+                ...data.dailyMetrics,
+                appUsageSeconds: Math.max(Number(dailyMetrics.appUsageSeconds) || 0, Number(data.dailyMetrics.appUsageSeconds) || 0),
+                studyMinutes: Math.max(Number(dailyMetrics.studyMinutes) || 0, Number(data.dailyMetrics.studyMinutes) || 0),
+                focusSessionsToday: Math.max(Number(dailyMetrics.focusSessionsToday) || 0, Number(data.dailyMetrics.focusSessionsToday) || 0),
+                tasksCompletedToday: Math.max(Number(dailyMetrics.tasksCompletedToday) || 0, Number(data.dailyMetrics.tasksCompletedToday) || 0),
+                studyActionsToday: Math.max(Number(dailyMetrics.studyActionsToday) || 0, Number(data.dailyMetrics.studyActionsToday) || 0),
+                warmupsToday: Math.max(Number(dailyMetrics.warmupsToday) || 0, Number(data.dailyMetrics.warmupsToday) || 0),
+              }
+            : { ...dailyMetrics, ...data.dailyMetrics };
           if (typeof saveDailyMetrics === 'function') saveDailyMetrics();
         }
       }
@@ -3798,6 +4002,7 @@
       renderReviewTab();
       if (typeof renderTimetableView === 'function') renderTimetableView();
       if (typeof renderGradesView === 'function') renderGradesView();
+      if (typeof renderExamsView === 'function') renderExamsView();
       if (typeof renderDailyLogView === 'function') renderDailyLogView();
       if (typeof renderHealthTab === 'function') renderHealthTab();
       if (typeof renderFinanceTab === 'function') renderFinanceTab();
@@ -4587,6 +4792,7 @@
         closeTimetableAddModal();
         if (typeof closeGradeAddModal === 'function') closeGradeAddModal();
         if (typeof closeExamAddModal === 'function') closeExamAddModal();
+        if (typeof closeSmartReminderModal === 'function') closeSmartReminderModal();
         if (typeof closeTimetableQrSyncModal === 'function') closeTimetableQrSyncModal();
         if (typeof closeAdminControlModal === 'function') closeAdminControlModal();
         closeFinanceAddModal();
@@ -4602,6 +4808,15 @@
 
     let currentActiveTab = 'dashboard';
     let currentSelectedYear = 1;
+
+    function toggleMobileAcademicSheet(forceOpen) {
+      const sheet = document.getElementById('mobileAcademicSheet');
+      if (!sheet) return;
+      const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : sheet.classList.contains('hidden');
+      sheet.classList.toggle('hidden', !shouldOpen);
+      sheet.classList.toggle('flex', shouldOpen);
+      if (shouldOpen && typeof lucide !== 'undefined') lucide.createIcons();
+    }
 
     function toggleTimetableSubmenu(forceOpen) {
       const items = document.getElementById('timetableSubmenuItems');
@@ -4643,7 +4858,8 @@
         btn.classList.remove('text-blue-600');
         btn.classList.add('text-slate-500');
       });
-      const activeMobileBtn = document.getElementById(`mnav-${tabId}`);
+      const activeMobileBtn = document.getElementById(`mnav-${tabId}`) ||
+        (['timetable', 'exams', 'grades', 'dailylog'].includes(tabId) ? document.getElementById('mnav-academic') : null);
       if (activeMobileBtn) {
         activeMobileBtn.classList.remove('text-slate-500');
         activeMobileBtn.classList.add('text-blue-600');
@@ -4709,6 +4925,9 @@
   <script src="./js/daily-log.js"></script>
   <script src="./js/grades.js"></script>
   <script src="./js/exams.js"></script>
+  <script src="./js/smart-reminders.js"></script>
+  <script src="./js/command-palette.js"></script>
+  <script src="./js/mobile-gestures.js"></script>
   <script src="./js/cloud-sync.js"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script>

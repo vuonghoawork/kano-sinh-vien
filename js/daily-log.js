@@ -159,6 +159,85 @@ function saveDailyPlans() {
   try { localStorage.setItem(DAILY_PLAN_KEY, JSON.stringify(dailyLogPlans)); } catch (e) {}
 }
 
+function getClassesForDailyLogDate(dateStr) {
+  const parts = String(dateStr || '').split('-').map((n) => parseInt(n, 10));
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return [];
+  const dt = new Date(parts[0], parts[1] - 1, parts[2], 0, 0, 0, 0);
+  const g = dt.getDay();
+  const vnDay = g === 0 ? 8 : g + 1;
+  const diffToMon = g === 0 ? -6 : 1 - g;
+  const monDt = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + diffToMon, 0, 0, 0, 0);
+  const monIso = `${monDt.getFullYear()}-${String(monDt.getMonth() + 1).padStart(2, '0')}-${String(monDt.getDate()).padStart(2, '0')}`;
+  const src =
+    typeof timetableWeeks !== 'undefined' && Array.isArray(timetableWeeks[monIso])
+      ? timetableWeeks[monIso]
+      : typeof timetableState !== 'undefined' && Array.isArray(timetableState)
+      ? timetableState
+      : [];
+  return src
+    .filter((c) => Number(c.day) === vnDay)
+    .sort((a, b) => String(a.start || '').localeCompare(String(b.start || '')));
+}
+
+function syncTimetableToDailyPlan(silent = false) {
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  const classes = getClassesForDailyLogDate(dateStr);
+  if (classes.length === 0) {
+    if (!silent && typeof showToast === 'function') {
+      showToast('Không có ca học nào trong Thời khóa biểu cho ngày này.');
+    }
+    return 0;
+  }
+
+  let added = 0;
+  classes.forEach((cls, idx) => {
+    let startVal = String(cls.start || '').trim();
+    let endVal = String(cls.end || '').trim();
+    if ((!startVal || !endVal) && typeof getPeriodTimeRange === 'function' && cls.startPeriod) {
+      const rng = getPeriodTimeRange(cls.startPeriod, cls.endPeriod || cls.startPeriod);
+      startVal = startVal || rng.start;
+      endVal = endVal || rng.end;
+    }
+    if (!startVal || !endVal) return;
+
+    const startMs = parseDateAndTimeToMs(dateStr, startVal);
+    const endMs = parseDateAndTimeToMs(dateStr, endVal);
+    if (!startMs || !endMs || endMs <= startMs) return;
+
+    const name = `[TKB] ${cls.subject || 'Ca học'}${cls.room ? ` · ${cls.room}` : ''}`;
+    const exists = dailyLogPlans.some(
+      (p) => p.date === dateStr && p.startTime === startVal && p.endTime === endVal && p.name === name
+    );
+    if (exists) return;
+
+    dailyLogPlans.push({
+      id: `dp_tkb_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+      date: dateStr,
+      name,
+      category: 'study',
+      startTime: startVal,
+      endTime: endVal,
+      startMs,
+      endMs,
+      seconds: Math.max(60, Math.round((endMs - startMs) / 1000)),
+    });
+    added++;
+  });
+
+  if (added > 0) {
+    saveDailyPlans();
+    dailyLogListTab = 'plan';
+    renderDailyLogView();
+    if (!silent) {
+      if (typeof triggerHaptic === 'function') triggerHaptic(12);
+      if (typeof showToast === 'function') showToast(`📅 Đã đổ ${added} ca học từ Thời khóa biểu vào kế hoạch 24h!`);
+    }
+  } else if (!silent && typeof showToast === 'function') {
+    showToast('Các ca học TKB của ngày này đã có sẵn trong kế hoạch!');
+  }
+  return added;
+}
+
 function setDailyLogDate(dateStr) {
   dailyLogSelectedDate = dateStr || getDailyLogTodayStr();
   renderDailyLogView();
@@ -837,16 +916,38 @@ function addDailyLogEntry(e) {
 
 function deleteDailyLogEntry(id, type = 'actual') {
   if (type === 'plan') {
+    const idx = dailyLogPlans.findIndex((x) => x.id === id);
+    if (idx < 0) return;
+    const removed = dailyLogPlans[idx];
     dailyLogPlans = dailyLogPlans.filter((x) => x.id !== id);
     saveDailyPlans();
     renderDailyLogView({ preserveScroll: true });
-    if (typeof showToast === 'function') showToast('Đã xóa hoạt động khỏi kế hoạch');
+    if (typeof pushUndoAction === 'function') {
+      pushUndoAction(`Đã xóa kế hoạch "${removed.name || ''}"`, () => {
+        dailyLogPlans.splice(Math.min(idx, dailyLogPlans.length), 0, removed);
+        saveDailyPlans();
+        renderDailyLogView({ preserveScroll: true });
+      });
+    } else if (typeof showToast === 'function') {
+      showToast('Đã xóa hoạt động khỏi kế hoạch');
+    }
     return;
   }
+  const idx = dailyLogEntries.findIndex((x) => x.id === id);
+  if (idx < 0) return;
+  const removed = dailyLogEntries[idx];
   dailyLogEntries = dailyLogEntries.filter((x) => x.id !== id);
   saveDailyLogs();
   renderDailyLogView({ preserveScroll: true });
-  if (typeof showToast === 'function') showToast('Đã xóa hoạt động khỏi nhật ký');
+  if (typeof pushUndoAction === 'function') {
+    pushUndoAction(`Đã xóa hoạt động "${removed.name || ''}"`, () => {
+      dailyLogEntries.splice(Math.min(idx, dailyLogEntries.length), 0, removed);
+      saveDailyLogs();
+      renderDailyLogView({ preserveScroll: true });
+    });
+  } else if (typeof showToast === 'function') {
+    showToast('Đã xóa hoạt động khỏi nhật ký');
+  }
 }
 
 // ============================================================================
@@ -1388,6 +1489,11 @@ function renderDailyLogView(opts = {}) {
               <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
               <span>Tạo nhanh khung kế hoạch cả ngày (24h)</span>
             </button>
+            <button type="button" onclick="syncTimetableToDailyPlan()"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition">
+              <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+              <span>Đổ lịch học TKB</span>
+            </button>
             <button type="button" onclick="openDailyLogAddModal('plan')"
               class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
@@ -1564,6 +1670,11 @@ function renderDailyLogView(opts = {}) {
           </div>
 
           <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" onclick="syncTimetableToDailyPlan()" title="Tự động đổ các ca học trong Thời khóa biểu ngày này vào kế hoạch 24h"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition">
+              <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+              <span>Đổ TKB</span>
+            </button>
             <button type="button" onclick="openDailyLogAddModal('plan')"
               class="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
               <i data-lucide="calendar-plus" class="w-3.5 h-3.5"></i>
