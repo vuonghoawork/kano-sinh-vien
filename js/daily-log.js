@@ -1465,29 +1465,15 @@ function renderDailyLogView(opts = {}) {
     <div class="space-y-4">
       <!-- Top Header & Date Controls -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3.5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 mb-1.5">
-              <i data-lucide="pie-chart" class="w-3.5 h-3.5"></i>
-              ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('dailyLogBadge') : 'Theo dõi 24 giờ thực tế')}
-            </span>
-            <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('dailylog') : 'Nhật ký sinh hoạt trong ngày')}</h2>
-            <p class="text-xs text-slate-500 mt-0.5">
-              Đồng hồ 2 vòng 24h: <strong>Vòng trong = Kế hoạch</strong> · <strong>Vòng ngoài = Thực tế</strong> — tự đo % hoàn thành theo kế hoạch.
-            </p>
-          </div>
-          <div class="flex items-center gap-2 self-start sm:self-auto shrink-0">
-            <button type="button" onclick="openDailyLogAddModal('plan')"
-              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
-              <i data-lucide="calendar-plus" class="w-4 h-4"></i>
-              <span>Lên kế hoạch</span>
-            </button>
-            <button type="button" onclick="openDailyLogAddModal('actual')"
-              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition">
-              <i data-lucide="play" class="w-4 h-4"></i>
-              <span>Ghi thực tế</span>
-            </button>
-          </div>
+        <div>
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 mb-1.5">
+            <i data-lucide="pie-chart" class="w-3.5 h-3.5"></i>
+            ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('dailyLogBadge') : 'Theo dõi 24 giờ thực tế')}
+          </span>
+          <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('dailylog') : 'Nhật ký sinh hoạt trong ngày')}</h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Đồng hồ 2 vòng 24h: <strong>Vòng trong = Kế hoạch</strong> · <strong>Vòng ngoài = Thực tế</strong> — tự đo % hoàn thành theo kế hoạch.
+          </p>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100">
@@ -1565,8 +1551,8 @@ function renderDailyLogView(opts = {}) {
 
       <!-- Activity & Plan Lists with Switcher -->
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="inline-flex p-1 rounded-xl bg-slate-100 gap-1">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="inline-flex p-1 rounded-xl bg-slate-100 gap-1 self-start">
             <button type="button" onclick="setDailyLogListTab('plan')"
               class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${dailyLogListTab === 'plan' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
               🗓 Kế hoạch (${dayPlans.length})
@@ -1576,22 +1562,38 @@ function renderDailyLogView(opts = {}) {
               ▶ Thực tế (${dayActuals.length})
             </button>
           </div>
+
           <div class="flex items-center gap-2 flex-wrap">
-            ${
-              dailyLogListTab === 'plan' && dayPlans.length > 0 && !isDayPlanMatchingTemplate(dayPlans)
-                ? `<button type="button" onclick="confirmRestoreFullDayPlanTemplate()"
-                    title="Khôi phục lại khung kế hoạch mẫu 24h ban đầu"
-                    class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-[11px] font-bold transition">
-                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                    <span>Khôi phục mẫu 24h</span>
-                  </button>`
-                : `<span class="text-[11px] text-slate-400 font-medium">
-                    ${dailyLogListTab === 'plan' ? 'Bấm "Bắt đầu" trên mục kế hoạch để chuyển sang thực tế ngay' : 'Hoạt động cũ tự kết thúc khi bắt đầu hoạt động mới'}
-                  </span>`
-            }
+            <button type="button" onclick="openDailyLogAddModal('plan')"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
+              <i data-lucide="calendar-plus" class="w-3.5 h-3.5"></i>
+              <span>Lên kế hoạch</span>
+            </button>
+            <button type="button" onclick="openDailyLogAddModal('actual')"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-xs shadow-blue-600/20 transition">
+              <i data-lucide="play" class="w-3.5 h-3.5"></i>
+              <span>Ghi thực tế</span>
+            </button>
           </div>
         </div>
-        <div id="dailyLogItemsList" class="relative study-scroll vp-scroll-sub space-y-2 max-h-[348px] overflow-y-auto pr-1">
+
+        <div class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-slate-100">
+          <span class="text-[11px] text-slate-400 font-medium">
+            ${dailyLogListTab === 'plan' ? 'Bấm "Bắt đầu" trên mục kế hoạch để chuyển sang thực tế ngay' : 'Hoạt động cũ tự kết thúc khi bắt đầu hoạt động mới'}
+          </span>
+          ${
+            dailyLogListTab === 'plan' && dayPlans.length > 0 && !isDayPlanMatchingTemplate(dayPlans)
+              ? `<button type="button" onclick="confirmRestoreFullDayPlanTemplate()"
+                  title="Khôi phục lại khung kế hoạch mẫu 24h ban đầu"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-[11px] font-bold transition shrink-0">
+                  <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                  <span>Khôi phục mẫu 24h</span>
+                </button>`
+              : ''
+          }
+        </div>
+
+        <div id="dailyLogItemsList" class="relative study-scroll space-y-2 max-h-[396px] overflow-y-auto pr-1">
           ${dailyLogListTab === 'plan' ? planListHtml : actualListHtml}
         </div>
       </div>
@@ -1604,16 +1606,48 @@ function renderDailyLogView(opts = {}) {
     requestAnimationFrame(() => {
       const listEl = document.getElementById('dailyLogItemsList');
       if (!listEl) return;
+
+      if (dailyLogListTab === 'plan' && dayPlans.length > 0) {
+        const rows = Array.from(listEl.querySelectorAll('[data-plan-row-idx]'));
+        const total = rows.length;
+        if (total > 0) {
+          const getRelTop = (el) =>
+            el.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop;
+
+          if (total <= 4) {
+            listEl.style.maxHeight = '';
+          } else {
+            // Frame a 4-task window around nearestPlanIdx + half-item peek on top & bottom (when available)
+            const firstFullIdx = Math.max(0, Math.min(total - 4, nearestPlanIdx - 1));
+            const lastFullIdx = Math.min(total - 1, firstFullIdx + 3);
+            const hasTopPeek = firstFullIdx > 0;
+            const hasBottomPeek = lastFullIdx < total - 1;
+
+            const topOfFirst = getRelTop(rows[firstFullIdx]);
+            const bottomOfLast = getRelTop(rows[lastFullIdx]) + rows[lastFullIdx].offsetHeight;
+            const topPeekPx = hasTopPeek ? Math.round(rows[firstFullIdx - 1].offsetHeight * 0.48) + 8 : 0;
+            const bottomPeekPx = hasBottomPeek ? Math.round(rows[lastFullIdx + 1].offsetHeight * 0.48) + 8 : 0;
+
+            const exactWindowHeight = Math.round(bottomOfLast - topOfFirst + topPeekPx + bottomPeekPx);
+            if (exactWindowHeight > 120) {
+              listEl.style.maxHeight = `${exactWindowHeight}px`;
+            }
+
+            const maxScroll = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
+            if (preserveScroll && prevScrollTop !== null) {
+              listEl.scrollTop = Math.max(0, Math.min(maxScroll, prevScrollTop));
+            } else {
+              const desiredTop = Math.round(topOfFirst - topPeekPx);
+              listEl.scrollTop = Math.max(0, Math.min(maxScroll, desiredTop));
+            }
+            return;
+          }
+        }
+      }
+
       const maxScroll = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
       if (preserveScroll && prevScrollTop !== null) {
         listEl.scrollTop = Math.max(0, Math.min(maxScroll, prevScrollTop));
-      } else if (dailyLogListTab === 'plan' && dayPlans.length > 0 && maxScroll > 0) {
-        const targetRow = listEl.querySelector(`[data-plan-row-idx="${nearestPlanIdx}"]`);
-        if (targetRow) {
-          const relTop = targetRow.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop;
-          const desiredTop = Math.round(relTop + targetRow.offsetHeight / 2 - listEl.clientHeight / 2);
-          listEl.scrollTop = Math.max(0, Math.min(maxScroll, desiredTop));
-        }
       }
     });
     if (hasActive) {
