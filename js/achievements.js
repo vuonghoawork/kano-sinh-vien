@@ -349,9 +349,70 @@ function renderThemeStudioModal() {
     `;
   }).join('');
 
+  const curSeasonMode = (themePrefs && themePrefs.seasonMode) || 'auto';
+  const curSeasonIntensity = (themePrefs && themePrefs.seasonIntensity) || 'medium';
+  const seasonOptions = [
+    { id: 'auto', icon: '✨', label: 'Tự động', sub: 'Theo tháng' },
+    { id: 'spring', icon: '🌸', label: 'Xuân', sub: 'Hoa rơi' },
+    { id: 'summer', icon: '☀️', label: 'Hạ', sub: 'Nắng & Đom đóm' },
+    { id: 'autumn', icon: '🍁', label: 'Thu', sub: 'Lá phong' },
+    { id: 'winter', icon: '❄️', label: 'Đông', sub: 'Tuyết rơi' },
+    { id: 'off', icon: '🚫', label: 'Tắt', sub: 'Không hiệu ứng' },
+  ];
+  const seasonBtnsHtml = seasonOptions
+    .map(
+      (s) => `
+      <button type="button" onclick="setSeasonalMode('${s.id}')"
+        class="p-2 rounded-xl border text-center transition ${
+          curSeasonMode === s.id
+            ? 'border-blue-600 bg-blue-50 text-blue-800 ring-2 ring-blue-500/20'
+            : 'border-slate-200 bg-white hover:border-blue-300 text-slate-700'
+        }">
+        <div class="text-base leading-none">${s.icon}</div>
+        <div class="text-[11px] font-extrabold mt-1">${s.label}</div>
+        <div class="text-[9.5px] text-slate-400 truncate">${s.sub}</div>
+      </button>
+    `
+    )
+    .join('');
+
+  const intensityBtnsHtml = [
+    { id: 'light', label: 'Nhẹ' },
+    { id: 'medium', label: 'Vừa' },
+    { id: 'vivid', label: 'Đậm' },
+  ]
+    .map(
+      (lv) => `
+      <button type="button" onclick="setSeasonalIntensity('${lv.id}')"
+        class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+          curSeasonIntensity === lv.id ? 'bg-blue-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+        }">
+        ${lv.label}
+      </button>
+    `
+    )
+    .join('');
+
   bodyEl.innerHTML = `
     <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-4">
       ${cardsHtml}
+    </div>
+
+    <!-- 4-Season Atmospheric Effects Picker -->
+    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5 mb-3.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-4 h-4 text-blue-600"></i>
+          <span>Hiệu ứng 4 Mùa (Xuân · Hạ · Thu · Đông)</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <span class="text-[10.5px] font-semibold text-slate-400 mr-1">Mật độ:</span>
+          ${intensityBtnsHtml}
+        </div>
+      </div>
+      <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+        ${seasonBtnsHtml}
+      </div>
     </div>
 
     <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
@@ -370,7 +431,7 @@ function renderThemeStudioModal() {
           <input type="checkbox" ${themePrefs.fxEnabled ? 'checked' : ''} onchange="toggleThemePref('fxEnabled')" class="w-4 h-4 rounded text-blue-600" />
         </label>
         <label class="flex items-center justify-between gap-2 p-2 rounded-xl bg-white border border-slate-200/70 cursor-pointer">
-          <span class="font-semibold text-slate-700">Mở khóa tự do 10 theme</span>
+          <span class="font-semibold text-slate-700">Mở khóa tự do 12 theme</span>
           <input type="checkbox" ${themePrefs.unlockAllFree ? 'checked' : ''} onchange="toggleThemePref('unlockAllFree')" class="w-4 h-4 rounded text-blue-600" />
         </label>
       </div>

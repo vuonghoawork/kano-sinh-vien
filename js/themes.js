@@ -439,6 +439,8 @@ let themePrefs = {
   soundEnabled: true,
   fxEnabled: true,
   unlockAllFree: false,
+  seasonMode: 'auto', // 'auto' | 'spring' | 'summer' | 'autumn' | 'winter' | 'off'
+  seasonIntensity: 'medium', // 'light' | 'medium' | 'vivid'
 };
 
 // ============================================================================
@@ -1277,6 +1279,7 @@ function applyThemePack(themeId, silent = false) {
   if (typeof renderFloatingHexHud === 'function') renderFloatingHexHud();
   if (typeof renderReviewTab === 'function') renderReviewTab();
   if (typeof renderThemeStudioModal === 'function') renderThemeStudioModal();
+  if (typeof refreshSeasonalEffects === 'function') refreshSeasonalEffects();
 
   if (!silent && typeof showToast === 'function') {
     playThemeSfx('complete');
