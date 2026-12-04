@@ -1593,7 +1593,7 @@ function renderDailyLogView(opts = {}) {
           }
         </div>
 
-        <div id="dailyLogItemsList" class="relative study-scroll space-y-2 max-h-[396px] overflow-y-auto pr-1">
+        <div id="dailyLogItemsList" class="relative study-scroll space-y-2 max-h-[320px] overflow-y-auto pr-1">
           ${dailyLogListTab === 'plan' ? planListHtml : actualListHtml}
         </div>
       </div>
@@ -1614,12 +1614,12 @@ function renderDailyLogView(opts = {}) {
           const getRelTop = (el) =>
             el.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop;
 
-          if (total <= 4) {
+          if (total <= 3) {
             listEl.style.maxHeight = '';
           } else {
-            // Frame a 4-task window around nearestPlanIdx + half-item peek on top & bottom (when available)
-            const firstFullIdx = Math.max(0, Math.min(total - 4, nearestPlanIdx - 1));
-            const lastFullIdx = Math.min(total - 1, firstFullIdx + 3);
+            // Frame a 3-task window centered on nearestPlanIdx + half-item peek on top & bottom (when available)
+            const firstFullIdx = Math.max(0, Math.min(total - 3, nearestPlanIdx - 1));
+            const lastFullIdx = Math.min(total - 1, firstFullIdx + 2);
             const hasTopPeek = firstFullIdx > 0;
             const hasBottomPeek = lastFullIdx < total - 1;
 
