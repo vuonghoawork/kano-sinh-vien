@@ -291,7 +291,7 @@
     gesture.frame = requestAnimationFrame(step);
   }
 
-  function startDrag() {
+  function startDrag(event) {
     const { board, card, id, x, y } = gesture;
     if (!card.isConnected || kanbanDragState) {
       finish(null, false);
@@ -307,6 +307,8 @@
     const rect = card.getBoundingClientRect();
     gesture.offsetX = x - rect.left;
     gesture.offsetY = y - rect.top;
+    gesture.x = event.clientX;
+    gesture.y = event.clientY;
     gesture.ghost = card.cloneNode(true);
     gesture.ghost.classList.add('kanban-touch-ghost');
     gesture.ghost.style.width = `${rect.width}px`;
@@ -325,7 +327,6 @@
 
   function finish(event, shouldDrop) {
     if (!gesture || (event?.pointerId != null && event.pointerId !== gesture.id)) return;
-    clearTimeout(gesture.timer);
     cancelAnimationFrame(gesture.frame);
     if (gesture.ghost && shouldDrop) {
       gesture.x = event.clientX;
@@ -358,17 +359,14 @@
     if (!card) return;
     handle.draggable = false;
     const { clientX: x, clientY: y, pointerId: id } = event;
-    gesture = {
-      handle, card, board: handle.closest('#kanbanBoard'), id, x, y, originalScroll: window.scrollY,
-      timer: setTimeout(startDrag, 280),
-    };
+    gesture = { handle, card, board: handle.closest('#kanbanBoard'), id, x, y, originalScroll: window.scrollY };
   });
 
   document.addEventListener('pointermove', (event) => {
     if (!gesture || event.pointerId !== gesture.id) return;
-    if (!gesture.ghost && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 8) {
-      finish(event, false);
-    } else if (gesture.ghost) {
+    if (!gesture.ghost) {
+      if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 8) startDrag(event);
+    } else {
       gesture.x = event.clientX;
       gesture.y = event.clientY;
     }

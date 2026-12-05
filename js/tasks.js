@@ -1256,7 +1256,7 @@ function renderKanbanBoard() {
                 <span role="button" tabindex="-1" draggable="true"
                   ondragstart="handleDragStart(event, '${t.id}')"
                   ondragend="handleDragEnd(event)"
-                  title="Giữ và kéo để di chuyển hoặc sắp xếp nhiệm vụ" aria-label="Giữ và kéo để di chuyển nhiệm vụ"
+                  title="Kéo để di chuyển hoặc sắp xếp nhiệm vụ" aria-label="Kéo để di chuyển nhiệm vụ"
                   class="kanban-drag-handle inline-flex items-center justify-center w-8 h-8 lg:w-5 lg:h-6 -mr-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-grab active:cursor-grabbing shrink-0 select-none">
                   <i data-lucide="grip-vertical" class="w-4 h-4 pointer-events-none"></i>
                 </span>
