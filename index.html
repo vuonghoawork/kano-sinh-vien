@@ -803,7 +803,7 @@
     </div>
 
     <!-- Sidebar Footer: Weekly Budget Mini Summary -->
-    <div class="p-4 border-t border-slate-200/80 bg-slate-50/50 space-y-2 shrink-0">
+    <div data-season-surface class="p-4 border-t border-slate-200/80 bg-slate-50/50 space-y-2 shrink-0">
       <div class="flex items-center justify-between text-xs">
         <span class="font-semibold text-slate-500">Quỹ giờ tuần</span>
         <button type="button" onclick="openBudgetModal()" id="sidebarHoursText"
@@ -818,6 +818,8 @@
       </p>
     </div>
   </aside>
+
+  <canvas id="kanoSeasonalScene" aria-hidden="true"></canvas>
 
   <!-- ==================== APP SHELL RIGHT WRAPPER (OFFSET BY SIDEBAR ON LAPTOP) ==================== -->
   <div id="appMainShell" class="flex-1 flex flex-col min-w-0 lg:pl-64 transition-[padding] duration-200">
@@ -1042,7 +1044,7 @@
         <!-- Kanban Toolbar -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3 sm:px-4 sm:py-3.5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2.5">
-            <div class="flex items-center gap-2 flex-wrap">
+            <div data-season-buttons class="flex items-center gap-2 flex-wrap">
               <button type="button" onclick="openQuickAddModal()"
                 class="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm shadow-blue-600/20 flex items-center gap-1.5 transition">
                 <i data-lucide="plus" class="w-4 h-4"></i>
@@ -1550,7 +1552,7 @@
     </main>
 
     <!-- ==================== FOOTER (DESKTOP) ==================== -->
-    <footer class="hidden lg:block border-t border-slate-200/80 bg-white mt-auto">
+    <footer data-season-surface class="hidden lg:block border-t border-slate-200/80 bg-white mt-auto">
       <div class="max-w-7xl mx-auto px-6 lg:px-8 py-4 flex items-center justify-between gap-2 text-xs text-slate-500">
         <span><strong>Kano Sinh Viên</strong> — Hỗ trợ cài đặt Web/App (PWA) &amp; lưu dữ liệu tự động trên thiết
           bị.</span>
@@ -1565,7 +1567,7 @@
   <div id="mobileAcademicSheet"
     onclick="if(event.target===this) toggleMobileAcademicSheet(false)"
     class="fixed inset-0 z-[41] hidden lg:hidden bg-slate-900/35 backdrop-blur-[2px] items-end justify-center px-3">
-    <div class="bg-white border border-slate-200/90 rounded-2xl shadow-2xl w-full max-w-md p-3 space-y-2 overflow-y-auto">
+    <div data-season-surface class="bg-white border border-slate-200/90 rounded-2xl shadow-2xl w-full max-w-md p-3 space-y-2 overflow-y-auto">
       <div class="flex items-center justify-between px-1">
         <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Học vụ &amp; Theo dõi ngày</span>
         <button type="button" onclick="toggleMobileAcademicSheet(false)" class="text-xs font-bold text-slate-400 hover:text-slate-600 px-1.5 py-0.5">✕</button>
@@ -1596,7 +1598,7 @@
   </div>
 
   <!-- ==================== MOBILE BOTTOM NAVIGATION BAR (5 MODULES + HỌC VỤ QUICK MENU) ==================== -->
-  <nav
+  <nav data-season-surface
     class="mobile-bottom-nav fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] pb-safe"
     aria-label="Điều hướng điện thoại">
     <div class="grid grid-cols-6 h-16 max-w-lg mx-auto px-0.5">
@@ -1647,7 +1649,7 @@
   <div id="floatingHexHud" class="fixed bottom-20 left-3 lg:bottom-5 lg:left-auto lg:right-5 z-30 hidden"></div>
 
   <!-- ==================== MOBILE QUICK DAILY LOG FAB (OPPOSITE OF +) ==================== -->
-  <button type="button" id="mobileDailyLogFab" onclick="openDailyLogAddModal()" aria-label="Ghi nhanh nhật ký sinh hoạt"
+  <button type="button" id="mobileDailyLogFab" data-season-button onclick="openDailyLogAddModal()" aria-label="Ghi nhanh nhật ký sinh hoạt"
     title="Ghi nhanh hoạt động trong ngày"
     class="fixed bottom-[86px] left-4 z-30 lg:hidden w-11 h-11 rounded-xl bg-white/95 backdrop-blur-md text-blue-600 border border-slate-200/90 shadow-lg flex items-center justify-center active:scale-95 transition">
     <i data-lucide="pie-chart" class="w-5 h-5"></i>

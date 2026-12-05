@@ -197,7 +197,7 @@ function startSchulteGame(size = 3) {
         ${nums
           .map(
             (n) => `
-            <button type="button" id="schulte-cell-${n}" onclick="clickSchulteCell(${n})"
+            <button type="button" data-game-target id="schulte-cell-${n}" onclick="clickSchulteCell(${n})"
               class="aspect-square rounded-2xl border-2 border-slate-200 bg-slate-50 hover:border-blue-400 text-xl sm:text-2xl font-extrabold text-slate-900 flex items-center justify-center transition select-none">
               ${n}
             </button>
@@ -300,7 +300,7 @@ function nextStroopRound() {
       <div class="grid grid-cols-2 gap-2.5">
         ${STROOP_COLORS.map(
           (c) => `
-          <button type="button" onclick="answerStroop('${c.id}')"
+          <button type="button" data-game-target onclick="answerStroop('${c.id}')"
             class="min-h-[46px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm shadow-xs transition ${c.btnCls}">
             ${c.label}
           </button>
@@ -350,7 +350,7 @@ function startMemoryGame(level = 1) {
         ${Array.from({ length: 9 }, (_, idx) => {
           const isLit = memTargets.has(idx);
           return `
-            <button type="button" id="mem-tile-${idx}" onclick="clickMemoryTile(${idx})"
+            <button type="button" data-game-target id="mem-tile-${idx}" onclick="clickMemoryTile(${idx})"
               class="aspect-square rounded-2xl border-2 transition select-none ${
                 isLit
                   ? 'bg-blue-600 border-blue-600 shadow-md scale-[0.98]'

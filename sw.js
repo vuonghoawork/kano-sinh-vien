@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kano-sv-pwa-v171';
+const CACHE_NAME = 'kano-sv-pwa-v175';
 const APP_SHELL = [
   './',
   './index.html',
@@ -23,6 +23,12 @@ const APP_SHELL = [
   './js/seasonal-fx.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/seasons/spring-blossom.svg',
+  './icons/seasons/spring-sprout.svg',
+  './icons/seasons/spring-petals.svg',
+  './icons/seasons/summer-surf.svg',
+  './icons/seasons/autumn-maple.svg',
+  './icons/seasons/winter-frost.svg',
 ];
 
 self.addEventListener('install', (event) => {

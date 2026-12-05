@@ -354,7 +354,7 @@ function renderThemeStudioModal() {
   const seasonOptions = [
     { id: 'auto', icon: '✨', label: 'Tự động', sub: 'Theo tháng' },
     { id: 'spring', icon: '🌸', label: 'Xuân', sub: 'Hoa rơi' },
-    { id: 'summer', icon: '☀️', label: 'Hạ', sub: 'Nắng & Đom đóm' },
+    { id: 'summer', icon: '☀️', label: 'Hạ', sub: 'Nắng biển' },
     { id: 'autumn', icon: '🍁', label: 'Thu', sub: 'Lá phong' },
     { id: 'winter', icon: '❄️', label: 'Đông', sub: 'Tuyết rơi' },
     { id: 'off', icon: '🚫', label: 'Tắt', sub: 'Không hiệu ứng' },
@@ -406,7 +406,7 @@ function renderThemeStudioModal() {
           <span>Hiệu ứng 4 Mùa (Xuân · Hạ · Thu · Đông)</span>
         </div>
         <div class="flex items-center gap-1">
-          <span class="text-[10.5px] font-semibold text-slate-400 mr-1">Mật độ:</span>
+          <span class="text-[10.5px] font-semibold text-slate-400 mr-1">Cường độ:</span>
           ${intensityBtnsHtml}
         </div>
       </div>

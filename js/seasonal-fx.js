@@ -1,6 +1,6 @@
 // ============================================================================
-// KANO SINH VIÊN — SLIM ADAPTIVE HEADER 4-SEASON ATMOSPHERIC ENGINE (ULTRA-CALM)
-// Draw inside the main and sidebar headers:
+// KANO SINH VIÊN — 4-SEASON ATMOSPHERIC ENGINE
+// One viewport scene over the page, menu and navigation controls:
 // • Đông: Hạt tuyết tròn nhỏ rơi chậm -> chạm dải tuyết nhấp nhô mảnh mịn ở mép dưới
 //         thì nằm dẹt xuống hòa vào nền tuyết (giới hạn <= 5.5px) + frost nhẹ
 // • Xuân: Cánh hoa đào/mai & phấn hoa rơi chậm -> đáp êm xuống nền đất cỏ,
@@ -11,10 +11,6 @@
 // ============================================================================
 
 (function initKanoSeasonalFxEngine() {
-  const HEADER_ID = 'slimAdaptiveHeader';
-  const CANVAS_ID = 'kanoHeaderSeasonCanvas';
-  const GLOW_ID = 'kanoHeaderSeasonGlow';
-
   const SEASON_META = {
     auto: { id: 'auto', icon: '✨', label: 'Tự động', fullLabel: 'Tự động theo tháng' },
     spring: { id: 'spring', icon: '🌸', label: 'Xuân', fullLabel: 'Mùa Xuân · Hoa đào, mai & thảm cỏ' },
@@ -33,18 +29,10 @@
   const SNOW_BINS = 128; // Fine organic bumpy snow ridge matching reference image
   const MAX_SNOW_HEIGHT = 5.5;
   const FRAME_MS = 1000 / 30;
-  const glowSlices = new WeakMap();
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const scene = document.getElementById('kanoSeasonalScene');
+  const ctx = scene?.getContext('2d');
 
-  let headerEl = null;
-  let canvas = null;
-  let headerCtx = null;
-  const scene = document.createElement('canvas');
-  let ctx = null;
-  let glowEl = null;
-  let sidebarHeader = null;
-  let sidebarGlow = null;
-  let sidebarCanvas = null;
-  let sidebarCtx = null;
   let particles = [];
   let windRibbons = [];
   let restingItems = []; // Smoothly flattening & slow-fading petals/leaves/snow drops
@@ -53,11 +41,9 @@
   let lastTs = 0;
   let width = 0;
   let height = 0;
-  let dpr = 1;
   let activeSeason = 'off';
   let activeIntensity = 'medium';
   let listenersBound = false;
-  let resizeObserver = null;
 
   function detectSeasonByMonth(date = new Date()) {
     const m = date.getMonth() + 1;
@@ -96,162 +82,40 @@
     return document.documentElement.classList.contains('dark');
   }
 
-  function ensureHeaderLayers() {
-    ['kanoSeasonalFxCanvas', 'kanoSeasonalAmbientGlow'].forEach((oldId) => {
-      const old = document.getElementById(oldId);
-      if (old) old.remove();
+  function bindSceneEvents() {
+    if (listenersBound) return;
+    listenersBound = true;
+    reducedMotion.addEventListener('change', refreshSeasonalEffects);
+    window.addEventListener('resize', syncSeasonalPalette, { passive: true });
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(syncSeasonalPalette).observe(scene);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopLoop();
+      else startLoop();
     });
-
-    headerEl = document.getElementById(HEADER_ID) || document.querySelector('header');
-    if (!headerEl) return false;
-
-    if (!glowEl || !headerEl.contains(glowEl)) {
-      glowEl = document.getElementById(GLOW_ID);
-      if (!glowEl) {
-        glowEl = document.createElement('div');
-        glowEl.id = GLOW_ID;
-        Object.assign(glowEl.style, {
-          position: 'absolute',
-          inset: '0',
-          pointerEvents: 'none',
-          zIndex: '0',
-          transition: 'opacity 0.5s ease, background 0.5s ease, box-shadow 0.5s ease',
-          opacity: '0',
-        });
-        headerEl.insertBefore(glowEl, headerEl.firstChild);
-      }
-    }
-
-    if (!canvas || !headerEl.contains(canvas)) {
-      canvas = document.getElementById(CANVAS_ID);
-      if (!canvas) {
-        canvas = document.createElement('canvas');
-        canvas.id = CANVAS_ID;
-        Object.assign(canvas.style, {
-          position: 'absolute',
-          inset: '0',
-          width: '100%',
-          height: '100%',
-          pointerEvents: 'none',
-          zIndex: '1',
-        });
-        headerEl.insertBefore(canvas, glowEl.nextSibling);
-      }
-      headerCtx = canvas.getContext('2d');
-      ctx = scene.getContext('2d');
-    }
-
-    if (!sidebarCanvas) {
-      sidebarHeader = document.getElementById('sidebarBrandHeader');
-      if (sidebarHeader) {
-        sidebarGlow = glowEl.cloneNode();
-        sidebarGlow.removeAttribute('id');
-        sidebarGlow.setAttribute('aria-hidden', 'true');
-        sidebarCanvas = canvas.cloneNode();
-        sidebarCanvas.removeAttribute('id');
-        sidebarCanvas.setAttribute('aria-hidden', 'true');
-        sidebarHeader.prepend(sidebarGlow, sidebarCanvas);
-        sidebarCtx = sidebarCanvas.getContext('2d');
-      }
-    }
-
-    if (!listenersBound) {
-      listenersBound = true;
-      window.addEventListener('resize', resizeCanvas, { passive: true });
-      if (typeof ResizeObserver === 'function' && headerEl) {
-        resizeObserver = new ResizeObserver(() => resizeCanvas());
-        resizeObserver.observe(headerEl);
-        if (sidebarHeader) resizeObserver.observe(sidebarHeader);
-      }
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-          stopLoop();
-        } else if (activeSeason !== 'off') {
-          lastTs = performance.now();
-          startLoop();
-        }
-      });
-    }
-    return true;
   }
 
-  function resizeCanvas() {
-    if (!headerEl || !canvas || !ctx) return;
-    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
-    const nextWidth = Math.max(1, document.documentElement.clientWidth || window.innerWidth);
-    const nextHeight = Math.max(1, headerEl.clientHeight);
-    if (nextWidth !== width || nextHeight !== height || nextDpr !== dpr) {
-      width = nextWidth;
-      height = nextHeight;
-      dpr = nextDpr;
-      document.documentElement.style.setProperty('--app-header-scene-width', `${width}px`);
-      scene.width = Math.round(width * dpr);
-      scene.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    resizeHeaderLayer(headerEl, canvas);
-    if (sidebarCanvas) resizeHeaderLayer(sidebarHeader, sidebarCanvas);
-  }
+  function resizeScene() {
+    const nextWidth = scene.clientWidth;
+    const nextHeight = scene.clientHeight;
+    if (!nextWidth || !nextHeight) return;
 
-  function resizeHeaderLayer(element, layer) {
-    const layerWidth = Math.max(1, Math.round(element.clientWidth * dpr));
-    const layerHeight = Math.max(1, Math.round(element.clientHeight * dpr));
-    if (layer.width !== layerWidth) layer.width = layerWidth;
-    if (layer.height !== layerHeight) layer.height = layerHeight;
-  }
+    // Keep the one viewport-sized bitmap bounded on large and high-DPI screens.
+    const scale = Math.min(window.devicePixelRatio || 1, 1.5, 1920 / nextWidth, 1080 / nextHeight);
+    const bitmapWidth = Math.round(nextWidth * scale);
+    const bitmapHeight = Math.round(nextHeight * scale);
+    if (nextWidth === width && nextHeight === height &&
+        bitmapWidth === scene.width && bitmapHeight === scene.height) return;
 
-  function paintHeaderSlice(element, layer, layerCtx, glow) {
-    if (!layerCtx) return;
-    const left = element.getBoundingClientRect().left + element.clientLeft;
-    const sourceX = Math.round(left * dpr);
-    if (sourceX + layer.width <= 0 || sourceX >= scene.width) return;
-
-    // Sample the same viewport coordinates in both headers, including during drawer motion.
-    layerCtx.clearRect(0, 0, layer.width, layer.height);
-    layerCtx.drawImage(scene, sourceX, 0, layer.width, scene.height, 0, 0, layer.width, layer.height);
-    const previous = glowSlices.get(glow);
-    if (!previous || previous.width !== width || previous.sourceX !== sourceX) {
-      glow.style.backgroundSize = `${width}px 100%`;
-      glow.style.backgroundPosition = `${-sourceX / dpr}px 0`;
-      glow.style.backgroundRepeat = 'no-repeat';
-      glowSlices.set(glow, { width, sourceX });
-    }
-  }
-
-  function applyHeaderAtmosphere(season) {
-    if (!glowEl || !headerEl) return;
-    if (season === 'off') {
-      glowEl.style.opacity = '0';
-      glowEl.style.backgroundImage = 'none';
-      glowEl.style.boxShadow = 'none';
-      return;
-    }
-
-    const dark = isDarkThemeActive();
-    if (season === 'spring') {
-      glowEl.style.backgroundImage = dark
-        ? 'linear-gradient(90deg, rgba(74,222,128,0.10) 0%, rgba(244,114,182,0.12) 50%, rgba(253,224,71,0.09) 100%)'
-        : 'linear-gradient(90deg, rgba(134,239,172,0.15) 0%, rgba(251,207,232,0.18) 50%, rgba(254,240,138,0.16) 100%)';
-      glowEl.style.boxShadow = 'inset 0 -1px 0 rgba(74,222,128,0.22)';
-    } else if (season === 'summer') {
-      glowEl.style.backgroundImage = dark
-        ? 'linear-gradient(100deg, rgba(14,165,233,0.16) 0%, rgba(56,189,248,0.10) 50%, rgba(251,146,60,0.12) 82%, rgba(250,204,21,0.18) 100%)'
-        : 'linear-gradient(100deg, rgba(56,189,248,0.13) 0%, rgba(186,230,253,0.16) 50%, rgba(253,186,116,0.15) 82%, rgba(254,240,138,0.24) 100%)';
-      glowEl.style.boxShadow = 'inset 0 -1px 0 rgba(251,191,36,0.30)';
-    } else if (season === 'autumn') {
-      glowEl.style.backgroundImage = dark
-        ? 'linear-gradient(95deg, rgba(180,83,9,0.14) 0%, rgba(194,65,12,0.11) 52%, rgba(127,29,29,0.11) 100%)'
-        : 'linear-gradient(95deg, rgba(254,243,199,0.26) 0%, rgba(254,215,170,0.20) 52%, rgba(254,202,202,0.14) 100%)';
-      glowEl.style.boxShadow = 'inset 0 -1px 0 rgba(180,83,9,0.20)';
-    } else if (season === 'winter') {
-      glowEl.style.backgroundImage = dark
-        ? 'linear-gradient(90deg, rgba(148,163,184,0.10) 0%, rgba(56,189,248,0.08) 50%, rgba(224,242,254,0.08) 100%)'
-        : 'linear-gradient(90deg, rgba(226,232,240,0.32) 0%, rgba(224,242,254,0.38) 50%, rgba(241,245,249,0.40) 100%)';
-      glowEl.style.boxShadow = dark
-        ? 'inset 0 1px 6px rgba(186,230,253,0.14), inset 0 -1px 0 rgba(226,232,240,0.32)'
-        : 'inset 0 1px 6px rgba(255,255,255,0.75), inset 0 -1px 0 rgba(147,197,253,0.45)';
-    }
-    glowEl.style.opacity = '1';
+    width = nextWidth;
+    height = nextHeight;
+    scene.width = bitmapWidth;
+    scene.height = bitmapHeight;
+    ctx.setTransform(bitmapWidth / width, 0, 0, bitmapHeight / height, 0, 0);
+    document.documentElement.style.setProperty('--app-header-scene-width', width + 'px');
+    document.documentElement.style.setProperty('--season-scene-height', height + 'px');
+    updateParticleCount();
   }
 
   function rand(min, max) {
@@ -277,7 +141,7 @@
         y: startY,
         size: kind === 'pollen' ? rand(0.9, 1.5) : rand(2.2, 3.6),
         vx: rand(0.08, 0.24),
-        vy: kind === 'pollen' ? rand(-0.06, 0.08) : rand(0.11, 0.25),
+        vy: kind === 'pollen' ? rand(-0.06, 0.14) : rand(0.32, 0.62),
         angle: rand(0, Math.PI * 2),
         spin: rand(-0.016, 0.016),
         phase: rand(0, Math.PI * 2),
@@ -291,8 +155,8 @@
       const colors = ['#fde047', '#fef08a', '#38bdf8', '#fdba74', '#ffffff'];
       return {
         kind: 'bokeh',
-        x: rand(0, width),
-        y: randomY ? rand(4, Math.max(10, height - 10)) : rand(height * 0.2, Math.max(12, height - 10)),
+        x: startX,
+        y: randomY ? startY : rand(height * 0.2, Math.max(12, height - 10)),
         size: rand(2.2, 5.5),
         vx: rand(-0.1, 0.12),
         vy: rand(-0.06, 0.04),
@@ -304,14 +168,14 @@
     }
 
     if (season === 'autumn') {
-      const palette = ['#d97706', '#c2410c', '#b45309', '#a16207', '#9a3412', '#b91c1c'];
+      const palette = ['#f59e0b', '#c2410c', '#fb923c', '#b45309', '#ef4444'];
       return {
         kind: Math.random() < 0.6 ? 'maple' : 'goldleaf',
         x: startX,
         y: startY,
         size: rand(2.8, 4.4),
-        vx: rand(0.16, 0.4),
-        vy: rand(0.09, 0.22),
+        vx: rand(0.32, 0.64),
+        vy: rand(0.34, 0.68),
         angle: rand(0, Math.PI * 2),
         spin: rand(-0.016, 0.016),
         phase: rand(0, Math.PI * 2),
@@ -329,7 +193,7 @@
       y: startY,
       size: rand(0.95, 2.05),
       vx: rand(-0.06, 0.1),
-      vy: rand(0.12, 0.34),
+      vy: rand(0.23, 0.55),
       phase: rand(0, Math.PI * 2),
       alpha: rand(0.42, 0.9),
     };
@@ -347,38 +211,29 @@
     }
   }
 
-  function populateParticles(season, intensity) {
+  function updateParticleCount() {
+    const density = { spring: 1, summer: 0.8, autumn: 0.9, winter: 1.2 }[activeSeason];
+    const strength = INTENSITY_MULT[activeIntensity];
+    const count = Math.min(74, Math.round(Math.max(20, width * height / 24000) * density * strength));
+    if (particles.length > count) particles.length = count;
+    while (particles.length < count) particles.push(createParticle(activeSeason, true));
+  }
+
+  function resetSeasonScene() {
     particles = [];
     windRibbons = [];
-    resetGroundState(season);
-    if (season === 'off') return;
+    resetGroundState(activeSeason);
+    if (activeSeason !== 'autumn') return;
 
-    const isMobile = width < 640;
-    const baseMap = {
-      spring: isMobile ? 10 : 18,
-      summer: isMobile ? 8 : 14,
-      autumn: isMobile ? 5 : 10,
-      winter: isMobile ? 16 : 28,
-    };
-    const mult = INTENSITY_MULT[intensity] || 1;
-    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const count = Math.max(4, Math.round((baseMap[season] || 14) * mult * (reduced ? 0.45 : 1)));
-
-    for (let i = 0; i < count; i++) {
-      particles.push(createParticle(season, true));
-    }
-
-    if (season === 'autumn') {
-      for (let w = 0; w < 2; w++) {
-        windRibbons.push({
-          x: rand(-100, width),
-          y: rand(10, Math.max(16, height - 14)),
-          len: rand(55, 105),
-          speed: rand(0.55, 0.9),
-          amp: rand(2.0, 4.0),
-          alpha: rand(0.07, 0.14),
-        });
-      }
+    for (let i = 0; i < 2; i++) {
+      windRibbons.push({
+        x: rand(-100, width || document.documentElement.clientWidth),
+        groundOffset: rand(14, 42),
+        len: rand(55, 105),
+        speed: rand(0.55, 0.9),
+        amp: rand(2.0, 4.0),
+        alpha: rand(0.07, 0.14),
+      });
     }
   }
 
@@ -406,6 +261,7 @@
 
   // ---- Ground Strips & Micro-Scenery ----
   function drawSpringGroundAndMotifs(now, dark) {
+    const sproutHeight = Math.min(64, height);
     ctx.save();
     ctx.fillStyle = dark ? 'rgba(92,64,51,0.42)' : 'rgba(120,83,58,0.26)';
     ctx.fillRect(0, height - 2.4, width, 2.4);
@@ -431,15 +287,15 @@
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(4, -height * 0.28, 13, -height * 0.42);
+    ctx.quadraticCurveTo(4, -sproutHeight * 0.28, 13, -sproutHeight * 0.42);
     ctx.stroke();
     ctx.fillStyle = dark ? 'rgba(134,239,172,0.42)' : 'rgba(74,222,128,0.38)';
     ctx.beginPath();
-    ctx.ellipse(6.5, -height * 0.22, 4, 1.8, -0.7, 0, Math.PI * 2);
+    ctx.ellipse(6.5, -sproutHeight * 0.22, 4, 1.8, -0.7, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = dark ? 'rgba(249,168,212,0.58)' : 'rgba(244,114,182,0.46)';
     ctx.beginPath();
-    ctx.arc(13, -height * 0.42, 2.3, 0, Math.PI * 2);
+    ctx.arc(13, -sproutHeight * 0.42, 2.3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -450,12 +306,12 @@
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(-14, height * 0.16, -30, height * 0.26);
+    ctx.quadraticCurveTo(-14, sproutHeight * 0.16, -30, sproutHeight * 0.26);
     ctx.stroke();
     ctx.fillStyle = dark ? 'rgba(253,224,71,0.54)' : 'rgba(234,179,8,0.46)';
     ctx.beginPath();
-    ctx.arc(-20, height * 0.19, 2.2, 0, Math.PI * 2);
-    ctx.arc(-30, height * 0.26, 2.4, 0, Math.PI * 2);
+    ctx.arc(-20, sproutHeight * 0.19, 2.2, 0, Math.PI * 2);
+    ctx.arc(-30, sproutHeight * 0.26, 2.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -479,8 +335,8 @@
       const offset = i * 44;
       ctx.moveTo(sunX - offset, 0);
       ctx.lineTo(sunX - offset - 18, 0);
-      ctx.lineTo(sunX - offset - 70, height);
-      ctx.lineTo(sunX - offset - 44, height);
+      ctx.lineTo(sunX - offset - 70, Math.min(height, 90));
+      ctx.lineTo(sunX - offset - 44, Math.min(height, 90));
       ctx.closePath();
       ctx.fill();
     }
@@ -576,23 +432,24 @@
     ctx.save();
     for (let i = 0; i < windRibbons.length; i++) {
       const w = windRibbons[i];
+      const y = height - w.groundOffset;
       w.x += w.speed * dt;
       if (w.x - w.len > width + 30) {
         w.x = -w.len - rand(40, 140);
-        w.y = rand(10, Math.max(16, height - 14));
+        w.groundOffset = rand(14, 42);
       }
       ctx.beginPath();
       ctx.strokeStyle = dark ? `rgba(217,119,6,${w.alpha})` : `rgba(180,83,9,${w.alpha})`;
       ctx.lineWidth = 0.9;
       ctx.lineCap = 'round';
-      ctx.moveTo(w.x, w.y);
+      ctx.moveTo(w.x, y);
       ctx.bezierCurveTo(
         w.x + w.len * 0.35,
-        w.y - w.amp,
+        y - w.amp,
         w.x + w.len * 0.65,
-        w.y + w.amp,
+        y + w.amp,
         w.x + w.len,
-        w.y - w.amp * 0.3
+        y - w.amp * 0.3
       );
       ctx.stroke();
     }
@@ -711,7 +568,7 @@
   }
 
   // ---- Compact Falling Particle Drawers ----
-  function drawSpringPetal(p) {
+  function drawSpringPetal(ctx, p) {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle);
@@ -727,7 +584,7 @@
     ctx.restore();
   }
 
-  function drawAutumnLeaf(p) {
+  function drawAutumnLeaf(ctx, p) {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle);
@@ -759,10 +616,23 @@
     ctx.restore();
   }
 
-  function drawWinterDot(p, dark) {
+  function drawSeasonDot(ctx, p, color) {
     ctx.save();
     ctx.globalAlpha = p.alpha;
-    ctx.fillStyle = dark ? '#f8fafc' : '#60a5fa';
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSummerBokeh(ctx, p) {
+    ctx.save();
+    ctx.globalAlpha = p.alpha * (0.6 + 0.4 * Math.sin(p.phase));
+    const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size);
+    glow.addColorStop(0, p.color);
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
     ctx.fill();
@@ -780,7 +650,8 @@
       rafId = requestAnimationFrame(tick);
       return;
     }
-    const dt = Math.min(3, elapsed / 16.67);
+    const staticScene = reducedMotion.matches;
+    const dt = staticScene ? 0 : Math.min(3, elapsed / 16.67);
     lastTs = now;
 
     ctx.clearRect(0, 0, width, height);
@@ -821,7 +692,7 @@
             particles[i] = createParticle('spring', false);
           }
         } else {
-          drawSpringPetal(p);
+          drawSpringPetal(ctx, p);
           if (p.y >= height - 3.8) {
             const targetAngle = rand(-0.22, 0.22);
             spawnRestingItem({
@@ -846,16 +717,7 @@
         p.phase += p.phaseSpeed * dt;
         p.x += p.vx * dt;
         p.y += (p.vy + Math.sin(p.phase) * 0.04) * dt;
-        ctx.save();
-        ctx.globalAlpha = p.alpha * (0.6 + 0.4 * Math.sin(p.phase));
-        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size);
-        g.addColorStop(0, p.color);
-        g.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        drawSummerBokeh(ctx, p);
         if (p.x < -12 || p.x > width + 12 || p.y < -10 || p.y > height - 4) {
           particles[i] = createParticle('summer', true);
         }
@@ -864,7 +726,7 @@
         p.angle += p.spin * dt;
         p.x += (p.vx + Math.cos(p.phase) * 0.2) * dt;
         p.y += (p.vy + Math.sin(p.phase) * p.curveAmp) * dt;
-        drawAutumnLeaf(p);
+        drawAutumnLeaf(ctx, p);
         if (p.y >= height - 3.6) {
           const targetAngle = rand(-0.18, 0.18);
           spawnRestingItem({
@@ -888,7 +750,7 @@
         p.phase += 0.012 * dt;
         p.x += (p.vx + Math.sin(p.phase) * 0.07) * dt;
         p.y += p.vy * dt;
-        drawWinterDot(p, dark);
+        drawSeasonDot(ctx, p, dark ? '#f8fafc' : '#60a5fa');
         const binIdx = Math.max(0, Math.min(SNOW_BINS - 1, Math.floor((p.x / Math.max(1, width)) * SNOW_BINS)));
         const snowSurfaceY = height - snowPile[binIdx];
         if (p.y >= snowSurfaceY) {
@@ -910,14 +772,16 @@
       }
     }
 
-    paintHeaderSlice(headerEl, canvas, headerCtx, glowEl);
-    if (sidebarCanvas) paintHeaderSlice(sidebarHeader, sidebarCanvas, sidebarCtx, sidebarGlow);
-    rafId = requestAnimationFrame(tick);
+    rafId = staticScene ? null : requestAnimationFrame(tick);
   }
 
   function startLoop() {
-    if (rafId || activeSeason === 'off') return;
+    if (rafId || !ctx || !width || !height || activeSeason === 'off' || document.hidden) return;
     lastTs = performance.now();
+    if (reducedMotion.matches) {
+      tick(lastTs + FRAME_MS);
+      return;
+    }
     rafId = requestAnimationFrame(tick);
   }
 
@@ -948,36 +812,40 @@
   }
 
   function syncSeasonalPalette() {
-    if (!glowEl) return;
-    applyHeaderAtmosphere(activeSeason);
-    if (sidebarGlow) {
-      sidebarGlow.style.backgroundImage = glowEl.style.backgroundImage;
-      sidebarGlow.style.boxShadow = glowEl.style.boxShadow;
-      sidebarGlow.style.opacity = glowEl.style.opacity;
-    }
+    if (!ctx || activeSeason === 'off') return;
+    resizeScene();
+    startLoop();
   }
 
   function refreshSeasonalEffects() {
-    if (!ensureHeaderLayers()) return;
-    resizeCanvas();
-    activeSeason = resolveEffectiveSeason(getConfiguredMode());
+    if (!scene) return;
+    bindSceneEvents();
+    stopLoop();
+    const nextSeason = resolveEffectiveSeason(getConfiguredMode());
+    const seasonChanged = nextSeason !== activeSeason;
+    activeSeason = nextSeason;
     activeIntensity = getConfiguredIntensity();
-    syncSeasonalPalette();
+    const root = document.documentElement;
+    if (seasonChanged) resetSeasonScene();
     syncSidebarSeasonBadge();
 
     if (activeSeason === 'off') {
-      stopLoop();
-      particles = [];
-      windRibbons = [];
-      restingItems = [];
+      delete root.dataset.season;
+      delete root.dataset.seasonIntensity;
+      root.style.removeProperty('--app-header-scene-width');
+      root.style.removeProperty('--season-scene-height');
       if (ctx) ctx.clearRect(0, 0, width, height);
-      if (headerCtx) headerCtx.clearRect(0, 0, canvas.width, canvas.height);
-      if (sidebarCtx) sidebarCtx.clearRect(0, 0, sidebarCanvas.width, sidebarCanvas.height);
+      width = 0;
+      height = 0;
       return;
     }
 
-    populateParticles(activeSeason, activeIntensity);
-    if (!document.hidden) startLoop();
+    root.dataset.season = activeSeason;
+    root.dataset.seasonIntensity = activeIntensity;
+    if (!ctx) return;
+    resizeScene();
+    updateParticleCount();
+    startLoop();
   }
 
   function setSeasonalMode(mode) {
@@ -992,7 +860,7 @@
     if (typeof showToast === 'function') {
       const eff = resolveEffectiveSeason(mode);
       const extra = mode === 'auto' ? ` (${SEASON_META[eff].icon} ${SEASON_META[eff].label})` : '';
-      showToast(`${SEASON_META[mode].icon} Header 4 Mùa: ${SEASON_META[mode].fullLabel}${extra}`);
+      showToast(`${SEASON_META[mode].icon} Hiệu ứng 4 Mùa: ${SEASON_META[mode].fullLabel}${extra}`);
     }
   }
 

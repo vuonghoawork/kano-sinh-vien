@@ -1545,6 +1545,296 @@ html[data-time-of-day='late'] {
   --app-header-tint-position: left;
 }
 
+/* Seasonal colors are layered over the selected theme's base colors. */
+html[data-season='spring'] { --season-primary: #f472b6; --season-secondary: #4ade80; --season-highlight: #facc15; }
+html[data-season='summer'] { --season-primary: #38bdf8; --season-secondary: #fbbf24; --season-highlight: #fb923c; }
+html[data-season='autumn'] { --season-primary: #fb923c; --season-secondary: #fbbf24; --season-highlight: #ef4444; }
+html[data-season='winter'] { --season-primary: #60a5fa; --season-secondary: #67e8f9; --season-highlight: #a5b4fc; }
+
+html[data-season] {
+  --season-strength: 1;
+  --season-glow: color-mix(in srgb, var(--season-primary) calc(28% * var(--season-strength)), transparent);
+  --season-wash: color-mix(in srgb, var(--season-secondary) calc(20% * var(--season-strength)), transparent);
+  --season-sheen: color-mix(in srgb, var(--season-highlight) calc(10% * var(--season-strength)), transparent);
+  --season-control: color-mix(in srgb, var(--season-primary) calc(12% * var(--season-strength)), transparent);
+  --season-base: var(--bg-subtle);
+  --season-atmosphere:
+    radial-gradient(ellipse 70% 60% at 90% 8%, var(--season-glow), transparent),
+    radial-gradient(ellipse 70% 75% at 15% 88%, var(--season-wash), transparent),
+    linear-gradient(155deg, transparent 30%, var(--season-sheen));
+}
+
+html[data-season-intensity='light'] { --season-strength: 0.6; }
+html[data-season-intensity='vivid'] { --season-strength: 1.4; }
+
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-season] {
+  --season-base: var(--bg-surface);
+  --season-glow: color-mix(in srgb, var(--season-primary) calc(21% * var(--season-strength)), transparent);
+  --season-wash: color-mix(in srgb, var(--season-secondary) calc(13% * var(--season-strength)), transparent);
+}
+
+#kanoSeasonalScene {
+  display: none;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* The drawer precedes this canvas. Dialogs and toasts stack above it. */
+  z-index: 50;
+  opacity: calc(0.35 + 0.35 * var(--season-strength, 1));
+  pointer-events: none;
+}
+
+html[data-season] #kanoSeasonalScene { display: block; }
+html[data-season] .app-main-content { isolation: isolate; }
+
+html[data-season] .app-main-content::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--season-atmosphere) var(--season-base);
+}
+
+html[data-season] :is(#appSidebar, #slimAdaptiveHeader, nav.mobile-bottom-nav, footer[data-season-surface]) {
+  background: var(--season-atmosphere) var(--season-base) !important;
+  background-repeat: no-repeat !important;
+  background-size: var(--app-header-scene-width, 100vw) var(--season-scene-height, 100dvh) !important;
+}
+
+html[data-season] #slimAdaptiveHeader {
+  background-image: linear-gradient(var(--app-header-accent, transparent), var(--app-header-accent, transparent)),
+    var(--season-atmosphere) !important;
+  background-position: left top, right top !important;
+  background-size: 100% 2px, var(--app-header-scene-width, 100vw) var(--season-scene-height, 100dvh) !important;
+}
+html[data-season] nav.mobile-bottom-nav { background-position: left bottom !important; }
+html[data-season] footer[data-season-surface] { background-attachment: fixed !important; }
+
+html[data-season] #sidebarBrandHeader {
+  background: linear-gradient(var(--app-header-accent, transparent), var(--app-header-accent, transparent))
+    left top / 100% 2px no-repeat !important;
+}
+
+html[data-season] #appSidebar [data-season-surface] {
+  background: transparent !important;
+}
+
+html[data-season] :is([data-season-surface], .modal-sheet) {
+  background-image: linear-gradient(105deg, var(--season-control), var(--season-sheen) 66%, var(--season-wash));
+}
+
+html[data-season] .tab-panel .rounded-2xl.bg-white {
+  background-image: radial-gradient(ellipse 17rem 7rem at 100% 0%, var(--season-control), transparent);
+}
+
+/* Seasonal artwork sits between the button's existing surface and its content. */
+html[data-season='spring'] {
+  --season-button-art:
+    url('../icons/seasons/spring-blossom.svg') right top / min(39%, 60px) auto no-repeat,
+    url('../icons/seasons/spring-sprout.svg') left bottom / min(27%, 29px) auto no-repeat,
+    radial-gradient(ellipse at 95% 0%, #ffc2da66, transparent 58%),
+    linear-gradient(142deg, #f8b8d14d, transparent 48%, #70dbb43d);
+  --season-button-rim: inset 0 0 0 1px #d6ffe9a0, inset 0 2px 1px -1px #fff8fbde;
+  --season-button-depth: 0 4px 10px -6px #9d487290, 0 1px 5px -2px #83c9ae59;
+  --season-button-focus-light: #a83b70;
+  --season-button-focus-dark: #f8afce;
+  --season-button-blur: blur(2px) saturate(1.16);
+  --season-button-reflection:
+    url('../icons/seasons/spring-petals.svg') right center / min(59%, 64px) auto no-repeat,
+    radial-gradient(ellipse 67% 95% at 91% 30%, #ffcae15e, transparent);
+  --season-motion-start: translate3d(0, 3px, 0);
+  --season-motion-hover: translate3d(-3px, -2px, 0);
+  --season-motion-press: translate3d(-2px, 0, 0);
+}
+
+html[data-season='summer'] {
+  --season-button-art:
+    url('../icons/seasons/summer-surf.svg') right bottom / min(78%, 146px) min(41%, 23px) no-repeat,
+    linear-gradient(90deg, transparent, #fcdd82c9 75%, #fff4c5) right top / 84% 1px no-repeat,
+    radial-gradient(ellipse at 94% 0%, #ffd66572, transparent 61%),
+    linear-gradient(152deg, #e9b95339, transparent 46%, #279aab42);
+  --season-button-rim: inset 0 0 0 1px #68d9e066, inset 0 -3px 5px -3px #0668889c;
+  --season-button-depth: 0 7px 15px -8px #07557dd1, 0 2px 5px -3px #1c98ad85;
+  --season-button-focus-light: #086980;
+  --season-button-focus-dark: #83e9e6;
+  --season-button-reflection:
+    linear-gradient(116deg, transparent 32%, #fff1c844 46%, #fff7de92 50%, #b7fff23d 54%, transparent 66%),
+    url('../icons/seasons/summer-surf.svg') center bottom / 100% 58% no-repeat;
+  --season-motion-inset: 3px 18%;
+  --season-motion-start: translate3d(-24%, 0, 0);
+  --season-motion-hover: translate3d(24%, 0, 0);
+  --season-motion-press: translate3d(14%, 1px, 0);
+  --season-motion-duration: 540ms;
+}
+
+html[data-season='autumn'] {
+  --season-button-art:
+    url('../icons/seasons/autumn-maple.svg') right 1px center / min(34%, 47px) min(94%, 41px) no-repeat,
+    repeating-linear-gradient(105deg, #ffd39172 0 1px, #93532749 1px 2px, transparent 2px 4px)
+      center top / 100% 2px no-repeat,
+    linear-gradient(170deg, #efb76970, transparent 9px),
+    linear-gradient(139deg, #f2b35f30, transparent 58%, #a85a493e);
+  --season-button-rim: inset 0 0 0 1px #c58a598c, inset 0 -2px 4px -3px #a958399c;
+  --season-button-depth: 0 6px 13px -7px #9f4e32b5, 0 2px 5px -3px #a56232a6;
+  --season-button-focus-light: #914522;
+  --season-button-focus-dark: #ffc18f;
+  --season-button-reflection:
+    radial-gradient(ellipse at 90% 80%, #ffb04b70, transparent 58%),
+    radial-gradient(ellipse at 10% 0%, #ec684655, transparent 55%);
+  --season-motion-halo: 0 0 0 1px #ff9c6895, 0 5px 12px -7px #ad4529c9;
+  --season-motion-start: scale(.95);
+  --season-motion-hover: scale(1);
+  --season-motion-press: scale(.98);
+}
+
+html[data-season='winter'] {
+  --season-button-art:
+    url('../icons/seasons/winter-frost.svg') center / 100% 100% no-repeat,
+    linear-gradient(88deg, #a7d4f74d, #f8fdffe6 52%, #cbe4fb63) center top / 100% 1px no-repeat,
+    radial-gradient(ellipse at 94% 0%, #ceebff76, transparent 59%),
+    linear-gradient(154deg, #abd8f64a, transparent 46%, #accbe449);
+  --season-button-rim: inset 0 0 0 1px #d8efffe0, inset 0 0 8px #d9f1ff39, inset 0 -3px 4px -3px #679bc7ad;
+  --season-button-depth: 0 5px 12px -7px #416a9eae, 0 1px 5px -3px #82cafd9e;
+  --season-button-focus-light: #345e92;
+  --season-button-focus-dark: #b1dfff;
+  --season-button-blur: blur(3px) saturate(1.12);
+  --season-button-reflection:
+    linear-gradient(128deg, transparent 51%, #e2faff59 61%, #fbffff8c 64%, #c4edff30 68%, transparent 76%),
+    radial-gradient(ellipse 67% 90% at 100% 0%, #d6f4ff52, transparent);
+  --season-motion-halo: inset 0 0 0 1px #effaff87;
+  --season-motion-start: translate3d(-4px, 0, 0);
+  --season-motion-hover: translate3d(3px, 0, 0);
+  --season-motion-press: translate3d(1px, 1px, 0);
+}
+
+html[data-season] { --season-button-focus: var(--season-button-focus-light); }
+html[data-season]:where(.dark, [data-theme='lofi'], [data-theme='cyber']) {
+  --season-button-focus: var(--season-button-focus-dark);
+  --season-button-balance: .86;
+}
+
+html[data-season]:where(.dark, [data-theme='lofi'], [data-theme='cyber']) nav.mobile-bottom-nav .mnav-btn.text-blue-600 {
+  color: color-mix(in srgb, var(--theme-accent) 57%, #e4f4ff) !important;
+}
+
+:where(html[data-season]) button:where(
+  [class^='bg-'], [class*=' bg-'], .theme-accent-gradient, [data-season-button],
+  [data-season-buttons] button, #slimAdaptiveHeader button, #appSidebar button, #mobileAcademicSheet button,
+  .mnav-btn, .year-btn, .modal-sheet button[type='submit']
+):not(:where(.plan-gap-slot, [data-game-target])) {
+  position: relative;
+  isolation: isolate;
+  --season-button-level: var(--season-button-balance, 1);
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  &::before {
+    inset: 0;
+    background: var(--season-button-art);
+    box-shadow: var(--season-button-rim), var(--season-button-depth);
+    opacity: min(.92, calc(.76 * var(--season-button-level) * var(--season-strength)));
+    transition: opacity 180ms ease-out;
+  }
+
+  &::after {
+    inset: var(--season-motion-inset, 3px 5px);
+    background: var(--season-button-reflection);
+    box-shadow: var(--season-motion-halo, none);
+    opacity: 0;
+    transform: var(--season-motion-start);
+    transition: transform var(--season-motion-duration, 410ms) cubic-bezier(.2, .7, .25, 1), opacity 200ms ease-out;
+  }
+
+  &:where(.bg-white, .bg-white\/95, .bg-white\/15, .nav-btn, .mnav-btn, [data-season-button])::before {
+    -webkit-backdrop-filter: var(--season-button-blur, none);
+    backdrop-filter: var(--season-button-blur, none);
+  }
+
+  &:where(.nav-btn:not(.bg-blue-600), .mnav-btn:not(.text-blue-600, [aria-expanded='true'])) {
+    --season-button-level: calc(.42 * var(--season-button-balance, 1));
+  }
+
+  &:where(#lifePulseStrip button:not(.theme-accent-gradient)) {
+    --season-button-level: calc(.58 * var(--season-button-balance, 1));
+  }
+
+  /* Preserve the emphasis of danger buttons. */
+  &:where([class*='bg-rose-'], [class*='bg-red-'], [class*='text-rose-'], [class*='text-red-']) {
+    --season-button-level: .37;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:disabled, [aria-disabled='true']):hover::before {
+      opacity: min(1, calc(1.16 * var(--season-button-level) * var(--season-strength)));
+    }
+
+    &:not(:disabled, [aria-disabled='true']):hover::after {
+      opacity: min(.88, calc(.75 * var(--season-button-level) * var(--season-strength)));
+      transform: var(--season-motion-hover);
+    }
+  }
+
+  &:not(:disabled, [aria-disabled='true']):focus-visible {
+    outline: 2px solid var(--season-button-focus);
+    outline-offset: 2px;
+
+    &::before {
+      box-shadow: inset 0 0 0 1px var(--season-button-focus), var(--season-button-rim), var(--season-button-depth);
+      opacity: min(1, calc(1.3 * var(--season-button-level) * var(--season-strength)));
+    }
+
+    &::after {
+      opacity: min(.74, calc(.67 * var(--season-button-level) * var(--season-strength)));
+      transform: var(--season-motion-hover);
+    }
+  }
+
+  &:not(:disabled, [aria-disabled='true']):active::after {
+    opacity: min(1, calc(.97 * var(--season-button-level) * var(--season-strength)));
+    transform: var(--season-motion-press);
+    transition-duration: 130ms;
+  }
+
+  &:is(:disabled, [aria-disabled='true']) {
+    &::before {
+      opacity: .20;
+      box-shadow: none;
+      transition: none;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    &::after { content: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::before,
+    &::after { transition: none !important; }
+
+    &::after { transform: none !important; }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    &::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+
+  @media (forced-colors: active) {
+    &::before,
+    &::after { content: none; }
+
+    &:focus-visible { outline-color: Highlight; }
+  }
+}
+
 /* Subtle page-level atmospheric glow for default / minimal / bento light themes */
 :is(html[data-theme='default'], html[data-theme='minimal'], html[data-theme='bento']):not(.dark)[data-time-of-day='morning'] body {
   background-image: radial-gradient(circle at 12% 0%, rgba(251, 191, 36, 0.11), transparent 42%);
