@@ -653,9 +653,9 @@
           </div>
         </div>
       </div>
-      <button type="button" onclick="closeSidebar()" aria-label="Đóng thanh menu"
-        class="lg:hidden p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition shrink-0">
-        <i data-lucide="x" class="w-5 h-5"></i>
+      <button type="button" onclick="closeSidebarFromHeader()" aria-label="Đóng thanh menu" title="Đóng thanh menu"
+        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 transition">
+        <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
       </button>
     </div>
 
@@ -5091,6 +5091,15 @@
       } else {
         toggleSidebar();
       }
+    }
+
+    function closeSidebarFromHeader() {
+      if (isDesktopSidebarViewport()) {
+        if (!document.documentElement.classList.contains('sidebar-collapsed')) toggleDesktopSidebar();
+      } else {
+        closeSidebar();
+      }
+      document.getElementById('sidebarToggleBtn')?.focus({ preventScroll: true });
     }
 
     window.addEventListener('resize', () => syncHeaderMenuBtnLabel());
