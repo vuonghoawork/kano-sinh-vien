@@ -157,6 +157,22 @@ function toggleFloatingHexHud() {
   }
 }
 
+function getProfileRadarPalette() {
+  const theme = getComputedStyle(document.documentElement);
+  const dark = isDarkMode();
+  const rgb = (hex) => (hex.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i)?.slice(1) || ['25', '63', 'eb'])
+    .map((channel) => parseInt(channel, 16));
+  const accent = rgb(theme.getPropertyValue('--theme-accent').trim());
+  const ink = rgb(theme.getPropertyValue('--text-primary').trim());
+  const tone = accent.map((channel, index) => Math.round(channel * 0.65 + ink[index] * 0.35));
+  return {
+    dark,
+    stroke: `rgb(${tone.join(', ')})`,
+    fill: `rgba(${tone.join(', ')}, ${dark ? 0.26 : 0.18})`,
+    surface: theme.getPropertyValue('--bg-surface').trim(),
+  };
+}
+
 function renderFloatingHexHud() {
   const hud = document.getElementById('floatingHexHud');
   const headerToggle = document.getElementById('headerHexHudToggle');
@@ -184,12 +200,7 @@ function renderFloatingHexHud() {
   const wasHidden = hud.classList.contains('hidden') || !hud.innerHTML.trim();
   hud.classList.remove('hidden');
   const { axes, overall } = computeHexagonStats();
-  const pack = typeof getCurrentThemePack === 'function' ? getCurrentThemePack() : { previewAccent: '#2563eb' };
-  const accent = pack.previewAccent || '#2563eb';
-  const isDarkSurface =
-    document.documentElement.classList.contains('dark') ||
-    (typeof activeThemePack !== 'undefined' && (activeThemePack === 'lofi' || activeThemePack === 'cyber'));
-  const centerFill = isDarkSurface ? '#0f172a' : '#ffffff';
+  const { stroke: accent, fill, surface: centerFill } = getProfileRadarPalette();
 
   const cx = 56;
   const cy = 56;
@@ -261,7 +272,7 @@ function renderFloatingHexHud() {
       title="Sơ đồ năng lực hôm nay (${overall}/100) — ${escapeHtml(detailTip)} — Kéo để di chuyển, bấm để mở Hồ sơ">
       <button type="button" onclick="event.stopPropagation(); toggleFloatingHexHud();"
         title="Tắt sơ đồ lục giác nổi" aria-label="Tắt sơ đồ lục giác nổi"
-        class="hover-reveal-inline hex-hud-close absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full border border-slate-200 text-slate-600 text-[10px] font-bold flex items-center justify-center shadow-xs hover:text-rose-600 transition">
+        class="hover-reveal-inline hex-hud-close absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full border text-[10px] font-bold flex items-center justify-center shadow-xs transition">
         ×
       </button>
       ${!axes.length ? '<div class="px-2 py-3 text-xs font-semibold text-slate-600">Chưa có chỉ số</div>' : `
@@ -271,7 +282,7 @@ function renderFloatingHexHud() {
         <polygon points="${ringPoints(0.33)}" fill="none" stroke="currentColor" stroke-opacity="0.11" stroke-width="0.8" />
         ${spokes}
         ${baselinePolygonHtml}
-        ${hasAnyScore ? `<polygon points="${dataPoints}" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="1.8" stroke-linejoin="round" />` : ''}
+        ${hasAnyScore ? `<polygon points="${dataPoints}" fill="${fill}" stroke="${accent}" stroke-width="1.8" stroke-linejoin="round" />` : ''}
         ${activeSpikesAndDots}
         ${labelNodes}
       </svg>`}
@@ -918,28 +929,17 @@ function renderProfileRadarChart(axes) {
     profileRadarChart = null;
   }
 
-  const dark = typeof isDarkMode === 'function' ? isDarkMode() : false;
-  const pack = typeof getCurrentThemePack === 'function' ? getCurrentThemePack() : { previewAccent: '#2563eb' };
-  const accentHex = pack.previewAccent || '#2563eb';
-
-  const hexToRgba = (hex, alpha) => {
-    const clean = hex.replace('#', '');
-    if (clean.length !== 6) return `rgba(37, 99, 235, ${alpha})`;
-    const r = parseInt(clean.substring(0, 2), 16);
-    const g = parseInt(clean.substring(2, 4), 16);
-    const b = parseInt(clean.substring(4, 6), 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  };
+  const { dark, stroke, fill, surface } = getProfileRadarPalette();
 
   const datasets = [
     {
       label: 'Thực tế',
       data: axes.map((a) => a.score),
-      backgroundColor: hexToRgba(accentHex, dark ? 0.30 : 0.22),
-      borderColor: accentHex,
+      backgroundColor: fill,
+      borderColor: stroke,
       borderWidth: 2.5,
-      pointBackgroundColor: accentHex,
-      pointBorderColor: dark ? '#0f172a' : '#ffffff',
+      pointBackgroundColor: stroke,
+      pointBorderColor: surface,
       pointBorderWidth: 2,
       pointRadius: 4.5,
       pointHoverRadius: 6,

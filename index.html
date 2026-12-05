@@ -1764,9 +1764,6 @@
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="onboardThemePills">
             <button type="button" onclick="selectOnboardTheme('default')" data-ob-theme="default"
               class="ob-theme-btn px-3 py-2 rounded-xl border-2 border-blue-600 bg-blue-50 text-xs font-bold text-slate-900">Mặc định</button>
-            <button type="button" onclick="selectOnboardTheme('lofi')" data-ob-theme="lofi"
-              class="ob-theme-btn px-3 py-2 rounded-xl border-2 border-slate-200 bg-white text-xs font-bold text-slate-700">Lofi
-              Đèn Bàn</button>
             <button type="button" onclick="selectOnboardTheme('glass')" data-ob-theme="glass"
               class="ob-theme-btn px-3 py-2 rounded-xl border-2 border-slate-200 bg-white text-xs font-bold text-slate-700">Kính
               mờ</button>
@@ -4614,14 +4611,17 @@
     // 4. UTILITIES, THEME & LOCAL STORAGE
     // =========================================================================
     function isDarkMode() {
-      const t = document.documentElement.getAttribute('data-theme');
-      return document.documentElement.classList.contains('dark') || t === 'lofi' || t === 'cyber';
+      return document.documentElement.classList.contains('dark');
     }
 
     function applyTheme(dark) {
       document.documentElement.classList.toggle('dark', dark);
       if (typeof syncSeasonalPalette === 'function') syncSeasonalPalette();
       syncThemeMetaColor();
+      renderFloatingHexHud();
+      if (document.getElementById('profileModal')?.classList.contains('flex') && document.getElementById('profileRadarCanvas')) {
+        renderProfileRadarChart(computeHexagonStats().axes);
+      }
 
       document.querySelectorAll('.theme-toggle-btn').forEach((btn) => {
         btn.innerHTML = dark

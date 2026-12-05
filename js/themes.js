@@ -15,7 +15,7 @@ const THEME_PACKS = {
     previewBg: 'linear-gradient(135deg, #f4f4ef, #dfe3dd)',
     previewAccent: '#36393d',
     metaColor: '#f4f4ef',
-    darkMetaColor: '#303438',
+    darkMetaColor: '#323232',
     chartColors: { must: '#ea580c', perf: '#525252', attr: '#059669', indiff: '#737373', rev: '#e11d48' },
     ranks: ['Tân binh Kano', 'Người giữ nhịp', 'Tối ưu thời gian', 'Chuyên gia tập trung', 'Bậc thầy Kano'],
     lexicon: {
@@ -220,41 +220,6 @@ const THEME_PACKS = {
     particles: ['#c2410c', '#d97706', '#15803d', '#92400e'],
   },
 
-  lofi: {
-    id: 'lofi',
-    name: 'Lofi Đèn Bàn',
-    tagline: 'Ánh đèn vàng ấm giảm ánh sáng xanh, cực dịu mắt khi học khuya',
-    unlockXp: 0,
-    previewBg: 'linear-gradient(135deg, #291f1a, #92400e)',
-    previewAccent: '#d97706',
-    metaColor: '#191411',
-    chartColors: { must: '#fb923c', perf: '#fbbf24', attr: '#34d399', indiff: '#a8a29e', rev: '#f87171' },
-    ranks: ['Tách trà đầu', 'Ngọn đèn đêm', 'Góc học yên tĩnh', 'Nhịp điệu Lofi', 'Bậc thầy Tĩnh tâm'],
-    lexicon: {
-      brandSubtitle: 'Góc học khuya dịu mắt · Lofi',
-      addTaskBtn: 'Thêm việc mới',
-      deepWorkBtn: 'Học tập trung',
-      deepWorkTitle: 'Phiên Lofi Focus',
-      doneBanner: 'Nhẹ nhàng hoàn thành!',
-      categories: {
-        must: 'Sống còn',
-        perf: 'Tích lũy',
-        attr: 'Đột phá',
-        indiff: 'Bận rộn ảo',
-        rev: 'Phản tác dụng',
-      },
-      tabs: {
-        dashboard: 'Bàn học Thời gian',
-        study: 'Góc tự học đêm',
-        health: 'Nghỉ ngơi & Năng lượng',
-        finance: 'Quỹ chi tiêu',
-        mindset: 'Tư duy & Thói quen',
-        guide: 'Cẩm nang Kano',
-      },
-    },
-    particles: ['#f59e0b', '#fbbf24', '#fcd34d', '#d97706'],
-  },
-
   brutal: {
     id: 'brutal',
     name: 'Neobrutalism',
@@ -360,43 +325,9 @@ const THEME_PACKS = {
     particles: ['#b45309', '#d97706', '#15803d', '#92400e'],
   },
 
-  cyber: {
-    id: 'cyber',
-    name: 'Cyber Terminal',
-    tagline: 'Màn hình code Neon đêm dành cho sinh viên IT & Kỹ thuật',
-    unlockXp: 90,
-    previewBg: 'linear-gradient(135deg, #042f2e, #0f172a)',
-    previewAccent: '#10b981',
-    metaColor: '#040b0e',
-    chartColors: { must: '#f59e0b', perf: '#10b981', attr: '#06b6d4', indiff: '#64748b', rev: '#f43f5e' },
-    ranks: ['Junior Dev', 'Code Runner', 'Sys Architect', 'Cyber Lead', 'Root Master'],
-    lexicon: {
-      brandSubtitle: 'KanoOS // Dev Study Terminal',
-      addTaskBtn: '+ New Task()',
-      deepWorkBtn: 'Run Focus',
-      deepWorkTitle: 'Focus Process :: Running',
-      doneBanner: 'BUILD SUCCESS [200 OK]',
-      categories: {
-        must: 'P0 · Critical',
-        perf: 'P1 · Core',
-        attr: 'P2 · Boost',
-        indiff: 'No-Op',
-        rev: 'Bug / Leak',
-      },
-      tabs: {
-        dashboard: 'Time :: 40-40-20',
-        study: 'Memory Cache',
-        health: 'System Vitality',
-        finance: 'Resource Pool',
-        mindset: 'Core Habits & Logs',
-        guide: 'Kano Docs',
-      },
-    },
-    particles: ['#10b981', '#06b6d4', '#34d399', '#22d3ee'],
-  },
 };
 
-const THEME_ORDER = ['default', 'bento', 'glass', 'clay', 'skeuo', 'lofi', 'brutal', 'pixel', 'cyber', 'wuxia', 'retro'];
+const THEME_ORDER = ['default', 'bento', 'glass', 'clay', 'skeuo', 'brutal', 'pixel', 'wuxia', 'retro'];
 
 // Theme User Preferences
 let activeThemePack = 'default';
@@ -459,20 +390,6 @@ function getThemeBrandIconSvg(themeId) {
       <polygon points="12 2 22 9 12 22 2 9 12 2" />
       <line x1="2" y1="9" x2="22" y2="9" />
       <line x1="12" y1="2" x2="12" y2="22" />
-    </svg>`;
-  }
-  if (themeId === 'cyber') {
-    return `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-      <polyline points="4 17 10 11 4 5" />
-      <line x1="12" y1="19" x2="20" y2="19" />
-    </svg>`;
-  }
-  if (themeId === 'lofi') {
-    return `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
-      <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
-      <line x1="6" y1="2" x2="6" y2="4" />
-      <line x1="10" y1="2" x2="10" y2="4" />
     </svg>`;
   }
   if (themeId === 'brutal') {
@@ -768,23 +685,6 @@ const THEME_EXTENDED_LEXICON = {
       testBtn: 'Test 6 câu',
     },
   },
-  lofi: {
-    tabs: { timetable: 'Study Timetable', dailylog: 'Nhật ký 24h Chill' },
-    axes: { time: 'Nhịp ngày', study: 'Góc học', health: 'Năng lượng', finance: 'Quỹ chill', discipline: 'Nếp sống', focus: 'Deep Flow' },
-    shortAxes: ['NN', 'GH', 'NL', 'QC', 'NS', 'DF'],
-    profile: {
-      modalTitle: 'Góc Hồ Sơ & Nhịp Sống Lo-fi',
-      modalSub: 'Cảm nhận sự tiến bộ êm dịu qua từng giờ mỗi ngày',
-      hexShortName: 'Lục giác Lo-fi',
-      sidebarLink: 'Góc hồ sơ →',
-      dailyMetricsTitle: 'Nhịp học & nghỉ hôm nay',
-      radarTitle: 'Sơ đồ 6 nhịp cân bằng',
-      radarName: 'Sơ đồ nhịp cân bằng',
-      assessmentTitle: 'Tự đánh giá nhịp sống Lo-fi',
-      overallLabel: 'Cân bằng',
-      testBtn: 'Test 6 câu',
-    },
-  },
   brutal: {
     tabs: { timetable: 'TIMETABLE', dailylog: 'DAILY LOG 24H' },
     axes: { time: 'TIME', study: 'STUDY', health: 'BODY', finance: 'CASH', discipline: 'GRIT', focus: 'FOCUS' },
@@ -834,23 +734,6 @@ const THEME_EXTENDED_LEXICON = {
       assessmentTitle: 'Tự chấm điểm trong sổ hồ sơ',
       overallLabel: 'Tổng kết',
       testBtn: 'Tự chấm 6 câu',
-    },
-  },
-  cyber: {
-    tabs: { timetable: 'Cron Schedule', dailylog: 'Activity Telemetry' },
-    axes: { time: 'CPU Time', study: 'Memory', health: 'Vitality', finance: 'Credits', discipline: 'Uptime', focus: 'Deep Sync' },
-    shortAxes: ['CPU', 'MEM', 'VIT', 'CRD', 'UPT', 'SYN'],
-    profile: {
-      modalTitle: 'USER.PROFILE :: 6-AXIS RADAR',
-      modalSub: 'Real-time daily telemetry across core student subsystems',
-      hexShortName: '6-Axis Radar',
-      sidebarLink: 'Profile & Radar →',
-      dailyMetricsTitle: 'LIVE TELEMETRY :: TODAY',
-      radarTitle: '6-AXIS SUBSYSTEM RADAR',
-      radarName: 'Subsystem Radar',
-      assessmentTitle: 'Tự chẩn đoán chỉ số hệ thống',
-      overallLabel: 'SYS SCORE',
-      testBtn: '6Q Diag',
     },
   },
 };
@@ -919,15 +802,6 @@ const THEME_ASSESSMENT_COPY = {
     discipline: 'Bạn có đánh dấu hoàn thành các thói quen đã đặt ngay cả vào ngày mệt không?',
     focus: 'Bạn có chạy một phiên làm việc 25–50 phút mà không mở điện thoại hay mạng xã hội không?',
   },
-  lofi: {
-    maxLabel: 'Đúng nhịp',
-    time: 'Bạn có sắp nhịp ngày theo 40–40–20 và làm xong việc đúng hạn không?',
-    study: 'Ở góc học, bạn có dành chút thời gian tự nhớ lại hoặc giải thích bài bằng lời của mình không?',
-    health: 'Bạn có nạp lại năng lượng mỗi ngày bằng 7–8 giờ ngủ, đủ nước và một chút vận động không?',
-    finance: 'Bạn có giữ quỹ chill trong hạn mức và dành một phần cho học tập, dự phòng không?',
-    discipline: 'Bạn có giữ những nếp sống mình đã chọn, cả vào ngày thiếu năng lượng không?',
-    focus: 'Bạn có giữ một phiên Deep Flow 25–50 phút mà không kiểm tra điện thoại hay mạng xã hội không?',
-  },
   brutal: {
     maxLabel: 'FULL SCORE',
     time: 'TIME: Bạn có chia lịch 40–40–20 và chốt việc đúng hạn không?',
@@ -954,15 +828,6 @@ const THEME_ASSESSMENT_COPY = {
     finance: 'Sổ ngân sách có ghi chi tiêu trong hạn mức và khoản để dành cho học tập, dự phòng không?',
     discipline: 'Bạn có đánh dấu đều các nếp sống đã đặt, kể cả vào ngày thấy mệt không?',
     focus: 'Bạn có ghi được một phiên tập trung 25–50 phút mà không dùng điện thoại hay mạng xã hội không?',
-  },
-  cyber: {
-    maxLabel: 'OPTIMAL',
-    time: 'Bạn có phân bổ CPU Time theo 40–40–20 và xử lý công việc đúng hạn không?',
-    study: 'Bạn có luyện Memory bằng cách tự truy xuất hoặc giải thích kiến thức vừa học không?',
-    health: 'Bạn có duy trì Vitality mỗi ngày bằng 7–8 giờ ngủ, đủ nước và vận động không?',
-    finance: 'Bạn có giữ Credits trong hạn mức và dành phần cho học tập, dự phòng không?',
-    discipline: 'Bạn có giữ Uptime của các thói quen đã đặt, kể cả vào ngày mệt không?',
-    focus: 'Bạn có giữ Deep Sync 25–50 phút mà không mở điện thoại hay mạng xã hội không?',
   },
 };
 
@@ -1038,17 +903,6 @@ const THEME_MODULE_TEXTS = {
     mindsetTitle: 'Bảng Thói Quen Hằng Ngày',
     dailyLogBadge: 'Theo Dõi 24 Giờ Thực Tế',
   },
-  lofi: {
-    timeBadge: 'Góc 1 · Nhịp Thời Gian 40-40-20',
-    studyBadge: 'Góc 2 · Tự Học Chill & Recall',
-    healthBadge: 'Góc 3 · Năng Lượng & Thư Giãn',
-    healthTitle: 'Chăm Sóc Năng Lượng & Giấc Ngủ',
-    financeBadge: 'Góc 4 · Quỹ Chill & Tiết Kiệm',
-    financeTitle: 'Quản Lý Chi Tiêu Nhẹ Nhàng',
-    mindsetBadge: 'Góc 5 · Nếp Sống & Thói Quen',
-    mindsetTitle: 'Nhịp Thói Quen Mỗi Ngày',
-    dailyLogBadge: 'Nhịp 24 Giờ Thực Tế',
-  },
   brutal: {
     timeBadge: '01 // TIME ALLOCATION',
     studyBadge: '02 // ACTIVE RECALL',
@@ -1082,17 +936,6 @@ const THEME_MODULE_TEXTS = {
     mindsetTitle: 'Bảng Rèn Thói Quen Hằng Ngày',
     dailyLogBadge: 'Ghi Chép 24 Giờ Thực Tế',
   },
-  cyber: {
-    timeBadge: 'SUBSYSTEM 01 :: TIME ALLOC',
-    studyBadge: 'SUBSYSTEM 02 :: MEMORY CACHE',
-    healthBadge: 'SUBSYSTEM 03 :: VITALITY',
-    healthTitle: 'System Vitality & Recovery',
-    financeBadge: 'SUBSYSTEM 04 :: RESOURCE POOL',
-    financeTitle: 'Credits & Cashflow Monitor',
-    mindsetBadge: 'SUBSYSTEM 05 :: CORE HABITS',
-    mindsetTitle: 'Daily Uptime & Discipline Protocols',
-    dailyLogBadge: '24H LIVE ACTIVITY TELEMETRY',
-  },
 };
 
 const THEME_DAILY_METRICS_LABELS = {
@@ -1102,11 +945,9 @@ const THEME_DAILY_METRICS_LABELS = {
   pixel: { study: 'STUDY EXP', focus: 'FOCUS %', water: 'H2O MANA', sleep: 'REST HP', exercise: 'STAMINA', app: 'PLAYTIME' },
   wuxia: { study: 'Tu Luyện', focus: 'Định Lực', water: 'Linh Tuyền', sleep: 'Tọa Thiền', exercise: 'Luyện Thể', app: 'Tại Tông Môn' },
   retro: { study: 'Học tập', focus: 'Tập trung', water: 'Nước uống', sleep: 'Giấc ngủ', exercise: 'Thể lực', app: 'Thời lượng' },
-  lofi: { study: 'Giờ học chill', focus: 'Deep Flow', water: 'Nước lọc', sleep: 'Giấc ngủ', exercise: 'Vận động', app: 'Ở góc học' },
   brutal: { study: 'STUDY HRS', focus: 'FOCUS %', water: 'WATER', sleep: 'SLEEP', exercise: 'WORKOUT', app: 'ACTIVE TIME' },
   bento: { study: 'Học tập', focus: 'Tập trung', water: 'Uống nước', sleep: 'Giấc ngủ', exercise: 'Vận động', app: 'Dùng app' },
   skeuo: { study: 'Giờ học', focus: 'Tập trung', water: 'Uống nước', sleep: 'Giấc ngủ', exercise: 'Rèn thể chất', app: 'Mở sổ tay' },
-  cyber: { study: 'STUDY LOG', focus: 'SYNC %', water: 'HYDRATION', sleep: 'SLEEP CYCLE', exercise: 'WORKOUT', app: 'UPTIME' },
 };
 
 function getThemeDailyMetricLabel(key) {
@@ -1181,9 +1022,8 @@ function syncThemeMetaColor() {
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   if (!themeMeta) return;
   const pack = getCurrentThemePack();
-  const inherentlyDark = pack.id === 'lofi' || pack.id === 'cyber';
   const dark = document.documentElement.classList.contains('dark');
-  themeMeta.setAttribute('content', dark && !inherentlyDark ? (pack.darkMetaColor || '#0f172a') : pack.metaColor);
+  themeMeta.setAttribute('content', dark ? (pack.darkMetaColor || '#0f172a') : pack.metaColor);
 }
 
 function toggleThemePack() {
@@ -1334,10 +1174,7 @@ function applyThemePack(themeId, silent = false) {
     selectYear(currentSelectedYear);
   }
   if (typeof kanoChart !== 'undefined' && kanoChart) {
-    const darkSurface =
-      document.documentElement.classList.contains('dark') ||
-      themeId === 'lofi' ||
-      themeId === 'cyber';
+    const darkSurface = isDarkMode();
     const tickColor = darkSurface ? '#94a3b8' : '#64748b';
     const titleColor = darkSurface ? '#cbd5e1' : '#475569';
     const gridColor = darkSurface ? 'rgba(148, 163, 184, 0.14)' : '#f1f5f9';

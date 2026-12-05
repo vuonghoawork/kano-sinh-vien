@@ -1,7 +1,7 @@
 /* ==========================================================================
    KANO SINH VIÊN — UNIFIED THEME DESIGN TOKEN ENGINE
    Fixed layout & muscle memory across all themes:
-   default | bento | glass | clay | skeuo | lofi | brutal | pixel | cyber | wuxia | retro
+   default | bento | glass | clay | skeuo | brutal | pixel | wuxia | retro
    ========================================================================== */
 
 :root {
@@ -102,7 +102,7 @@
   color-scheme: light;
 }
 
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) #dailyLogCatSelect {
+html.dark #dailyLogCatSelect {
   color-scheme: dark;
 }
 
@@ -113,7 +113,7 @@
 
 .daily-log-axis-picker:has(select:focus-visible) #dailyLogCatSelect { outline: none; }
 
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) {
+html.dark {
   --bg-surface: #0f172a;
   --bg-subtle: #1e293b;
   --bg-muted: rgba(30, 41, 59, 0.75);
@@ -159,18 +159,6 @@
   --scroll-track: transparent;
   --scroll-thumb: rgba(148, 163, 184, 0.34);
   --scroll-thumb-hover: rgba(148, 163, 184, 0.62);
-}
-
-html[data-theme='lofi'] {
-  --bg-surface: #261f1a;
-  --bg-subtle: #1f1915;
-  --text-primary: #f4ebe1;
-}
-
-html[data-theme='cyber'] {
-  --bg-surface: #07141a;
-  --bg-subtle: #0b1f29;
-  --text-primary: #ecfdf5;
 }
 
 /* Reusable Semantic Design System Classes (auto-themed across all themes) */
@@ -330,7 +318,15 @@ h1, h2, h3, .theme-display-font {
 
 /* Shared Theme-Synchronized Accent Elements */
 #floatingHexHud .hex-hud-close {
-  background-color: #fff;
+  background-color: var(--bg-surface);
+  border-color: var(--border-default);
+  color: var(--text-secondary);
+}
+
+#floatingHexHud .hex-hud-close:is(:hover, :focus-visible) {
+  background-color: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
 }
 
 @media (max-width: 1023.98px) {
@@ -516,27 +512,27 @@ html[data-theme='default'] {
 }
 
 html[data-theme='default'].dark {
-  --theme-accent: #b5b9bc;
-  --theme-accent-2: #a1a6aa;
-  --theme-accent-contrast: #2b2e31;
-  --theme-accent-soft: #b5b9bc1a;
-  --theme-solid: #484d51;
-  --theme-solid-end: #41464a;
-  --theme-solid-hover: #555b60;
-  --theme-solid-text: #e7e9ea;
+  --theme-accent: #b8b8b8;
+  --theme-accent-2: #a4a4a4;
+  --theme-accent-contrast: #303030;
+  --theme-accent-soft: #b8b8b81a;
+  --theme-solid: #484848;
+  --theme-solid-end: #414141;
+  --theme-solid-hover: #555555;
+  --theme-solid-text: #e5e5e5;
   --theme-button-accent: var(--theme-solid);
   --theme-button-accent-2: var(--theme-solid-end);
-  --bg-surface: #303438;
-  --bg-subtle: #272a2d;
-  --bg-muted: #3a3e42;
-  --text-primary: #e2e5e6;
-  --text-secondary: #c7cbce;
-  --text-muted: #adb3b7;
-  --border-default: #494f53;
-  --info-bg: #353a3d;
-  --info-bg-strong: #42474b;
-  --info-border: #555c61;
-  --info-text: #d0d4d6;
+  --bg-surface: #323232;
+  --bg-subtle: #2b2b2b;
+  --bg-muted: #3b3b3b;
+  --text-primary: #e2e2e2;
+  --text-secondary: #cacaca;
+  --text-muted: #b0b0b0;
+  --border-default: #494949;
+  --info-bg: #373737;
+  --info-bg-strong: #434343;
+  --info-border: #555555;
+  --info-text: #d2d2d2;
 }
 
 html[data-theme='default'] body,
@@ -765,10 +761,6 @@ html[data-theme='pixel']:not(.dark) {
 
 html[data-theme='wuxia'] {
   --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 37%, #341710);
-}
-
-html[data-theme='lofi'] {
-  --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 65%, #fff2d5);
 }
 
 html[data-theme='brutal'] {
@@ -1226,82 +1218,6 @@ html[data-theme='retro'].dark .text-blue-700 {
 }
 
 /* ==========================================================================
-   7. LOFI ĐÈN BÀN (Warm Night Study Café — Inherently Dark Warm Surface)
-   ========================================================================== */
-html[data-theme='lofi'] {
-  --theme-font-display: 'Lora', 'Noto Serif', Georgia, serif;
-  --theme-font-body: 'Lora', 'Inter', serif;
-  --theme-accent: #d97706;
-  --theme-accent-2: #b45309;
-  --theme-accent-contrast: #191411;
-}
-
-html[data-theme='lofi'] body {
-  background-color: #191411 !important;
-  background-image: radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.14) 0%, transparent 52%);
-  color: #f4ebe1 !important;
-}
-
-html[data-theme='lofi'] .bg-white,
-html[data-theme='lofi'] .bg-white\/95,
-html[data-theme='lofi'] header,
-html[data-theme='lofi'] aside,
-html[data-theme='lofi'] footer,
-html[data-theme='lofi'] nav.mobile-bottom-nav {
-  background-color: #241d18 !important;
-  border-color: #3d3128 !important;
-  color: #f4ebe1 !important;
-}
-
-html[data-theme='lofi'] .bg-slate-50,
-html[data-theme='lofi'] .bg-slate-50\/50,
-html[data-theme='lofi'] .bg-slate-100,
-html[data-theme='lofi'] .bg-slate-100\/75,
-html[data-theme='lofi'] .kanban-col {
-  background-color: #2c231d !important;
-  border-color: #42352b !important;
-}
-html[data-theme='lofi'] .bg-slate-200 {
-  background-color: #45372d !important;
-}
-html[data-theme='lofi'] .hover\:bg-slate-100:hover,
-html[data-theme='lofi'] .hover\:bg-slate-200:hover {
-  background-color: #382d25 !important;
-}
-
-html[data-theme='lofi'] .text-slate-900,
-html[data-theme='lofi'] .text-slate-800 {
-  color: #faf3ea !important;
-}
-html[data-theme='lofi'] .text-slate-700,
-html[data-theme='lofi'] .text-slate-600,
-html[data-theme='lofi'] .text-slate-500 {
-  color: #cbbba8 !important;
-}
-html[data-theme='lofi'] .text-blue-600,
-html[data-theme='lofi'] .text-blue-700 {
-  color: #fbbf24 !important;
-}
-html[data-theme='lofi'] .bg-blue-600 {
-  background-color: #d97706 !important;
-  color: #191411 !important;
-}
-html[data-theme='lofi'] .bg-blue-600 * {
-  color: #191411 !important;
-}
-html[data-theme='lofi'] input,
-html[data-theme='lofi'] select,
-html[data-theme='lofi'] textarea {
-  background-color: #1c1612 !important;
-  border-color: #4a3b30 !important;
-  color: #faf3ea !important;
-  color-scheme: dark;
-}
-html[data-theme='lofi'] input[type='range']::-webkit-slider-runnable-track {
-  background: #42352b;
-}
-
-/* ==========================================================================
    8. NEOBRUTALISM (Tân Thô Mộc — Năng lượng cao, sắc nét kiểu Gumroad/Figma)
    ========================================================================== */
 html[data-theme='brutal'] {
@@ -1574,173 +1490,92 @@ html[data-theme='brutal'].dark .text-blue-700 {
 }
 
 /* ==========================================================================
-   9. CYBER TERMINAL (Dev / Neon — Inherently Dark Terminal Surface)
-   ========================================================================== */
-html[data-theme='cyber'] {
-  --theme-font-display: 'JetBrains Mono', 'Chakra Petch', monospace;
-  --theme-font-body: 'JetBrains Mono', 'Inter', monospace;
-  --theme-accent: #10b981;
-  --theme-accent-2: #06b6d4;
-  --theme-accent-contrast: #022c22;
-}
-
-html[data-theme='cyber'] body {
-  background-color: #040b0e !important;
-  background-image:
-    linear-gradient(rgba(16, 185, 129, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(6, 182, 212, 0.06) 1px, transparent 1px);
-  background-size: 28px 28px;
-  color: #d1fae5 !important;
-}
-
-html[data-theme='cyber'] .bg-white,
-html[data-theme='cyber'] .bg-white\/95,
-html[data-theme='cyber'] header,
-html[data-theme='cyber'] aside,
-html[data-theme='cyber'] footer,
-html[data-theme='cyber'] nav.mobile-bottom-nav {
-  background-color: rgba(8, 19, 25, 0.94) !important;
-  border-color: rgba(16, 185, 129, 0.35) !important;
-  box-shadow: 0 0 18px rgba(16, 185, 129, 0.08) !important;
-  color: #ecfdf5 !important;
-}
-
-html[data-theme='cyber'] .bg-slate-50,
-html[data-theme='cyber'] .bg-slate-50\/50,
-html[data-theme='cyber'] .bg-slate-100,
-html[data-theme='cyber'] .bg-slate-100\/75,
-html[data-theme='cyber'] .kanban-col {
-  background-color: #0a1921 !important;
-  border-color: rgba(6, 182, 212, 0.3) !important;
-}
-html[data-theme='cyber'] .bg-slate-200 {
-  background-color: #16303d !important;
-}
-html[data-theme='cyber'] .hover\:bg-slate-100:hover,
-html[data-theme='cyber'] .hover\:bg-slate-200:hover {
-  background-color: #112631 !important;
-}
-
-html[data-theme='cyber'] .text-slate-900,
-html[data-theme='cyber'] .text-slate-800 {
-  color: #ecfdf5 !important;
-}
-html[data-theme='cyber'] .text-slate-700,
-html[data-theme='cyber'] .text-slate-600,
-html[data-theme='cyber'] .text-slate-500 {
-  color: #94a3b8 !important;
-}
-html[data-theme='cyber'] .text-blue-600,
-html[data-theme='cyber'] .text-blue-700 {
-  color: #34d399 !important;
-}
-html[data-theme='cyber'] .bg-blue-600 {
-  background-color: #10b981 !important;
-  color: #022c22 !important;
-  box-shadow: 0 0 14px rgba(16, 185, 129, 0.4) !important;
-}
-html[data-theme='cyber'] .bg-blue-600 * {
-  color: #022c22 !important;
-}
-html[data-theme='cyber'] input,
-html[data-theme='cyber'] select,
-html[data-theme='cyber'] textarea {
-  background-color: #040b0e !important;
-  border-color: rgba(16, 185, 129, 0.4) !important;
-  color: #ecfdf5 !important;
-  color-scheme: dark;
-}
-html[data-theme='cyber'] input[type='range']::-webkit-slider-runnable-track {
-  background: #16303d;
-}
-
-/* ==========================================================================
-   TOKEN-DRIVEN SEMANTIC SURFACES FOR ALL DARK / LOFI / CYBER THEMES
+   TOKEN-DRIVEN SEMANTIC SURFACES FOR DARK MODE
    Single source of truth driven by CSS variables above
    ========================================================================== */
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-100,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200\/80,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-200\/70,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-slate-300 {
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-300 {
   border-color: var(--border-default) !important;
 }
 
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-50,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-50\/85,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-50\/90 { background-color: var(--orange-bg) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-orange-100,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-orange-100:hover { background-color: var(--orange-bg-strong) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200\/70,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-orange-200\/80 { border-color: var(--orange-border) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-600,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-700,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-800,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-900,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-orange-950 { color: var(--orange-text) !important; }
+html.dark .bg-orange-50,
+html.dark .bg-orange-50\/85,
+html.dark .bg-orange-50\/90 { background-color: var(--orange-bg) !important; }
+html.dark .bg-orange-100,
+html.dark .hover\:bg-orange-100:hover { background-color: var(--orange-bg-strong) !important; }
+html.dark .border-orange-200,
+html.dark .border-orange-200\/70,
+html.dark .border-orange-200\/80 { border-color: var(--orange-border) !important; }
+html.dark .text-orange-600,
+html.dark .text-orange-700,
+html.dark .text-orange-800,
+html.dark .text-orange-900,
+html.dark .text-orange-950 { color: var(--orange-text) !important; }
 
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50\/70,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-50\/40 { background-color: var(--info-bg) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-blue-100,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-blue-100:hover { background-color: var(--info-bg-strong) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-100,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200\/70,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-blue-200\/80 { border-color: var(--info-border) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-blue-700,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-blue-800,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-blue-900 { color: var(--info-text) !important; }
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/70,
+html.dark .bg-blue-50\/40 { background-color: var(--info-bg) !important; }
+html.dark .bg-blue-100,
+html.dark .hover\:bg-blue-100:hover { background-color: var(--info-bg-strong) !important; }
+html.dark .border-blue-100,
+html.dark .border-blue-200,
+html.dark .border-blue-200\/70,
+html.dark .border-blue-200\/80 { border-color: var(--info-border) !important; }
+html.dark .text-blue-700,
+html.dark .text-blue-800,
+html.dark .text-blue-900 { color: var(--info-text) !important; }
 
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-emerald-50 { background-color: var(--success-bg) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-emerald-100,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-emerald-100:hover { background-color: var(--success-bg-strong) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200\/70,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-emerald-200\/80 { border-color: var(--success-border) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-700,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-800,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-emerald-900 { color: var(--success-text) !important; }
+html.dark .bg-emerald-50 { background-color: var(--success-bg) !important; }
+html.dark .bg-emerald-100,
+html.dark .hover\:bg-emerald-100:hover { background-color: var(--success-bg-strong) !important; }
+html.dark .border-emerald-200,
+html.dark .border-emerald-200\/70,
+html.dark .border-emerald-200\/80 { border-color: var(--success-border) !important; }
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900 { color: var(--success-text) !important; }
 
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/30,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/50,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-50\/85 { background-color: var(--warn-bg) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-amber-100,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-amber-100:hover { background-color: var(--warn-bg-strong) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200\/70,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-200\/80,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-amber-300 { border-color: var(--warn-border) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-600,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-700,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-800,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-900,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-amber-950 { color: var(--warn-text) !important; }
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/30,
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-50\/85 { background-color: var(--warn-bg) !important; }
+html.dark .bg-amber-100,
+html.dark .hover\:bg-amber-100:hover { background-color: var(--warn-bg-strong) !important; }
+html.dark .border-amber-200,
+html.dark .border-amber-200\/70,
+html.dark .border-amber-200\/80,
+html.dark .border-amber-300 { border-color: var(--warn-border) !important; }
+html.dark .text-amber-600,
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900,
+html.dark .text-amber-950 { color: var(--warn-text) !important; }
 
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-50,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-50\/90 { background-color: var(--danger-bg) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-rose-100,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-rose-100:hover { background-color: var(--danger-bg-strong) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-rose-200,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-rose-200\/80 { border-color: var(--danger-border) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-600,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-700,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-800,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-900,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-rose-950 { color: var(--danger-text) !important; }
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/90 { background-color: var(--danger-bg) !important; }
+html.dark .bg-rose-100,
+html.dark .hover\:bg-rose-100:hover { background-color: var(--danger-bg-strong) !important; }
+html.dark .border-rose-200,
+html.dark .border-rose-200\/80 { border-color: var(--danger-border) !important; }
+html.dark .text-rose-600,
+html.dark .text-rose-700,
+html.dark .text-rose-800,
+html.dark .text-rose-900,
+html.dark .text-rose-950 { color: var(--danger-text) !important; }
 
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-50,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-50\/50 { background-color: var(--indigo-bg) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-100,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .hover\:bg-indigo-100:hover { background-color: var(--indigo-bg-strong) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200\/70,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200\/80 { border-color: var(--indigo-border) !important; }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-indigo-700,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-indigo-800,
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .text-indigo-900 { color: var(--indigo-text) !important; }
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/50 { background-color: var(--indigo-bg) !important; }
+html.dark .bg-indigo-100,
+html.dark .hover\:bg-indigo-100:hover { background-color: var(--indigo-bg-strong) !important; }
+html.dark .border-indigo-200,
+html.dark .border-indigo-200\/70,
+html.dark .border-indigo-200\/80 { border-color: var(--indigo-border) !important; }
+html.dark .text-indigo-700,
+html.dark .text-indigo-800,
+html.dark .text-indigo-900 { color: var(--indigo-text) !important; }
 
 /* Unified Theme Surface Polish for Consequence Boxes (Modal + Inline + Task Card) */
 html[data-theme='glass'] .consequence-surface {
@@ -1772,14 +1607,6 @@ html[data-theme='wuxia'] .consequence-surface {
   border-radius: 0.5rem !important;
 }
 
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-50,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-50\/50 { background-color: rgba(99, 102, 241, 0.18) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .bg-indigo-100 { background-color: rgba(99, 102, 241, 0.28) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200\/70,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .border-indigo-200\/80 { border-color: rgba(129, 140, 248, 0.38) !important; }
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-indigo-700,
-:is(html[data-theme='lofi'], html[data-theme='cyber']) .text-indigo-800 { color: #a5b4fc !important; }
 
 /* ==========================================================================
    CELEBRATION & MICRO-FX ANIMATIONS
@@ -1954,17 +1781,17 @@ html[data-time-of-day='late'] {
   --app-header-tint: linear-gradient(90deg, rgba(99, 102, 241, 0.14) 0%, transparent 48%);
 }
 
-/* Dark / inherently dark themes: keep atmospheric header tint subtle & legible */
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='morning'] {
+/* Dark mode: keep atmospheric header tint subtle & legible */
+html.dark[data-time-of-day='morning'] {
   --app-header-tint: linear-gradient(90deg, rgba(245, 158, 11, 0.14) 0%, transparent 45%);
 }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='noon'] {
+html.dark[data-time-of-day='noon'] {
   --app-header-tint: linear-gradient(90deg, rgba(56, 189, 248, 0.12) 0%, transparent 45%);
 }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='evening'] {
+html.dark[data-time-of-day='evening'] {
   --app-header-tint: linear-gradient(90deg, rgba(168, 85, 247, 0.16) 0%, transparent 48%);
 }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='late'] {
+html.dark[data-time-of-day='late'] {
   --app-header-tint: linear-gradient(90deg, rgba(99, 102, 241, 0.2) 0%, transparent 50%);
 }
 
@@ -2003,7 +1830,7 @@ html[data-season] {
 html[data-season-intensity='light'] { --season-strength: 0.6; }
 html[data-season-intensity='vivid'] { --season-strength: 1.4; }
 
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-season] {
+html.dark[data-season] {
   --season-base: var(--bg-surface);
   --season-glow: color-mix(in srgb, var(--season-primary) calc(21% * var(--season-strength)), transparent);
   --season-wash: color-mix(in srgb, var(--season-secondary) calc(13% * var(--season-strength)), transparent);
@@ -2158,10 +1985,15 @@ details[open] > .extra-items-toggle .extra-items-icon { transform: rotate(180deg
   }
 }
 
-@container (min-width: 24rem) {
+@media (min-width: 640px) {
   #dailyLogCategorySummary .disclosure-card-grid {
     --disclosure-card-width: calc((100% - var(--disclosure-card-gap)) / 2);
   }
+}
+
+@container (max-width: 24rem) {
+  #dailyLogCategorySummary [data-dailylog-cat-card] { padding-inline: 0.5rem; gap: 0.25rem; }
+  #dailyLogCategorySummary [data-dailylog-cat-active-tag] { display: none; }
 }
 
 @container (min-width: 38rem) {
@@ -2270,12 +2102,12 @@ html[data-season='winter'] {
 }
 
 html[data-season] { --season-button-focus: var(--season-button-focus-light); }
-html[data-season]:where(.dark, [data-theme='lofi'], [data-theme='cyber']) {
+html[data-season]:where(.dark) {
   --season-button-focus: var(--season-button-focus-dark);
   --season-button-balance: .86;
 }
 
-html[data-season]:where(.dark, [data-theme='lofi'], [data-theme='cyber']) nav.mobile-bottom-nav .mnav-btn.text-blue-600 {
+html[data-season]:where(.dark) nav.mobile-bottom-nav .mnav-btn.text-blue-600 {
   color: color-mix(in srgb, var(--theme-accent) 57%, #e4f4ff) !important;
 }
 
@@ -2458,19 +2290,19 @@ html[data-theme='bento']:not(.dark)[data-time-of-day='late'] body {
   border-color: rgba(99, 102, 241, 0.38);
   color: #3730a3;
 }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .tod-pill[data-tod='morning'] {
+html.dark .tod-pill[data-tod='morning'] {
   background-color: rgba(245, 158, 11, 0.18);
   color: #fcd34d;
 }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .tod-pill[data-tod='noon'] {
+html.dark .tod-pill[data-tod='noon'] {
   background-color: rgba(14, 165, 233, 0.18);
   color: #7dd3fc;
 }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .tod-pill[data-tod='evening'] {
+html.dark .tod-pill[data-tod='evening'] {
   background-color: rgba(168, 85, 247, 0.2);
   color: #d8b4fe;
 }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber']) .tod-pill[data-tod='late'] {
+html.dark .tod-pill[data-tod='late'] {
   background-color: rgba(99, 102, 241, 0.24);
   color: #c7d2fe;
 }

@@ -1250,9 +1250,7 @@ const dailyLogClockDialPlugin = {
         : firstOuter.innerRadius;
     if (!outerRadius) return;
 
-    const dark =
-      document.documentElement.classList.contains('dark') ||
-      (typeof activeThemePack !== 'undefined' && (activeThemePack === 'lofi' || activeThemePack === 'cyber'));
+    const dark = isDarkMode();
     const ctx = chart.ctx;
 
     ctx.save();
@@ -1361,6 +1359,7 @@ function syncDailyLogCategoryCardStyles() {
   document.querySelectorAll('[data-dailylog-cat-card]').forEach((card) => {
     const key = card.getAttribute('data-dailylog-cat-card');
     const active = dailyLogHighlightedCat === key;
+    card.setAttribute('aria-pressed', String(active));
     const meta = DAILY_LOG_CATEGORIES[key];
     card.style.boxShadow = active && meta ? `0 0 0 2px ${meta.color}` : '';
     const tag = card.querySelector('[data-dailylog-cat-active-tag]');
@@ -1384,9 +1383,7 @@ function renderDailyLogPieChart(dayActuals, dayPlans) {
     dailyLogPieChart = null;
   }
 
-  const dark =
-    document.documentElement.classList.contains('dark') ||
-    (typeof activeThemePack !== 'undefined' && (activeThemePack === 'lofi' || activeThemePack === 'cyber'));
+  const dark = isDarkMode();
   const gapOuter = dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.16)';
   const gapInner = dark ? 'rgba(148, 163, 184, 0.08)' : 'rgba(148, 163, 184, 0.11)';
 
@@ -1544,9 +1541,7 @@ function tickDailyLogRealtime() {
   });
 
   if (dailyLogPieChart) {
-    const dark =
-      document.documentElement.classList.contains('dark') ||
-      (typeof activeThemePack !== 'undefined' && (activeThemePack === 'lofi' || activeThemePack === 'cyber'));
+    const dark = isDarkMode();
     const gapOuter = dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.16)';
     const actualSegs = buildDailyLogClockSegments(dayActuals, dateStr, nowMs, false);
     dailyLogChartActualSegments = actualSegs;
@@ -1665,6 +1660,7 @@ function renderDailyLogView() {
       const isHighlighted = dailyLogHighlightedCat === key;
       return `
         <button type="button" onclick="toggleDailyLogHighlightCat('${key}')" data-dailylog-cat-card="${key}"
+          aria-pressed="${isHighlighted}"
           style="${isHighlighted ? `box-shadow: 0 0 0 2px ${meta.color};` : ''}"
           title="Ấn để làm nổi bật nhóm này trên biểu đồ tròn (ấn lại để tắt)"
           class="w-full min-w-0 min-h-[3.25rem] text-left p-2.5 rounded-xl border ${meta.soft} hover:brightness-[0.98] active:scale-[0.99] flex items-center justify-between gap-2 cursor-pointer transition">
