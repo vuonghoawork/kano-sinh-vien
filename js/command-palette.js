@@ -6,6 +6,7 @@
 let cmdPaletteOpen = false;
 let cmdPaletteItems = [];
 let cmdPaletteSelectedIdx = 0;
+let cmdPaletteOpener = null;
 
 let activeUndoEntry = null; // { label, restoreFn, timer }
 
@@ -234,21 +235,27 @@ function openCommandPalette() {
   const modal = document.getElementById('commandPaletteModal');
   const inp = document.getElementById('cmdPaletteInput');
   if (!modal || !inp) return;
+  if (!cmdPaletteOpen) cmdPaletteOpener = document.activeElement;
   cmdPaletteOpen = true;
   cmdPaletteSelectedIdx = 0;
   inp.value = '';
   modal.classList.remove('hidden');
   modal.classList.add('flex');
   renderCommandPaletteResults('');
-  setTimeout(() => inp.focus(), 30);
+  setTimeout(() => {
+    if (cmdPaletteOpen) inp.focus();
+  }, 30);
 }
 
-function closeCommandPalette() {
+function closeCommandPalette(restoreFocus = true) {
   const modal = document.getElementById('commandPaletteModal');
+  const opener = cmdPaletteOpener;
   cmdPaletteOpen = false;
+  cmdPaletteOpener = null;
   if (!modal) return;
   modal.classList.add('hidden');
   modal.classList.remove('flex');
+  if (restoreFocus && opener?.isConnected) opener.focus({ preventScroll: true });
 }
 
 function renderCommandPaletteResults(query) {
@@ -315,10 +322,18 @@ function highlightCommandPaletteActive() {
 function executeCommandPaletteItem(idx) {
   const item = cmdPaletteItems[idx];
   if (!item || typeof item.run !== 'function') return;
-  closeCommandPalette();
+  closeCommandPalette(false);
   item.run();
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
 }
+
+// Let the search overlay handle Escape before the app's global dialog closer.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !cmdPaletteOpen || e.isComposing) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  closeCommandPalette();
+}, { capture: true });
 
 // Global keyboard shortcuts: Ctrl+K / Cmd+K (Command Palette) & Ctrl+Z (Undo delete)
 document.addEventListener('keydown', (e) => {
@@ -330,11 +345,6 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (cmdPaletteOpen) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closeCommandPalette();
-      return;
-    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (cmdPaletteItems.length > 0) {

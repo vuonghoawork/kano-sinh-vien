@@ -272,9 +272,12 @@ function renderGamificationWidgets() {
   if (xpBar) xpBar.style.width = `${overallScore !== null ? overallScore : progressPct}%`;
   if (streakEl) streakEl.textContent = `${gamificationState.streak || 1} ngày`;
 
-  // Header Theme Chip
-  const headerThemeName = document.getElementById('headerThemeName');
-  if (headerThemeName) headerThemeName.textContent = getCurrentThemePack().name;
+  // Current theme labels in the header and sidebar
+  const themeName = getCurrentThemePack().name;
+  for (const id of ['headerThemeName', 'sidebarThemeName']) {
+    const label = document.getElementById(id);
+    if (label) label.textContent = themeName;
+  }
 }
 
 // ============================================================================

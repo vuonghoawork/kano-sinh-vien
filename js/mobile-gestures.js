@@ -68,20 +68,14 @@
         }
         if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.45) {
           swiping = true;
-          activeCard.style.transition = 'none';
         }
       }
 
       if (!swiping) return;
       currentDx = Math.max(-115, Math.min(115, dx));
       activeCard.style.transform = `translateX(${currentDx}px)`;
-      if (currentDx > 24) {
-        activeCard.style.boxShadow = 'inset 4px 0 0 #10b981';
-      } else if (currentDx < -24) {
-        activeCard.style.boxShadow = 'inset -4px 0 0 #e11d48';
-      } else {
-        activeCard.style.boxShadow = '';
-      }
+      const cue = currentDx > 24 ? 'complete' : currentDx < -24 ? 'delete' : 'pending';
+      if (activeCard.dataset.taskSwipe !== cue) activeCard.dataset.taskSwipe = cue;
     },
     { passive: true }
   );
@@ -99,9 +93,9 @@
 
     if (!wasSwiping) return;
 
-    card.style.transition = 'transform 0.2s ease, box-shadow 0.2s ease';
+    card.style.transition = 'transform 0.2s ease';
+    delete card.dataset.taskSwipe;
     card.style.transform = '';
-    card.style.boxShadow = '';
     setTimeout(() => {
       if (card) card.style.transition = '';
     }, 220);

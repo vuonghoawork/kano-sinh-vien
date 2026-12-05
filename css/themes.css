@@ -31,6 +31,10 @@
   --indigo-border: #c7d2fe;
   --indigo-text: #4338ca;
 
+  --sky-bg: #ecfeff;
+  --sky-border: #a5f3fc;
+  --sky-text: #155e75;
+
   --success-bg: #ecfdf5;
   --success-bg-strong: #d1fae5;
   --success-border: #a7f3d0;
@@ -78,6 +82,10 @@
   --indigo-border: rgba(129, 140, 248, 0.38);
   --indigo-text: #a5b4fc;
 
+  --sky-bg: rgba(6, 182, 212, 0.15);
+  --sky-border: rgba(103, 232, 249, 0.32);
+  --sky-text: #a5f3fc;
+
   --success-bg: rgba(16, 185, 129, 0.16);
   --success-bg-strong: rgba(16, 185, 129, 0.26);
   --success-border: rgba(52, 211, 153, 0.35);
@@ -120,10 +128,72 @@ html[data-theme='cyber'] {
 .ds-subtle { background-color: var(--bg-subtle); color: var(--text-primary); border-color: var(--border-default); }
 .ds-info { background-color: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
 .ds-indigo { background-color: var(--indigo-bg); border-color: var(--indigo-border); color: var(--indigo-text); }
+.ds-sky { background-color: var(--sky-bg); border-color: var(--sky-border); color: var(--sky-text); }
 .ds-success { background-color: var(--success-bg); border-color: var(--success-border); color: var(--success-text); }
 .ds-warn { background-color: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
 .ds-orange { background-color: var(--orange-bg); border-color: var(--orange-border); color: var(--orange-text); }
 .ds-danger { background-color: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
+
+#pwaModeStatusHint { color: var(--text-muted); }
+
+.pwa-local-status {
+  background-color: color-mix(in srgb, var(--theme-accent) 8%, var(--bg-subtle));
+  border-color: color-mix(in srgb, var(--theme-accent) 30%, var(--border-default));
+}
+
+.pwa-local-status p { color: var(--text-secondary); }
+.pwa-local-status code { color: var(--text-primary); }
+
+#smartReminderModal,
+#headerReminderBtn {
+  --reminder-accent-surface: color-mix(in srgb, var(--theme-accent) 11%, var(--bg-surface));
+  --reminder-accent-border: color-mix(in srgb, var(--theme-accent) 36%, var(--border-default));
+}
+
+.smart-reminder-control {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.smart-reminder-control:is([aria-pressed='true'], [data-reminders-active='true']),
+.smart-reminder-action {
+  background-color: var(--reminder-accent-surface);
+  border-color: var(--reminder-accent-border);
+  color: var(--text-primary);
+}
+
+.smart-reminder-control:hover {
+  background-color: color-mix(in srgb, var(--theme-accent) 7%, var(--bg-subtle));
+  border-color: var(--reminder-accent-border);
+}
+
+.smart-reminder-control[aria-pressed='true']:hover {
+  background-color: color-mix(in srgb, var(--theme-accent) 15%, var(--bg-surface));
+}
+.smart-reminder-control:focus-visible,
+.smart-reminder-action:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
+}
+
+.smart-reminder-secondary { color: var(--text-secondary); }
+.smart-reminder-section-divider { border-color: var(--border-default); }
+
+.smart-reminder-control[aria-pressed='true'] .smart-reminder-rule-icon {
+  border-color: var(--reminder-accent-border);
+  color: color-mix(in srgb, var(--theme-accent) 44%, var(--text-primary));
+}
+
+.smart-reminder-control[aria-pressed='true'] .smart-reminder-toggle-state {
+  background-color: color-mix(in srgb, var(--theme-accent) 18%, var(--bg-surface));
+  color: var(--text-primary);
+}
+
+#headerReminderDot {
+  background-color: var(--theme-accent);
+  box-shadow: 0 0 0 2px var(--reminder-accent-surface);
+}
 
 @keyframes undoBarShrink {
   from { width: 100%; }
@@ -288,6 +358,51 @@ h1, h2, h3, .theme-display-font {
 .theme-accent-gradient {
   background: linear-gradient(135deg, var(--theme-accent), var(--theme-accent-2)) !important;
   color: var(--theme-accent-contrast) !important;
+}
+
+/* Keep action gradients readable while using each theme's accent hues. */
+button.theme-accent-gradient {
+  background: linear-gradient(135deg, var(--theme-button-accent, var(--theme-accent)),
+    var(--theme-button-accent-2, var(--theme-accent-2))) !important;
+  color: var(--theme-accent-contrast) !important;
+}
+
+button.theme-accent-gradient :where(span, div, svg) {
+  color: inherit !important;
+}
+
+.theme-accent-button-inset {
+  background-color: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+html[data-theme='clay'] {
+  --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 64%, #24153b);
+}
+
+html[data-theme='pixel']:not(.dark) {
+  --theme-button-accent: color-mix(in srgb, var(--theme-accent) 65%, #10271b);
+  --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 75%, #11293b);
+}
+
+html[data-theme='wuxia'] {
+  --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 37%, #341710);
+}
+
+html[data-theme='lofi'] {
+  --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 65%, #fff2d5);
+}
+
+html[data-theme='brutal'] {
+  --theme-button-accent: color-mix(in srgb, var(--theme-accent) 62%, #271126);
+  --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 50%, #301718);
+}
+
+html[data-theme='bento'] {
+  --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 49%, #12294a);
+}
+
+html[data-theme='skeuo'] {
+  --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 50%, #321b10);
 }
 
 input[type='range']::-webkit-slider-thumb {
@@ -1028,6 +1143,24 @@ html[data-theme='bento'] .task-card:hover {
   box-shadow: 0 12px 24px -12px rgba(37, 99, 235, 0.22) !important;
 }
 
+/* The swipe cue is independent of the theme's card shadow. */
+html .task-card[data-task-swipe] {
+  position: relative;
+  transition: none !important;
+}
+
+.task-card:is([data-task-swipe='complete'], [data-task-swipe='delete'])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.task-card[data-task-swipe='complete']::after { box-shadow: inset 4px 0 var(--success-text); }
+.task-card[data-task-swipe='delete']::after { box-shadow: inset -4px 0 var(--danger-text); }
+
 html[data-theme='bento'] .bg-blue-600 {
   background: linear-gradient(135deg, #2563eb, #0284c7) !important;
   border-radius: 0.9rem !important;
@@ -1431,6 +1564,10 @@ button:not(:disabled) {
   transition-duration: 150ms;
 }
 
+button.theme-accent-gradient {
+  transition-property: transform, box-shadow, opacity;
+}
+
 html:not([data-theme='pixel']):not([data-theme='brutal']) button:not(:disabled):active {
   transform: scale(0.97);
 }
@@ -1629,6 +1766,74 @@ html[data-season] .tab-panel .rounded-2xl.bg-white {
   background-image: radial-gradient(ellipse 17rem 7rem at 100% 0%, var(--season-control), transparent);
 }
 
+@media (min-width: 1280px) {
+  #lifePulseStrip {
+    grid-template-columns: repeat(var(--life-pulse-columns, 7), minmax(0, 1fr));
+  }
+}
+
+.profile-radar-layout {
+  display: grid;
+  gap: 0.75rem;
+  container-type: inline-size;
+}
+
+.profile-radar-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.profile-radar-canvas {
+  height: 15rem;
+  flex: 1 0 auto;
+}
+
+.profile-axis-card { min-height: 4.625rem; }
+.profile-extra-axes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+#profileExtraAxes { margin-block-start: -0.75rem; }
+
+#profileExtraAxes:not([open]) + .profile-axis-coaching {
+  margin-block-start: -0.75rem;
+}
+
+.profile-extra-axes-toggle {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  min-height: 1.75rem;
+  margin-inline: auto;
+  border-radius: 9999px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.profile-extra-axes-icon {
+  box-sizing: content-box;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  transition: background-color 150ms ease, transform 180ms ease;
+}
+
+.profile-extra-axes-toggle::-webkit-details-marker { display: none; }
+#profileExtraAxes[open] .profile-extra-axes-icon { transform: rotate(180deg); }
+@media (hover: hover) {
+  .profile-extra-axes-toggle:hover .profile-extra-axes-icon { background-color: var(--bg-muted); }
+}
+.profile-extra-axes-toggle:focus-visible .profile-extra-axes-icon { outline: 2px solid var(--theme-accent); }
+
+@container (min-width: 36rem) {
+  .profile-radar-grid:has(.profile-primary-axes) {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+
+  .profile-primary-axes { grid-auto-rows: 1fr; }
+  /* Center the toggle beneath the right-hand column, which occupies 4/9 of the grid. */
+  .profile-extra-axes-toggle { margin-inline-end: calc((100% - 0.75rem) * 2 / 9 - 1.5rem); }
+  .profile-extra-axes-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 /* Seasonal artwork sits between the button's existing surface and its content. */
 html[data-season='spring'] {
   --season-button-art:
@@ -1763,8 +1968,20 @@ html[data-season]:where(.dark, [data-theme='lofi'], [data-theme='cyber']) nav.mo
     --season-button-level: calc(.42 * var(--season-button-balance, 1));
   }
 
-  &:where(#lifePulseStrip button:not(.theme-accent-gradient)) {
+  &:where(#lifePulseStrip button:not(.theme-accent-gradient), .profile-axis-card) {
     --season-button-level: calc(.58 * var(--season-button-balance, 1));
+  }
+
+  &:where(.theme-accent-gradient) {
+    --season-button-level: calc(.34 * var(--season-button-balance, 1));
+  }
+
+  &:where(#smartReminderModal .smart-reminder-control, #headerReminderBtn[data-reminders-active='false']) {
+    --season-button-level: calc(.36 * var(--season-button-balance, 1));
+  }
+
+  &:where(#smartReminderModal .smart-reminder-control[aria-pressed='true']) {
+    --season-button-level: calc(.56 * var(--season-button-balance, 1));
   }
 
   /* Preserve the emphasis of danger buttons. */

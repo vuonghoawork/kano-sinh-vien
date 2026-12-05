@@ -168,16 +168,16 @@ function renderDashboard() {
   guideCard.type = 'button';
   guideCard.onclick = () => switchTab('guide');
   guideCard.title = 'Mở Cẩm nang Kano & biểu đồ phân tích';
-  guideCard.className = 'theme-accent-gradient text-white text-left p-2.5 rounded-xl shadow-sm hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] flex flex-col justify-between transition cursor-pointer';
+  guideCard.className = 'theme-accent-gradient text-left p-2.5 rounded-xl shadow-sm hover:-translate-y-0.5 active:scale-[0.98] flex flex-col justify-between transition cursor-pointer';
   const guideLabel = typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('guide') : 'Cẩm nang Kano';
   guideCard.innerHTML = `
     <div class="flex items-center justify-between gap-1 w-full">
-      <span class="text-[10px] font-bold uppercase tracking-wider text-white/80 truncate">Hướng dẫn</span>
-      <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 text-white/90 shrink-0"></i>
+      <span class="text-[10px] font-bold uppercase tracking-wider truncate">Hướng dẫn</span>
+      <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 shrink-0"></i>
     </div>
     <div class="mt-1 flex items-center gap-1.5 w-full">
-      <i data-lucide="book-open" class="w-4 h-4 text-white shrink-0"></i>
-      <span class="text-xs font-extrabold text-white truncate">${escapeHtml(guideLabel)}</span>
+      <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i>
+      <span class="text-xs font-extrabold truncate">${escapeHtml(guideLabel)}</span>
     </div>
   `;
   legendEl.appendChild(guideCard);
@@ -315,21 +315,23 @@ function renderLifePulseStrip() {
 
   const hexShortName = stats.axes.length !== 6 ? 'Sơ đồ mạng nhện'
     : typeof getThemeProfileText === 'function' ? getThemeProfileText('hexShortName') : 'Sơ đồ lục giác';
+  const score = stats.axes.length ? `${stats.overall}/100` : '—';
+  el.style.setProperty('--life-pulse-columns', Math.min(stats.axes.length + 1, 7));
   const hexShortcutHtml = `
-    <button type="button" onclick="openProfileRadar()" title="Mở xem ${escapeHtml(hexShortName)} (${stats.overall}/100 điểm)"
-      class="theme-accent-gradient col-span-3 xl:col-span-1 rounded-2xl p-2.5 sm:p-3 text-left text-white shadow-sm hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] transition flex items-center justify-between gap-2 min-w-0 cursor-pointer">
+    <button type="button" onclick="openProfileRadar()" title="Mở xem ${escapeHtml(hexShortName)}"
+      class="theme-accent-gradient col-span-3 xl:col-span-1 rounded-2xl p-2.5 sm:p-3 text-left shadow-sm hover:-translate-y-0.5 active:scale-[0.98] transition flex items-center justify-between gap-2 min-w-0 cursor-pointer">
       <div class="flex items-center gap-2 min-w-0">
-        <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-          <i data-lucide="hexagon" class="w-4 h-4 text-white"></i>
+        <div class="theme-accent-button-inset w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0">
+          <i data-lucide="hexagon" class="w-4 h-4"></i>
         </div>
         <div class="min-w-0">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-white/80 truncate">Tổng hợp</div>
-          <div class="text-xs sm:text-sm font-extrabold text-white truncate">${escapeHtml(hexShortName)}</div>
+          <div class="text-[10px] font-bold uppercase tracking-wider truncate">Tổng hợp</div>
+          <div class="text-xs sm:text-sm font-extrabold truncate">${escapeHtml(hexShortName)}</div>
         </div>
       </div>
       <div class="flex items-center gap-1 shrink-0">
-        <span class="xl:hidden px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-extrabold tabular-nums">${stats.overall}/100</span>
-        <i data-lucide="arrow-up-right" class="w-4 h-4 text-white/90"></i>
+        <span class="theme-accent-button-inset xl:hidden px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums">${score}</span>
+        <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
       </div>
     </button>
   `;

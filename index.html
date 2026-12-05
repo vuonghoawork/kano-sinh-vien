@@ -772,10 +772,10 @@
             class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 transition text-left">
             <span class="flex items-center gap-2.5 min-w-0">
               <i data-lucide="palette" class="w-4 h-4 shrink-0"></i>
-              <span class="truncate">Đổi 12 giao diện</span>
+              <span>Đổi giao diện</span>
             </span>
-            <span
-              class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-indigo-600 text-white shrink-0">12</span>
+            <span id="sidebarThemeName"
+              class="max-w-[52%] shrink-0 break-words rounded-md bg-indigo-600 px-1.5 py-0.5 text-right text-[10px] font-extrabold text-white">Tiêu chuẩn</span>
           </button>
 
           <button type="button" onclick="if(typeof cycleSeasonalMode==='function') cycleSeasonalMode();"
@@ -813,7 +813,7 @@
         <div id="sidebarBudgetBar" class="h-full bg-blue-600 rounded-full transition-all duration-300"
           style="width: 0%"></div>
       </div>
-      <p id="pwaModeStatusHint" class="text-[11px] text-slate-400 truncate">
+      <p id="pwaModeStatusHint" class="text-[11px] truncate">
         Sẵn sàng cài đặt trên trình duyệt
       </p>
     </div>
@@ -908,9 +908,10 @@
             <button type="button" onclick="openSmartReminderModal()" id="headerReminderBtn"
               title="Nhắc việc thông minh (Ca học 15p · Lịch thi · Uống nước · Giờ ngủ)"
               aria-label="Mở cài đặt nhắc việc thông minh"
-              class="relative inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/80 transition shrink-0">
+              data-reminders-active="true"
+              class="smart-reminder-control relative inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border transition shrink-0">
               <i data-lucide="bell-ring" class="w-4 h-4"></i>
-              <span id="headerReminderDot" class="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white"></span>
+              <span id="headerReminderDot" class="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-2 h-2 rounded-full" aria-hidden="true"></span>
             </button>
 
             <button type="button" onclick="openProfileModal()" title="Hồ sơ cá nhân & Sơ đồ mạng nhện"
@@ -964,7 +965,7 @@
               <i data-lucide="settings-2" class="h-3.5 w-3.5"></i> Chỉnh chỉ số
             </button>
           </div>
-          <div id="lifePulseStrip" class="grid grid-cols-3 xl:grid-cols-7 gap-2 sm:gap-2.5"></div>
+          <div id="lifePulseStrip" class="grid grid-cols-3 gap-2 sm:gap-2.5"></div>
         </div>
 
         <!-- Top Summary & 40-40-20 Ratio Card -->
@@ -1659,7 +1660,7 @@
   <!-- ==================== CONTEXTUAL MOBILE FAB (+) ==================== -->
   <button type="button" id="mobileContextFab" onclick="handleMobileFabClick()" aria-label="Thêm nhanh"
     title="Thêm nhanh"
-    class="theme-accent-gradient fixed bottom-20 right-4 z-30 lg:hidden w-14 h-14 rounded-2xl shadow-xl shadow-blue-600/30 flex items-center justify-center text-white active:scale-95 transition">
+    class="theme-accent-gradient fixed bottom-20 right-4 z-30 lg:hidden w-14 h-14 rounded-2xl shadow-xl shadow-blue-600/30 flex items-center justify-center active:scale-95 transition">
     <i data-lucide="plus" class="w-6 h-6"></i>
   </button>
 
@@ -2376,15 +2377,15 @@
       <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
       <div class="flex items-center justify-between mb-4">
         <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-          <i data-lucide="bell-ring" class="w-5 h-5 text-amber-600"></i>
+          <i data-lucide="bell-ring" class="smart-reminder-action w-6 h-6 rounded-md border p-0.5" aria-hidden="true"></i>
           <span>Nhắc việc thông minh</span>
         </h3>
-        <button type="button" onclick="closeSmartReminderModal()"
-          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
-          <i data-lucide="x" class="w-5 h-5"></i>
+        <button type="button" onclick="closeSmartReminderModal()" data-season-button aria-label="Đóng nhắc việc thông minh"
+          class="smart-reminder-control p-2 rounded-xl border transition">
+          <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
         </button>
       </div>
-      <div id="smartReminderBody"></div>
+      <div id="smartReminderBody" data-season-buttons></div>
     </div>
   </div>
 
@@ -2399,7 +2400,8 @@
         <input type="text" id="cmdPaletteInput" oninput="renderCommandPaletteResults(this.value)"
           placeholder="Tìm công việc, môn học, phòng thi, điểm môn, hoặc gõ lệnh..."
           class="flex-1 bg-transparent text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none" />
-        <kbd class="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-500">ESC</kbd>
+        <button type="button" onclick="closeCommandPalette()" aria-label="Đóng tìm kiếm (Escape)"
+          class="shrink-0 rounded border border-slate-200 bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-blue-500">ESC</button>
       </div>
       <div id="cmdPaletteResults" data-smart-scroll class="study-scroll max-h-[60vh] overflow-y-auto p-2 space-y-0.5"></div>
       <div class="px-4 py-2 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-[10px] font-semibold text-slate-400">
@@ -3621,13 +3623,13 @@
           </ol>
         `;
       } else if (isFileProtocol) {
-        card.className = 'p-4 rounded-2xl border bg-amber-50 border-amber-200 space-y-2';
+        card.className = 'pwa-local-status ds-subtle mb-4 space-y-2 rounded-2xl border p-4';
         card.innerHTML = `
-          <div class="flex items-center gap-2 text-amber-800 font-bold text-sm">
-            <i data-lucide="info" class="w-5 h-5"></i>
+          <div class="flex items-center gap-2 font-bold text-sm">
+            <i data-lucide="info" class="w-5 h-5 shrink-0" aria-hidden="true"></i>
             <span>Đang mở trực tiếp từ file cục bộ (file://)</span>
           </div>
-          <p class="text-xs text-amber-900/90 leading-relaxed">
+          <p class="text-xs leading-relaxed">
             Trình duyệt chỉ hiện nút <strong>Cài đặt App (PWA)</strong> khi trang web chạy qua địa chỉ <code>http://localhost</code> hoặc <code>https://</code> (ví dụ chạy bằng <em>Live Server</em>, <code>npx serve</code>, hoặc đưa lên GitHub Pages / Netlify / Vercel).
           </p>
         `;
@@ -5009,7 +5011,7 @@
     }
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.repeat && !e.isComposing) {
         if (isSidebarOpen) closeSidebar();
         closeInstallModal();
         closeWeeklyReviewModal();

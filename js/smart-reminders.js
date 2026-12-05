@@ -60,15 +60,9 @@ function updateSmartReminderHeaderBtn() {
   const btn = document.getElementById('headerReminderBtn');
   const dot = document.getElementById('headerReminderDot');
   if (!btn) return;
-  if (smartReminderCfg.enabled) {
-    btn.className =
-      'relative inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/80 transition shrink-0';
-    if (dot) dot.classList.remove('hidden');
-  } else {
-    btn.className =
-      'relative inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-400 transition shrink-0';
-    if (dot) dot.classList.add('hidden');
-  }
+  const enabled = Boolean(smartReminderCfg.enabled);
+  btn.dataset.remindersActive = String(enabled);
+  if (dot) dot.classList.toggle('hidden', !enabled);
 }
 
 function dispatchSmartReminder(title, body, targetTab = '') {
@@ -213,10 +207,12 @@ function runSmartReminderCheck() {
   }
 }
 
-function toggleSmartReminderSetting(field) {
+function toggleSmartReminderSetting(field, button) {
+  const restoreFocus = document.activeElement === button;
   smartReminderCfg[field] = !smartReminderCfg[field];
   saveSmartReminderCfg();
   renderSmartReminderModal();
+  if (restoreFocus) document.getElementById(button.id)?.focus({ preventScroll: true });
   if (smartReminderCfg.enabled) runSmartReminderCheck();
 }
 
@@ -257,22 +253,26 @@ function renderSmartReminderModal() {
   if (!body) return;
   const st = getSmartReminderStatusSummary();
   const notifPerm = typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
+  const permissionTone = {
+    granted: 'ds-success', denied: 'ds-danger', default: 'ds-warn', unsupported: 'ds-subtle',
+  }[notifPerm];
 
   const rowToggle = (field, icon, title, desc) => {
     const on = Boolean(smartReminderCfg[field]);
     return `
-      <button type="button" onclick="toggleSmartReminderSetting('${field}')"
-        class="w-full p-3 rounded-xl border ${on ? 'bg-blue-50 border-blue-200' : 'bg-slate-50 border-slate-200/80'} flex items-center justify-between gap-3 text-left transition">
+      <button type="button" id="reminder-toggle-${field}" onclick="toggleSmartReminderSetting('${field}', this)" aria-pressed="${on}"
+        aria-label="${title}" aria-describedby="reminder-desc-${field}"
+        class="smart-reminder-control w-full p-3 rounded-xl border flex items-center justify-between gap-3 text-left transition">
         <div class="flex items-start gap-2.5 min-w-0">
-          <span class="text-base leading-none mt-0.5">${icon}</span>
+          <span class="smart-reminder-rule-icon ds-surface flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border" aria-hidden="true">
+            <i data-lucide="${icon}" class="h-4 w-4"></i>
+          </span>
           <div class="min-w-0">
-            <div class="text-xs font-extrabold ${on ? 'text-blue-900' : 'text-slate-700'}">${title}</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">${desc}</div>
+            <div class="text-xs font-extrabold">${title}</div>
+            <div id="reminder-desc-${field}" class="smart-reminder-secondary text-[11px] mt-0.5">${desc}</div>
           </div>
         </div>
-        <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${
-          on ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-500'
-        }">${on ? 'BẬT' : 'TẮT'}</span>
+        <span class="smart-reminder-toggle-state ds-subtle px-2.5 py-1 rounded-full border text-[10px] font-extrabold shrink-0" aria-hidden="true">${on ? 'BẬT' : 'TẮT'}</span>
       </button>
     `;
   };
@@ -280,15 +280,15 @@ function renderSmartReminderModal() {
   body.innerHTML = `
     <div class="space-y-3.5">
       <!-- Live Upcoming Radar -->
-      <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
-        <div class="font-extrabold text-slate-800 flex items-center gap-1.5">
-          <i data-lucide="radar" class="w-4 h-4 text-blue-600"></i>
+      <div class="ds-subtle p-3.5 rounded-2xl border space-y-2 text-xs">
+        <div class="font-extrabold flex items-center gap-1.5">
+          <i data-lucide="radar" class="w-4 h-4" aria-hidden="true"></i>
           Trạng thái nhắc việc hôm nay
         </div>
-        <div class="space-y-1.5 text-[11px] text-slate-600">
+        <div class="smart-reminder-secondary space-y-1.5 text-[11px]">
           <div class="flex items-center justify-between gap-2">
             <span>📚 Ca học tiếp theo:</span>
-            <strong class="text-slate-900 truncate">${
+            <strong class="truncate">${
               st.nextClass
                 ? `${escapeHtml(st.nextClass.subject)} (${escapeHtml(st.nextClass.startStr)} · còn ${st.nextClass.minsLeft}p)`
                 : 'Hôm nay không còn ca học'
@@ -296,7 +296,7 @@ function renderSmartReminderModal() {
           </div>
           <div class="flex items-center justify-between gap-2">
             <span>📝 Kỳ thi trong 14 ngày tới:</span>
-            <strong class="text-indigo-700">${
+            <strong>${
               st.upcomingExams.length > 0
                 ? `${escapeHtml(st.upcomingExams[0].code)} (${escapeHtml(st.upcomingExams[0].cdLabel)})`
                 : 'Chưa có lịch thi gần'
@@ -304,24 +304,24 @@ function renderSmartReminderModal() {
           </div>
           <div class="flex items-center justify-between gap-2">
             <span>💧 Nước uống hôm nay:</span>
-            <strong class="text-blue-700">${st.waterCups} / ${st.waterGoal} ly</strong>
+            <strong>${st.waterCups} / ${st.waterGoal} ly</strong>
           </div>
         </div>
       </div>
 
       <!-- Master & Per-Rule Toggles -->
       <div class="space-y-2">
-        ${rowToggle('enabled', '🔔', 'Bật Nhắc việc thông minh', 'Hiển thị nhắc tự động trong ứng dụng (và thông báo trình duyệt nếu cấp quyền)')}
-        ${rowToggle('classBefore15', '📅', 'Nhắc trước ca học TKB 15 phút', 'Tự đọc Thời khóa biểu hôm nay và báo tên môn + phòng học')}
-        ${rowToggle('examCountdown', '📝', 'Nhắc lịch thi (trước 3 ngày / 1 ngày / Hôm nay)', 'Nhắc sớm để ôn bài và chuẩn bị phòng thi, giờ thi')}
-        ${rowToggle('waterInterval', '💧', 'Nhắc uống nước định kỳ (mỗi 90 phút)', 'Chỉ nhắc khung 08:00–21:00 khi chưa đạt mục tiêu ly nước')}
-        ${rowToggle('sleepReminder', '🌙', 'Nhắc đi ngủ sớm (22:45)', 'Giữ nhịp sinh học ngủ đủ 7–8 tiếng mỗi ngày')}
+        ${rowToggle('enabled', 'bell-ring', 'Bật Nhắc việc thông minh', 'Hiển thị nhắc tự động trong ứng dụng (và thông báo trình duyệt nếu cấp quyền)')}
+        ${rowToggle('classBefore15', 'calendar-clock', 'Nhắc trước ca học TKB 15 phút', 'Tự đọc Thời khóa biểu hôm nay và báo tên môn + phòng học')}
+        ${rowToggle('examCountdown', 'clipboard-list', 'Nhắc lịch thi (trước 3 ngày / 1 ngày / Hôm nay)', 'Nhắc sớm để ôn bài và chuẩn bị phòng thi, giờ thi')}
+        ${rowToggle('waterInterval', 'droplet', 'Nhắc uống nước định kỳ (mỗi 90 phút)', 'Chỉ nhắc khung 08:00–21:00 khi chưa đạt mục tiêu ly nước')}
+        ${rowToggle('sleepReminder', 'moon', 'Nhắc đi ngủ sớm (22:45)', 'Giữ nhịp sinh học ngủ đủ 7–8 tiếng mỗi ngày')}
       </div>
 
       <!-- Browser Notification Permission -->
-      <div class="pt-1 flex items-center justify-between gap-2 flex-wrap border-t border-slate-100">
-        <span class="text-[11px] font-semibold text-slate-500">
-          Thông báo hệ thống: <strong class="${notifPerm === 'granted' ? 'text-emerald-600' : 'text-amber-700'}">${
+      <div class="smart-reminder-section-divider pt-2 flex items-center justify-between gap-2 flex-wrap border-t">
+        <span class="smart-reminder-secondary text-[11px] font-semibold">
+          Thông báo hệ thống: <strong class="${permissionTone} rounded-md border px-1.5 py-0.5">${
             notifPerm === 'granted' ? 'Đã cấp quyền ✓' : notifPerm === 'denied' ? 'Đang bị chặn' : notifPerm === 'unsupported' ? 'Không hỗ trợ' : 'Chưa bật'
           }</strong>
         </span>
@@ -329,9 +329,9 @@ function renderSmartReminderModal() {
           ${
             notifPerm !== 'granted' && notifPerm !== 'unsupported'
               ? `<button type="button" onclick="requestSmartNotificationPermission()"
-                  class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">Bật thông báo đẩy</button>`
+                  class="smart-reminder-action theme-accent-gradient px-3 py-1.5 rounded-xl border text-xs font-bold transition">Bật thông báo đẩy</button>`
               : `<button type="button" onclick="dispatchSmartReminder('Thử nhắc việc thông minh', 'Hệ thống nhắc việc Kano Sinh Viên đang hoạt động ổn định!')"
-                  class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Thử thông báo</button>`
+                  class="smart-reminder-control px-3 py-1.5 rounded-xl border text-xs font-bold transition">Thử thông báo</button>`
           }
         </div>
       </div>
