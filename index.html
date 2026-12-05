@@ -10,7 +10,7 @@
 
   <!-- PWA & Mobile Web App Meta -->
   <link rel="manifest" href="./manifest.webmanifest" />
-  <meta name="theme-color" content="#fafafa" />
+  <meta name="theme-color" content="#f4f4ef" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -814,7 +814,7 @@
               <span>Đổi giao diện</span>
             </span>
             <span id="sidebarThemeName"
-              class="max-w-[52%] shrink-0 break-words rounded-md bg-indigo-600 px-1.5 py-0.5 text-right text-[10px] font-extrabold text-white">Trắng đen</span>
+              class="max-w-[52%] shrink-0 break-words rounded-md bg-indigo-600 px-1.5 py-0.5 text-right text-[10px] font-extrabold text-white">Mặc định</span>
           </button>
 
           <button type="button" id="sidebarSeasonBtn" onclick="if(typeof cycleSeasonalMode==='function') cycleSeasonalMode();"
@@ -840,7 +840,7 @@
         </div>
       </div>
 
-      <details id="navActionVault" class="nav-action-vault ds-surface border rounded-xl">
+      <details id="navActionVault" data-season-surface class="nav-action-vault ds-surface border rounded-xl">
         <summary id="navActionVaultSummary" class="flex items-center gap-2 px-3 py-2.5 text-xs font-bold cursor-pointer">
           <i data-lucide="archive" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
           <span class="flex-1">Kho nút đã ẩn</span>
@@ -928,7 +928,7 @@
               title="Bấm để chuyển nhanh sang giao diện tiếp theo (xoay vòng)"
               class="hidden sm:inline-flex items-center justify-center gap-1.5 min-w-[34px] h-9 sm:h-10 px-2 sm:px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 active:scale-[0.97] text-indigo-700 border border-indigo-200/70 text-xs font-bold transition shrink-0">
               <i data-lucide="palette" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
-              <span id="headerThemeName" class="hidden md:inline">Trắng đen</span>
+              <span id="headerThemeName" class="hidden md:inline">Mặc định</span>
             </button>
 
             <button type="button" id="headerColorModeBtn" onclick="toggleTheme()" title="Chuyển chế độ sáng / tối"
@@ -1763,7 +1763,7 @@
             nào)</label>
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2" id="onboardThemePills">
             <button type="button" onclick="selectOnboardTheme('default')" data-ob-theme="default"
-              class="ob-theme-btn px-3 py-2 rounded-xl border-2 border-blue-600 bg-blue-50 text-xs font-bold text-slate-900">Trắng đen</button>
+              class="ob-theme-btn px-3 py-2 rounded-xl border-2 border-blue-600 bg-blue-50 text-xs font-bold text-slate-900">Mặc định</button>
             <button type="button" onclick="selectOnboardTheme('lofi')" data-ob-theme="lofi"
               class="ob-theme-btn px-3 py-2 rounded-xl border-2 border-slate-200 bg-white text-xs font-bold text-slate-700">Lofi
               Đèn Bàn</button>
@@ -1775,9 +1775,6 @@
               sét 3D</button>
             <button type="button" onclick="selectOnboardTheme('brutal')" data-ob-theme="brutal"
               class="ob-theme-btn px-3 py-2 rounded-xl border-2 border-slate-200 bg-white text-xs font-bold text-slate-700">Neo-Brutalism</button>
-            <button type="button" onclick="selectOnboardTheme('minimal')" data-ob-theme="minimal"
-              class="ob-theme-btn px-3 py-2 rounded-xl border-2 border-slate-200 bg-white text-xs font-bold text-slate-700">Tối
-              giản</button>
           </div>
         </div>
 

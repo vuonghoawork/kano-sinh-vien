@@ -1,7 +1,7 @@
 /* ==========================================================================
-   KANO SINH VIÊN — UNIFIED 12-THEME DESIGN TOKEN ENGINE
-   Fixed layout & muscle memory across all 12 themes:
-   default | minimal | bento | glass | clay | skeuo | lofi | brutal | pixel | cyber | wuxia | retro
+   KANO SINH VIÊN — UNIFIED THEME DESIGN TOKEN ENGINE
+   Fixed layout & muscle memory across all themes:
+   default | bento | glass | clay | skeuo | lofi | brutal | pixel | cyber | wuxia | retro
    ========================================================================== */
 
 :root {
@@ -173,7 +173,7 @@ html[data-theme='cyber'] {
   --text-primary: #ecfdf5;
 }
 
-/* Reusable Semantic Design System Classes (auto-themed across all 12 themes) */
+/* Reusable Semantic Design System Classes (auto-themed across all themes) */
 .ds-surface { background-color: var(--bg-surface); color: var(--text-primary); border-color: var(--border-default); }
 .ds-subtle { background-color: var(--bg-subtle); color: var(--text-primary); border-color: var(--border-default); }
 .ds-info { background-color: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
@@ -472,15 +472,16 @@ h1, h2, h3, .theme-display-font {
 
 #sidebarBrandIcon,
 .theme-accent-gradient {
-  background: linear-gradient(135deg, var(--theme-accent), var(--theme-accent-2)) !important;
-  color: var(--theme-accent-contrast) !important;
+  background: linear-gradient(135deg, var(--theme-solid, var(--theme-accent)),
+    var(--theme-solid-end, var(--theme-accent-2))) !important;
+  color: var(--theme-solid-text, var(--theme-accent-contrast)) !important;
 }
 
 /* Keep action gradients readable while using each theme's accent hues. */
 button.theme-accent-gradient {
   background: linear-gradient(135deg, var(--theme-button-accent, var(--theme-accent)),
     var(--theme-button-accent-2, var(--theme-accent-2))) !important;
-  color: var(--theme-accent-contrast) !important;
+  color: var(--theme-solid-text, var(--theme-accent-contrast)) !important;
 }
 
 button.theme-accent-gradient :where(span, div, svg) {
@@ -492,20 +493,22 @@ button.theme-accent-gradient :where(span, div, svg) {
 }
 
 html[data-theme='default'] {
-  --theme-accent: #181818;
-  --theme-accent-2: #242424;
-  --theme-accent-soft: #18181812;
-  --bg-surface: #fff;
-  --bg-subtle: #fafafa;
-  --bg-muted: #f1f1f1;
-  --text-primary: #171717;
-  --text-secondary: #404040;
-  --text-muted: #616161;
-  --border-default: #e2e2e2;
-  --info-bg: #f2f2f2;
-  --info-bg-strong: #e8e8e8;
-  --info-border: #d8d8d8;
-  --info-text: #363636;
+  --theme-accent: #36393d;
+  --theme-accent-2: #494d51;
+  --theme-accent-contrast: #f4f4ef;
+  --theme-accent-soft: #36393d16;
+  --theme-solid-hover: #484c50;
+  --bg-surface: #f4f4ef;
+  --bg-subtle: #ebece7;
+  --bg-muted: #e3e5e0;
+  --text-primary: #34373a;
+  --text-secondary: #4b5054;
+  --text-muted: #585e61;
+  --border-default: #d4d8d2;
+  --info-bg: #e9ebe6;
+  --info-bg-strong: #dfe3dd;
+  --info-border: #cfd4ce;
+  --info-text: #41464a;
   --indigo-bg: var(--info-bg);
   --indigo-bg-strong: var(--info-bg-strong);
   --indigo-border: var(--info-border);
@@ -513,21 +516,27 @@ html[data-theme='default'] {
 }
 
 html[data-theme='default'].dark {
-  --theme-accent: #f0f0f0;
-  --theme-accent-2: #ddd;
-  --theme-accent-contrast: #181818;
-  --theme-accent-soft: #ffffff19;
-  --bg-surface: #171717;
-  --bg-subtle: #111;
-  --bg-muted: #222;
-  --text-primary: #f4f4f4;
-  --text-secondary: #d0d0d0;
-  --text-muted: #a6a6a6;
-  --border-default: #353535;
-  --info-bg: #202020;
-  --info-bg-strong: #303030;
-  --info-border: #454545;
-  --info-text: #dedede;
+  --theme-accent: #b5b9bc;
+  --theme-accent-2: #a1a6aa;
+  --theme-accent-contrast: #2b2e31;
+  --theme-accent-soft: #b5b9bc1a;
+  --theme-solid: #484d51;
+  --theme-solid-end: #41464a;
+  --theme-solid-hover: #555b60;
+  --theme-solid-text: #e7e9ea;
+  --theme-button-accent: var(--theme-solid);
+  --theme-button-accent-2: var(--theme-solid-end);
+  --bg-surface: #303438;
+  --bg-subtle: #272a2d;
+  --bg-muted: #3a3e42;
+  --text-primary: #e2e5e6;
+  --text-secondary: #c7cbce;
+  --text-muted: #adb3b7;
+  --border-default: #494f53;
+  --info-bg: #353a3d;
+  --info-bg-strong: #42474b;
+  --info-border: #555c61;
+  --info-text: #d0d4d6;
 }
 
 html[data-theme='default'] body,
@@ -536,7 +545,9 @@ html[data-theme='default'].dark body {
   color: var(--text-primary);
 }
 
-:root[data-theme='default'] :is(header, footer, aside, nav.mobile-bottom-nav, .bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/80) {
+:root[data-theme='default'] :is(header, footer, aside, nav.mobile-bottom-nav, .bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/80):not(:where(
+  html[data-season] :is(#appSidebar, #slimAdaptiveHeader, nav.mobile-bottom-nav, footer[data-season-surface], #appSidebar [data-season-surface])
+)) {
   background-color: var(--bg-surface) !important;
 }
 
@@ -551,12 +562,34 @@ html[data-theme='default'] :is(.bg-blue-50, .bg-blue-50\/40, .bg-blue-50\/70, .b
 html[data-theme='default'] :is(.bg-blue-100, .bg-indigo-100, .hover\:bg-blue-100:hover, .hover\:bg-indigo-100:hover) { background-color: var(--info-bg-strong) !important; }
 html[data-theme='default'] :is(.border-blue-200, .border-blue-200\/80, .border-blue-200\/70, .border-indigo-200, .border-indigo-200\/70) { border-color: var(--info-border) !important; }
 html[data-theme='default'] :is(.text-blue-600, .text-blue-700, .text-indigo-600, .text-indigo-700) { color: var(--info-text) !important; }
-html[data-theme='default'] :is(.bg-blue-600, .bg-indigo-600, .hover\:bg-blue-700:hover) {
-  background-color: var(--theme-accent) !important;
-  color: var(--theme-accent-contrast) !important;
+html[data-theme='default'] :is(.bg-blue-600, .bg-indigo-600) {
+  background-color: var(--theme-solid, var(--theme-accent)) !important;
+  color: var(--theme-solid-text, var(--theme-accent-contrast)) !important;
 }
 html[data-theme='default'].dark :is(.bg-blue-600, .bg-indigo-600) :is(.text-white, .text-blue-100, .text-blue-200) {
-  color: var(--theme-accent-contrast) !important;
+  color: var(--theme-solid-text) !important;
+}
+html[data-theme='default'] .hover\:bg-blue-700:hover {
+  background-color: var(--theme-solid-hover) !important;
+  color: var(--theme-solid-text, var(--theme-accent-contrast)) !important;
+}
+html[data-theme='default'] button.theme-accent-gradient:hover {
+  --theme-button-accent: var(--theme-solid-hover);
+  --theme-button-accent-2: var(--theme-solid, var(--theme-accent));
+}
+
+:root[data-theme='default'] :is(.hover\:bg-slate-50:hover, .hover\:bg-slate-100:hover, .hover\:bg-slate-200:hover) {
+  background-color: var(--info-bg-strong) !important;
+}
+
+:root[data-theme='default'] .tod-pill[data-tod] {
+  background-color: var(--info-bg);
+  color: var(--info-text);
+  border-color: var(--info-border);
+}
+
+:root[data-theme='default'] [class*='shadow-blue-600/'] {
+  --tw-shadow-color: color-mix(in srgb, var(--text-primary) 18%, transparent);
 }
 
 :root[data-theme='default'][data-time-of-day] {
@@ -584,6 +617,10 @@ html[data-theme='default'].dark :is(.bg-blue-600, .bg-indigo-600) :is(.text-whit
 }
 
 .theme-studio-active-label { background: #212121; color: #fff; }
+:root[data-theme='default'] .theme-studio-active-label {
+  background: var(--theme-solid, var(--theme-accent));
+  color: var(--theme-solid-text, var(--theme-accent-contrast));
+}
 .theme-studio-preference svg { color: var(--text-secondary); }
 
 .theme-studio-switch {
@@ -609,9 +646,9 @@ html[data-theme='default'].dark :is(.bg-blue-600, .bg-indigo-600) :is(.text-whit
 }
 
 .theme-studio-preference input:checked + .theme-studio-switch {
-  background-color: var(--theme-accent);
+  background-color: var(--theme-solid, var(--theme-accent));
   border-color: var(--theme-accent);
-  color: var(--theme-accent-contrast);
+  color: var(--theme-solid-text, var(--theme-accent-contrast));
 }
 
 .theme-studio-preference input:checked + .theme-studio-switch::before {
@@ -758,94 +795,14 @@ nav.mobile-bottom-nav .mnav-btn.text-blue-600 {
 
 #focusPlayPauseBtn,
 #zenPlayPauseBtn {
-  background-color: var(--theme-accent) !important;
-  color: var(--theme-accent-contrast) !important;
+  background-color: var(--theme-solid, var(--theme-accent)) !important;
+  color: var(--theme-solid-text, var(--theme-accent-contrast)) !important;
 }
 
 .focus-mode-btn.bg-indigo-500,
 #zenFocusOverlay button.bg-indigo-500 {
-  background-color: var(--theme-accent) !important;
-  color: var(--theme-accent-contrast) !important;
-}
-
-/* ==========================================================================
-   1. MINIMAL (Tối giản tinh gọn — Editorial Monochrome)
-   ========================================================================== */
-html[data-theme='minimal'] {
-  --theme-font-display: 'Be Vietnam Pro', 'Inter', sans-serif;
-  --theme-font-body: 'Be Vietnam Pro', 'Inter', sans-serif;
-  --theme-accent: #18181b;
-  --theme-accent-2: #3f3f46;
-  --theme-accent-contrast: #ffffff;
-}
-html[data-theme='minimal'].dark {
-  --theme-accent: #f4f4f5;
-  --theme-accent-2: #d4d4d8;
-  --theme-accent-contrast: #09090b;
-}
-
-html[data-theme='minimal'] body {
-  background-color: #fafafa;
-  color: #18181b;
-}
-html[data-theme='minimal'].dark body {
-  background-color: #09090b;
-  color: #f4f4f5;
-}
-
-html[data-theme='minimal'] .bg-white,
-html[data-theme='minimal'] .bg-white\/95,
-html[data-theme='minimal'] header,
-html[data-theme='minimal'] aside,
-html[data-theme='minimal'] nav.mobile-bottom-nav {
-  background-color: #ffffff !important;
-  box-shadow: none !important;
-  border-color: #e4e4e7 !important;
-}
-html[data-theme='minimal'].dark .bg-white,
-html[data-theme='minimal'].dark .bg-white\/95,
-html[data-theme='minimal'].dark header,
-html[data-theme='minimal'].dark aside,
-html[data-theme='minimal'].dark nav.mobile-bottom-nav {
-  background-color: #111113 !important;
-  border-color: #27272a !important;
-}
-
-html[data-theme='minimal'] .kanban-col {
-  background-color: #f4f4f5 !important;
-  border-color: #e4e4e7 !important;
-  border-radius: 0.75rem !important;
-}
-html[data-theme='minimal'].dark .kanban-col {
-  background-color: #18181b !important;
-  border-color: #27272a !important;
-}
-
-html[data-theme='minimal'] .rounded-2xl {
-  border-radius: 0.75rem;
-}
-
-html[data-theme='minimal'] .bg-blue-600 {
-  background-color: #18181b !important;
-  color: #ffffff !important;
-}
-html[data-theme='minimal'] .hover\:bg-blue-700:hover {
-  background-color: #27272a !important;
-}
-html[data-theme='minimal'].dark .bg-blue-600 {
-  background-color: #f4f4f5 !important;
-  color: #09090b !important;
-}
-html[data-theme='minimal'].dark .bg-blue-600 * {
-  color: #09090b !important;
-}
-html[data-theme='minimal'] .text-blue-600,
-html[data-theme='minimal'] .text-blue-700 {
-  color: #18181b !important;
-}
-html[data-theme='minimal'].dark .text-blue-600,
-html[data-theme='minimal'].dark .text-blue-700 {
-  color: #e4e4e7 !important;
+  background-color: var(--theme-solid, var(--theme-accent)) !important;
+  color: var(--theme-solid-text, var(--theme-accent-contrast)) !important;
 }
 
 /* ==========================================================================
@@ -2323,7 +2280,7 @@ html[data-season]:where(.dark, [data-theme='lofi'], [data-theme='cyber']) nav.mo
 }
 
 :where(html[data-season]) :is(button, :where(.daily-log-axis-picker)):where(
-  [class^='bg-'], [class*=' bg-'], .theme-accent-gradient, [data-season-button],
+  [class^='bg-'], [class*=' bg-'], .theme-accent-gradient, .theme-studio-option, [data-season-button],
   [data-season-buttons] button, #slimAdaptiveHeader button, #appSidebar button, #mobileAcademicSheet button,
   .mnav-btn, .year-btn, .modal-sheet button[type='submit']
 ):not(:where(.plan-gap-slot, [data-game-target])) {
@@ -2450,17 +2407,17 @@ html[data-season]:where(.dark, [data-theme='lofi'], [data-theme='cyber']) nav.mo
   }
 }
 
-/* Subtle page-level atmospheric glow for minimal and bento light themes */
-:is(html[data-theme='minimal'], html[data-theme='bento']):not(.dark)[data-time-of-day='morning'] body {
+/* Subtle page-level atmospheric glow for the Bento light theme */
+html[data-theme='bento']:not(.dark)[data-time-of-day='morning'] body {
   background-image: radial-gradient(circle at 12% 0%, rgba(251, 191, 36, 0.11), transparent 42%);
 }
-:is(html[data-theme='minimal'], html[data-theme='bento']):not(.dark)[data-time-of-day='noon'] body {
+html[data-theme='bento']:not(.dark)[data-time-of-day='noon'] body {
   background-image: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.09), transparent 45%);
 }
-:is(html[data-theme='minimal'], html[data-theme='bento']):not(.dark)[data-time-of-day='evening'] body {
+html[data-theme='bento']:not(.dark)[data-time-of-day='evening'] body {
   background-image: radial-gradient(circle at 85% 0%, rgba(168, 85, 247, 0.1), transparent 44%), radial-gradient(circle at 15% 0%, rgba(251, 146, 60, 0.08), transparent 38%);
 }
-:is(html[data-theme='minimal'], html[data-theme='bento']):not(.dark)[data-time-of-day='late'] body {
+html[data-theme='bento']:not(.dark)[data-time-of-day='late'] body {
   background-image: radial-gradient(circle at 80% 0%, rgba(99, 102, 241, 0.13), transparent 48%);
 }
 
@@ -2518,7 +2475,7 @@ html[data-season]:where(.dark, [data-theme='lofi'], [data-theme='cyber']) nav.mo
   color: #c7d2fe;
 }
 
-/* Peek-and-fade mask for Study Method cards (works seamlessly on all 12 themes & Dark mode) */
+/* Peek-and-fade mask for Study Method cards (works seamlessly on all themes & Dark mode) */
 .study-method-peek {
   max-height: 2.75rem;
   overflow: hidden;
@@ -2526,7 +2483,7 @@ html[data-season]:where(.dark, [data-theme='lofi'], [data-theme='cyber']) nav.mo
   mask-image: linear-gradient(to bottom, #000 25%, transparent 100%);
 }
 
-/* Unified Kanban Column Jump Highlight (wins across ALL 12 themes, Light & Dark) */
+/* Unified Kanban Column Jump Highlight (wins across all themes, Light & Dark) */
 @keyframes kanbanBorderGlowAll {
   0% {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--kanban-glow, #2563eb) 78%, transparent), 0 0 8px color-mix(in srgb, var(--kanban-glow, #2563eb) 28%, transparent);
@@ -2550,7 +2507,7 @@ html[data-theme].dark .kanban-col.kanban-highlight-pulse {
 }
 
 /* ==========================================================================
-   UNIFIED VIEWPORT-HEIGHT LAYOUT SYSTEM (ALL 8 TABS & ALL 12 THEMES)
+   UNIFIED VIEWPORT-HEIGHT LAYOUT SYSTEM
    - Desktop (>= 1024px): Primary row ~55-60% vh, Secondary/Summary row ~35-40% vh
    - Internal lists scroll smoothly inside cards (35vh-42vh) without stretching page
    - Mobile/Small Tablet (< 768px): Natural height:auto stacking, never squished

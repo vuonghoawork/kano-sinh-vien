@@ -334,8 +334,6 @@ function renderThemeStudioModal() {
               ? '<span class="theme-studio-active-label px-2 py-0.5 rounded-full text-[10px] font-extrabold">Đang dùng</span>'
               : !unlocked
               ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-900/80 text-white flex items-center gap-1"><i data-lucide="lock" class="w-2.5 h-2.5"></i>${pack.unlockXp} điểm</span>`
-              : tid === 'default'
-              ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 text-slate-700">Mặc định</span>'
               : ''
           }
         </div>
@@ -389,12 +387,12 @@ function renderThemeStudioModal() {
     { id: 'roleplayLabels', icon: 'languages', label: 'Ngôn ngữ nhập vai', checked: themePrefs.roleplayLabels },
     { id: 'soundEnabled', icon: 'volume-2', label: 'Âm thanh hiệu ứng', checked: themePrefs.soundEnabled },
     { id: 'fxEnabled', icon: 'party-popper', label: 'Hiệu ứng ăn mừng', checked: themePrefs.fxEnabled },
-    { id: 'unlockAllFree', icon: 'lock-open', label: 'Mở khóa tự do 12 theme', checked: themePrefs.unlockAllFree },
+    { id: 'unlockAllFree', icon: 'lock-open', label: `Mở khóa tự do ${THEME_ORDER.length} theme`, checked: themePrefs.unlockAllFree },
     { id: 'themePack', icon: 'palette', label: 'Bật giao diện tùy chọn', checked: activeThemePack !== 'default', action: 'toggleThemePack()' },
     { id: 'seasonMode', icon: 'sparkles', label: 'Hiệu ứng 4 Mùa', checked: curSeasonMode !== 'off', action: 'toggleSeasonalEffects()' },
   ];
   const preferencesHtml = preferences.map(({ id, icon, label, checked, action }) => `
-    <label class="theme-studio-option theme-studio-preference flex items-center justify-between gap-2 p-2.5 rounded-xl border cursor-pointer">
+    <label data-season-surface class="theme-studio-option theme-studio-preference flex items-center justify-between gap-2 p-2.5 rounded-xl border cursor-pointer">
       <span class="flex min-w-0 items-center gap-2 font-semibold">
         <i data-lucide="${icon}" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
         ${label}

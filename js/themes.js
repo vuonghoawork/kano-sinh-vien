@@ -9,13 +9,13 @@ const THEME_PREFS_KEY = 'kano_sv_theme_prefs_v1';
 const THEME_PACKS = {
   default: {
     id: 'default',
-    name: 'Trắng đen',
-    tagline: 'Nền đơn sắc, đường viền mảnh và độ tương phản rõ',
+    name: 'Mặc định',
+    tagline: 'Trắng và xám than với đường viền mảnh',
     unlockXp: 0,
-    previewBg: 'linear-gradient(135deg, #ffffff, #e7e7e7)',
-    previewAccent: '#181818',
-    metaColor: '#fafafa',
-    darkMetaColor: '#111111',
+    previewBg: 'linear-gradient(135deg, #f4f4ef, #dfe3dd)',
+    previewAccent: '#36393d',
+    metaColor: '#f4f4ef',
+    darkMetaColor: '#303438',
     chartColors: { must: '#ea580c', perf: '#525252', attr: '#059669', indiff: '#737373', rev: '#e11d48' },
     ranks: ['Tân binh Kano', 'Người giữ nhịp', 'Tối ưu thời gian', 'Chuyên gia tập trung', 'Bậc thầy Kano'],
     lexicon: {
@@ -42,42 +42,7 @@ const THEME_PACKS = {
         guide: 'Cẩm nang Kano',
       },
     },
-    particles: ['#262626', '#737373', '#a3a3a3'],
-  },
-
-  minimal: {
-    id: 'minimal',
-    name: 'Tối giản',
-    tagline: 'Đơn sắc tinh gọn, loại bỏ mọi chi tiết gây nhiễu',
-    unlockXp: 0,
-    previewBg: 'linear-gradient(135deg, #fafafa, #e4e4e7)',
-    previewAccent: '#18181b',
-    metaColor: '#18181b',
-    chartColors: { must: '#52525b', perf: '#18181b', attr: '#059669', indiff: '#a1a1aa', rev: '#dc2626' },
-    ranks: ['Khởi điểm', 'Tập trung', 'Tinh gọn', 'Sâu sắc', 'Thuần khiết'],
-    lexicon: {
-      brandSubtitle: 'Không gian làm việc tinh gọn',
-      addTaskBtn: 'Tạo đầu việc',
-      deepWorkBtn: 'Tập trung',
-      deepWorkTitle: 'Khung tập trung',
-      doneBanner: 'Đã hoàn tất.',
-      categories: {
-        must: 'Thiết yếu',
-        perf: 'Cốt lõi',
-        attr: 'Tạo khác biệt',
-        indiff: 'Dư thừa',
-        rev: 'Gây hại',
-      },
-      tabs: {
-        dashboard: 'Thời gian 40-40-20',
-        study: 'Tự học chủ động',
-        health: 'Sức khỏe & Năng lượng',
-        finance: 'Tài chính tinh gọn',
-        mindset: 'Tư duy & Kỷ luật',
-        guide: 'Cẩm nang Kano',
-      },
-    },
-    particles: ['#18181b', '#71717a', '#d4d4d8'],
+    particles: ['#36393d', '#74797c', '#b5b9bc'],
   },
 
   glass: {
@@ -431,7 +396,7 @@ const THEME_PACKS = {
   },
 };
 
-const THEME_ORDER = ['default', 'minimal', 'bento', 'glass', 'clay', 'skeuo', 'lofi', 'brutal', 'pixel', 'cyber', 'wuxia', 'retro'];
+const THEME_ORDER = ['default', 'bento', 'glass', 'clay', 'skeuo', 'lofi', 'brutal', 'pixel', 'cyber', 'wuxia', 'retro'];
 
 // Theme User Preferences
 let activeThemePack = 'default';
@@ -530,7 +495,7 @@ function getThemeBrandIconSvg(themeId) {
       <path d="M8 11h8" />
     </svg>`;
   }
-  // Default / Minimal: Layers
+  // Default: Layers
   return `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <polygon points="12 2 2 7 12 12 22 7 12 2" />
     <polyline points="2 17 12 22 22 17" />
@@ -610,7 +575,7 @@ function playThemeSfx(kind = 'complete') {
         osc.stop(now + i * 0.075 + 0.24);
       });
     } else {
-      // Crisp gentle chime (default / minimal / retro)
+      // Crisp gentle chime (default / retro)
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -654,8 +619,7 @@ function triggerThemeCelebration(customText, xpGain = 0) {
   layer.appendChild(banner);
   setTimeout(() => banner.remove(), 1850);
 
-  // 2. Lightweight Burst Particles (Skip heavy particles in minimal mode)
-  if (activeThemePack === 'minimal') return;
+  // 2. Lightweight Burst Particles
 
   const count = window.innerWidth < 640 ? 12 : 20;
   const cx = window.innerWidth / 2;
@@ -717,23 +681,6 @@ const THEME_EXTENDED_LEXICON = {
       assessmentTitle: 'Đánh giá khung năng lực',
       overallLabel: 'Toàn diện',
       testBtn: 'Test 6 câu',
-    },
-  },
-  minimal: {
-    tabs: { timetable: 'Lịch học tuần', dailylog: 'Nhật ký 24h' },
-    axes: { time: 'Thời gian', study: 'Tự học', health: 'Thể chất', finance: 'Tài chính', discipline: 'Kỷ luật', focus: 'Tập trung' },
-    shortAxes: ['TG', 'TH', 'TC', 'TCh', 'KL', 'TT'],
-    profile: {
-      modalTitle: 'Hồ sơ & 6 Chỉ số cốt lõi',
-      modalSub: 'Tổng quan tinh gọn hiệu suất trong ngày',
-      hexShortName: 'Lục giác 6 trục',
-      sidebarLink: 'Hồ sơ & 6 trục →',
-      dailyMetricsTitle: 'Dữ liệu thực tế hôm nay',
-      radarTitle: 'Biểu đồ 6 trục năng lực',
-      radarName: 'Biểu đồ năng lực',
-      assessmentTitle: 'Tự đánh giá chỉ số cốt lõi',
-      overallLabel: 'Tổng điểm',
-      testBtn: 'Tự đánh giá',
     },
   },
   glass: {
@@ -927,15 +874,6 @@ function getThemeAxisShortLabels() {
 }
 
 const THEME_ASSESSMENT_COPY = {
-  minimal: {
-    maxLabel: 'Đạt chuẩn',
-    time: 'Bạn có chia thời gian theo tỷ lệ 40–40–20 và hoàn thành việc đúng hạn không?',
-    study: 'Bạn có tự nhớ lại hoặc giải thích kiến thức sau khi học không?',
-    health: 'Bạn có ngủ 7–8 giờ, uống đủ nước và vận động mỗi ngày không?',
-    finance: 'Bạn có giữ chi tiêu trong hạn mức và dành tiền cho học tập, dự phòng không?',
-    discipline: 'Bạn có duy trì những thói quen đã chọn cả vào ngày mệt không?',
-    focus: 'Bạn có tập trung 25–50 phút mà không xem điện thoại hay mạng xã hội không?',
-  },
   glass: {
     maxLabel: 'Cân bằng tốt',
     time: 'Bạn có giữ nhịp Flow bằng kế hoạch 40–40–20 và hoàn thành việc đúng hạn không?',
@@ -1044,17 +982,6 @@ const THEME_MODULE_TEXTS = {
     mindsetBadge: 'Phân hệ 5 · Phẩm chất & Kỷ luật',
     mindsetTitle: 'Thói quen thành công hàng ngày',
     dailyLogBadge: 'Theo dõi 24 giờ thực tế',
-  },
-  minimal: {
-    timeBadge: 'Mục 01 · Thời gian 40-40-20',
-    studyBadge: 'Mục 02 · Tự học chủ động',
-    healthBadge: 'Mục 03 · Thể chất & Năng lượng',
-    healthTitle: 'Sức khỏe & Phục hồi',
-    financeBadge: 'Mục 04 · Ngân sách cá nhân',
-    financeTitle: 'Tài chính Tinh gọn',
-    mindsetBadge: 'Mục 05 · Kỷ luật hàng ngày',
-    mindsetTitle: 'Thói quen cốt lõi',
-    dailyLogBadge: 'Nhật ký 24 giờ thực tế',
   },
   glass: {
     timeBadge: 'Lớp 1 · Flow Thời gian',
@@ -1170,7 +1097,6 @@ const THEME_MODULE_TEXTS = {
 
 const THEME_DAILY_METRICS_LABELS = {
   default: { study: 'Học tập', focus: 'Mức tập trung', water: 'Uống nước', sleep: 'Giấc ngủ', exercise: 'Vận động', app: 'Dùng app' },
-  minimal: { study: 'Tự học', focus: 'Tập trung', water: 'Nước uống', sleep: 'Giấc ngủ', exercise: 'Vận động', app: 'Thời gian dùng' },
   glass: { study: 'Giờ học Flow', focus: 'Độ tập trung', water: 'Cấp nước', sleep: 'Phục hồi ngủ', exercise: 'Vận động', app: 'Phiên dùng app' },
   clay: { study: 'Học tập', focus: 'Tập trung', water: 'Uống nước', sleep: 'Giấc ngủ', exercise: 'Thể dục', app: 'Dùng app' },
   pixel: { study: 'STUDY EXP', focus: 'FOCUS %', water: 'H2O MANA', sleep: 'REST HP', exercise: 'STAMINA', app: 'PLAYTIME' },
@@ -1232,9 +1158,7 @@ function isThemeUnlocked(themeId) {
 function loadThemePackSettings() {
   try {
     const savedTheme = localStorage.getItem(THEME_PACK_KEY);
-    if (Object.hasOwn(THEME_PACKS, savedTheme)) {
-      activeThemePack = savedTheme;
-    }
+    activeThemePack = Object.hasOwn(THEME_PACKS, savedTheme) ? savedTheme : 'default';
     const rawPrefs = localStorage.getItem(THEME_PREFS_KEY);
     if (rawPrefs) {
       themePrefs = { ...themePrefs, ...JSON.parse(rawPrefs) };
@@ -1279,6 +1203,7 @@ function applyThemePack(themeId, silent = false) {
 
   activeThemePack = themeId;
   if (themeId !== 'default') themePrefs.lastThemePack = themeId;
+  else if (!Object.hasOwn(THEME_PACKS, themePrefs.lastThemePack)) themePrefs.lastThemePack = null;
   saveThemePackSettings();
 
   const pack = getCurrentThemePack();
@@ -1471,7 +1396,7 @@ function toggleThemePref(key) {
     } else if (key === 'fxEnabled') {
       showToast(themePrefs.fxEnabled ? 'Đã bật hiệu ứng ăn mừng' : 'Đã tắt hiệu ứng ăn mừng');
     } else if (key === 'unlockAllFree') {
-      showToast(themePrefs.unlockAllFree ? 'Đã mở khóa tự do toàn bộ 12 giao diện!' : 'Đã bật lại chế độ mở khóa theo điểm');
+      showToast(themePrefs.unlockAllFree ? `Đã mở khóa tự do toàn bộ ${THEME_ORDER.length} giao diện!` : 'Đã bật lại chế độ mở khóa theo điểm');
     }
   }
 }

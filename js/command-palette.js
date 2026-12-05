@@ -116,7 +116,7 @@ function buildCommandPaletteCatalog() {
     { group: 'Thao tác nhanh', icon: '💸', title: 'Ghi Thu / Chi nhanh', sub: 'Thêm giao dịch tài chính mới', run: () => { switchTab('finance'); if (typeof openFinanceAddModal === 'function') openFinanceAddModal(); } },
     { group: 'Thao tác nhanh', icon: '🎯', title: 'Mở Bộ mô phỏng GPA', sub: 'Tính điểm cần đạt để lên Khá / Giỏi / Xuất sắc', run: () => { switchTab('grades'); if (typeof toggleGpaSimulator === 'function' && !gpaSimOpen) toggleGpaSimulator(); } },
     { group: 'Thao tác nhanh', icon: '🔔', title: 'Cài đặt Nhắc việc thông minh', sub: 'Ca học 15p · Lịch thi · Uống nước · Ngủ sớm', run: () => { if (typeof openSmartReminderModal === 'function') openSmartReminderModal(); } },
-    { group: 'Thao tác nhanh', icon: '🎨', title: 'Mở Studio 12 Giao diện (Theme)', sub: 'Đổi phong cách & hiệu ứng 4 mùa', run: () => { if (typeof openThemeStudioModal === 'function') openThemeStudioModal(); } },
+    { group: 'Thao tác nhanh', icon: '🎨', title: 'Mở Studio giao diện', sub: 'Đổi phong cách & hiệu ứng 4 mùa', run: () => { if (typeof openThemeStudioModal === 'function') openThemeStudioModal(); } },
     { group: 'Thao tác nhanh', icon: '🌗', title: 'Chuyển chế độ Sáng / Tối', sub: 'Bật hoặc tắt Dark Mode ngay lập tức', run: () => { if (typeof toggleTheme === 'function') toggleTheme(); } },
     { group: 'Thao tác nhanh', icon: '🎓', title: 'Mở Hồ sơ cá nhân & Sơ đồ Lục giác', sub: 'Xem 6 chỉ số năng lực hôm nay', run: () => { if (typeof openProfileModal === 'function') openProfileModal('view', 'profileRadarSection'); } },
   ];
