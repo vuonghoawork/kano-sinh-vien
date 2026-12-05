@@ -732,7 +732,7 @@ function renderTimetableSemesterCardHtml() {
       </div>
 
       <!-- 12-Column Responsive Semester Table -->
-      <div class="overflow-x-auto study-scroll vp-scroll-main">
+      <div data-smart-scroll class="overflow-x-auto study-scroll vp-scroll-main">
         <table class="w-full border-collapse text-left">
           <thead class="sticky top-0 z-10">
             <tr class="bg-blue-600 text-white text-[11px] font-extrabold uppercase tracking-wide">
@@ -1266,7 +1266,7 @@ function renderTimetableView() {
               </button>
             </div>
           </div>
-          <div class="study-scroll vp-scroll-main space-y-2">${cards}</div>
+          <div data-smart-scroll class="study-scroll vp-scroll-main space-y-2">${cards}</div>
         </div>
       `;
     })
@@ -3252,7 +3252,7 @@ function renderFinanceTab() {
             <span>Ghi Thu / Chi</span>
           </button>
         </div>
-        <div class="study-scroll space-y-2.5 max-h-[324px] overflow-y-auto pr-1">${txRows}</div>
+        <div data-smart-scroll class="study-scroll space-y-2.5 max-h-[324px] overflow-y-auto pr-1">${txRows}</div>
       </div>
     </div>
   `;
@@ -3515,7 +3515,7 @@ function renderMindsetModule() {
           </div>
         </div>
 
-        <div class="study-scroll vp-scroll-fill vp-scroll-main space-y-2">${habitsHtml}</div>
+        <div data-smart-scroll class="study-scroll vp-scroll-fill vp-scroll-main space-y-2">${habitsHtml}</div>
       </div>
 
       <div class="vp-card-primary lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
@@ -3539,7 +3539,7 @@ function renderMindsetModule() {
             </button>
           </div>
         </form>
-        <div class="study-scroll vp-scroll-fill space-y-2 pt-1">${reflHtml}</div>
+        <div data-smart-scroll class="study-scroll vp-scroll-fill space-y-2 pt-1">${reflHtml}</div>
       </div>
     </div>
   `;

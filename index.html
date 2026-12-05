@@ -326,25 +326,6 @@
       cursor: text;
     }
 
-    /* Mobile: nested group lists don't hijack fast page scrolling; long-press to scroll inside */
-    @media (max-width: 1023.98px) {
-      html.touch-scroll-guard #kanbanBoard .kanban-list-scroll {
-        overflow-y: hidden !important;
-        -webkit-touch-callout: none;
-        overscroll-behavior: contain;
-      }
-      html.touch-scroll-guard #kanbanBoard .kanban-list-scroll.scroll-armed {
-        box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--theme-accent, #2563eb) 60%, transparent);
-        border-radius: 0.75rem;
-        -webkit-user-select: none;
-        user-select: none;
-      }
-      html.touch-scroll-guard #kanbanBoard .kanban-list-scroll.scroll-armed * {
-        -webkit-user-select: none;
-        user-select: none;
-      }
-    }
-
     /* Drag & drop visual states */
     .kanban-col.drag-over {
       box-shadow: inset 0 0 0 2px #2563eb;
@@ -1333,7 +1314,7 @@
               <!-- Filter buttons injected by JS -->
             </div>
           </div>
-          <div id="studyMethodsGrid" class="study-scroll study-group-scroll grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 overflow-y-auto pr-1.5">
+          <div id="studyMethodsGrid" data-smart-scroll class="study-scroll study-group-scroll grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 overflow-y-auto pr-1.5">
             <!-- Method cards injected by JS -->
           </div>
         </div>
@@ -1365,7 +1346,7 @@
             </div>
           </div>
 
-          <div id="studyLogsList" class="study-scroll study-group-scroll grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 overflow-y-auto pr-1.5">
+          <div id="studyLogsList" data-smart-scroll class="study-scroll study-group-scroll grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 overflow-y-auto pr-1.5">
             <!-- Study logs injected by JS -->
           </div>
           <div id="studyScrollHint" class="hidden mt-2.5 text-center text-[11px] font-medium text-slate-400">
@@ -1418,7 +1399,7 @@
                 <span>Chốt tuần ngay</span>
               </button>
             </div>
-            <div id="reviewWeeklyHistoryList" class="study-scroll vp-scroll-fill space-y-3">
+            <div id="reviewWeeklyHistoryList" data-smart-scroll class="study-scroll vp-scroll-fill space-y-3">
               <!-- Archived weeks injected by JS -->
             </div>
           </div>
@@ -1435,7 +1416,7 @@
                 <span>Đổi theme</span>
               </button>
             </div>
-            <div id="reviewAchievementsPanel" class="study-scroll vp-scroll-fill">
+            <div id="reviewAchievementsPanel" data-smart-scroll class="study-scroll vp-scroll-fill">
               <!-- Rank + achievements rendered by JS -->
             </div>
           </div>
@@ -2417,7 +2398,7 @@
           class="flex-1 bg-transparent text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none" />
         <kbd class="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-500">ESC</kbd>
       </div>
-      <div id="cmdPaletteResults" class="study-scroll max-h-[60vh] overflow-y-auto p-2 space-y-0.5"></div>
+      <div id="cmdPaletteResults" data-smart-scroll class="study-scroll max-h-[60vh] overflow-y-auto p-2 space-y-0.5"></div>
       <div class="px-4 py-2 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-[10px] font-semibold text-slate-400">
         <span>↑↓ Di chuyển · ↵ Chọn · Esc Đóng</span>
         <span>Kano Command Palette</span>
@@ -2754,7 +2735,7 @@
           </span>
           <span class="text-[10px] font-semibold text-indigo-600/80">1 chạm để bắt đầu ngay</span>
         </div>
-        <div id="dailyLogPlanPickList" class="study-scroll max-h-[176px] overflow-y-auto pr-1 space-y-1.5"></div>
+        <div id="dailyLogPlanPickList" data-smart-scroll class="study-scroll max-h-[176px] overflow-y-auto pr-1 space-y-1.5"></div>
       </div>
 
       <section id="dailyLogPresetsWrap" class="daily-log-suggestions mb-3">
@@ -4563,6 +4544,7 @@
 
     function applyTheme(dark) {
       document.documentElement.classList.toggle('dark', dark);
+      if (typeof syncSeasonalPalette === 'function') syncSeasonalPalette();
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) {
         const pack = typeof getCurrentThemePack === 'function' ? getCurrentThemePack() : { metaColor: '#2563eb' };

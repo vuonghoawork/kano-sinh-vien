@@ -28,7 +28,10 @@
   document.addEventListener(
     'touchstart',
     (e) => {
-      if (!e.touches || e.touches.length !== 1) return;
+      if (e.touches.length !== 1) {
+        finishSwipe(false);
+        return;
+      }
       if (e.target.closest('input, textarea, select, button, a, .kanban-drag-handle')) return;
       const card = e.target.closest('.task-card');
       if (!card) return;
@@ -51,6 +54,11 @@
       if (!activeCard || !e.touches || e.touches.length !== 1) return;
       const dx = e.touches[0].clientX - startX;
       const dy = e.touches[0].clientY - startY;
+
+      if (e.defaultPrevented && Math.abs(dy) >= 8) {
+        finishSwipe(false);
+        return;
+      }
 
       if (!swiping) {
         if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx)) {
@@ -78,7 +86,7 @@
     { passive: true }
   );
 
-  function finishSwipe() {
+  function finishSwipe(commit) {
     if (!activeCard) return;
     const card = activeCard;
     const taskId = activeTaskId;
@@ -98,6 +106,8 @@
       if (card) card.style.transition = '';
     }, 220);
 
+    if (!commit) return;
+
     if (dx >= 70 && typeof toggleTaskComplete === 'function') {
       if (typeof triggerHaptic === 'function') triggerHaptic(14);
       toggleTaskComplete(taskId);
@@ -107,161 +117,160 @@
     }
   }
 
-  document.addEventListener('touchend', finishSwipe, { passive: true });
-  document.addEventListener('touchcancel', finishSwipe, { passive: true });
+  document.addEventListener('touchend', () => finishSwipe(true), { passive: true });
+  document.addEventListener('touchcancel', () => finishSwipe(false), { passive: true });
 })();
 
-// ============================================================================
-// MOBILE NESTED-SCROLL GUARD FOR KANBAN GROUPS
-// - Normal swipe over a long group list => the PAGE keeps scrolling smoothly
-// - Touch & hold (~280ms) inside the list => "arms" the list, then dragging
-//   scrolls the group itself (with momentum) until the finger is lifted
-// ============================================================================
-(function initKanbanNestedScrollGuard() {
-  if (typeof window === 'undefined' || window.__KANO_NESTED_SCROLL_GUARD__) return;
-  window.__KANO_NESTED_SCROLL_GUARD__ = true;
+(function initSmartScroll() {
+  const GROUP_SELECTOR = '[data-smart-scroll]';
+  const INTENT_DISTANCE = 8;
+  const FAST_SWIPE_SPEED = 0.5; // CSS pixels per millisecond
+  const SAMPLE_TIME = 80;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let gesture = null;
+  let momentumFrame = 0;
 
-  const LIST_SELECTOR = '#kanbanBoard .kanban-list-scroll';
-  const HOLD_MS = 280;
-  const MOVE_TOLERANCE = 8;
-  const mq = window.matchMedia ? window.matchMedia('(max-width: 1023.98px)') : null;
-  const isTouchCapable = 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
-
-  function syncGuardClass() {
-    const enable = isTouchCapable && (mq ? mq.matches : window.innerWidth < 1024);
-    document.documentElement.classList.toggle('touch-scroll-guard', enable);
+  function canScroll(element) {
+    return element.scrollHeight > element.clientHeight + 1;
   }
-  syncGuardClass();
-  if (mq && typeof mq.addEventListener === 'function') mq.addEventListener('change', syncGuardClass);
-  else window.addEventListener('resize', syncGuardClass);
 
-  let list = null;
-  let holdTimer = null;
-  let armed = false;
-  let startX = 0;
-  let startY = 0;
-  let armY = 0;
-  let armScrollTop = 0;
-  let lastY = 0;
-  let lastT = 0;
-  let velocity = 0; // px per ms
-  let momentumRaf = null;
+  function scrollChain(group) {
+    const chain = [group];
+    const page = document.scrollingElement;
+    for (let parent = group.parentElement; parent; parent = parent.parentElement) {
+      if (parent === page) {
+        if (canScroll(page)) chain.push(page);
+        break;
+      }
+      const style = getComputedStyle(parent);
+      if ((style.overflowY === 'auto' || style.overflowY === 'scroll') && canScroll(parent)) {
+        chain.push(parent);
+      }
+      // A fixed overlay scrolls independently from the document behind it.
+      if (style.position === 'fixed') break;
+    }
+    return chain;
+  }
 
-  function isGuardActive() {
-    return document.documentElement.classList.contains('touch-scroll-guard');
+  function scrollByDistance(chain, distance) {
+    const initialDistance = distance;
+    for (const element of chain) {
+      const before = element.scrollTop;
+      element.scrollBy({ top: distance, behavior: 'instant' });
+      distance -= element.scrollTop - before;
+      if (Math.abs(distance) < 1) break;
+    }
+    return Math.abs(initialDistance - distance) >= 1;
   }
 
   function stopMomentum() {
-    if (momentumRaf) cancelAnimationFrame(momentumRaf);
-    momentumRaf = null;
+    if (momentumFrame) cancelAnimationFrame(momentumFrame);
+    momentumFrame = 0;
   }
 
-  function disarm() {
-    if (holdTimer) clearTimeout(holdTimer);
-    holdTimer = null;
-    if (list) list.classList.remove('scroll-armed');
-    armed = false;
+  function startMomentum({ group, chain, velocity }) {
+    if (reducedMotion.matches || Math.abs(velocity) < 0.12) return;
+    let speed = Math.max(-3, Math.min(3, velocity));
+    let lastTime = performance.now();
+    let remainder = 0;
+
+    function step(time) {
+      momentumFrame = 0;
+      if (!group.isConnected || !group.clientHeight) return;
+      const elapsed = Math.max(0, Math.min(32, time - lastTime));
+      lastTime = time;
+      const decay = Math.exp(-elapsed / 170);
+      const distance = remainder + speed * 170 * (1 - decay);
+      const pixels = Math.trunc(distance);
+      remainder = distance - pixels;
+      if (pixels && !scrollByDistance(chain, pixels)) return;
+      speed *= decay;
+      if (Math.abs(speed) >= 0.04) momentumFrame = requestAnimationFrame(step);
+    }
+
+    momentumFrame = requestAnimationFrame(step);
   }
 
-  function startMomentum(el, v) {
+  document.addEventListener('touchstart', (event) => {
+    const stoppedMomentum = momentumFrame !== 0;
     stopMomentum();
-    let vel = v * 16; // px per frame
-    const step = () => {
-      if (Math.abs(vel) < 0.4) {
-        momentumRaf = null;
-        return;
-      }
-      const before = el.scrollTop;
-      el.scrollTop -= vel;
-      if (el.scrollTop === before) {
-        momentumRaf = null;
-        return;
-      }
-      vel *= 0.93;
-      momentumRaf = requestAnimationFrame(step);
+    gesture = null;
+    if (event.touches.length !== 1) return;
+    const target = event.target;
+    const group = target.closest?.(GROUP_SELECTOR);
+    if (!group || target.closest('textarea, select, input[type="range"], [contenteditable]:not([contenteditable="false"]), .kanban-drag-handle')) return;
+    if (!canScroll(group)) return;
+    const chain = scrollChain(group);
+    if (chain.length === 1) return;
+
+    const touch = event.touches[0];
+    gesture = {
+      group,
+      chain,
+      id: touch.identifier,
+      x: touch.clientX,
+      y: touch.clientY,
+      time: event.timeStamp,
+      lastY: touch.clientY,
+      lastTime: event.timeStamp,
+      velocity: 0,
+      scrolling: false,
+      stoppedMomentum,
     };
-    momentumRaf = requestAnimationFrame(step);
-  }
+  }, { capture: true, passive: true });
 
-  document.addEventListener(
-    'touchstart',
-    (e) => {
-      if (!isGuardActive() || !e.touches || e.touches.length !== 1) return;
-      const target = e.target.closest ? e.target.closest(LIST_SELECTOR) : null;
-      stopMomentum();
-      disarm();
-      list = target;
-      if (!list || list.scrollHeight <= list.clientHeight + 2) {
-        list = null;
-        return;
-      }
-      if (e.target.closest('input, textarea, select, .kanban-drag-handle')) {
-        list = null;
-        return;
-      }
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-      holdTimer = setTimeout(() => {
-        if (!list) return;
-        armed = true;
-        armY = lastY || startY;
-        armScrollTop = list.scrollTop;
-        lastT = performance.now();
-        velocity = 0;
-        list.classList.add('scroll-armed');
-        if (typeof triggerHaptic === 'function') triggerHaptic(8);
-      }, HOLD_MS);
-      lastY = startY;
-    },
-    { passive: true }
-  );
-
-  document.addEventListener(
-    'touchmove',
-    (e) => {
-      if (!list || !e.touches || e.touches.length !== 1) return;
-      const x = e.touches[0].clientX;
-      const y = e.touches[0].clientY;
-
-      if (!armed) {
-        // Finger moved before the hold completed => regular page scroll, give up on the list
-        if (Math.abs(y - startY) > MOVE_TOLERANCE || Math.abs(x - startX) > MOVE_TOLERANCE) {
-          disarm();
-          list = null;
-        } else {
-          lastY = y;
-        }
-        return;
-      }
-
-      // Armed: scroll the inner group list manually and block page scroll
-      if (e.cancelable) e.preventDefault();
-      const now = performance.now();
-      const dt = Math.max(1, now - lastT);
-      velocity = (y - lastY) / dt;
-      lastY = y;
-      lastT = now;
-      list.scrollTop = armScrollTop - (y - armY);
-    },
-    { passive: false }
-  );
-
-  function finish() {
-    if (list && armed && Math.abs(velocity) > 0.05) {
-      startMomentum(list, velocity);
+  document.addEventListener('touchmove', (event) => {
+    if (!gesture) return;
+    if (event.touches.length !== 1 || !event.cancelable) {
+      gesture = null;
+      return;
     }
-    disarm();
-    list = null;
-  }
+    const touch = event.touches[0];
+    if (touch.identifier !== gesture.id) return;
+    const y = touch.clientY;
+    const dx = Math.abs(touch.clientX - gesture.x);
+    const dy = Math.abs(y - gesture.y);
+    const now = event.timeStamp;
 
-  document.addEventListener('touchend', finish, { passive: true });
-  document.addEventListener('touchcancel', finish, { passive: true });
-
-  // Prevent the long-press context menu / text callout while arming a list
-  document.addEventListener('contextmenu', (e) => {
-    if (isGuardActive() && e.target.closest && e.target.closest(`${LIST_SELECTOR}.scroll-armed`)) {
-      e.preventDefault();
+    if (!gesture.scrolling) {
+      if (dx > dy && dx >= INTENT_DISTANCE) {
+        gesture = null;
+        return;
+      }
+      if (dx > dy || !dy) return;
+      // Claim vertical movement early, before the browser latches onto the child.
+      event.preventDefault();
+      if (dy < INTENT_DISTANCE) return;
+      const speed = dy / Math.max(8, now - gesture.time);
+      if (speed >= FAST_SWIPE_SPEED) gesture.chain.shift();
+      gesture.scrolling = true;
+    } else {
+      event.preventDefault();
     }
+
+    const distance = gesture.lastY - y;
+    const elapsed = now - gesture.lastTime;
+    if (elapsed > 0) {
+      const speed = distance / Math.max(8, elapsed);
+      gesture.velocity = elapsed >= SAMPLE_TIME ? speed : gesture.velocity * 0.25 + speed * 0.75;
+    }
+    scrollByDistance(gesture.chain, distance);
+    gesture.lastY = y;
+    gesture.lastTime = now;
+  }, { capture: true, passive: false });
+
+  document.addEventListener('touchend', (event) => {
+    if (!gesture) return;
+    const ended = gesture;
+    gesture = null;
+    if (ended.scrolling || ended.stoppedMomentum) event.preventDefault();
+    if (ended.scrolling && event.timeStamp - ended.lastTime < SAMPLE_TIME) startMomentum(ended);
+  }, { capture: true, passive: false });
+
+  document.addEventListener('touchcancel', () => { gesture = null; }, { passive: true });
+  window.addEventListener('blur', () => {
+    gesture = null;
+    stopMomentum();
   });
 })();
 

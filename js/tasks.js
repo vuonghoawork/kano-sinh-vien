@@ -1374,11 +1374,7 @@ function renderKanbanBoard() {
     }
 
     const listWrapClass = 'kanban-list-scroll study-scroll space-y-2.5 overflow-y-auto pr-1 shrink-0';
-    const scrollHintHtml = colTasks.length > 2
-      ? `<div class="lg:hidden text-center text-[11px] font-medium text-slate-400 -mt-1">Chạm giữ trong ô để cuộn khi danh sách còn việc bên dưới</div>`
-      : '';
-
-    colEl.innerHTML = `${headerHtml}<div class="${listWrapClass}">${cardsHtml}</div>${scrollHintHtml}${footerHtml}`;
+    colEl.innerHTML = `${headerHtml}<div class="${listWrapClass}" data-smart-scroll>${cardsHtml}</div>${footerHtml}`;
     board.appendChild(colEl);
   });
 

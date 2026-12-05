@@ -927,7 +927,7 @@
 
       listEl.innerHTML = `
         <div class="text-[11px] font-bold text-slate-500 mb-2">Tổng cộng: ${entries.length} tài khoản đã tham gia (dữ liệu cá nhân của mỗi người được khóa riêng)</div>
-        <div class="space-y-2 max-h-56 overflow-y-auto study-scroll pr-1">
+        <div data-smart-scroll class="space-y-2 max-h-56 overflow-y-auto study-scroll pr-1">
           ${entries
             .map(([uid, info]) => {
               const isAdm = adminsMap[uid] === true;

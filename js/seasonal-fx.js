@@ -222,29 +222,29 @@
     if (!glowEl || !headerEl) return;
     if (season === 'off') {
       glowEl.style.opacity = '0';
-      glowEl.style.background = 'none';
+      glowEl.style.backgroundImage = 'none';
       glowEl.style.boxShadow = 'none';
       return;
     }
 
     const dark = isDarkThemeActive();
     if (season === 'spring') {
-      glowEl.style.background = dark
+      glowEl.style.backgroundImage = dark
         ? 'linear-gradient(90deg, rgba(74,222,128,0.10) 0%, rgba(244,114,182,0.12) 50%, rgba(253,224,71,0.09) 100%)'
         : 'linear-gradient(90deg, rgba(134,239,172,0.15) 0%, rgba(251,207,232,0.18) 50%, rgba(254,240,138,0.16) 100%)';
       glowEl.style.boxShadow = 'inset 0 -1px 0 rgba(74,222,128,0.22)';
     } else if (season === 'summer') {
-      glowEl.style.background = dark
+      glowEl.style.backgroundImage = dark
         ? 'linear-gradient(100deg, rgba(14,165,233,0.16) 0%, rgba(56,189,248,0.10) 50%, rgba(251,146,60,0.12) 82%, rgba(250,204,21,0.18) 100%)'
         : 'linear-gradient(100deg, rgba(56,189,248,0.13) 0%, rgba(186,230,253,0.16) 50%, rgba(253,186,116,0.15) 82%, rgba(254,240,138,0.24) 100%)';
       glowEl.style.boxShadow = 'inset 0 -1px 0 rgba(251,191,36,0.30)';
     } else if (season === 'autumn') {
-      glowEl.style.background = dark
+      glowEl.style.backgroundImage = dark
         ? 'linear-gradient(95deg, rgba(180,83,9,0.14) 0%, rgba(194,65,12,0.11) 52%, rgba(127,29,29,0.11) 100%)'
         : 'linear-gradient(95deg, rgba(254,243,199,0.26) 0%, rgba(254,215,170,0.20) 52%, rgba(254,202,202,0.14) 100%)';
       glowEl.style.boxShadow = 'inset 0 -1px 0 rgba(180,83,9,0.20)';
     } else if (season === 'winter') {
-      glowEl.style.background = dark
+      glowEl.style.backgroundImage = dark
         ? 'linear-gradient(90deg, rgba(148,163,184,0.10) 0%, rgba(56,189,248,0.08) 50%, rgba(224,242,254,0.08) 100%)'
         : 'linear-gradient(90deg, rgba(226,232,240,0.32) 0%, rgba(224,242,254,0.38) 50%, rgba(241,245,249,0.40) 100%)';
       glowEl.style.boxShadow = dark
@@ -947,23 +947,22 @@
     }
   }
 
+  function syncSeasonalPalette() {
+    if (!glowEl) return;
+    applyHeaderAtmosphere(activeSeason);
+    if (sidebarGlow) {
+      sidebarGlow.style.backgroundImage = glowEl.style.backgroundImage;
+      sidebarGlow.style.boxShadow = glowEl.style.boxShadow;
+      sidebarGlow.style.opacity = glowEl.style.opacity;
+    }
+  }
+
   function refreshSeasonalEffects() {
     if (!ensureHeaderLayers()) return;
     resizeCanvas();
-    const mode = getConfiguredMode();
-    const intensity = getConfiguredIntensity();
-    const nextSeason = resolveEffectiveSeason(mode);
-
-    activeSeason = nextSeason;
-    activeIntensity = intensity;
-    applyHeaderAtmosphere(activeSeason);
-    glowSlices.delete(glowEl);
-    if (sidebarGlow) {
-      sidebarGlow.style.background = glowEl.style.background;
-      sidebarGlow.style.boxShadow = glowEl.style.boxShadow;
-      sidebarGlow.style.opacity = glowEl.style.opacity;
-      glowSlices.delete(sidebarGlow);
-    }
+    activeSeason = resolveEffectiveSeason(getConfiguredMode());
+    activeIntensity = getConfiguredIntensity();
+    syncSeasonalPalette();
     syncSidebarSeasonBadge();
 
     if (activeSeason === 'off') {
@@ -1016,6 +1015,7 @@
 
   window.KANO_SEASON_META = SEASON_META;
   window.refreshSeasonalEffects = refreshSeasonalEffects;
+  window.syncSeasonalPalette = syncSeasonalPalette;
   window.setSeasonalMode = setSeasonalMode;
   window.setSeasonalIntensity = setSeasonalIntensity;
   window.cycleSeasonalMode = cycleSeasonalMode;

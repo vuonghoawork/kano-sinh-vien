@@ -1897,7 +1897,7 @@ function renderDailyLogView(opts = {}) {
           }
         </div>
 
-        <div id="dailyLogItemsList" class="relative study-scroll space-y-2 max-h-[320px] overflow-y-auto pr-1">
+        <div id="dailyLogItemsList" data-smart-scroll class="relative study-scroll space-y-2 max-h-[320px] overflow-y-auto pr-1">
           ${dailyLogListTab === 'plan' ? planListHtml : actualListHtml}
         </div>
       </div>
