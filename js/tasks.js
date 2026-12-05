@@ -901,6 +901,7 @@ function renderCompactTaskRow(t) {
           <p class="text-sm font-semibold text-slate-800 leading-snug break-words ${t.completed ? 'line-through text-slate-400' : ''}">
             ${escapeHtml(t.title)}
           </p>
+          ${t.content ? `<p class="task-content-text mt-0.5 text-xs text-slate-500 leading-snug whitespace-pre-line break-words">${escapeHtml(t.content)}</p>` : ''}
           <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
             ${renderInProgressBadge(t)}
             <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${cat.badgeBg}">${cat.name}</span>
@@ -1152,6 +1153,8 @@ function jumpToKanbanCategory(catId) {
 }
 
 function renderKanbanBoard() {
+  // Never rebuild the board mid-drag (would destroy the live drop preview)
+  if (kanbanDragState) return;
   renderMobileKanbanFilterBar();
 
   const board = document.getElementById('kanbanBoard');
@@ -1174,7 +1177,7 @@ function renderKanbanBoard() {
           (!hideCompleted || !t.completed) &&
           (!searchQuery || t.title.toLowerCase().includes(searchQuery))
       )
-      .sort((a, b) => compareTasksSmart(a, b, true));
+      .sort(compareKanbanOrder);
     const allCatTasks = tasks.filter((t) => t.category === catId);
     const colHours = Math.round(allCatTasks.reduce((acc, t) => acc + (Number(t.hours) || 0), 0) * 10) / 10;
 
@@ -1182,21 +1185,11 @@ function renderKanbanBoard() {
     colEl.className = `kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 transition-colors`;
     colEl.dataset.category = catId;
 
-    colEl.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      colEl.classList.add('drag-over');
+    colEl.addEventListener('dragover', (e) => handleKanbanColDragOver(e, colEl));
+    colEl.addEventListener('dragleave', (e) => {
+      if (!colEl.contains(e.relatedTarget)) colEl.classList.remove('drag-over');
     });
-    colEl.addEventListener('dragleave', () => {
-      colEl.classList.remove('drag-over');
-    });
-    colEl.addEventListener('drop', (e) => {
-      e.preventDefault();
-      colEl.classList.remove('drag-over');
-      if (draggedTaskId) {
-        moveTaskToCategory(draggedTaskId, catId);
-        draggedTaskId = null;
-      }
-    });
+    colEl.addEventListener('drop', (e) => handleKanbanColDrop(e, colEl, catId));
 
     const headerHtml = `
       <div class="flex items-center justify-between gap-2 px-1">
@@ -1212,7 +1205,7 @@ function renderKanbanBoard() {
     let cardsHtml = '';
     if (colTasks.length === 0) {
       cardsHtml = `
-        <div class="py-6 px-3 text-center rounded-xl border border-dashed border-slate-300/80 text-xs text-slate-400">
+        <div class="kanban-empty-state py-6 px-3 text-center rounded-xl border border-dashed border-slate-300/80 text-xs text-slate-400">
           Chưa có công việc nào
         </div>
       `;
@@ -1227,11 +1220,16 @@ function renderKanbanBoard() {
 
           const isActive = Boolean(t.inProgress && !t.completed);
           return `
-            <div draggable="true" data-task-id="${t.id}"
-              ondragstart="handleDragStart(event, '${t.id}')"
-              ondragend="handleDragEnd(event)"
-              class="task-card hover-card group bg-white rounded-xl border ${isActive ? 'task-card-active' : 'border-slate-200/80 hover:border-blue-300'} p-3 shadow-xs hover:shadow transition lg:cursor-grab lg:active:cursor-grabbing ${t.completed ? 'opacity-65' : ''}">
+            <div data-task-id="${t.id}"
+              class="task-card hover-card group bg-white rounded-xl border ${isActive ? 'task-card-active' : 'border-slate-200/80 hover:border-blue-300'} p-3 shadow-xs hover:shadow transition ${t.completed ? 'opacity-65' : ''}">
               <div class="flex items-start gap-2.5">
+                <span role="button" tabindex="-1" draggable="true"
+                  ondragstart="handleDragStart(event, '${t.id}')"
+                  ondragend="handleDragEnd(event)"
+                  title="Kéo để di chuyển / sắp xếp nhiệm vụ" aria-label="Kéo để di chuyển nhiệm vụ"
+                  class="kanban-drag-handle hidden lg:inline-flex items-center justify-center w-5 h-6 -ml-1 rounded-md text-slate-300 hover:text-slate-600 hover:bg-slate-100 cursor-grab active:cursor-grabbing shrink-0 select-none">
+                  <i data-lucide="grip-vertical" class="w-4 h-4 pointer-events-none"></i>
+                </span>
                 <label class="task-check-wrap shrink-0" title="Đánh dấu hoàn thành" onmousedown="event.stopPropagation()">
                   <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTaskComplete('${t.id}')"
                     class="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
@@ -1240,6 +1238,7 @@ function renderKanbanBoard() {
                   <p class="text-sm font-semibold text-slate-800 leading-snug break-words ${t.completed ? 'line-through text-slate-400' : ''}">
                     ${escapeHtml(t.title)}
                   </p>
+                  ${t.content ? `<p class="task-content-text mt-1 text-xs text-slate-500 leading-snug whitespace-pre-line break-words ${t.completed ? 'line-through opacity-70' : ''}">${escapeHtml(t.content)}</p>` : ''}
                   <div class="flex flex-wrap items-center gap-1.5 mt-2">
                     ${renderInProgressBadge(t)}
                     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
@@ -1310,6 +1309,9 @@ function renderKanbanBoard() {
           <input type="text" id="inline-title-${catId}" required placeholder="Nhập tên công việc..."
             onkeydown="if(event.key==='Escape'){closeInlineForm();}"
             class="w-full min-h-[40px] px-2.5 py-2 rounded-lg border border-slate-200 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+          <textarea id="inline-content-${catId}" rows="2" placeholder="Nội dung (tuỳ chọn) — VD: Bài 1, bài 2 trang 45..."
+            onkeydown="if(event.key==='Escape'){closeInlineForm();}"
+            class="w-full min-h-[52px] px-2.5 py-1.5 rounded-lg border border-slate-200 text-base sm:text-xs leading-snug resize-y focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"></textarea>
           <div class="grid grid-cols-2 gap-2">
             <input type="number" id="inline-hours-${catId}" required min="0.5" max="100" step="0.5" value="2" placeholder="Số giờ"
               class="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
@@ -1368,7 +1370,7 @@ function renderKanbanBoard() {
 
     const listWrapClass = 'kanban-list-scroll study-scroll space-y-2.5 overflow-y-auto pr-1 shrink-0';
     const scrollHintHtml = colTasks.length > 2
-      ? `<div class="text-center text-[11px] font-medium text-slate-400 -mt-1">Cuộn trong ô để xem đầy đủ ${colTasks.length} nhiệm vụ</div>`
+      ? `<div class="text-center text-[11px] font-medium text-slate-400 -mt-1"><span class="lg:hidden">Chạm giữ ~0.3s trong ô để cuộn ${colTasks.length} nhiệm vụ</span><span class="hidden lg:inline">Cuộn trong ô để xem đầy đủ ${colTasks.length} nhiệm vụ</span></div>`
       : '';
 
     colEl.innerHTML = `${headerHtml}<div class="${listWrapClass}">${cardsHtml}</div>${scrollHintHtml}${footerHtml}`;
@@ -1418,6 +1420,7 @@ function submitInlineTask(e, catId) {
   const hoursEl = document.getElementById(`inline-hours-${catId}`);
   const dlEl = document.getElementById(`inline-deadline-${catId}`);
   const title = titleEl.value.trim();
+  const content = (document.getElementById(`inline-content-${catId}`)?.value || '').trim();
   const hours = parseFloat(hoursEl.value) || 1;
   if (!title) return;
 
@@ -1437,6 +1440,7 @@ function submitInlineTask(e, catId) {
   tasks.unshift({
     id: 't_' + Date.now(),
     title,
+    ...(content ? { content } : {}),
     hours,
     category: catId,
     deadline: dlEl.value || '',
@@ -1449,14 +1453,203 @@ function submitInlineTask(e, catId) {
   showToast(`Đã thêm vào nhóm ${KANO_CATEGORIES[catId].name}`);
 }
 
-function handleDragStart(e, taskId) {
-  draggedTaskId = taskId;
-  e.dataTransfer.effectAllowed = 'move';
-  e.currentTarget.classList.add('dragging');
+// ============================================================================
+// DESKTOP KANBAN DRAG ENGINE (drag handle + live drop preview + FLIP shifting)
+// ============================================================================
+var kanbanDragState = null; // { taskId, card, placeholder, height }
+
+function compareKanbanOrder(a, b) {
+  if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1;
+  const ha = Number.isFinite(a.sortOrder);
+  const hb = Number.isFinite(b.sortOrder);
+  if (ha && hb && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+  if (ha !== hb) return ha ? 1 : -1; // Newly added (unsorted) tasks appear on top
+  return compareTasksSmart(a, b, true);
 }
 
-function handleDragEnd(e) {
-  e.currentTarget.classList.remove('dragging');
+function getKanbanColList(colEl) {
+  return colEl ? colEl.querySelector('.kanban-list-scroll') : null;
+}
+
+function syncKanbanEmptyStates() {
+  document.querySelectorAll('#kanbanBoard .kanban-list-scroll').forEach((list) => {
+    const empty = list.querySelector('.kanban-empty-state');
+    if (!empty) return;
+    const hasPreview = Boolean(list.querySelector('.kanban-drop-placeholder'));
+    empty.classList.toggle('hidden', hasPreview);
+  });
+}
+
+// FLIP animation: cards smoothly slide aside to make room for the drop preview
+function flipKanbanMutation(lists, mutate) {
+  const cards = [];
+  lists.forEach((list) => {
+    if (!list) return;
+    list.querySelectorAll('.task-card:not(.kanban-drag-source)').forEach((c) => cards.push(c));
+  });
+  const before = new Map(cards.map((c) => [c, c.getBoundingClientRect().top]));
+  mutate();
+  syncKanbanEmptyStates();
+  cards.forEach((c) => {
+    const prevTop = before.get(c);
+    const dy = prevTop - c.getBoundingClientRect().top;
+    if (!dy) return;
+    c.style.transition = 'none';
+    c.style.transform = `translateY(${dy}px)`;
+    // Force reflow then animate back to the natural position
+    void c.offsetHeight;
+    c.style.transition = 'transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1)';
+    c.style.transform = '';
+    setTimeout(() => {
+      c.style.transition = '';
+    }, 180);
+  });
+}
+
+function autoScrollKanbanList(list, clientY) {
+  if (!list) return;
+  const r = list.getBoundingClientRect();
+  const edge = 36;
+  if (clientY < r.top + edge) list.scrollTop -= 10;
+  else if (clientY > r.bottom - edge) list.scrollTop += 10;
+}
+
+function handleDragStart(e, taskId) {
+  const card = e.currentTarget.closest('.task-card');
+  if (!card) return;
+  draggedTaskId = taskId;
+  e.dataTransfer.effectAllowed = 'move';
+  try {
+    e.dataTransfer.setData('text/plain', taskId);
+    const r = card.getBoundingClientRect();
+    e.dataTransfer.setDragImage(card, Math.max(0, e.clientX - r.left), Math.max(0, e.clientY - r.top));
+  } catch (err) {}
+
+  const placeholder = document.createElement('div');
+  placeholder.className = 'kanban-drop-placeholder';
+  placeholder.style.height = `${card.offsetHeight}px`;
+  kanbanDragState = { taskId, card, placeholder, height: card.offsetHeight };
+  document.documentElement.classList.add('kanban-dragging');
+
+  // Defer hiding the source so the browser captures the full card as the drag image
+  setTimeout(() => {
+    if (!kanbanDragState || kanbanDragState.card !== card) return;
+    card.parentNode.insertBefore(placeholder, card);
+    card.classList.add('kanban-drag-source');
+    syncKanbanEmptyStates();
+  }, 0);
+}
+
+function handleKanbanColDragOver(e, colEl) {
+  if (!kanbanDragState) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  colEl.classList.add('drag-over');
+  const list = getKanbanColList(colEl);
+  if (!list) return;
+  autoScrollKanbanList(list, e.clientY);
+
+  const ph = kanbanDragState.placeholder;
+  const cards = [...list.querySelectorAll('.task-card:not(.kanban-drag-source)')];
+  let beforeCard = null;
+  for (const c of cards) {
+    const r = c.getBoundingClientRect();
+    if (e.clientY < r.top + r.height / 2) {
+      beforeCard = c;
+      break;
+    }
+  }
+
+  // Skip if the preview is already in the correct slot
+  if (ph.parentNode === list) {
+    let next = ph.nextElementSibling;
+    while (next && next.classList.contains('kanban-drag-source')) next = next.nextElementSibling;
+    const nextCard = next && next.classList.contains('task-card') ? next : null;
+    if (nextCard === beforeCard) return;
+  }
+
+  const oldList = ph.parentNode && ph.parentNode !== list ? ph.parentNode : null;
+  flipKanbanMutation([list, oldList], () => {
+    if (beforeCard) list.insertBefore(ph, beforeCard);
+    else {
+      const empty = list.querySelector('.kanban-empty-state');
+      if (empty && !cards.length) list.insertBefore(ph, empty);
+      else list.appendChild(ph);
+    }
+  });
+}
+
+function handleKanbanColDrop(e, colEl, catId) {
+  if (!kanbanDragState) return;
+  e.preventDefault();
+  colEl.classList.remove('drag-over');
+  const list = getKanbanColList(colEl);
+  const { taskId, placeholder } = kanbanDragState;
+
+  // Visible order of the target column with the dragged task inserted at the preview slot
+  const orderedIds = [];
+  let inserted = false;
+  if (list) {
+    [...list.children].forEach((el) => {
+      if (el === placeholder) {
+        orderedIds.push(taskId);
+        inserted = true;
+      } else if (el.classList.contains('task-card') && !el.classList.contains('kanban-drag-source')) {
+        const id = el.dataset.taskId;
+        if (id && id !== taskId) orderedIds.push(id);
+      }
+    });
+  }
+  if (!inserted) orderedIds.push(taskId);
+
+  cleanupKanbanDrag();
+  reorderTaskInKanban(taskId, catId, orderedIds);
+}
+
+function reorderTaskInKanban(taskId, catId, orderedIds) {
+  const task = tasks.find((t) => t.id === taskId);
+  if (!task) {
+    renderKanbanBoard();
+    return;
+  }
+  const prevCat = task.category;
+  const now = Date.now();
+  task.category = catId;
+  orderedIds.forEach((id, idx) => {
+    const t = tasks.find((x) => x.id === id);
+    if (!t) return;
+    const nextOrder = (idx + 1) * 10;
+    if (t.sortOrder !== nextOrder || t.id === taskId) {
+      t.sortOrder = nextOrder;
+      t.updatedAt = now;
+    }
+  });
+  saveTasks();
+  renderDashboard();
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+  if (prevCat !== catId) {
+    showToast(`Đã chuyển sang nhóm ${KANO_CATEGORIES[catId].name}`);
+  }
+}
+
+function cleanupKanbanDrag() {
+  if (!kanbanDragState) return;
+  const { card, placeholder } = kanbanDragState;
+  if (placeholder && placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
+  if (card) card.classList.remove('kanban-drag-source');
+  document.querySelectorAll('#kanbanBoard .kanban-col.drag-over').forEach((c) => c.classList.remove('drag-over'));
+  document.documentElement.classList.remove('kanban-dragging');
+  kanbanDragState = null;
+  draggedTaskId = null;
+  syncKanbanEmptyStates();
+}
+
+function handleDragEnd() {
+  // Dropped outside any column (or cancelled with Esc): restore the original layout
+  if (kanbanDragState) {
+    cleanupKanbanDrag();
+    renderKanbanBoard();
+  }
 }
 
 function moveTaskToCategory(taskId, newCat) {
@@ -1716,6 +1909,8 @@ function openEditTaskModal(taskId) {
   if (!task) return;
   document.getElementById('quickTaskId').value = task.id;
   document.getElementById('quickTaskTitle').value = task.title;
+  const contentEl = document.getElementById('quickTaskContent');
+  if (contentEl) contentEl.value = task.content || '';
   document.getElementById('quickTaskHours').value = task.hours;
   document.getElementById('quickTaskDeadline').value = task.deadline || '';
   document.getElementById('quickTaskCategory').value = task.category;
@@ -1766,6 +1961,7 @@ document.getElementById('quickAddForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const editId = document.getElementById('quickTaskId').value.trim();
   const title = document.getElementById('quickTaskTitle').value.trim();
+  const content = (document.getElementById('quickTaskContent')?.value || '').trim();
   const hours = parseFloat(document.getElementById('quickTaskHours').value) || 1;
   const deadline = document.getElementById('quickTaskDeadline').value || '';
   const category = document.getElementById('quickTaskCategory').value;
@@ -1782,6 +1978,9 @@ document.getElementById('quickAddForm').addEventListener('submit', (e) => {
     const task = tasks.find((t) => t.id === editId);
     if (!task) return;
     task.title = title;
+    if (content) task.content = content;
+    else delete task.content;
+    task.updatedAt = Date.now();
     task.hours = hours;
     task.deadline = deadline;
     task.category = category;
@@ -1804,6 +2003,7 @@ document.getElementById('quickAddForm').addEventListener('submit', (e) => {
   tasks.unshift({
     id: 't_' + Date.now(),
     title,
+    ...(content ? { content } : {}),
     hours,
     category,
     deadline,
