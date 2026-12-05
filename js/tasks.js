@@ -789,11 +789,13 @@ function getTaskTimerThresholdState(task, elapsedSec) {
 function tickActiveTaskTimers() {
   if (typeof tasks === 'undefined' || !Array.isArray(tasks)) return;
 
+  const activeTimers = new Map();
   // 1. Check all running tasks for 80% (near limit) & 100% (overtime) alerts — works even on other tabs!
   tasks.forEach((task) => {
     if (!task || !task.inProgress || task.completed) return;
     const elapsed = getTaskElapsedSec(task);
     const info = getTaskTimerThresholdState(task, elapsed);
+    activeTimers.set(String(task.id), { elapsed, info });
     if (!taskTimerAlertSent[task.id]) {
       taskTimerAlertSent[task.id] = { near: false, over: false };
     }
@@ -820,17 +822,16 @@ function tickActiveTaskTimers() {
   });
 
   // 2. Update visible timer badges & switch badge color/label live
-  const nodes = document.querySelectorAll('[data-task-timer]');
-  if (!nodes.length) return;
+  if (!activeTimers.size || document.hidden || currentActiveTab !== 'dashboard') return;
+  const nodes = document.querySelectorAll('#tab-dashboard [data-task-timer]');
   nodes.forEach((el) => {
-    const tid = el.getAttribute('data-task-timer');
-    const task = tasks.find((x) => x.id === tid);
-    if (!task || !task.inProgress || task.completed) return;
-    const elapsed = getTaskElapsedSec(task);
-    const info = getTaskTimerThresholdState(task, elapsed);
-    el.textContent = info.state === 'over'
+    const timer = activeTimers.get(el.dataset.taskTimer);
+    if (!timer) return;
+    const { elapsed, info } = timer;
+    const text = info.state === 'over'
       ? `${formatTaskElapsed(elapsed)} (+${formatTaskElapsed(info.overSec)})`
       : formatTaskElapsed(elapsed);
+    if (el.textContent !== text) el.textContent = text;
 
     const badge = el.closest('[data-task-timer-badge]');
     const labelEl = badge ? badge.querySelector('[data-task-timer-label]') : null;

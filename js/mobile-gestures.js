@@ -274,21 +274,30 @@
     ghost.style.transform = `translate3d(${x - offsetX}px, ${y - offsetY}px, 0)`;
     const targetAtPointer = () => document.elementFromPoint(x, y)?.closest('#kanbanBoard .kanban-col');
     let col = targetAtPointer();
-    if (scroll && !autoScrollKanbanList(getKanbanColList(col), y)) {
+    let didScroll = scroll && autoScrollKanbanList(getKanbanColList(col), y);
+    if (scroll && !didScroll) {
       const top = document.getElementById('slimAdaptiveHeader')?.getBoundingClientRect().bottom || 0;
       const bottom = document.querySelector('.mobile-bottom-nav')?.getBoundingClientRect().top || window.innerHeight;
-      if (y >= top && y < top + 48) window.scrollBy({ top: -12, behavior: 'instant' });
-      else if (y <= bottom && y > bottom - 48) window.scrollBy({ top: 12, behavior: 'instant' });
-      col = targetAtPointer();
+      const distance = y >= top && y < top + 48 ? -12 : y <= bottom && y > bottom - 48 ? 12 : 0;
+      if (distance) {
+        const before = window.scrollY;
+        window.scrollBy({ top: distance, behavior: 'instant' });
+        didScroll = window.scrollY !== before;
+      }
     }
+    if (didScroll) col = targetAtPointer();
     if (gesture.col && gesture.col !== col) gesture.col.classList.remove('drag-over');
     gesture.col = col;
     if (col) previewKanbanDrop(col, y);
+    return didScroll;
   }
 
-  function step() {
-    updatePreview(true);
-    gesture.frame = requestAnimationFrame(step);
+  function schedulePreview() {
+    if (gesture.frame != null) return;
+    gesture.frame = requestAnimationFrame(() => {
+      gesture.frame = null;
+      if (updatePreview(true)) schedulePreview();
+    });
   }
 
   function startDrag(event) {
@@ -322,12 +331,12 @@
     if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
     beginKanbanDrag(card.dataset.taskId, card);
     if (typeof triggerHaptic === 'function') triggerHaptic(10);
-    step();
+    schedulePreview();
   }
 
   function finish(event, shouldDrop) {
     if (!gesture || (event?.pointerId != null && event.pointerId !== gesture.id)) return;
-    cancelAnimationFrame(gesture.frame);
+    if (gesture.frame != null) cancelAnimationFrame(gesture.frame);
     if (gesture.ghost && shouldDrop) {
       gesture.x = event.clientX;
       gesture.y = event.clientY;
@@ -369,6 +378,7 @@
     } else {
       gesture.x = event.clientX;
       gesture.y = event.clientY;
+      schedulePreview();
     }
   });
   document.addEventListener('pointerup', (event) => finish(event, true));

@@ -32,6 +32,8 @@
 
   const SNOW_BINS = 128; // Fine organic bumpy snow ridge matching reference image
   const MAX_SNOW_HEIGHT = 5.5;
+  const FRAME_MS = 1000 / 30;
+  const glowSlices = new WeakMap();
 
   let headerEl = null;
   let canvas = null;
@@ -175,20 +177,27 @@
 
   function resizeCanvas() {
     if (!headerEl || !canvas || !ctx) return;
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    width = Math.max(1, document.documentElement.clientWidth || window.innerWidth);
-    document.documentElement.style.setProperty('--app-header-scene-width', `${width}px`);
-    height = Math.max(1, headerEl.clientHeight);
-    scene.width = Math.round(width * dpr);
-    scene.height = Math.round(height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const nextWidth = Math.max(1, document.documentElement.clientWidth || window.innerWidth);
+    const nextHeight = Math.max(1, headerEl.clientHeight);
+    if (nextWidth !== width || nextHeight !== height || nextDpr !== dpr) {
+      width = nextWidth;
+      height = nextHeight;
+      dpr = nextDpr;
+      document.documentElement.style.setProperty('--app-header-scene-width', `${width}px`);
+      scene.width = Math.round(width * dpr);
+      scene.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     resizeHeaderLayer(headerEl, canvas);
     if (sidebarCanvas) resizeHeaderLayer(sidebarHeader, sidebarCanvas);
   }
 
   function resizeHeaderLayer(element, layer) {
-    layer.width = Math.max(1, Math.round(element.clientWidth * dpr));
-    layer.height = Math.max(1, Math.round(element.clientHeight * dpr));
+    const layerWidth = Math.max(1, Math.round(element.clientWidth * dpr));
+    const layerHeight = Math.max(1, Math.round(element.clientHeight * dpr));
+    if (layer.width !== layerWidth) layer.width = layerWidth;
+    if (layer.height !== layerHeight) layer.height = layerHeight;
   }
 
   function paintHeaderSlice(element, layer, layerCtx, glow) {
@@ -200,9 +209,13 @@
     // Sample the same viewport coordinates in both headers, including during drawer motion.
     layerCtx.clearRect(0, 0, layer.width, layer.height);
     layerCtx.drawImage(scene, sourceX, 0, layer.width, scene.height, 0, 0, layer.width, layer.height);
-    glow.style.backgroundSize = `${width}px 100%`;
-    glow.style.backgroundPosition = `${-left}px 0`;
-    glow.style.backgroundRepeat = 'no-repeat';
+    const previous = glowSlices.get(glow);
+    if (!previous || previous.width !== width || previous.sourceX !== sourceX) {
+      glow.style.backgroundSize = `${width}px 100%`;
+      glow.style.backgroundPosition = `${-sourceX / dpr}px 0`;
+      glow.style.backgroundRepeat = 'no-repeat';
+      glowSlices.set(glow, { width, sourceX });
+    }
   }
 
   function applyHeaderAtmosphere(season) {
@@ -762,7 +775,12 @@
       return;
     }
 
-    const dt = Math.min(2.2, Math.max(0.4, (now - lastTs) / 16.67));
+    const elapsed = now - lastTs;
+    if (elapsed < FRAME_MS - 1) {
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
+    const dt = Math.min(3, elapsed / 16.67);
     lastTs = now;
 
     ctx.clearRect(0, 0, width, height);
@@ -939,10 +957,12 @@
     activeSeason = nextSeason;
     activeIntensity = intensity;
     applyHeaderAtmosphere(activeSeason);
+    glowSlices.delete(glowEl);
     if (sidebarGlow) {
       sidebarGlow.style.background = glowEl.style.background;
       sidebarGlow.style.boxShadow = glowEl.style.boxShadow;
       sidebarGlow.style.opacity = glowEl.style.opacity;
+      glowSlices.delete(sidebarGlow);
     }
     syncSidebarSeasonBadge();
 

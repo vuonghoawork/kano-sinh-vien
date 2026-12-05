@@ -102,6 +102,7 @@ let dailyLogChartActualSegments = [];
 let dailyLogChartPlanSegments = [];
 let dailyLogHighlightedCat = null;
 let dailyLogLiveInterval = null;
+let dailyLogRenderFrame = null;
 
 function getDailyLogTodayStr() {
   return typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : new Date().toISOString().slice(0, 10);
@@ -1454,6 +1455,10 @@ function renderDailyLogPieChart(dayActuals, dayPlans) {
 }
 
 function stopDailyLogLiveTicker() {
+  if (dailyLogRenderFrame !== null) {
+    cancelAnimationFrame(dailyLogRenderFrame);
+    dailyLogRenderFrame = null;
+  }
   if (dailyLogLiveInterval) {
     clearInterval(dailyLogLiveInterval);
     dailyLogLiveInterval = null;
@@ -1461,9 +1466,13 @@ function stopDailyLogLiveTicker() {
 }
 
 function tickDailyLogRealtime() {
+  if (document.hidden) return;
   const wrap = document.getElementById('dailyLogViewWrap');
   const tab = document.getElementById('tab-dailylog');
-  if (!wrap || !tab || tab.classList.contains('hidden')) return;
+  if (!wrap || !tab || tab.classList.contains('hidden')) {
+    stopDailyLogLiveTicker();
+    return;
+  }
 
   const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
   const dayActuals = dailyLogEntries.filter((x) => x.date === dateStr);
@@ -1507,7 +1516,7 @@ function tickDailyLogRealtime() {
     adhSubEl.textContent = `${formatDurationSeconds(adh.matchedSec, false)} / ${formatDurationSeconds(adh.totalPlanSec, false)} kế hoạch`;
   }
 
-  Object.keys(DAILY_LOG_CATEGORIES).forEach((k) => {
+  Object.keys(dailyLogHexGroups).forEach((k) => {
     const tEl = document.querySelector(`[data-dailylog-cat-time="${k}"]`);
     const pEl = document.querySelector(`[data-dailylog-cat-pct="${k}"]`);
     const sec = byCatSec[k] || 0;
@@ -1896,57 +1905,55 @@ function renderDailyLogView(opts = {}) {
   `;
 
   lucide.createIcons();
-  setTimeout(() => {
+  const listEl = document.getElementById('dailyLogItemsList');
+  dailyLogRenderFrame = requestAnimationFrame(() => {
+    dailyLogRenderFrame = null;
+    const tab = document.getElementById('tab-dailylog');
+    if (!listEl?.isConnected || tab?.classList.contains('hidden')) return;
     renderDailyLogPieChart(dayActuals, dayPlans);
-    requestAnimationFrame(() => {
-      const listEl = document.getElementById('dailyLogItemsList');
-      if (!listEl) return;
+    if (hasActive) dailyLogLiveInterval = setInterval(tickDailyLogRealtime, 1000);
 
-      if (dailyLogListTab === 'plan' && dayPlans.length > 0) {
-        const rows = Array.from(listEl.querySelectorAll('[data-plan-row-idx]'));
-        const total = rows.length;
-        if (total > 0) {
-          const getRelTop = (el) =>
-            el.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop;
+    if (dailyLogListTab === 'plan' && dayPlans.length > 0) {
+      const rows = Array.from(listEl.querySelectorAll('[data-plan-row-idx]'));
+      const total = rows.length;
+      if (total > 0) {
+        const getRelTop = (el) =>
+          el.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop;
 
-          if (total <= 3) {
-            listEl.style.maxHeight = '';
-          } else {
-            // Frame a 3-task window centered on nearestPlanIdx + half-item peek on top & bottom (when available)
-            const firstFullIdx = Math.max(0, Math.min(total - 3, nearestPlanIdx - 1));
-            const lastFullIdx = Math.min(total - 1, firstFullIdx + 2);
-            const hasTopPeek = firstFullIdx > 0;
-            const hasBottomPeek = lastFullIdx < total - 1;
+        if (total <= 3) {
+          listEl.style.maxHeight = '';
+        } else {
+          // Frame a 3-task window centered on nearestPlanIdx + half-item peek on top & bottom (when available)
+          const firstFullIdx = Math.max(0, Math.min(total - 3, nearestPlanIdx - 1));
+          const lastFullIdx = Math.min(total - 1, firstFullIdx + 2);
+          const hasTopPeek = firstFullIdx > 0;
+          const hasBottomPeek = lastFullIdx < total - 1;
 
-            const topOfFirst = getRelTop(rows[firstFullIdx]);
-            const bottomOfLast = getRelTop(rows[lastFullIdx]) + rows[lastFullIdx].offsetHeight;
-            const topPeekPx = hasTopPeek ? Math.round(rows[firstFullIdx - 1].offsetHeight * 0.48) + 8 : 0;
-            const bottomPeekPx = hasBottomPeek ? Math.round(rows[lastFullIdx + 1].offsetHeight * 0.48) + 8 : 0;
+          const topOfFirst = getRelTop(rows[firstFullIdx]);
+          const bottomOfLast = getRelTop(rows[lastFullIdx]) + rows[lastFullIdx].offsetHeight;
+          const topPeekPx = hasTopPeek ? Math.round(rows[firstFullIdx - 1].offsetHeight * 0.48) + 8 : 0;
+          const bottomPeekPx = hasBottomPeek ? Math.round(rows[lastFullIdx + 1].offsetHeight * 0.48) + 8 : 0;
 
-            const exactWindowHeight = Math.round(bottomOfLast - topOfFirst + topPeekPx + bottomPeekPx);
-            if (exactWindowHeight > 120) {
-              listEl.style.maxHeight = `${exactWindowHeight}px`;
-            }
-
-            const maxScroll = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
-            if (preserveScroll && prevScrollTop !== null) {
-              listEl.scrollTop = Math.max(0, Math.min(maxScroll, prevScrollTop));
-            } else {
-              const desiredTop = Math.round(topOfFirst - topPeekPx);
-              listEl.scrollTop = Math.max(0, Math.min(maxScroll, desiredTop));
-            }
-            return;
+          const exactWindowHeight = Math.round(bottomOfLast - topOfFirst + topPeekPx + bottomPeekPx);
+          if (exactWindowHeight > 120) {
+            listEl.style.maxHeight = `${exactWindowHeight}px`;
           }
+
+          const maxScroll = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
+          if (preserveScroll && prevScrollTop !== null) {
+            listEl.scrollTop = Math.max(0, Math.min(maxScroll, prevScrollTop));
+          } else {
+            const desiredTop = Math.round(topOfFirst - topPeekPx);
+            listEl.scrollTop = Math.max(0, Math.min(maxScroll, desiredTop));
+          }
+          return;
         }
       }
-
-      const maxScroll = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
-      if (preserveScroll && prevScrollTop !== null) {
-        listEl.scrollTop = Math.max(0, Math.min(maxScroll, prevScrollTop));
-      }
-    });
-    if (hasActive) {
-      dailyLogLiveInterval = setInterval(tickDailyLogRealtime, 1000);
     }
-  }, 20);
+
+    const maxScroll = Math.max(0, listEl.scrollHeight - listEl.clientHeight);
+    if (preserveScroll && prevScrollTop !== null) {
+      listEl.scrollTop = Math.max(0, Math.min(maxScroll, prevScrollTop));
+    }
+  });
 }

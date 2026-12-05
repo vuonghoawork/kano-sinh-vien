@@ -44,16 +44,21 @@
   let latestSharedTemplate = null;
   let isApplyingRemoteSync = false;
   let autoPushTimer = null;
+  let activePush = null;
   let lastAppliedRemoteTs = 0;
   let storageHookBound = false;
   let currentAdminTab = 'broadcast'; // 'broadcast' | 'template' | 'members'
 
-  const IGNORED_SYNC_KEYS = new Set([
-    FIREBASE_CFG_KEY,
-    DEVICE_ID_KEY,
-    LOCAL_META_KEY,
-    DISMISSED_ANN_KEY,
-    'kano_sv_gist_sync_v1',
+  // Keys represented in buildFullBackupPayload. UI-only preferences stay local.
+  const BACKUP_STORAGE_KEYS = new Set([
+    'kano_sv_tasks_v2', 'kano_sv_budget_v1', 'kano_sv_study_logs_v1',
+    'kano_sv_weekly_history_v1', 'kano_sv_sync_tombstones_v1',
+    'kano_sv_health_v1', 'kano_sv_finance_v1', 'kano_sv_mindset_v1',
+    'kano_sv_timetable_v1', 'kano_sv_timetable_weeks_v1', 'kano_sv_timetable_semester_v1',
+    'kano_sv_grades_v1', 'kano_sv_exams_v1', 'kano_sv_daily_log_v1',
+    'kano_sv_daily_plan_v1', 'kano_sv_daily_log_groups_v1', 'kano_sv_profile_v1',
+    'kano_sv_daily_metrics_v1', 'kano_sv_theme_pack_v1', 'kano_sv_theme_prefs_v1',
+    'kano_sv_gamification_v1',
   ]);
 
   function isAdminUrlMode() {
@@ -221,15 +226,16 @@
       attachGlobalChannels();
 
       fbAuth.onAuthStateChanged(async (user) => {
+        detachRealtimeListener();
         currentCloudUser = user || null;
         currentUserRole = 'member';
         if (currentCloudUser) {
-          await resolveUserRole(currentCloudUser);
-          updateMemberPresence(currentCloudUser);
-          attachRealtimeListener(currentCloudUser.uid);
+          const role = await resolveUserRole(user);
+          if (currentCloudUser !== user) return;
+          currentUserRole = role;
+          updateMemberPresence(user);
+          attachRealtimeListener(user.uid);
           bindAutoPushStorageHook();
-        } else {
-          detachRealtimeListener();
         }
         renderFirebaseCloudPanel();
         renderGlobalAnnouncementBanner();
@@ -240,25 +246,19 @@
   }
 
   async function resolveUserRole(user) {
-    if (!user) {
-      currentUserRole = 'member';
-      return 'member';
-    }
+    if (!user) return 'member';
     const emailLower = String(user.email || '').toLowerCase();
     if (ADMIN_EMAILS.some((e) => String(e || '').toLowerCase() === emailLower)) {
-      currentUserRole = 'admin';
       return 'admin';
     }
     if (fbDb && user.uid) {
       try {
         const snap = await fbDb.ref(`admins/${user.uid}`).once('value');
         if (snap && snap.val() === true) {
-          currentUserRole = 'admin';
           return 'admin';
         }
       } catch (e) {}
     }
-    currentUserRole = 'member';
     return 'member';
   }
 
@@ -459,6 +459,8 @@
   // PER-USER REALTIME 2-WAY SYNC
   // =========================================================================
   function detachRealtimeListener() {
+    clearTimeout(autoPushTimer);
+    autoPushTimer = null;
     if (activeDbRef && activeDbListener) {
       try {
         activeDbRef.off('value', activeDbListener);
@@ -466,6 +468,7 @@
     }
     activeDbRef = null;
     activeDbListener = null;
+    lastAppliedRemoteTs = 0;
   }
 
   function attachRealtimeListener(uid) {
@@ -475,40 +478,32 @@
     activeDbRef = fbDb.ref(`users/${uid}/kano_backup`);
     let isFirstSnapshot = true;
 
+    const listenerRef = activeDbRef;
     activeDbListener = (snapshot) => {
-      const val = snapshot && typeof snapshot.val === 'function' ? snapshot.val() : null;
-      if (!val || !val.payload) {
+      if (activeDbRef !== listenerRef || currentCloudUser?.uid !== uid) return;
+      if (!snapshot.hasChild('payload')) {
         if (isFirstSnapshot) {
           isFirstSnapshot = false;
-          pushToFirebaseCloud(true);
+          if (loadCloudMeta().autoSync !== false) scheduleAutoPushToFirebase();
         }
         return;
       }
 
-      const remoteTs = Number(val.updatedAt) || 0;
-      const fromOtherDevice = val.deviceId && val.deviceId !== myDeviceId;
+      const remoteTs = Number(snapshot.child('updatedAt').val()) || 0;
+      const deviceId = snapshot.child('deviceId').val();
+      const fromOtherDevice = deviceId && deviceId !== myDeviceId;
       const shouldApply = remoteTs > lastAppliedRemoteTs && (fromOtherDevice || isFirstSnapshot);
 
       isFirstSnapshot = false;
       if (!shouldApply) return;
 
-      lastAppliedRemoteTs = remoteTs;
-      isApplyingRemoteSync = true;
       try {
-        if (typeof applyFullBackupPayload === 'function') {
-          applyFullBackupPayload(val.payload, { merge: true });
-        }
-        saveCloudMeta({ lastSyncAt: new Date().toISOString(), lastSyncDir: 'pull' });
-        renderFirebaseCloudPanel();
+        applyCloudPayload(snapshot.child('payload').val(), remoteTs);
         if (fromOtherDevice && typeof showToast === 'function') {
           showToast('☁️ Đã tự động đồng bộ dữ liệu mới từ thiết bị khác!');
         }
       } catch (err) {
         console.warn('[KanoCloud] Failed to apply remote payload:', err);
-      } finally {
-        setTimeout(() => {
-          isApplyingRemoteSync = false;
-        }, 400);
       }
     };
 
@@ -520,6 +515,30 @@
     });
   }
 
+  function applyCloudPayload(payload, remoteTs) {
+    isApplyingRemoteSync = true;
+    try {
+      applyFullBackupPayload(payload, { merge: true, activeViewOnly: true });
+      lastAppliedRemoteTs = Math.max(lastAppliedRemoteTs, remoteTs);
+      updateCloudSyncTimestamp(saveCloudMeta({ lastSyncAt: new Date().toISOString(), lastSyncDir: 'pull' }));
+    } finally {
+      isApplyingRemoteSync = false;
+    }
+  }
+
+  function hasBackupStorageChange(key, before, after) {
+    if (before === after) return false;
+    if (key !== 'kano_sv_daily_metrics_v1' || !before) return true;
+    try {
+      const previousMetrics = JSON.parse(before);
+      const nextMetrics = JSON.parse(after);
+      const fields = new Set([...Object.keys(previousMetrics), ...Object.keys(nextMetrics)]);
+      return [...fields].some((field) => field !== 'appUsageSeconds' && previousMetrics[field] !== nextMetrics[field]);
+    } catch (error) {
+      return true;
+    }
+  }
+
   function bindAutoPushStorageHook() {
     if (storageHookBound) return;
     storageHookBound = true;
@@ -527,19 +546,15 @@
       const proto = Storage.prototype;
       const origSetItem = proto.setItem;
       proto.setItem = function patchedCloudSetItem(key, value) {
-        const res = origSetItem.call(this, key, value);
-        if (
+        const shouldCheck =
           this === window.localStorage &&
-          typeof key === 'string' &&
-          key.startsWith('kano_sv_') &&
-          !IGNORED_SYNC_KEYS.has(key) &&
+          BACKUP_STORAGE_KEYS.has(key) &&
           currentCloudUser &&
-          !isApplyingRemoteSync
-        ) {
-          const meta = loadCloudMeta();
-          if (meta.autoSync !== false) {
-            scheduleAutoPushToFirebase();
-          }
+          !isApplyingRemoteSync;
+        const previous = shouldCheck ? this.getItem(key) : null;
+        const res = origSetItem.call(this, key, value);
+        if (shouldCheck && hasBackupStorageChange(key, previous, String(value))) {
+          scheduleAutoPushToFirebase();
         }
         return res;
       };
@@ -550,7 +565,7 @@
     if (autoPushTimer) clearTimeout(autoPushTimer);
     autoPushTimer = setTimeout(() => {
       autoPushTimer = null;
-      if (currentCloudUser && !isApplyingRemoteSync) {
+      if (currentCloudUser && !isApplyingRemoteSync && loadCloudMeta().autoSync !== false) {
         pushToFirebaseCloud(true);
       }
     }, 2500);
@@ -563,6 +578,30 @@
     }
     if (typeof buildFullBackupPayload !== 'function') return false;
 
+    const uid = currentCloudUser.uid;
+    const db = fbDb;
+    if (activePush?.uid === uid && activePush.db === db) {
+      if (isSilent) {
+        activePush.pending = true;
+        return activePush.promise;
+      }
+      await activePush.promise;
+      return currentCloudUser?.uid === uid && fbDb === db ? pushToFirebaseCloud(false) : false;
+    }
+
+    clearTimeout(autoPushTimer);
+    autoPushTimer = null;
+    const request = { uid, db, pending: false };
+    activePush = request;
+    request.promise = writeFirebaseBackup(uid, db, isSilent).finally(() => {
+      if (activePush !== request) return;
+      activePush = null;
+      if (request.pending && currentCloudUser?.uid === uid && fbDb === db) scheduleAutoPushToFirebase();
+    });
+    return request.promise;
+  }
+
+  async function writeFirebaseBackup(uid, db, isSilent) {
     if (!isSilent) setCloudSyncStatus('Đang đẩy dữ liệu lên Firebase Realtime DB...', 'info');
     try {
       const nowTs = Date.now();
@@ -571,10 +610,9 @@
         deviceId: getDeviceId(),
         payload: buildFullBackupPayload(),
       };
-      lastAppliedRemoteTs = nowTs;
-      await fbDb.ref(`users/${currentCloudUser.uid}/kano_backup`).set(record);
-      saveCloudMeta({ lastSyncAt: new Date(nowTs).toISOString(), lastSyncDir: 'push' });
-      renderFirebaseCloudPanel();
+      await db.ref(`users/${uid}/kano_backup`).set(record);
+      if (currentCloudUser?.uid !== uid || fbDb !== db) return false;
+      updateCloudSyncTimestamp(saveCloudMeta({ lastSyncAt: new Date(nowTs).toISOString(), lastSyncDir: 'push' }));
       if (!isSilent) {
         setCloudSyncStatus('✓ Đã đẩy dữ liệu lên Cloud — các thiết bị khác sẽ tự nhận trong 1–2 giây!', 'success');
         if (typeof triggerHaptic === 'function') triggerHaptic(14);
@@ -593,30 +631,22 @@
       setCloudSyncStatus('Vui lòng đăng nhập Google trước khi tải dữ liệu.', 'error');
       return false;
     }
+    const uid = currentCloudUser.uid;
+    const db = fbDb;
     setCloudSyncStatus('Đang tải bản sao lưu mới nhất từ Cloud...', 'info');
     try {
-      const snap = await fbDb.ref(`users/${currentCloudUser.uid}/kano_backup`).once('value');
-      const val = snap && typeof snap.val === 'function' ? snap.val() : null;
-      if (!val || !val.payload) {
+      const snap = await db.ref(`users/${uid}/kano_backup`).once('value');
+      if (currentCloudUser?.uid !== uid || fbDb !== db) return false;
+      if (!snap.hasChild('payload')) {
         setCloudSyncStatus('Tài khoản này chưa có bản sao lưu trên Cloud — hãy bấm "Đẩy lên ngay".', 'info');
         return false;
       }
-      isApplyingRemoteSync = true;
-      lastAppliedRemoteTs = Number(val.updatedAt) || Date.now();
-      if (typeof applyFullBackupPayload === 'function') {
-        applyFullBackupPayload(val.payload, { merge: true });
-      }
-      saveCloudMeta({ lastSyncAt: new Date().toISOString(), lastSyncDir: 'pull' });
-      renderFirebaseCloudPanel();
+      applyCloudPayload(snap.child('payload').val(), Number(snap.child('updatedAt').val()) || 0);
       setCloudSyncStatus('✓ Đã tải & khôi phục toàn bộ dữ liệu từ Firebase Cloud!', 'success');
       if (typeof triggerHaptic === 'function') triggerHaptic(15);
       if (typeof showToast === 'function') showToast('☁️ Đã tải dữ liệu mới nhất từ Cloud!');
-      setTimeout(() => {
-        isApplyingRemoteSync = false;
-      }, 400);
       return true;
     } catch (err) {
-      isApplyingRemoteSync = false;
       setCloudSyncStatus(err && err.message ? err.message : 'Lỗi khi tải dữ liệu từ Cloud.', 'error');
       return false;
     }
@@ -1111,13 +1141,8 @@
   // =========================================================================
   // MAIN CLOUD PANEL INSIDE #installAppModal
   // =========================================================================
-  function renderFirebaseCloudPanel() {
-    const container = document.getElementById('firebaseCloudSyncContainer');
-    if (!container) return;
-
-    const cfg = getEffectiveFirebaseConfig();
-    const meta = loadCloudMeta();
-    const lastTxt = meta.lastSyncAt
+  function formatCloudSyncTimestamp(meta) {
+    return meta.lastSyncAt
       ? `${meta.lastSyncDir === 'pull' ? 'Nhận' : 'Đẩy'} lúc ${new Date(meta.lastSyncAt).toLocaleString('vi-VN', {
           hour: '2-digit',
           minute: '2-digit',
@@ -1125,6 +1150,20 @@
           month: '2-digit',
         })}`
       : 'Chưa đồng bộ lần nào';
+  }
+
+  function updateCloudSyncTimestamp(meta) {
+    const label = document.getElementById('firebaseLastSyncTime');
+    if (label) label.textContent = formatCloudSyncTimestamp(meta);
+  }
+
+  function renderFirebaseCloudPanel() {
+    const container = document.getElementById('firebaseCloudSyncContainer');
+    if (!container) return;
+
+    const cfg = getEffectiveFirebaseConfig();
+    const meta = loadCloudMeta();
+    const lastTxt = formatCloudSyncTimestamp(meta);
 
     const escapeSafe = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
     const isAdmin = isCurrentUserAdmin();
@@ -1163,7 +1202,7 @@
                 <span class="truncate">${escapeSafe(displayName)}</span>
                 ${roleBadge}
               </div>
-              <div class="text-[10.5px] text-emerald-700 truncate mt-0.5">${escapeSafe(email)} · ${escapeSafe(lastTxt)}</div>
+              <div class="text-[10.5px] text-emerald-700 truncate mt-0.5">${escapeSafe(email)} · <span id="firebaseLastSyncTime">${escapeSafe(lastTxt)}</span></div>
             </div>
             <button type="button" onclick="signOutFirebaseCloud()"
               class="shrink-0 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold transition">

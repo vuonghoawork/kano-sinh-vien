@@ -4031,6 +4031,7 @@
         throw new Error('Dữ liệu sao lưu không hợp lệ');
       }
       const isMerge = Boolean(opts && opts.merge);
+      const activeViewOnly = Boolean(opts?.activeViewOnly);
       if (data.deletedIds && typeof data.deletedIds === 'object') {
         if (isMerge) {
           Object.entries(data.deletedIds).forEach(([id, ts]) => {
@@ -4087,9 +4088,14 @@
       }
       if (data.mindsetState && typeof mindsetState !== 'undefined') {
         if (isMerge) {
+          const indexHabits = (habits) => new Map(
+            (Array.isArray(habits) ? habits : []).filter((habit) => habit?.id).map((habit) => [habit.id, habit])
+          );
+          const localHabits = indexHabits(mindsetState.habits);
+          const remoteHabits = indexHabits(data.mindsetState.habits);
           const mergedHabits = mergeItemListsById(mindsetState.habits, data.mindsetState.habits).map((h) => {
-            const locH = (mindsetState.habits || []).find((x) => x.id === h.id);
-            const remH = (data.mindsetState.habits || []).find((x) => x.id === h.id);
+            const locH = localHabits.get(h.id);
+            const remH = remoteHabits.get(h.id);
             const dates = Array.from(new Set([...(locH?.dates || []), ...(remH?.dates || []), ...(h.dates || [])]));
             return { ...h, dates };
           });
@@ -4182,15 +4188,22 @@
         gamificationState = { ...gamificationState, ...data.gamificationState };
         saveGamification();
       }
+      let themePreferencesChanged = false;
       if (data.themePrefs && typeof themePrefs !== 'undefined') {
+        themePreferencesChanged = Object.entries(data.themePrefs).some(([key, value]) => themePrefs[key] !== value);
         themePrefs = { ...themePrefs, ...data.themePrefs };
       }
-      if (data.activeThemePack && typeof applyThemePack === 'function') {
+      if (data.activeThemePack && typeof applyThemePack === 'function' &&
+        (!activeViewOnly || themePreferencesChanged || data.activeThemePack !== activeThemePack)) {
         applyThemePack(data.activeThemePack, true);
       }
       saveTasks();
       saveBudget();
       saveStudyLogs();
+      if (activeViewOnly) {
+        refreshActiveBackupView();
+        return;
+      }
       renderDashboard();
       renderStudyTab();
       renderReviewTab();
@@ -4201,6 +4214,44 @@
       if (typeof renderHealthTab === 'function') renderHealthTab();
       if (typeof renderFinanceTab === 'function') renderFinanceTab();
       if (typeof renderMindsetModule === 'function') renderMindsetModule();
+      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+    }
+
+    function refreshActiveBackupView() {
+      switch (currentActiveTab) {
+        case 'dashboard':
+          renderDashboard();
+          return;
+        case 'study':
+          renderStudyTab();
+          break;
+        case 'timetable':
+          renderTimetableView();
+          break;
+        case 'grades':
+          renderGradesView();
+          break;
+        case 'exams':
+          renderExamsView();
+          break;
+        case 'dailylog':
+          renderDailyLogView({ preserveScroll: true });
+          break;
+        case 'health':
+          renderHealthTab();
+          break;
+        case 'finance':
+          renderFinanceTab();
+          break;
+        case 'mindset':
+          renderMindsetModule();
+          renderReviewTab();
+          break;
+        case 'guide':
+          if (currentGuideSubTab === 'chart' && kanoChart) syncChartWithStudentData(false);
+          break;
+      }
+      updateStudyNavBadge();
       if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
     }
 
@@ -5084,6 +5135,9 @@
 
     function switchTab(tabId) {
       if (!TAB_TITLES[tabId]) tabId = 'dashboard';
+      if (currentActiveTab === 'dailylog' && tabId !== 'dailylog' && typeof stopDailyLogLiveTicker === 'function') {
+        stopDailyLogLiveTicker();
+      }
       toggleMobileAcademicSheet(false);
       currentActiveTab = tabId;
       if (tabId === 'exams' || tabId === 'grades') {
