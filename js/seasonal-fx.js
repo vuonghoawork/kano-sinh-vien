@@ -1,6 +1,6 @@
 // ============================================================================
 // KANO SINH VIÊN — SLIM ADAPTIVE HEADER 4-SEASON ATMOSPHERIC ENGINE (ULTRA-CALM)
-// Strictly inside #slimAdaptiveHeader · Slow, graceful, zero-distraction motion:
+// Draw inside the main and sidebar headers:
 // • Đông: Hạt tuyết tròn nhỏ rơi chậm -> chạm dải tuyết nhấp nhô mảnh mịn ở mép dưới
 //         thì nằm dẹt xuống hòa vào nền tuyết (giới hạn <= 5.5px) + frost nhẹ
 // • Xuân: Cánh hoa đào/mai & phấn hoa rơi chậm -> đáp êm xuống nền đất cỏ,
@@ -35,8 +35,14 @@
 
   let headerEl = null;
   let canvas = null;
+  let headerCtx = null;
+  const scene = document.createElement('canvas');
   let ctx = null;
   let glowEl = null;
+  let sidebarHeader = null;
+  let sidebarGlow = null;
+  let sidebarCanvas = null;
+  let sidebarCtx = null;
   let particles = [];
   let windRibbons = [];
   let restingItems = []; // Smoothly flattening & slow-fading petals/leaves/snow drops
@@ -129,7 +135,22 @@
         });
         headerEl.insertBefore(canvas, glowEl.nextSibling);
       }
-      ctx = canvas.getContext('2d');
+      headerCtx = canvas.getContext('2d');
+      ctx = scene.getContext('2d');
+    }
+
+    if (!sidebarCanvas) {
+      sidebarHeader = document.getElementById('sidebarBrandHeader');
+      if (sidebarHeader) {
+        sidebarGlow = glowEl.cloneNode();
+        sidebarGlow.removeAttribute('id');
+        sidebarGlow.setAttribute('aria-hidden', 'true');
+        sidebarCanvas = canvas.cloneNode();
+        sidebarCanvas.removeAttribute('id');
+        sidebarCanvas.setAttribute('aria-hidden', 'true');
+        sidebarHeader.prepend(sidebarGlow, sidebarCanvas);
+        sidebarCtx = sidebarCanvas.getContext('2d');
+      }
     }
 
     if (!listenersBound) {
@@ -138,6 +159,7 @@
       if (typeof ResizeObserver === 'function' && headerEl) {
         resizeObserver = new ResizeObserver(() => resizeCanvas());
         resizeObserver.observe(headerEl);
+        if (sidebarHeader) resizeObserver.observe(sidebarHeader);
       }
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) {
@@ -153,13 +175,34 @@
 
   function resizeCanvas() {
     if (!headerEl || !canvas || !ctx) return;
-    const rect = headerEl.getBoundingClientRect();
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    width = Math.max(1, Math.round(rect.width || window.innerWidth));
-    height = Math.max(1, Math.round(rect.height || 64));
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
+    width = Math.max(1, document.documentElement.clientWidth || window.innerWidth);
+    document.documentElement.style.setProperty('--app-header-scene-width', `${width}px`);
+    height = Math.max(1, headerEl.clientHeight);
+    scene.width = Math.round(width * dpr);
+    scene.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    resizeHeaderLayer(headerEl, canvas);
+    if (sidebarCanvas) resizeHeaderLayer(sidebarHeader, sidebarCanvas);
+  }
+
+  function resizeHeaderLayer(element, layer) {
+    layer.width = Math.max(1, Math.round(element.clientWidth * dpr));
+    layer.height = Math.max(1, Math.round(element.clientHeight * dpr));
+  }
+
+  function paintHeaderSlice(element, layer, layerCtx, glow) {
+    if (!layerCtx) return;
+    const left = element.getBoundingClientRect().left + element.clientLeft;
+    const sourceX = Math.round(left * dpr);
+    if (sourceX + layer.width <= 0 || sourceX >= scene.width) return;
+
+    // Sample the same viewport coordinates in both headers, including during drawer motion.
+    layerCtx.clearRect(0, 0, layer.width, layer.height);
+    layerCtx.drawImage(scene, sourceX, 0, layer.width, scene.height, 0, 0, layer.width, layer.height);
+    glow.style.backgroundSize = `${width}px 100%`;
+    glow.style.backgroundPosition = `${-left}px 0`;
+    glow.style.backgroundRepeat = 'no-repeat';
   }
 
   function applyHeaderAtmosphere(season) {
@@ -849,6 +892,8 @@
       }
     }
 
+    paintHeaderSlice(headerEl, canvas, headerCtx, glowEl);
+    if (sidebarCanvas) paintHeaderSlice(sidebarHeader, sidebarCanvas, sidebarCtx, sidebarGlow);
     rafId = requestAnimationFrame(tick);
   }
 
@@ -894,6 +939,11 @@
     activeSeason = nextSeason;
     activeIntensity = intensity;
     applyHeaderAtmosphere(activeSeason);
+    if (sidebarGlow) {
+      sidebarGlow.style.background = glowEl.style.background;
+      sidebarGlow.style.boxShadow = glowEl.style.boxShadow;
+      sidebarGlow.style.opacity = glowEl.style.opacity;
+    }
     syncSidebarSeasonBadge();
 
     if (activeSeason === 'off') {
@@ -902,6 +952,8 @@
       windRibbons = [];
       restingItems = [];
       if (ctx) ctx.clearRect(0, 0, width, height);
+      if (headerCtx) headerCtx.clearRect(0, 0, canvas.width, canvas.height);
+      if (sidebarCtx) sidebarCtx.clearRect(0, 0, sidebarCanvas.width, sidebarCanvas.height);
       return;
     }
 

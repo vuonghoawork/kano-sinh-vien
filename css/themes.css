@@ -209,6 +209,81 @@ h1, h2, h3, .theme-display-font {
 }
 
 /* Shared Theme-Synchronized Accent Elements */
+#floatingHexHud .hex-hud-close {
+  background-color: #fff;
+}
+
+@media (max-width: 1023.98px) {
+  #floatingHexHud:not(.show-hud-close) .hex-hud-close:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #floatingHexHud.show-hud-close .hex-hud-close {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+}
+
+.daily-log-suggestions {
+  padding: 0.625rem;
+  border: 1px solid var(--border-default);
+  border-radius: 0.75rem;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.daily-log-suggestion {
+  min-width: 0;
+  align-self: start;
+  padding: 0.35rem 0.3rem;
+  border: 1px solid var(--border-default);
+  border-radius: 0.5rem;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.daily-log-preset {
+  border-color: transparent;
+  background: var(--preset-bg, var(--bg-muted));
+  color: var(--preset-text, var(--text-secondary));
+}
+
+.daily-log-preset[data-category='study'] {
+  --preset-bg: var(--info-bg);
+  --preset-text: var(--info-text);
+}
+
+.daily-log-preset[data-category='health'] {
+  --preset-bg: var(--success-bg);
+  --preset-text: var(--success-text);
+}
+
+.daily-log-preset[data-category='life'] {
+  --preset-bg: var(--warn-bg);
+  --preset-text: var(--warn-text);
+}
+
+.daily-log-preset[data-category='leisure'] {
+  --preset-bg: var(--indigo-bg);
+  --preset-text: var(--indigo-text);
+}
+
+.daily-log-suggestion:hover,
+.daily-log-suggestion[aria-expanded] {
+  background: var(--theme-accent-soft);
+}
+
+.daily-log-suggestion:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 1px;
+}
+
 #sidebarBrandIcon,
 .theme-accent-gradient {
   background: linear-gradient(135deg, var(--theme-accent), var(--theme-accent-2)) !important;
@@ -1426,35 +1501,48 @@ input[type='checkbox']:checked {
    TIME-OF-DAY ATMOSPHERIC DISPLAY (Sáng · Trưa · Tối · Khuya)
    Subtle header top-accent & ambient sky tint that harmonizes with active themes
    ========================================================================== */
-html[data-time-of-day='morning'] header {
-  border-top: 2px solid rgba(245, 158, 11, 0.55);
-  background-image: linear-gradient(90deg, rgba(254, 243, 199, 0.32) 0%, transparent 45%) !important;
+html[data-time-of-day='morning'] {
+  --app-header-accent: rgba(245, 158, 11, 0.55);
+  --app-header-tint: linear-gradient(90deg, rgba(254, 243, 199, 0.32) 0%, transparent 45%);
 }
-html[data-time-of-day='noon'] header {
-  border-top: 2px solid rgba(14, 165, 233, 0.5);
-  background-image: linear-gradient(90deg, rgba(224, 242, 254, 0.34) 0%, transparent 45%) !important;
+html[data-time-of-day='noon'] {
+  --app-header-accent: rgba(14, 165, 233, 0.5);
+  --app-header-tint: linear-gradient(90deg, rgba(224, 242, 254, 0.34) 0%, transparent 45%);
 }
-html[data-time-of-day='evening'] header {
-  border-top: 2px solid rgba(168, 85, 247, 0.55);
-  background-image: linear-gradient(90deg, rgba(243, 232, 255, 0.32) 0%, rgba(254, 215, 170, 0.16) 28%, transparent 55%) !important;
+html[data-time-of-day='evening'] {
+  --app-header-accent: rgba(168, 85, 247, 0.55);
+  --app-header-tint: linear-gradient(90deg, rgba(243, 232, 255, 0.32) 0%, rgba(254, 215, 170, 0.16) 28%, transparent 55%);
 }
-html[data-time-of-day='late'] header {
-  border-top: 2px solid rgba(99, 102, 241, 0.65);
-  background-image: linear-gradient(90deg, rgba(99, 102, 241, 0.14) 0%, transparent 48%) !important;
+html[data-time-of-day='late'] {
+  --app-header-accent: rgba(99, 102, 241, 0.65);
+  --app-header-tint: linear-gradient(90deg, rgba(99, 102, 241, 0.14) 0%, transparent 48%);
 }
 
 /* Dark / inherently dark themes: keep atmospheric header tint subtle & legible */
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='morning'] header {
-  background-image: linear-gradient(90deg, rgba(245, 158, 11, 0.14) 0%, transparent 45%) !important;
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='morning'] {
+  --app-header-tint: linear-gradient(90deg, rgba(245, 158, 11, 0.14) 0%, transparent 45%);
 }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='noon'] header {
-  background-image: linear-gradient(90deg, rgba(56, 189, 248, 0.12) 0%, transparent 45%) !important;
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='noon'] {
+  --app-header-tint: linear-gradient(90deg, rgba(56, 189, 248, 0.12) 0%, transparent 45%);
 }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='evening'] header {
-  background-image: linear-gradient(90deg, rgba(168, 85, 247, 0.16) 0%, transparent 48%) !important;
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='evening'] {
+  --app-header-tint: linear-gradient(90deg, rgba(168, 85, 247, 0.16) 0%, transparent 48%);
 }
-:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='late'] header {
-  background-image: linear-gradient(90deg, rgba(99, 102, 241, 0.2) 0%, transparent 50%) !important;
+:is(html.dark, html[data-theme='lofi'], html[data-theme='cyber'])[data-time-of-day='late'] {
+  --app-header-tint: linear-gradient(90deg, rgba(99, 102, 241, 0.2) 0%, transparent 50%);
+}
+
+#slimAdaptiveHeader,
+#sidebarBrandHeader {
+  background:
+    linear-gradient(var(--app-header-accent, transparent), var(--app-header-accent, transparent))
+      left top / 100% 2px no-repeat,
+    var(--app-header-tint, none) var(--app-header-tint-position, right) top /
+      var(--app-header-scene-width, 100vw) 100% no-repeat var(--bg-surface) !important;
+}
+
+#sidebarBrandHeader {
+  --app-header-tint-position: left;
 }
 
 /* Subtle page-level atmospheric glow for default / minimal / bento light themes */

@@ -292,7 +292,12 @@ function renderLifePulseStrip() {
 
   const axisCardsHtml = stats.axes
     .map((axis) => {
-      const m = LIFE_PULSE_META[axis.key] || LIFE_PULSE_META.time;
+      const m = LIFE_PULSE_META[axis.key] || {
+        action: "switchTab('dailylog')",
+        icon: 'activity',
+        boxCls: 'bg-indigo-50 text-indigo-600',
+        hoverCls: 'hover:border-indigo-300',
+      };
       return `
         <button type="button" onclick="${m.action}" title="${escapeHtml(axis.tip || axis.label)}"
           class="bg-white rounded-2xl border border-slate-200/80 p-2.5 sm:p-3 text-left ${m.hoverCls} transition flex items-center gap-2 sm:gap-2.5 shadow-xs min-w-0">
@@ -308,9 +313,10 @@ function renderLifePulseStrip() {
     })
     .join('');
 
-  const hexShortName = typeof getThemeProfileText === 'function' ? getThemeProfileText('hexShortName') : 'Sơ đồ lục giác';
+  const hexShortName = stats.axes.length !== 6 ? 'Sơ đồ mạng nhện'
+    : typeof getThemeProfileText === 'function' ? getThemeProfileText('hexShortName') : 'Sơ đồ lục giác';
   const hexShortcutHtml = `
-    <button type="button" onclick="openProfileModal()" title="Mở xem ${escapeHtml(hexShortName)} (${stats.overall}/100 điểm)"
+    <button type="button" onclick="openProfileRadar()" title="Mở xem ${escapeHtml(hexShortName)} (${stats.overall}/100 điểm)"
       class="theme-accent-gradient col-span-3 xl:col-span-1 rounded-2xl p-2.5 sm:p-3 text-left text-white shadow-sm hover:brightness-110 hover:-translate-y-0.5 active:scale-[0.98] transition flex items-center justify-between gap-2 min-w-0 cursor-pointer">
       <div class="flex items-center gap-2 min-w-0">
         <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
@@ -1164,11 +1170,6 @@ function renderKanbanBoard() {
   board.innerHTML = '';
 
   CATEGORY_ORDER.forEach((catId) => {
-    // On mobile/tablet, respect pill filter
-    if (isSmallScreen && mobileKanbanFilter !== 'all' && mobileKanbanFilter !== catId) {
-      return;
-    }
-
     const cat = KANO_CATEGORIES[catId];
     let colTasks = tasks
       .filter(
@@ -1184,6 +1185,9 @@ function renderKanbanBoard() {
     const colEl = document.createElement('div');
     colEl.className = `kanban-col bg-slate-100/75 rounded-2xl border border-slate-200/80 p-3 flex flex-col gap-3 transition-colors`;
     colEl.dataset.category = catId;
+    if (isSmallScreen && mobileKanbanFilter !== 'all' && mobileKanbanFilter !== catId) {
+      colEl.classList.add('kanban-filtered-col');
+    }
 
     colEl.addEventListener('dragover', (e) => handleKanbanColDragOver(e, colEl));
     colEl.addEventListener('dragleave', (e) => {
@@ -1223,13 +1227,6 @@ function renderKanbanBoard() {
             <div data-task-id="${t.id}"
               class="task-card hover-card group bg-white rounded-xl border ${isActive ? 'task-card-active' : 'border-slate-200/80 hover:border-blue-300'} p-3 shadow-xs hover:shadow transition ${t.completed ? 'opacity-65' : ''}">
               <div class="flex items-start gap-2.5">
-                <span role="button" tabindex="-1" draggable="true"
-                  ondragstart="handleDragStart(event, '${t.id}')"
-                  ondragend="handleDragEnd(event)"
-                  title="Kéo để di chuyển / sắp xếp nhiệm vụ" aria-label="Kéo để di chuyển nhiệm vụ"
-                  class="kanban-drag-handle hidden lg:inline-flex items-center justify-center w-5 h-6 -ml-1 rounded-md text-slate-300 hover:text-slate-600 hover:bg-slate-100 cursor-grab active:cursor-grabbing shrink-0 select-none">
-                  <i data-lucide="grip-vertical" class="w-4 h-4 pointer-events-none"></i>
-                </span>
                 <label class="task-check-wrap shrink-0" title="Đánh dấu hoàn thành" onmousedown="event.stopPropagation()">
                   <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTaskComplete('${t.id}')"
                     class="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
@@ -1256,6 +1253,13 @@ function renderKanbanBoard() {
                   ${renderMustConsequenceBlock(t)}
                   ${renderTaskPlanBlock(t)}
                 </div>
+                <span role="button" tabindex="-1" draggable="true"
+                  ondragstart="handleDragStart(event, '${t.id}')"
+                  ondragend="handleDragEnd(event)"
+                  title="Giữ và kéo để di chuyển hoặc sắp xếp nhiệm vụ" aria-label="Giữ và kéo để di chuyển nhiệm vụ"
+                  class="kanban-drag-handle inline-flex items-center justify-center w-8 h-8 lg:w-5 lg:h-6 -mr-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-grab active:cursor-grabbing shrink-0 select-none">
+                  <i data-lucide="grip-vertical" class="w-4 h-4 pointer-events-none"></i>
+                </span>
               </div>
               <div class="hover-reveal-row mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                 <!-- Touch-friendly quick move category selector -->
@@ -1370,7 +1374,7 @@ function renderKanbanBoard() {
 
     const listWrapClass = 'kanban-list-scroll study-scroll space-y-2.5 overflow-y-auto pr-1 shrink-0';
     const scrollHintHtml = colTasks.length > 2
-      ? `<div class="text-center text-[11px] font-medium text-slate-400 -mt-1"><span class="lg:hidden">Chạm giữ ~0.3s trong ô để cuộn ${colTasks.length} nhiệm vụ</span><span class="hidden lg:inline">Cuộn trong ô để xem đầy đủ ${colTasks.length} nhiệm vụ</span></div>`
+      ? `<div class="lg:hidden text-center text-[11px] font-medium text-slate-400 -mt-1">Chạm giữ trong ô để cuộn khi danh sách còn việc bên dưới</div>`
       : '';
 
     colEl.innerHTML = `${headerHtml}<div class="${listWrapClass}">${cardsHtml}</div>${scrollHintHtml}${footerHtml}`;
@@ -1454,7 +1458,7 @@ function submitInlineTask(e, catId) {
 }
 
 // ============================================================================
-// DESKTOP KANBAN DRAG ENGINE (drag handle + live drop preview + FLIP shifting)
+// KANBAN DRAG ENGINE (drag handle + live drop preview + FLIP shifting)
 // ============================================================================
 var kanbanDragState = null; // { taskId, card, placeholder, height }
 
@@ -1507,24 +1511,33 @@ function flipKanbanMutation(lists, mutate) {
 }
 
 function autoScrollKanbanList(list, clientY) {
-  if (!list) return;
+  if (!list) return false;
   const r = list.getBoundingClientRect();
+  if (clientY < r.top || clientY > r.bottom) return false;
+  const before = list.scrollTop;
   const edge = 36;
   if (clientY < r.top + edge) list.scrollTop -= 10;
   else if (clientY > r.bottom - edge) list.scrollTop += 10;
+  return list.scrollTop !== before;
 }
 
 function handleDragStart(e, taskId) {
   const card = e.currentTarget.closest('.task-card');
-  if (!card) return;
-  draggedTaskId = taskId;
+  if (!card || kanbanDragState) {
+    e.preventDefault();
+    return;
+  }
   e.dataTransfer.effectAllowed = 'move';
   try {
     e.dataTransfer.setData('text/plain', taskId);
     const r = card.getBoundingClientRect();
     e.dataTransfer.setDragImage(card, Math.max(0, e.clientX - r.left), Math.max(0, e.clientY - r.top));
   } catch (err) {}
+  beginKanbanDrag(taskId, card, true);
+}
 
+function beginKanbanDrag(taskId, card, nativeDrag = false) {
+  draggedTaskId = taskId;
   const placeholder = document.createElement('div');
   placeholder.className = 'kanban-drop-placeholder';
   placeholder.style.height = `${card.offsetHeight}px`;
@@ -1532,29 +1545,35 @@ function handleDragStart(e, taskId) {
   document.documentElement.classList.add('kanban-dragging');
 
   // Defer hiding the source so the browser captures the full card as the drag image
-  setTimeout(() => {
+  const showPlaceholder = () => {
     if (!kanbanDragState || kanbanDragState.card !== card) return;
     card.parentNode.insertBefore(placeholder, card);
     card.classList.add('kanban-drag-source');
     syncKanbanEmptyStates();
-  }, 0);
+  };
+  if (nativeDrag) setTimeout(showPlaceholder, 0);
+  else showPlaceholder();
 }
 
 function handleKanbanColDragOver(e, colEl) {
   if (!kanbanDragState) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
+  autoScrollKanbanList(getKanbanColList(colEl), e.clientY);
+  previewKanbanDrop(colEl, e.clientY);
+}
+
+function previewKanbanDrop(colEl, clientY) {
   colEl.classList.add('drag-over');
   const list = getKanbanColList(colEl);
   if (!list) return;
-  autoScrollKanbanList(list, e.clientY);
 
   const ph = kanbanDragState.placeholder;
   const cards = [...list.querySelectorAll('.task-card:not(.kanban-drag-source)')];
   let beforeCard = null;
   for (const c of cards) {
     const r = c.getBoundingClientRect();
-    if (e.clientY < r.top + r.height / 2) {
+    if (clientY < r.top + r.height / 2) {
       beforeCard = c;
       break;
     }
@@ -1582,6 +1601,10 @@ function handleKanbanColDragOver(e, colEl) {
 function handleKanbanColDrop(e, colEl, catId) {
   if (!kanbanDragState) return;
   e.preventDefault();
+  commitKanbanDrop(colEl, catId);
+}
+
+function commitKanbanDrop(colEl, catId) {
   colEl.classList.remove('drag-over');
   const list = getKanbanColList(colEl);
   const { taskId, placeholder } = kanbanDragState;
@@ -1639,6 +1662,7 @@ function cleanupKanbanDrag() {
   if (card) card.classList.remove('kanban-drag-source');
   document.querySelectorAll('#kanbanBoard .kanban-col.drag-over').forEach((c) => c.classList.remove('drag-over'));
   document.documentElement.classList.remove('kanban-dragging');
+  document.documentElement.classList.remove('touch-kanban-dragging');
   kanbanDragState = null;
   draggedTaskId = null;
   syncKanbanEmptyStates();
@@ -1818,18 +1842,27 @@ function addPlanStepRow(listId, textVal = '', doneVal = false, autoFocus = false
   row.innerHTML = `
     <span class="text-[11px] font-extrabold text-blue-600 w-5 text-center shrink-0">${idx}.</span>
     <input type="text" value="${escapeHtml(textVal)}" placeholder="Bước ${idx} (VD: Đọc yêu cầu, làm phần 1...)"
-      onkeydown="if(event.key==='Enter'){event.preventDefault(); addPlanStepRow('${listId}', '', false, true);}"
       class="flex-1 min-w-0 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-blue-200/80 bg-white text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
     <button type="button" onclick="this.parentElement.remove(); renumberPlanSteps('${listId}');" title="Xóa bước"
       class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-xs font-bold shrink-0">×</button>
   `;
+  const input = row.querySelector('input');
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (event.repeat) return;
+
+    const nextInput = row.nextElementSibling?.querySelector('input');
+    if (nextInput) {
+      nextInput.focus();
+    } else if (input.value.trim()) {
+      addPlanStepRow(listId, '', false, true);
+    }
+  });
   list.appendChild(row);
   if (autoFocus) {
-    const inp = row.querySelector('input');
-    if (inp) {
-      inp.focus();
-      inp.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
+    input.focus();
+    input.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 }
 

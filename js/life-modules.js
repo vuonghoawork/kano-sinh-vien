@@ -1185,7 +1185,7 @@ function renderTimetableView() {
         items.length === 0
           ? `<div class="py-4 px-3 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50 space-y-2">
               <div class="text-xs text-slate-500">Trống lịch — thích hợp để tự học</div>
-              <button type="button" onclick="openTimetableAddModal(${d.id})"
+              <button type="button" onclick="openTimetableAddModal(${d})"
                 class="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-xs font-bold transition">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                 <span>Tự thêm lịch học</span>
@@ -1251,13 +1251,20 @@ function renderTimetableView() {
             : 'bg-slate-100/75 border-slate-200/80'
         }">
           <div class="flex items-center justify-between gap-2 px-1">
-            <div class="flex items-center gap-2 min-w-0">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
               <h3 class="text-sm font-extrabold text-slate-900">${getDayLabelVn(d)}</h3>
               <span class="text-[11px] font-semibold text-slate-400 tabular-nums">${colDateShort}</span>
               ${isToday ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-600 text-white">Hôm nay</span>' : ''}
               ${isTomorrow ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-700">Ngày mai</span>' : ''}
             </div>
-            <span class="text-xs font-bold text-slate-500 shrink-0">${items.length} ca</span>
+            <div class="flex items-center gap-1 shrink-0">
+              <span class="text-xs font-bold text-slate-500">${items.length} ca</span>
+              <button type="button" onclick="openTimetableAddModal(${d})"
+                title="Thêm môn học · ${getDayLabelVn(d)}" aria-label="Thêm môn học · ${getDayLabelVn(d)}"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-lg text-blue-600 hover:bg-blue-100 focus-visible:ring-2 focus-visible:ring-blue-500 transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              </button>
+            </div>
           </div>
           <div class="study-scroll vp-scroll-main space-y-2">${cards}</div>
         </div>
@@ -2515,7 +2522,7 @@ function openHealthCategoryModal(editId = '') {
 
   modal.classList.remove('hidden');
   modal.classList.add('flex');
-  setTimeout(() => document.getElementById('healthCatNameInput')?.focus(), 60);
+  setTimeout(() => document.getElementById('healthCatColorSelect')?.focus(), 60);
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
@@ -2980,7 +2987,7 @@ function openEditFinanceModal(id) {
   modal.classList.remove('hidden');
   modal.classList.add('flex');
   setTimeout(() => {
-    const inp = document.getElementById('finTitleInput');
+    const inp = document.getElementById('finCategorySelect');
     if (inp) inp.focus();
   }, 60);
   lucide.createIcons();

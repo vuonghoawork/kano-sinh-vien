@@ -7,6 +7,7 @@
 
 const DAILY_LOG_KEY = 'kano_sv_daily_log_v1';
 const DAILY_PLAN_KEY = 'kano_sv_daily_plan_v1';
+const DAILY_LOG_GROUPS_KEY = 'kano_sv_daily_log_groups_v1';
 
 const DAILY_LOG_CATEGORIES = {
   study: {
@@ -51,8 +52,49 @@ const DAILY_LOG_CATEGORIES = {
   },
 };
 
+const DEFAULT_DAILY_LOG_HEX_GROUPS = {
+  'axis-time': ['Thời gian', '#2563eb'],
+  'axis-study': ['Tự học', '#4f46e5'],
+  'axis-health': ['Sức khỏe', '#10b981'],
+  'axis-finance': ['Tài chính', '#d97706'],
+  'axis-discipline': ['Kỷ luật', '#0891b2'],
+  'axis-focus': ['Tập trung', '#9333ea'],
+};
+
+let dailyLogHexGroups = {};
+
+function syncDailyLogHexGroups() {
+  Object.keys(DAILY_LOG_CATEGORIES).forEach((id) => {
+    if (id.startsWith('axis-')) delete DAILY_LOG_CATEGORIES[id];
+  });
+  dailyLogHexGroups = Object.fromEntries(
+    Object.entries(DEFAULT_DAILY_LOG_HEX_GROUPS).map(([id, [fallback, color]]) => {
+      const axis = id.slice(5);
+      const label = typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel(axis) : fallback;
+      return [id, [typeof resolveProfileAxisLabel === 'function' ? resolveProfileAxisLabel(axis, label) : label, color]];
+    })
+  );
+  const displayGroups = { ...dailyLogHexGroups };
+  if (typeof getProfileCustomAxes === 'function') {
+    const colors = ['#e11d48', '#0284c7', '#65a30d', '#db2777', '#0d9488', '#ea580c'];
+    getProfileCustomAxes(true).forEach(({ key, label, archived }, index) => {
+      const id = `axis-${key}`;
+      displayGroups[id] = [label, colors[index % colors.length]];
+      if (!archived) dailyLogHexGroups[id] = displayGroups[id];
+    });
+  }
+  Object.entries(displayGroups).forEach(([id, [label, color]]) => {
+    DAILY_LOG_CATEGORIES[id] = {
+      label, color, planColor: `${color}73`,
+      badge: 'bg-slate-100 text-slate-700',
+      soft: 'bg-slate-50 border-slate-200/80',
+    };
+  });
+}
+
 let dailyLogEntries = [];
 let dailyLogPlans = [];
+let dailyLogGroups = [];
 let dailyLogSelectedDate = '';
 let dailyLogListTab = 'actual'; // 'actual' | 'plan'
 let dailyLogPieChart = null;
@@ -166,6 +208,12 @@ function dedupeDailyPlans(list, recordTombstones = false) {
 }
 
 function loadDailyLogs() {
+  syncDailyLogHexGroups();
+  try {
+    setDailyLogGroups(JSON.parse(localStorage.getItem(DAILY_LOG_GROUPS_KEY) || '[]'), false);
+  } catch (e) {
+    setDailyLogGroups([], false);
+  }
   try {
     const raw = localStorage.getItem(DAILY_LOG_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
@@ -344,26 +392,96 @@ function computeDailyPlanAdherence(dayPlans, dayActuals, nowMs = Date.now()) {
 // ============================================================================
 // MODAL: UNIFIED ACTUAL + PLAN + EDIT (WITH CONTEXTUAL PLAN SUGGESTIONS)
 // ============================================================================
-function getDailyLogGroupSuggestionList(cat) {
-  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
-  const plannedNames = dailyLogPlans
-    .filter((p) => p.date === dateStr)
-    .map((p) => String(p.name || '').trim())
-    .filter(Boolean);
-  const existing = dailyLogEntries
-    .filter((item) => item.category === cat)
-    .map((item) => String(item.name || '').trim())
-    .filter(Boolean);
-  const meta = DAILY_LOG_CATEGORIES[cat] || DAILY_LOG_CATEGORIES.other;
-  return [...new Set([...plannedNames, ...existing, ...(meta.defaults || [])])];
+function setDailyLogGroups(groups, persist = true) {
+  const validGroups = (Array.isArray(groups) ? groups : []).filter((group) =>
+    group && typeof group.id === 'string' && /^custom-[a-z0-9-]+$/.test(group.id) &&
+    typeof group.name === 'string' && group.name.trim() &&
+    typeof group.color === 'string' && /^#[0-9a-f]{6}$/i.test(group.color)
+  );
+  if (persist) localStorage.setItem(DAILY_LOG_GROUPS_KEY, JSON.stringify(validGroups));
+  dailyLogGroups.forEach(({ id }) => delete DAILY_LOG_CATEGORIES[id]);
+  dailyLogGroups = validGroups;
+  dailyLogGroups.forEach(({ id, name, color }) => {
+    DAILY_LOG_CATEGORIES[id] = {
+      label: name.trim(),
+      color,
+      planColor: `${color}73`,
+      badge: 'bg-slate-100 text-slate-700',
+      soft: 'bg-slate-50 border-slate-200/80',
+    };
+  });
+}
+
+function getDailyLogHexCategory(category) {
+  if (Object.hasOwn(dailyLogHexGroups, category)) return category;
+  const legacy = { study: 'axis-study', health: 'axis-health', life: 'axis-health', leisure: 'axis-discipline', other: 'axis-time' };
+  return Object.hasOwn(legacy, category) ? legacy[category] : 'axis-time';
+}
+
+function syncDailyLogCategoryOptions(category = 'axis-time') {
+  const select = document.getElementById('dailyLogCatSelect');
+  if (!select) return;
+  syncDailyLogHexGroups();
+  select.replaceChildren(...Object.entries(dailyLogHexGroups).map(([id, [label]]) => new Option(label, id)));
+  select.value = getDailyLogHexCategory(category);
+}
+
+function renderDailyLogSuggestionGrid(list, buttons) {
+  const toggle = list.querySelector('[aria-expanded]');
+  const expanded = toggle?.getAttribute('aria-expanded') === 'true';
+  if (buttons.length <= 8) {
+    list.innerHTML = buttons.join('');
+    return;
+  }
+  list.innerHTML = buttons.slice(0, 7).join('') +
+    `<button type="button" class="daily-log-suggestion" aria-expanded="${expanded}"
+      onclick="toggleDailyLogSuggestions(this)">${expanded ? 'Thu gọn' : 'Xem thêm'}</button>` +
+    `<div class="col-span-4 grid grid-cols-4 gap-1.5 ${expanded ? '' : 'hidden'}">${buttons.slice(7).join('')}</div>`;
+}
+
+function toggleDailyLogSuggestions(button) {
+  const expanded = button.getAttribute('aria-expanded') !== 'true';
+  button.setAttribute('aria-expanded', String(expanded));
+  button.textContent = expanded ? 'Thu gọn' : 'Xem thêm';
+  button.nextElementSibling.classList.toggle('hidden', !expanded);
 }
 
 function syncDailyLogQuickPick() {
-  const cat = document.getElementById('dailyLogCatSelect')?.value || 'study';
-  const items = getDailyLogGroupSuggestionList(cat);
-  if (typeof syncQuickPickCombo === 'function') {
-    syncQuickPickCombo('dailyLogNameDatalist', 'dailyLogNameQuickPick', items, 'Đã có');
-  }
+  const list = document.getElementById('dailyLogPresetList');
+  if (!list) return;
+  const category = document.getElementById('dailyLogCatSelect')?.value || 'axis-time';
+  const date = dailyLogSelectedDate || getDailyLogTodayStr();
+  const presets = [
+    { name: 'Học bài / Làm bài tập', category: 'study', label: 'Học bài', icon: '📚' },
+    { name: 'Ngủ / Nghỉ trưa', category: 'health', label: 'Ngủ trưa', icon: '😴' },
+    { name: 'Thể dục / Đi bộ', category: 'health', label: 'Thể dục', icon: '🏃' },
+    { name: 'Ăn uống', category: 'life', icon: '🍚' },
+    { name: 'Di chuyển', category: 'other', icon: '🛵' },
+    { name: 'Giải trí / Lướt mạng', category: 'leisure', label: 'Giải trí', icon: '🎮' },
+  ];
+  const categoryIcons = { study: '📚', health: '🌿', life: '🍚', other: '🛵', leisure: '🎮' };
+  const existing = [
+    ...dailyLogPlans.filter((item) => item.date === date),
+    ...dailyLogEntries.filter((item) => getDailyLogHexCategory(item.category) === category),
+  ];
+  const defaults = Object.entries(DAILY_LOG_CATEGORIES).flatMap(([key, meta]) =>
+    (meta.defaults || []).map((name) => ({ name, category: key }))
+  );
+  const seen = new Set();
+  const buttons = [...presets, ...existing, ...defaults].flatMap((item) => {
+    const name = String(item.name || '').trim();
+    const cat = Object.hasOwn(DAILY_LOG_CATEGORIES, item.category) ? item.category : 'other';
+    const key = `${getDailyLogHexCategory(cat)}:${name.toLocaleLowerCase('vi')}`;
+    if (!name || seen.has(key)) return [];
+    seen.add(key);
+    return `<button type="button" class="daily-log-suggestion daily-log-preset" title="${escapeHtml(name)}"
+      data-name="${escapeHtml(name)}" data-category="${cat}"
+      onclick="applyDailyLogPreset(this.dataset.name, this.dataset.category)">
+      <span aria-hidden="true">${item.icon || categoryIcons[cat] || '🗒️'}</span>
+      ${escapeHtml(item.label || name)}
+    </button>`;
+  });
+  renderDailyLogSuggestionGrid(list, buttons);
 }
 
 function renderContextualPlanPickers() {
@@ -480,22 +598,46 @@ function setDailyLogPlanAllDay() {
 }
 
 const FULL_DAY_PLAN_TEMPLATE = [
-  { start: '00:00', end: '06:30', name: 'Ngủ đêm phục hồi', category: 'health' },
-  { start: '06:30', end: '07:30', name: 'Vệ sinh & Ăn sáng', category: 'life' },
-  { start: '07:30', end: '11:30', name: 'Học trên lớp / Tự học sáng', category: 'study' },
-  { start: '11:30', end: '13:30', name: 'Ăn trưa & Nghỉ trưa', category: 'life' },
-  { start: '13:30', end: '17:00', name: 'Học bài / Làm bài tập chiều', category: 'study' },
-  { start: '17:00', end: '18:00', name: 'Thể dục / Đi bộ', category: 'health' },
-  { start: '18:00', end: '19:30', name: 'Ăn tối & Sinh hoạt', category: 'life' },
-  { start: '19:30', end: '22:00', name: 'Tự học & Ôn tập buổi tối', category: 'study' },
-  { start: '22:00', end: '23:00', name: 'Giải trí & Thư giãn', category: 'leisure' },
-  { start: '23:00', end: '23:59', name: 'Nghỉ ngơi & Đi ngủ', category: 'health' },
+  { start: '00:00', end: '06:30', name: 'Ngủ đêm phục hồi', category: 'axis-health' },
+  { start: '06:30', end: '07:30', name: 'Ăn sáng và lập kế hoạch trong ngày', category: 'axis-time' },
+  { start: '07:30', end: '11:30', name: 'Học trên lớp / Tự học sáng', category: 'axis-study' },
+  { start: '11:30', end: '13:30', name: 'Ăn trưa & Nghỉ trưa', category: 'axis-health' },
+  { start: '13:30', end: '17:00', name: 'Tập trung làm bài hoặc hoàn thành dự án', category: 'axis-focus' },
+  { start: '17:00', end: '18:00', name: 'Thể dục / Đi bộ', category: 'axis-health' },
+  { start: '18:00', end: '19:30', name: 'Ăn tối và rà soát chi tiêu', category: 'axis-finance' },
+  { start: '19:30', end: '22:00', name: 'Tự học & Ôn tập buổi tối', category: 'axis-study' },
+  { start: '22:00', end: '23:00', name: 'Rà soát thói quen và chuẩn bị ngày mai', category: 'axis-discipline' },
+  { start: '23:00', end: '23:59', name: 'Nghỉ ngơi & Đi ngủ', category: 'axis-health' },
 ];
 
+function getFullDayPlanTemplate() {
+  const custom = typeof getProfileCustomAxes === 'function' ? getProfileCustomAxes() : [];
+  const focus = FULL_DAY_PLAN_TEMPLATE.find((slot) => slot.category === 'axis-focus');
+  const toMinutes = (time) => {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  };
+  const toTime = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  const evening = toMinutes(focus.end);
+  const afternoon = toMinutes(focus.start);
+  const segments = [focus, ...custom.map(({ key, label }) => ({ name: label, category: `axis-${key}` }))];
+  if (segments.length > evening - afternoon) return null;
+  const timing = (index) => toTime(afternoon + Math.floor(index * (evening - afternoon) / segments.length));
+  return FULL_DAY_PLAN_TEMPLATE.flatMap((slot, slotIndex) => slot === focus
+    ? segments.map((item, index) => ({
+      ...item,
+      key: index === 0 ? slotIndex : item.category,
+      start: timing(index),
+      end: timing(index + 1),
+    }))
+    : [{ ...slot, key: slotIndex }]);
+}
+
 function isDayPlanMatchingTemplate(dayPlans) {
-  if (!Array.isArray(dayPlans) || dayPlans.length !== FULL_DAY_PLAN_TEMPLATE.length) return false;
+  const template = getFullDayPlanTemplate();
+  if (!template || !Array.isArray(dayPlans) || dayPlans.length !== template.length) return false;
   const sorted = [...dayPlans].sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
-  return FULL_DAY_PLAN_TEMPLATE.every((tpl, idx) => {
+  return template.every((tpl, idx) => {
     const p = sorted[idx];
     return (
       p &&
@@ -524,8 +666,13 @@ function syncFullDayTemplateBtnVisibility() {
 }
 
 function applyFullDayPlanTemplate(isRestore = false) {
+  const template = getFullDayPlanTemplate();
+  if (!template) {
+    showToast('Khung giờ mẫu không đủ để xếp mỗi chỉ số ít nhất một phút.');
+    return;
+  }
   const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
-  const nextIds = new Set(FULL_DAY_PLAN_TEMPLATE.map((_, idx) => `dp_tpl_${dateStr}_${idx}`));
+  const nextIds = new Set(template.map((slot) => `dp_tpl_${dateStr}_${slot.key}`));
 
   // Tombstone any replaced custom/random-ID plans for this date so cloud sync won't resurrect duplicates
   if (typeof recordSyncDeletion === 'function') {
@@ -539,8 +686,8 @@ function applyFullDayPlanTemplate(isRestore = false) {
   // Replace current date's plans with the full 24h template using deterministic IDs
   dailyLogPlans = dailyLogPlans.filter((p) => p.date !== dateStr);
   const nowTs = Date.now();
-  FULL_DAY_PLAN_TEMPLATE.forEach((slot, idx) => {
-    const id = `dp_tpl_${dateStr}_${idx}`;
+  template.forEach((slot) => {
+    const id = `dp_tpl_${dateStr}_${slot.key}`;
     if (typeof clearSyncDeletion === 'function') clearSyncDeletion(id);
     const startMs = hhmmToMsOnDate(dateStr, slot.start);
     const endMs = hhmmToMsOnDate(dateStr, slot.end);
@@ -578,8 +725,8 @@ function applyFullDayPlanTemplate(isRestore = false) {
 function confirmRestoreFullDayPlanTemplate() {
   if (typeof openConfirmModal === 'function') {
     openConfirmModal(
-      'Khôi phục kế hoạch mẫu 24h?',
-      'Kế hoạch hiện tại của ngày này đã thay đổi so với mẫu. Bạn có muốn khôi phục lại toàn bộ khung giờ mẫu 24h ban đầu không?',
+      'Áp dụng lại mẫu kế hoạch 24h?',
+      'Kế hoạch của ngày này sẽ được thay bằng các khung giờ mẫu theo bộ chỉ số hiện tại.',
       () => applyFullDayPlanTemplate(true)
     );
   } else {
@@ -662,6 +809,9 @@ function openDailyLogAddModal(defaultType = 'actual') {
   if (!modal) return;
   const form = document.getElementById('dailyLogForm');
   if (form) form.reset();
+  syncDailyLogCategoryOptions();
+  document.getElementById('dailyLogPlanPickList').replaceChildren();
+  document.getElementById('dailyLogPresetList').replaceChildren();
   const editIdEl = document.getElementById('dailyLogEditId');
   if (editIdEl) editIdEl.value = '';
 
@@ -677,7 +827,7 @@ function openDailyLogAddModal(defaultType = 'actual') {
   modal.classList.remove('hidden');
   modal.classList.add('flex');
   setTimeout(() => {
-    const inp = document.getElementById('dailyLogNameInput');
+    const inp = document.getElementById('dailyLogCatSelect');
     if (inp) inp.focus();
   }, 60);
   lucide.createIcons();
@@ -692,14 +842,13 @@ function openEditDailyLogModal(id, type = 'actual') {
 
   const editIdEl = document.getElementById('dailyLogEditId');
   const typeEl = document.getElementById('dailyLogRecordType');
-  const catEl = document.getElementById('dailyLogCatSelect');
   const nameEl = document.getElementById('dailyLogNameInput');
   const startEl = document.getElementById('dailyLogEditStartInput');
   const endEl = document.getElementById('dailyLogEditEndInput');
 
   if (editIdEl) editIdEl.value = item.id;
   if (typeEl) typeEl.value = isPlan ? 'plan' : 'actual';
-  if (catEl) catEl.value = DAILY_LOG_CATEGORIES[item.category] ? item.category : 'other';
+  syncDailyLogCategoryOptions(item.category || 'other');
   syncDailyLogQuickPick();
   if (nameEl) nameEl.value = item.name || '';
   if (startEl) startEl.value = item.startTime || (item.startMs ? formatDateToHHMM(new Date(item.startMs)) : '');
@@ -749,19 +898,19 @@ function applyDailyLogPreset(name, cat) {
 
   // In Actual mode (not editing), 1-tap preset immediately starts the activity just like Plan quick-pick
   if (recordType === 'actual' && !editId) {
-    startActualActivityQuick(name, cat || 'study');
+    startActualActivityQuick(name, cat);
     return;
   }
 
   const nameEl = document.getElementById('dailyLogNameInput');
   const catEl = document.getElementById('dailyLogCatSelect');
-  if (catEl && cat) catEl.value = cat;
+  if (catEl) catEl.value = getDailyLogHexCategory(cat);
   syncDailyLogQuickPick();
   if (nameEl) nameEl.value = name;
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
 }
 
-function startActualActivityQuick(name, category = 'study', planId = null) {
+function startActualActivityQuick(name, category = 'axis-time', planId = null) {
   const cleanName = String(name || '').trim();
   if (!cleanName) return;
 
@@ -789,7 +938,7 @@ function startActualActivityQuick(name, category = 'study', planId = null) {
     minutes: 0,
     time: formatHHMMToAmPm(startTime),
     name: cleanName,
-    category: DAILY_LOG_CATEGORIES[category] ? category : 'study',
+    category: getDailyLogHexCategory(category),
     ...(planId ? { planId } : {}),
   });
 
@@ -840,7 +989,7 @@ function addDailyLogEntry(e) {
   const editId = document.getElementById('dailyLogEditId')?.value.trim() || '';
   const recordType = document.getElementById('dailyLogRecordType')?.value || 'actual';
   const name = document.getElementById('dailyLogNameInput')?.value.trim() || '';
-  const category = document.getElementById('dailyLogCatSelect')?.value || 'study';
+  const category = getDailyLogHexCategory(document.getElementById('dailyLogCatSelect')?.value);
   if (!name) return;
 
   const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
@@ -931,54 +1080,14 @@ function addDailyLogEntry(e) {
       saveDailyLogs();
       closeDailyLogAddModal();
       renderDailyLogView();
+      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
       if (typeof triggerHaptic === 'function') triggerHaptic(10);
       if (typeof showToast === 'function') showToast(`Đã cập nhật "${name}"`);
     }
     return;
   }
 
-  // 3. ACTUAL MODE — Start new activity right now (auto-finishes previous running activity)
-  const now = new Date();
-  const startMs = now.getTime();
-  const startTime = formatDateToHHMM(now);
-
-  const finishedNames = [];
-  dailyLogEntries.forEach((entry) => {
-    if (isDailyLogActive(entry)) {
-      finishDailyLogEntry(entry.id, startMs, true);
-      finishedNames.push(entry.name);
-    }
-  });
-
-  dailyLogEntries.unshift({
-    id: 'dl_' + startMs,
-    date: dateStr,
-    startTime,
-    startMs,
-    endTime: null,
-    endMs: null,
-    seconds: 0,
-    minutes: 0,
-    time: formatHHMMToAmPm(startTime),
-    name,
-    category,
-  });
-
-  saveDailyLogs();
-  e.target.reset();
-  closeDailyLogAddModal();
-  dailyLogListTab = 'actual';
-  renderDailyLogView();
-  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
-
-  if (typeof triggerHaptic === 'function') triggerHaptic(12);
-  if (typeof showToast === 'function') {
-    if (finishedNames.length > 0) {
-      showToast(`Đã chốt "${finishedNames[0]}" và bắt đầu "${name}"`);
-    } else {
-      showToast(`Đang ghi nhận "${name}" từ ${formatHHMMToAmPm(startTime)}`);
-    }
-  }
+  startActualActivityQuick(name, category);
 }
 
 function deleteDailyLogEntry(id, type = 'actual') {
@@ -1016,6 +1125,7 @@ function deleteDailyLogEntry(id, type = 'actual') {
   dailyLogEntries = dailyLogEntries.filter((x) => x.id !== id);
   saveDailyLogs();
   renderDailyLogView({ preserveScroll: true });
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof pushUndoAction === 'function') {
     pushUndoAction(`Đã xóa hoạt động "${removed.name || ''}"`, () => {
       if (typeof clearSyncDeletion === 'function') clearSyncDeletion(id);
@@ -1023,6 +1133,7 @@ function deleteDailyLogEntry(id, type = 'actual') {
       dailyLogEntries.splice(Math.min(idx, dailyLogEntries.length), 0, removed);
       saveDailyLogs();
       renderDailyLogView({ preserveScroll: true });
+      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
     });
   } else if (typeof showToast === 'function') {
     showToast('Đã xóa hoạt động khỏi nhật ký');
@@ -1424,6 +1535,7 @@ function tickDailyLogRealtime() {
 function renderDailyLogView(opts = {}) {
   const wrap = document.getElementById('dailyLogViewWrap');
   if (!wrap) return;
+  syncDailyLogHexGroups();
 
   const preserveScroll = Boolean(opts && opts.preserveScroll);
   const prevListEl = document.getElementById('dailyLogItemsList');
@@ -1456,8 +1568,9 @@ function renderDailyLogView(opts = {}) {
     byCatSec[k] += getDailyLogElapsedSeconds(x, nowMs);
   });
 
-  const catSummaryHtml = Object.entries(DAILY_LOG_CATEGORIES)
-    .map(([key, meta]) => {
+  const catSummaryHtml = Object.keys(dailyLogHexGroups)
+    .map((key) => {
+      const meta = DAILY_LOG_CATEGORIES[key];
       const sec = byCatSec[key] || 0;
       const pct = totalSec > 0 ? Math.round((sec / totalSec) * 100) : 0;
       const isHighlighted = dailyLogHighlightedCat === key;
@@ -1468,7 +1581,7 @@ function renderDailyLogView(opts = {}) {
           class="w-full text-left p-2.5 rounded-xl border ${meta.soft} hover:brightness-[0.98] active:scale-[0.99] flex items-center justify-between gap-2 cursor-pointer transition">
           <div class="flex items-center gap-2 min-w-0">
             <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${meta.color}"></span>
-            <span class="text-xs font-bold text-slate-800 truncate">${meta.label}</span>
+            <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(meta.label)}</span>
             <span data-dailylog-cat-active-tag class="${isHighlighted ? '' : 'hidden'} px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-white/90 text-slate-700 border border-slate-200/80 shrink-0">Đang chọn</span>
           </div>
           <div class="text-right shrink-0">
@@ -1505,7 +1618,7 @@ function renderDailyLogView(opts = {}) {
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(item.name)}</span>
-                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${meta.label}</span>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${escapeHtml(meta.label)}</span>
                       ${active ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500 text-white whitespace-nowrap">Đang chạy</span>' : ''}
                     </div>
                     <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">${timeRangeLabel}</div>
@@ -1595,7 +1708,7 @@ function renderDailyLogView(opts = {}) {
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(p.name)}</span>
-                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${meta.label}</span>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${escapeHtml(meta.label)}</span>
                       ${isNowSlot ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white whitespace-nowrap">● Khung giờ này</span>' : ''}
                       <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold whitespace-nowrap ${
                         prog.pct >= 80 ? 'bg-emerald-100 text-emerald-800' : prog.pct > 0 ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-600'
@@ -1724,7 +1837,7 @@ function renderDailyLogView(opts = {}) {
           <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
             <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
               <i data-lucide="layers" class="w-4 h-4 text-emerald-600"></i>
-              Tổng hợp theo nhóm sinh hoạt
+              Tổng hợp hoạt động
             </h3>
             <div class="space-y-2">${catSummaryHtml}</div>
           </div>

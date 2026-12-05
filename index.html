@@ -56,6 +56,8 @@
   <style>
     :root {
       --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --mobile-nav-height: calc(4rem + 1px + max(0.5rem, var(--safe-bottom)));
+      --app-header-content-height: 3.5rem;
     }
 
     html {
@@ -74,15 +76,43 @@
     .pb-safe {
       padding-bottom: max(0.5rem, var(--safe-bottom));
     }
+    #mobileAcademicSheet {
+      bottom: var(--mobile-nav-height);
+      padding-bottom: 0.5rem;
+      padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+    }
+    #mobileAcademicSheet > div {
+      max-height: 100%;
+    }
+    #sidebarBrandHeader > :not([aria-hidden="true"]) {
+      position: relative;
+      z-index: 2;
+    }
+    #sidebarBrandHeader {
+      height: calc(var(--app-header-content-height) + 1px);
+    }
+    #sidebarBackdrop > div {
+      top: calc(var(--app-header-content-height) + 1px);
+    }
 
-    /* Mobile/tablet: content ends just above the fixed bottom nav (trimmed extra tail space) */
     .app-main-content {
-      padding-bottom: calc(6rem + var(--safe-bottom)) !important;
+      --content-edge-gap: 1rem;
+      padding-top: var(--content-edge-gap);
+      padding-bottom: calc(var(--mobile-nav-height) + var(--content-edge-gap));
+    }
+
+    @media (min-width: 640px) {
+      :root {
+        --app-header-content-height: 4rem;
+      }
+      .app-main-content {
+        --content-edge-gap: 1.5rem;
+      }
     }
 
     @media (min-width: 1024px) {
       .app-main-content {
-        padding-bottom: 2rem !important;
+        padding-bottom: 2rem;
       }
     }
 
@@ -238,10 +268,9 @@
         --kano-group-list-h: clamp(260px, 46dvh, 520px);
       }
     }
-    /* Same height on every breakpoint: override any per-breakpoint caps (e.g. .vp-scroll-main) */
+    /* Let short lists fit their content and cap long lists on every breakpoint. */
     #kanbanBoard .kanban-list-scroll {
       flex: 0 0 auto !important;
-      height: var(--kano-group-list-h) !important;
       max-height: var(--kano-group-list-h) !important;
       min-height: 0;
       overflow-y: auto !important;
@@ -262,6 +291,27 @@
     }
     .task-card.kanban-drag-source {
       display: none !important;
+    }
+    #kanbanBoard .kanban-filtered-col {
+      display: none;
+    }
+    html.touch-kanban-dragging #kanbanBoard .kanban-filtered-col {
+      display: flex;
+    }
+    html.touch-kanban-dragging #kanbanBoard {
+      overflow-anchor: none;
+    }
+    #kanbanBoard .kanban-drag-handle {
+      touch-action: none;
+      -webkit-touch-callout: none;
+    }
+    .kanban-touch-ghost {
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 60;
+      pointer-events: none;
+      opacity: 0.92;
     }
     html.kanban-dragging,
     html.kanban-dragging * {
@@ -577,14 +627,15 @@
 
   <!-- ==================== MOBILE SIDEBAR BACKDROP ==================== -->
   <div id="sidebarBackdrop" onclick="closeSidebar()"
-    class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs hidden lg:hidden transition-opacity duration-200 opacity-0">
+    class="fixed inset-0 z-50 hidden lg:hidden transition-opacity duration-200 opacity-0">
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-900/50 backdrop-blur-xs"></div>
   </div>
 
   <!-- ==================== ADAPTIVE LEFT SIDEBAR (DRAWER ON MOBILE, PERSISTENT ON LAPTOP) ==================== -->
   <aside id="appSidebar" aria-label="Menu điều hướng"
     class="fixed inset-y-0 left-0 z-50 lg:z-30 w-72 lg:w-64 max-w-[85vw] bg-white border-r border-slate-200/80 shadow-2xl lg:shadow-none transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out flex flex-col">
     <!-- Brand Header -->
-    <div class="px-4 h-16 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
+    <div id="sidebarBrandHeader" class="relative isolate overflow-hidden px-4 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-3 min-w-0">
         <div id="sidebarBrandIcon"
           class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-600/20 shrink-0">
@@ -793,7 +844,7 @@
     <!-- ==================== SLIM ADAPTIVE HEADER ==================== -->
     <header id="slimAdaptiveHeader" class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs overflow-hidden transition-shadow duration-500">
       <div class="relative z-10 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div class="flex items-center justify-between h-14 sm:h-16 gap-2 sm:gap-3">
+        <div class="flex items-center justify-between h-[var(--app-header-content-height)] gap-2 sm:gap-3">
           <!-- Left: Mobile Drawer Toggle + Desktop Sidebar Toggle + Page Title -->
           <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             <button type="button" onclick="handleHeaderMenuClick()" id="sidebarToggleBtn" aria-label="Mở thanh menu"
@@ -913,7 +964,7 @@
     </div>
 
     <!-- ==================== MAIN CONTENT ==================== -->
-    <main class="app-main-content flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6">
+    <main class="app-main-content flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8">
       <!-- Realtime Global Announcement Banner (from Admin via Firebase) -->
       <div id="globalAnnouncementHost" class="hidden"></div>
 
@@ -921,9 +972,15 @@
       <!-- TAB 1: DASHBOARD QUẢN LÝ CÔNG VIỆC & TỶ LỆ 40-40-20        -->
       <!-- ========================================================== -->
       <section id="tab-dashboard" class="tab-panel space-y-4 sm:space-y-5">
-        <!-- Quick Life Pulse: 6-Axis Glanceable Summary Strip + Hexagon Shortcut -->
-        <div id="lifePulseStrip" class="grid grid-cols-3 xl:grid-cols-7 gap-2 sm:gap-2.5">
-          <!-- Populated dynamically by renderLifePulseStrip() -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-extrabold text-slate-700">Life Pulse</h2>
+            <button type="button" onclick="openProfileModal('axes')"
+              class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-blue-600 hover:bg-blue-50">
+              <i data-lucide="settings-2" class="h-3.5 w-3.5"></i> Chỉnh chỉ số
+            </button>
+          </div>
+          <div id="lifePulseStrip" class="grid grid-cols-3 xl:grid-cols-7 gap-2 sm:gap-2.5"></div>
         </div>
 
         <!-- Top Summary & 40-40-20 Ratio Card -->
@@ -1096,7 +1153,7 @@
 
         <!-- VIEW 1: Kanban Board Grid (5 Original Kano Groups) -->
         <div id="kanbanViewWrap" class="pb-2">
-          <div id="kanbanBoard" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
+          <div id="kanbanBoard" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
             <!-- 5 Columns injected by JS -->
           </div>
         </div>
@@ -1526,8 +1583,8 @@
   <!-- ==================== MOBILE ACADEMIC QUICK POPOVER (TKB · LỊCH THI · BẢNG ĐIỂM · NHẬT KÝ) ==================== -->
   <div id="mobileAcademicSheet"
     onclick="if(event.target===this) toggleMobileAcademicSheet(false)"
-    class="fixed inset-0 z-40 hidden lg:hidden bg-slate-900/35 backdrop-blur-[2px] items-end justify-center pb-[72px] px-3">
-    <div class="bg-white border border-slate-200/90 rounded-2xl shadow-2xl w-full max-w-md p-3 space-y-2">
+    class="fixed inset-0 z-[41] hidden lg:hidden bg-slate-900/35 backdrop-blur-[2px] items-end justify-center px-3">
+    <div class="bg-white border border-slate-200/90 rounded-2xl shadow-2xl w-full max-w-md p-3 space-y-2 overflow-y-auto">
       <div class="flex items-center justify-between px-1">
         <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Học vụ &amp; Theo dõi ngày</span>
         <button type="button" onclick="toggleMobileAcademicSheet(false)" class="text-xs font-bold text-slate-400 hover:text-slate-600 px-1.5 py-0.5">✕</button>
@@ -1597,6 +1654,7 @@
       </button>
 
       <button type="button" onclick="toggleMobileAcademicSheet()" id="mnav-academic"
+        aria-controls="mobileAcademicSheet" aria-expanded="false"
         class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0 text-slate-500">
         <i data-lucide="graduation-cap" class="w-5 h-5 shrink-0"></i>
         <span class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Học vụ</span>
@@ -1878,6 +1936,27 @@
       <form id="quickAddForm" class="space-y-4">
         <input type="hidden" id="quickTaskId" value="" />
         <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="quickTaskCategory" class="block text-xs font-semibold text-slate-700">
+              Nhóm Kano
+            </label>
+            <button type="button" onclick="openQuickClassifierModal()"
+              class="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 transition">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              Phân loại 2 câu hỏi
+            </button>
+          </div>
+          <select id="quickTaskCategory" onchange="syncQuickConsequenceUI()"
+            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition">
+            <option value="must">🔴 Sống còn (Must-be) — Mục tiêu 40%</option>
+            <option value="perf" selected>🔵 Tích lũy (Performance) — Mục tiêu 40%</option>
+            <option value="attr">🟢 Đột phá (Attractive) — Mục tiêu 20%</option>
+            <option value="indiff">⚪ Bận rộn ảo (Indifferent) — Mục tiêu 0%</option>
+            <option value="rev">🟣 Phản tác dụng (Reverse) — Mục tiêu 0%</option>
+          </select>
+        </div>
+
+        <div>
           <label for="quickTaskTitle" class="block text-xs font-semibold text-slate-700 mb-1.5">
             Tên công việc <span class="text-red-500">*</span>
           </label>
@@ -1959,27 +2038,6 @@
               × Bỏ hạn
             </button>
           </div>
-        </div>
-
-        <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <label for="quickTaskCategory" class="block text-xs font-semibold text-slate-700">
-              Nhóm Kano
-            </label>
-            <button type="button" onclick="openQuickClassifierModal()"
-              class="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1 transition">
-              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-              Phân loại 2 câu hỏi
-            </button>
-          </div>
-          <select id="quickTaskCategory" onchange="syncQuickConsequenceUI()"
-            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition">
-            <option value="must">🔴 Sống còn (Must-be) — Mục tiêu 40%</option>
-            <option value="perf" selected>🔵 Tích lũy (Performance) — Mục tiêu 40%</option>
-            <option value="attr">🟢 Đột phá (Attractive) — Mục tiêu 20%</option>
-            <option value="indiff">⚪ Bận rộn ảo (Indifferent) — Mục tiêu 0%</option>
-            <option value="rev">🟣 Phản tác dụng (Reverse) — Mục tiêu 0%</option>
-          </select>
         </div>
 
         <!-- Mandatory Consequence Section for Must-be (Sống còn) tasks -->
@@ -2443,11 +2501,6 @@
           </div>
         </div>
         <div>
-          <label for="finTitleInput" class="block text-xs font-semibold text-slate-700 mb-1">Nội dung giao dịch</label>
-          <input type="text" id="finTitleInput" required placeholder="VD: Tiền ăn trưa, mua khóa học Udemy..."
-            class="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 text-base sm:text-sm" />
-        </div>
-        <div>
           <label for="finCategorySelect" class="block text-xs font-semibold text-slate-700 mb-1">Nhóm phân bổ
             Kano</label>
           <select id="finCategorySelect"
@@ -2457,6 +2510,11 @@
             <option value="saving">🟢 Tiết kiệm / Dự phòng (Đột phá — 20%)</option>
             <option value="impulse">⚪ Cảm tính / Lãng phí (≤10%)</option>
           </select>
+        </div>
+        <div>
+          <label for="finTitleInput" class="block text-xs font-semibold text-slate-700 mb-1">Nội dung giao dịch</label>
+          <input type="text" id="finTitleInput" required placeholder="VD: Tiền ăn trưa, mua khóa học Udemy..."
+            class="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 text-base sm:text-sm" />
         </div>
         <div class="pt-1 flex justify-end gap-2">
           <button type="button" onclick="closeFinanceAddModal()"
@@ -2502,6 +2560,18 @@
           </div>
         </div>
         <div>
+          <label for="healthCatColorSelect" class="block text-xs font-semibold text-slate-700 mb-1">Màu thẻ hiển thị</label>
+          <select id="healthCatColorSelect"
+            class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold">
+            <option value="indigo">🟣 Tím chàm (Indigo)</option>
+            <option value="blue">🔵 Xanh dương (Blue)</option>
+            <option value="emerald" selected>🟢 Xanh ngọc (Emerald)</option>
+            <option value="amber">🟡 Vàng hổ phách (Amber)</option>
+            <option value="orange">🟠 Cam năng lượng (Orange)</option>
+            <option value="rose">🔴 Hồng đỏ (Rose)</option>
+          </select>
+        </div>
+        <div>
           <label for="healthCatNameInput" class="block text-xs font-semibold text-slate-700 mb-1">Tên danh mục <span class="text-red-500">*</span></label>
           <input type="text" id="healthCatNameInput" required maxlength="60" placeholder="VD: Thiền, Đọc sách, Đi bộ, Vitamin..."
             class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-medium" />
@@ -2522,18 +2592,6 @@
             <input type="number" id="healthCatStepInput" required min="1" max="5000" step="1" value="5"
               class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-bold" />
           </div>
-        </div>
-        <div>
-          <label for="healthCatColorSelect" class="block text-xs font-semibold text-slate-700 mb-1">Màu thẻ hiển thị</label>
-          <select id="healthCatColorSelect"
-            class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold">
-            <option value="indigo">🟣 Tím chàm (Indigo)</option>
-            <option value="blue">🔵 Xanh dương (Blue)</option>
-            <option value="emerald" selected>🟢 Xanh ngọc (Emerald)</option>
-            <option value="amber">🟡 Vàng hổ phách (Amber)</option>
-            <option value="orange">🟠 Cam năng lượng (Orange)</option>
-            <option value="rose">🔴 Hồng đỏ (Rose)</option>
-          </select>
         </div>
         <div class="pt-1 flex justify-end gap-2">
           <button type="button" onclick="closeHealthCategoryModal()"
@@ -2699,63 +2757,28 @@
         <div id="dailyLogPlanPickList" class="study-scroll max-h-[176px] overflow-y-auto pr-1 space-y-1.5"></div>
       </div>
 
-      <div id="dailyLogPresetsWrap" class="mb-3.5">
-        <div class="text-[11px] font-bold text-slate-500 mb-1.5">Gợi ý nhanh 1 chạm</div>
-        <div class="flex flex-wrap gap-1.5">
-          <button type="button" onclick="applyDailyLogPreset('Học bài / Làm bài tập', 'study')"
-            class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold transition">📚
-            Học bài</button>
-          <button type="button" onclick="applyDailyLogPreset('Ngủ / Nghỉ trưa', 'health')"
-            class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition">😴
-            Ngủ trưa</button>
-          <button type="button" onclick="applyDailyLogPreset('Thể dục / Đi bộ', 'health')"
-            class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition">🏃
-            Thể dục</button>
-          <button type="button" onclick="applyDailyLogPreset('Ăn uống', 'life')"
-            class="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold transition">🍚
-            Ăn uống</button>
-          <button type="button" onclick="applyDailyLogPreset('Di chuyển', 'other')"
-            class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition">🛵
-            Di chuyển</button>
-          <button type="button" onclick="applyDailyLogPreset('Giải trí / Lướt mạng', 'leisure')"
-            class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 text-[11px] font-bold transition">🎮
-            Giải trí</button>
-        </div>
-      </div>
+      <section id="dailyLogPresetsWrap" class="daily-log-suggestions mb-3">
+        <h4 class="mb-2 text-xs font-bold">Gợi ý nhanh 1 chạm</h4>
+        <div id="dailyLogPresetList" class="grid grid-cols-4 gap-1.5"></div>
+      </section>
 
       <form id="dailyLogForm" onsubmit="addDailyLogEntry(event)" class="space-y-3.5">
         <input type="hidden" id="dailyLogEditId" value="" />
         <input type="hidden" id="dailyLogRecordType" value="actual" />
         <div>
-          <label for="dailyLogNameInput" class="block text-xs font-semibold text-slate-700 mb-1">
-            Tên hoạt động <span class="text-red-500">*</span>
-          </label>
-          <div class="flex flex-col sm:flex-row gap-1.5">
-            <input type="text" id="dailyLogNameInput" list="dailyLogNameDatalist" required autocomplete="off"
-              placeholder="Nhập tên hoạt động hoặc chọn hoạt động đã có..."
-              class="flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-medium" />
-            <datalist id="dailyLogNameDatalist"></datalist>
-            <select id="dailyLogNameQuickPick" aria-label="Chọn nhanh hoạt động đã có"
-              onchange="applyQuickPickSelection('dailyLogNameInput', 'dailyLogNameQuickPick', this.value)"
-              title="Chọn nhanh từ các hoạt động đã có trong nhóm"
-              class="sm:w-44 min-h-[42px] px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700">
-              <option value="">▾ Đã có (0)</option>
-            </select>
-          </div>
+          <label for="dailyLogCatSelect" class="block text-xs font-semibold text-slate-700 mb-1">Nhóm chỉ số lục giác</label>
+          <select id="dailyLogCatSelect" required onchange="syncDailyLogQuickPick()"
+            aria-describedby="dailyLogAxisHint"
+            class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold bg-white"></select>
+          <p id="dailyLogAxisHint" class="mt-1 text-[11px] text-slate-500">Hoạt động thực tế hôm nay cộng điểm cho chỉ số đã chọn.</p>
         </div>
 
         <div>
-          <label for="dailyLogCatSelect" class="block text-xs font-semibold text-slate-700 mb-1">
-            Nhóm sinh hoạt
+          <label for="dailyLogNameInput" class="block text-xs font-semibold text-slate-700 mb-1">
+            Tên hoạt động <span class="text-red-500">*</span>
           </label>
-          <select id="dailyLogCatSelect" onchange="syncDailyLogQuickPick()"
-            class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
-            <option value="study">Học tập &amp; Công việc</option>
-            <option value="health">Ngủ &amp; Thể chất</option>
-            <option value="life">Ăn uống &amp; Sinh hoạt</option>
-            <option value="leisure">Giải trí &amp; Nghỉ ngơi</option>
-            <option value="other">Di chuyển &amp; Khác</option>
-          </select>
+          <input type="text" id="dailyLogNameInput" required autocomplete="off" placeholder="Nhập tên hoạt động"
+            class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-medium" />
         </div>
 
         <div id="dailyLogEditTimeRow" class="hidden space-y-2">
@@ -3115,7 +3138,7 @@
     <div
       class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
       <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
-      <div class="flex items-center justify-between gap-2 mb-4">
+      <div id="profileModalHeader" class="flex items-center justify-between gap-2 mb-4">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl theme-accent-gradient flex items-center justify-center shadow-sm">
             <i data-lucide="user-round" class="w-5 h-5"></i>
@@ -3931,6 +3954,7 @@
         examsState: typeof examsState !== 'undefined' ? examsState : null,
         dailyLogs: typeof dailyLogEntries !== 'undefined' ? dailyLogEntries : [],
         dailyPlans: typeof dailyLogPlans !== 'undefined' ? dailyLogPlans : [],
+        dailyLogGroups: typeof dailyLogGroups !== 'undefined' ? dailyLogGroups : [],
         userProfile: typeof userProfile !== 'undefined' ? userProfile : null,
         dailyMetrics: typeof dailyMetrics !== 'undefined' ? dailyMetrics : null,
         activeThemePack: typeof activeThemePack !== 'undefined' ? activeThemePack : 'default',
@@ -4128,6 +4152,9 @@
           dailyLogPlans = dedupeDailyPlans(dailyLogPlans, true);
         }
         if (typeof saveDailyPlans === 'function') saveDailyPlans();
+      }
+      if (Array.isArray(data.dailyLogGroups) && typeof setDailyLogGroups === 'function') {
+        setDailyLogGroups(isMerge ? mergeItemListsById(dailyLogGroups, data.dailyLogGroups) : data.dailyLogGroups);
       }
       if (data.userProfile && typeof userProfile !== 'undefined') {
         userProfile = { ...userProfile, ...data.userProfile };
@@ -4753,7 +4780,7 @@
                     <span class="px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold ${lvl.badgeCls}">${lvl.label}</span>
                     <button type="button" onclick="openEditTaskModal('${t.id}')" class="text-[10px] font-bold underline opacity-80 hover:opacity-100">Chỉnh sửa</button>
                   </div>
-                  <p class="font-medium">${hasText
+                  <p class="font-medium whitespace-pre-wrap break-words">${hasText
             ? escapeHtml(t.consequence)
             : 'Chưa ghi hậu quả cụ thể — hãy bấm <strong>Chỉnh sửa</strong> để tự nhắc rõ rủi ro nếu bỏ qua nhiệm vụ Sống còn này.'
           }</p>
@@ -5038,6 +5065,7 @@
       const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : sheet.classList.contains('hidden');
       sheet.classList.toggle('hidden', !shouldOpen);
       sheet.classList.toggle('flex', shouldOpen);
+      document.getElementById('mnav-academic')?.setAttribute('aria-expanded', String(shouldOpen));
       if (shouldOpen && typeof lucide !== 'undefined') lucide.createIcons();
     }
 
@@ -5056,6 +5084,7 @@
 
     function switchTab(tabId) {
       if (!TAB_TITLES[tabId]) tabId = 'dashboard';
+      toggleMobileAcademicSheet(false);
       currentActiveTab = tabId;
       if (tabId === 'exams' || tabId === 'grades') {
         toggleTimetableSubmenu(true);

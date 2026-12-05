@@ -29,7 +29,7 @@
     'touchstart',
     (e) => {
       if (!e.touches || e.touches.length !== 1) return;
-      if (e.target.closest('input, textarea, select, button, a')) return;
+      if (e.target.closest('input, textarea, select, button, a, .kanban-drag-handle')) return;
       const card = e.target.closest('.task-card');
       if (!card) return;
       const taskId = extractTaskIdFromCard(card);
@@ -195,7 +195,7 @@
         list = null;
         return;
       }
-      if (e.target.closest('input, textarea, select')) {
+      if (e.target.closest('input, textarea, select, .kanban-drag-handle')) {
         list = null;
         return;
       }
@@ -263,4 +263,126 @@
       e.preventDefault();
     }
   });
+})();
+
+(function initKanbanTouchDrag() {
+  const handleSelector = '#kanbanBoard .kanban-drag-handle';
+  let gesture = null;
+
+  function updatePreview(scroll) {
+    const { x, y, ghost, offsetX, offsetY } = gesture;
+    ghost.style.transform = `translate3d(${x - offsetX}px, ${y - offsetY}px, 0)`;
+    const targetAtPointer = () => document.elementFromPoint(x, y)?.closest('#kanbanBoard .kanban-col');
+    let col = targetAtPointer();
+    if (scroll && !autoScrollKanbanList(getKanbanColList(col), y)) {
+      const top = document.getElementById('slimAdaptiveHeader')?.getBoundingClientRect().bottom || 0;
+      const bottom = document.querySelector('.mobile-bottom-nav')?.getBoundingClientRect().top || window.innerHeight;
+      if (y >= top && y < top + 48) window.scrollBy({ top: -12, behavior: 'instant' });
+      else if (y <= bottom && y > bottom - 48) window.scrollBy({ top: 12, behavior: 'instant' });
+      col = targetAtPointer();
+    }
+    if (gesture.col && gesture.col !== col) gesture.col.classList.remove('drag-over');
+    gesture.col = col;
+    if (col) previewKanbanDrop(col, y);
+  }
+
+  function step() {
+    updatePreview(true);
+    gesture.frame = requestAnimationFrame(step);
+  }
+
+  function startDrag() {
+    const { board, card, id, x, y } = gesture;
+    if (!card.isConnected || kanbanDragState) {
+      finish(null, false);
+      return;
+    }
+    try {
+      // The board stays mounted when the source card is hidden.
+      board.setPointerCapture(id);
+    } catch (error) {
+      finish(null, false);
+      return;
+    }
+    const rect = card.getBoundingClientRect();
+    gesture.offsetX = x - rect.left;
+    gesture.offsetY = y - rect.top;
+    gesture.ghost = card.cloneNode(true);
+    gesture.ghost.classList.add('kanban-touch-ghost');
+    gesture.ghost.style.width = `${rect.width}px`;
+    gesture.ghost.inert = true;
+    gesture.ghost.setAttribute('aria-hidden', 'true');
+    gesture.ghost.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
+    document.body.appendChild(gesture.ghost);
+
+    document.documentElement.classList.add('touch-kanban-dragging');
+    const shift = card.getBoundingClientRect().top - rect.top;
+    if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
+    beginKanbanDrag(card.dataset.taskId, card);
+    if (typeof triggerHaptic === 'function') triggerHaptic(10);
+    step();
+  }
+
+  function finish(event, shouldDrop) {
+    if (!gesture || (event?.pointerId != null && event.pointerId !== gesture.id)) return;
+    clearTimeout(gesture.timer);
+    cancelAnimationFrame(gesture.frame);
+    if (gesture.ghost && shouldDrop) {
+      gesture.x = event.clientX;
+      gesture.y = event.clientY;
+      updatePreview(false);
+    }
+    const { col, ghost, handle, originalScroll, card } = gesture;
+    gesture = null;
+    handle.draggable = true;
+    if (!ghost) return;
+    ghost.remove();
+    if (shouldDrop && col) {
+      if (mobileKanbanFilter !== 'all') mobileKanbanFilter = col.dataset.category;
+      commitKanbanDrop(col, col.dataset.category);
+      if (mobileKanbanFilter !== 'all') {
+        const moved = [...document.querySelectorAll('#kanbanBoard .task-card')]
+          .find((element) => element.dataset.taskId === card.dataset.taskId);
+        moved?.scrollIntoView({ block: 'nearest' });
+      }
+    } else {
+      cleanupKanbanDrag();
+      window.scrollTo({ top: originalScroll, behavior: 'instant' });
+    }
+  }
+
+  document.addEventListener('pointerdown', (event) => {
+    if (window.innerWidth >= 1024 || event.pointerType === 'mouse' || !event.isPrimary || gesture) return;
+    const handle = event.target.closest(handleSelector);
+    const card = handle?.closest('.task-card');
+    if (!card) return;
+    handle.draggable = false;
+    const { clientX: x, clientY: y, pointerId: id } = event;
+    gesture = {
+      handle, card, board: handle.closest('#kanbanBoard'), id, x, y, originalScroll: window.scrollY,
+      timer: setTimeout(startDrag, 280),
+    };
+  });
+
+  document.addEventListener('pointermove', (event) => {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    if (!gesture.ghost && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 8) {
+      finish(event, false);
+    } else if (gesture.ghost) {
+      gesture.x = event.clientX;
+      gesture.y = event.clientY;
+    }
+  });
+  document.addEventListener('pointerup', (event) => finish(event, true));
+  document.addEventListener('pointercancel', (event) => finish(event, false));
+  document.addEventListener('lostpointercapture', (event) => {
+    if (event.target === gesture?.board) finish(event, false);
+  });
+  document.addEventListener('contextmenu', (event) => {
+    if (gesture && event.target.closest(handleSelector)) event.preventDefault();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') finish(null, false);
+  });
+  window.addEventListener('blur', () => finish(null, false));
 })();

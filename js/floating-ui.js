@@ -333,8 +333,20 @@ function attachFloatingWidgetDrag(el, handleEl, storageKey) {
 
 function initDraggableHexHud() {
   const hud = document.getElementById('floatingHexHud');
-  if (!hud) return;
+  if (!hud || hud.dataset.dragBound === '1') return;
   attachFloatingWidgetDrag(hud, hud, HEX_HUD_POS_KEY);
+  let hideCloseTimer;
+  const showClose = () => {
+    if (window.innerWidth >= 1024) return;
+    hud.classList.add('show-hud-close');
+    clearTimeout(hideCloseTimer);
+    hideCloseTimer = setTimeout(() => hud.classList.remove('show-hud-close'), 2500);
+  };
+  hud.addEventListener('pointerdown', showClose);
+  hud.addEventListener('pointermove', (event) => {
+    if (event.buttons) showClose();
+  });
+  hud.addEventListener('pointerup', showClose);
 }
 
 function initDraggableFocusWidget() {

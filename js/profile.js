@@ -30,7 +30,7 @@ let dailyMetrics = {
 };
 
 let profileRadarChart = null;
-let profileModalMode = 'view'; // 'view' | 'edit' | 'assess'
+let profileModalMode = 'view'; // 'view' | 'edit' | 'assess' | 'axes'
 
 const AVATAR_OPTIONS = ['🎓', '🚀', '⚔️', '🐉', '🧠', '💻', '📚', '🔥', '🌿', '⭐'];
 
@@ -67,6 +67,40 @@ const ASSESSMENT_QUESTIONS = [
   },
 ];
 
+function getProfileCustomAxes(includeArchived = false) {
+  const axes = userProfile.customAxes;
+  return Array.isArray(axes) ? axes.filter((axis) =>
+    typeof axis?.key === 'string' && /^custom-[a-z0-9-]+$/.test(axis.key) &&
+    typeof axis.label === 'string' && axis.label.trim() &&
+    (includeArchived || !axis.archived)
+  ) : [];
+}
+
+function resolveProfileAxisLabel(key, fallback) {
+  const label = userProfile.axisLabels?.[key];
+  return typeof label === 'string' && label.trim() ? label.trim() : fallback;
+}
+
+function getProfileAssessmentQuestions() {
+  return [
+    ...ASSESSMENT_QUESTIONS.map((item) => ({ ...item, label: resolveProfileAxisLabel(item.key, item.label) })),
+    ...getProfileCustomAxes().map(({ key, label, question }) => ({
+      key,
+      label,
+      question: typeof question === 'string' && question.trim()
+        ? question.trim()
+        : 'Bạn đánh giá mức hiện tại của mình ở chỉ số này là bao nhiêu?',
+    })),
+  ];
+}
+
+function getProfileBaselineScore(key, fallback = 60) {
+  const score = userProfile.baselineScores?.[key];
+  return score != null && Number.isFinite(Number(score))
+    ? Math.max(0, Math.min(100, Number(score)))
+    : fallback;
+}
+
 // ============================================================================
 // PERSISTENCE & LIVE DAILY TRACKERS (App Usage + Study Time)
 // ============================================================================
@@ -75,6 +109,7 @@ function loadUserProfile() {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (raw) userProfile = { ...userProfile, ...JSON.parse(raw) };
   } catch (e) {}
+  if (typeof syncDailyLogHexGroups === 'function') syncDailyLogHexGroups();
 
   const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
   try {
@@ -154,14 +189,14 @@ function renderFloatingHexHud() {
   const maxR = 36;
 
   const getPt = (idx, ratio) => {
-    const angle = (-Math.PI / 2) + (idx * Math.PI * 2) / 6;
+    const angle = (-Math.PI / 2) + (idx * Math.PI * 2) / axes.length;
     return [
       (cx + Math.cos(angle) * maxR * ratio).toFixed(1),
       (cy + Math.sin(angle) * maxR * ratio).toFixed(1),
     ];
   };
 
-  const ringPoints = (ratio) => Array.from({ length: 6 }, (_, i) => getPt(i, ratio).join(',')).join(' ');
+  const ringPoints = (ratio) => axes.map((_, i) => getPt(i, ratio).join(',')).join(' ');
   const hasAnyScore = axes.some((a) => (Number(a.score) || 0) > 0);
   const dataCoords = axes.map((a, i) => {
     const ratio = Math.max(0, Math.min(1, (Number(a.score) || 0) / 100));
@@ -172,16 +207,16 @@ function renderFloatingHexHud() {
   // Optional Self-Assessment Baseline Polygon (Khung tự đánh giá — dashed amber)
   let baselinePolygonHtml = '';
   if (typeof userProfile !== 'undefined' && userProfile && userProfile.baselineScores) {
-    const basePoints = axes
-      .map((a, i) => {
-        const bVal = Number(userProfile.baselineScores[a.key]) || 60;
-        return getPt(i, Math.max(0, Math.min(1, bVal / 100))).join(',');
-      })
-      .join(' ');
-    baselinePolygonHtml = `<polygon points="${basePoints}" fill="#f59e0b" fill-opacity="0.09" stroke="#f59e0b" stroke-opacity="0.85" stroke-width="1.35" stroke-dasharray="3 2.2" stroke-linejoin="round" />`;
+    const basePoints = axes.flatMap((axis, index) => {
+      const score = getProfileBaselineScore(axis.key, null);
+      return score === null ? [] : [getPt(index, score / 100)];
+    });
+    baselinePolygonHtml = basePoints.length === axes.length
+      ? `<polygon points="${basePoints.map((pt) => pt.join(',')).join(' ')}" fill="#f59e0b" fill-opacity="0.09" stroke="#f59e0b" stroke-opacity="0.85" stroke-width="1.35" stroke-dasharray="3 2.2" stroke-linejoin="round" />`
+      : basePoints.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="#f59e0b" />`).join('');
   }
 
-  const spokes = Array.from({ length: 6 }, (_, i) => {
+  const spokes = axes.map((_, i) => {
     const [x, y] = getPt(i, 1);
     return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="currentColor" stroke-opacity="0.18" stroke-width="1" />`;
   }).join('');
@@ -200,22 +235,24 @@ function renderFloatingHexHud() {
     typeof getThemeAxisShortLabels === 'function'
       ? getThemeAxisShortLabels()
       : ['TG', 'TH', 'SK', 'TC', 'KL', 'TT'];
-  const labelNodes = shortLabels
-    .map((lbl, i) => {
+  const labelNodes = axes
+    .map((axis, i) => {
+      const compact = (label) => label.trim().split(/\s+/).map((word) => word[0]).join('').slice(0, 3).toLocaleUpperCase('vi');
+      const lbl = resolveProfileAxisLabel(axis.key, '') || !shortLabels[i] ? compact(axis.label) : shortLabels[i];
       const [x, y] = getPt(i, 1.28);
       const sc = dataCoords[i] ? dataCoords[i].score : 0;
-      return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="7.5" font-weight="800" fill="${sc > 0 ? accent : 'currentColor'}" opacity="${sc > 0 ? '0.95' : '0.55'}">${lbl}</text>`;
+      return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="7.5" font-weight="800" fill="${sc > 0 ? accent : 'currentColor'}" opacity="${sc > 0 ? '0.95' : '0.55'}">${escapeHtml(lbl)}</text>`;
     })
     .join('');
 
   const detailTip = axes.map((a) => `${a.label}: ${a.score}/100`).join(' · ');
 
   hud.innerHTML = `
-    <div class="hover-card relative bg-white border border-slate-200/80 rounded-2xl p-2 shadow-lg cursor-grab active:cursor-grabbing touch-none opacity-85 hover:opacity-100 transition-opacity duration-200 select-none"
-      onclick="if (document.getElementById('floatingHexHud')?.dataset.justDragged === '1') return; openProfileModal('view', 'profileRadarSection');"
-      title="Sơ đồ lục giác hôm nay (${overall}/100) — ${escapeHtml(detailTip)} — Kéo để di chuyển, bấm để mở Hồ sơ">
+    <div class="hover-card relative bg-white border border-slate-200/80 rounded-2xl p-2 shadow-lg cursor-grab active:cursor-grabbing touch-none select-none"
+      onclick="if (document.getElementById('floatingHexHud')?.dataset.justDragged === '1') return; openProfileRadar();"
+      title="Sơ đồ năng lực hôm nay (${overall}/100) — ${escapeHtml(detailTip)} — Kéo để di chuyển, bấm để mở Hồ sơ">
       <button type="button" onclick="event.stopPropagation(); toggleFloatingHexHud();" title="Ẩn sơ đồ lục giác nổi"
-        class="hover-reveal-inline absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-800 text-white text-[10px] font-bold flex items-center justify-center shadow-xs hover:bg-rose-600 transition">
+        class="hover-reveal-inline hex-hud-close absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full border border-slate-200 text-slate-600 text-[10px] font-bold flex items-center justify-center shadow-xs hover:text-rose-600 transition">
         ×
       </button>
       <svg viewBox="0 0 112 112" class="w-24 h-24 sm:w-28 sm:h-28 text-slate-600 pointer-events-none">
@@ -239,6 +276,7 @@ function renderFloatingHexHud() {
 
 function saveUserProfile() {
   try { localStorage.setItem(PROFILE_KEY, JSON.stringify(userProfile)); } catch (e) {}
+  if (typeof syncDailyLogHexGroups === 'function') syncDailyLogHexGroups();
   updateProfileHeaderChips();
 }
 
@@ -327,6 +365,7 @@ function updateProfileHeaderChips() {
 // COMPUTE 6-AXIS HEXAGON SCORES (0..100) — DAILY RESET TO 0 EVERY NEW DAY
 // ============================================================================
 const FINANCE_DAILY_INCOME_TARGET = 450000;
+const DAILY_LOG_AXIS_POINTS = 10;
 
 const SCORE_GUIDE_DEFS = {
   time: {
@@ -337,7 +376,7 @@ const SCORE_GUIDE_DEFS = {
     actions: [
       { label: 'Hoàn thành công việc trên bảng Kanban / Hôm nay', points: '+30 điểm / việc (tối đa 60đ)' },
       { label: 'Hoàn thành phiên Deep Work trong ngày', points: '+25 điểm / phiên (tối đa 40đ)' },
-      { label: 'Ghi nhận hoạt động nhóm Học tập & Công việc trong Nhật ký sinh hoạt', points: '+10 điểm / hoạt động (tối đa 20đ)' },
+      { label: 'Hoạt động cũ thuộc nhóm Học tập & Công việc trong Nhật ký 24h', points: '+10 điểm / hoạt động (tối đa 20đ)' },
     ],
   },
   study: {
@@ -424,8 +463,16 @@ function computeHexagonStats() {
 
   // 1. Thời gian (tính theo ngày hôm nay, chia theo tổng công việc cần làm + phiên tập trung)
   let dailyLogStudyCount = 0;
+  const activityCountsByAxis = Object.create(null);
   if (typeof dailyLogEntries !== 'undefined' && Array.isArray(dailyLogEntries)) {
-    dailyLogStudyCount = dailyLogEntries.filter((x) => x.date === today && x.category === 'study').length;
+    dailyLogEntries.forEach((entry) => {
+      if (entry.date !== today) return;
+      if (entry.category === 'study') dailyLogStudyCount++;
+      if (typeof entry.category === 'string' && entry.category.startsWith('axis-')) {
+        const axis = entry.category.slice(5);
+        activityCountsByAxis[axis] = (activityCountsByAxis[axis] || 0) + 1;
+      }
+    });
   }
   const remainingTasks =
     typeof tasks !== 'undefined' && Array.isArray(tasks) ? tasks.filter((t) => !t.completed).length : 0;
@@ -514,7 +561,7 @@ function computeHexagonStats() {
       Math.min(30, Math.floor(studyMinsToday / 2))
   );
 
-  const axisLbl = (k, fallback) => (typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel(k) : fallback);
+  const axisLbl = (k, fallback) => resolveProfileAxisLabel(k, typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel(k) : fallback);
   const axes = [
     { key: 'time', label: axisLbl('time', 'Thời gian'), score: timeScore, target: 'dashboard', tip: 'Hoàn thành công việc trong ngày hoặc chạy phiên Deep Work để tăng điểm Thời gian.' },
     { key: 'study', label: axisLbl('study', 'Tự học'), score: studyScore, target: 'study', tip: 'Ghi chép Feynman, ôn tập Active Recall hoặc hoàn thành Checklist 60s hôm nay.' },
@@ -522,7 +569,13 @@ function computeHexagonStats() {
     { key: 'finance', label: axisLbl('finance', 'Tài chính'), score: financeScore, target: 'finance', tip: 'Ghi nhận thu nhập trong ngày (đạt từ 450.000đ trở lên để nhận đủ 100 điểm).' },
     { key: 'discipline', label: axisLbl('discipline', 'Kỷ luật'), score: disciplineScore, target: 'mindset', tip: 'Tick hoàn thành các thói quen hàng ngày trong mục Tư duy & Thói quen.' },
     { key: 'focus', label: axisLbl('focus', 'Tập trung'), score: focusScore, target: 'focus', tip: 'Khởi động não 30s rồi hoàn thành phiên Deep Work 25p trong Zen Mode.' },
-  ];
+    ...getProfileCustomAxes().map(({ key, label }) => ({
+      key, label, score: 0, target: 'dailylog', tip: 'Ghi hoạt động thực tế cho chỉ số này trong Nhật ký 24h.',
+    })),
+  ].map((axis) => ({
+    ...axis,
+    score: Math.min(100, axis.score + (activityCountsByAxis[axis.key] || 0) * DAILY_LOG_AXIS_POINTS),
+  }));
 
   const overall = Math.round(axes.reduce((s, a) => s + a.score, 0) / axes.length);
   const weakest = [...axes].sort((a, b) => a.score - b.score)[0];
@@ -541,8 +594,8 @@ function openScoreGuideModal(axisKey) {
   const stats = computeHexagonStats();
   const score = stats.byKey[axisKey] !== undefined ? stats.byKey[axisKey] : 0;
 
-  const axisName = typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel(axisKey) : '';
-  if (titleEl) titleEl.textContent = axisName ? `${def.title} (${axisName})` : def.title;
+  const axisName = stats.axes.find((axis) => axis.key === axisKey)?.label;
+  if (titleEl) titleEl.textContent = axisName ? `Chỉ số ${axisName}` : def.title;
 
   const extraFinanceNote =
     axisKey === 'finance'
@@ -568,7 +621,10 @@ function openScoreGuideModal(axisKey) {
       <div>
         <div class="text-xs font-extrabold text-slate-800 mb-2">Các hành động giúp tăng điểm:</div>
         <div class="space-y-2">
-          ${def.actions
+          ${[...def.actions, {
+            label: 'Ghi hoạt động thực tế cho chỉ số này trong Nhật ký 24h',
+            points: `+${DAILY_LOG_AXIS_POINTS} điểm / hoạt động`,
+          }]
             .map(
               (act) => `
               <div class="p-3 rounded-xl border border-slate-200/80 bg-white flex items-start justify-between gap-2.5">
@@ -664,15 +720,26 @@ function openProfileModal(mode = 'view', scrollTargetId = '') {
   modal.classList.add('flex');
   renderProfileModal();
   lucide.createIcons();
-  if (scrollTargetId) {
-    const el = document.getElementById(scrollTargetId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'instant', block: 'center' });
-      requestAnimationFrame(() => {
-        el.scrollIntoView({ behavior: 'instant', block: 'center' });
-      });
-    }
-  }
+  const sheet = modal.querySelector('.modal-sheet');
+  if (!sheet) return;
+  sheet.scrollTop = 0;
+  if (!scrollTargetId) return;
+
+  const header = document.getElementById('profileModalHeader');
+  const positionTarget = () => {
+    const target = document.getElementById(scrollTargetId);
+    if (!target || !sheet.contains(target) || modal.classList.contains('hidden')) return;
+    const pinnedTop = header ? parseFloat(getComputedStyle(header).top) || 0 : 0;
+    const headerInset = header ? Math.max(0, header.offsetHeight + pinnedTop) : 0;
+    const targetTop = target.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
+    sheet.scrollTop = Math.max(0, sheet.scrollTop + targetTop - sheet.clientTop - headerInset - 12);
+  };
+  positionTarget();
+  requestAnimationFrame(positionTarget);
+}
+
+function openProfileRadar() {
+  openProfileModal('view', 'profileRadarSection');
 }
 
 function closeProfileModal() {
@@ -685,6 +752,77 @@ function closeProfileModal() {
 function setProfileMode(mode) {
   profileModalMode = mode;
   renderProfileModal();
+  const sheet = document.querySelector('#profileModal .modal-sheet');
+  if (sheet) sheet.scrollTop = 0;
+}
+
+function toggleProfileAxisRemoval(button) {
+  const input = button.parentElement.querySelector('[data-axis-key]');
+  input.disabled = !input.disabled;
+  button.textContent = input.disabled ? 'Hoàn tác' : 'Xóa';
+  button.setAttribute('aria-pressed', String(input.disabled));
+}
+
+function submitProfileAxisSettings(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const axisLabels = {};
+  const customAxes = [];
+  const existingAxes = new Map(getProfileCustomAxes(true).map((axis) => [axis.key, axis]));
+  const { newAxis, newAxisQuestion, newAxisBaseline } = form.elements;
+  const question = newAxisQuestion.value.trim();
+  const baseline = newAxisBaseline.value;
+  const baselineScores = { ...userProfile.baselineScores };
+  if (newAxis.value.trim() || question || baseline !== '') {
+    const missing = !newAxis.value.trim() ? newAxis : !question ? newAxisQuestion : baseline === '' ? newAxisBaseline : null;
+    if (missing) {
+      showToast('Điền tên, câu hỏi và điểm tự đánh giá cho chỉ số mới.');
+      missing.focus();
+      return;
+    }
+    if (!newAxisBaseline.reportValidity()) return;
+  }
+  const usedNames = new Set();
+  const inputs = [...form.querySelectorAll('[data-axis-key]:not(:disabled)'), newAxis];
+  for (const input of inputs) {
+    const label = input.value.trim();
+    if (!label && input === newAxis) continue;
+    const normalized = label.toLocaleLowerCase('vi');
+    if (!label || usedNames.has(normalized)) {
+      showToast(label ? 'Tên chỉ số đã có.' : 'Nhập tên cho chỉ số.');
+      input.focus();
+      return;
+    }
+    usedNames.add(normalized);
+    if (input === newAxis) {
+      const key = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+      customAxes.push({ key, label, question });
+      baselineScores[key] = Number(baseline);
+    } else if (input.dataset.axisKey.startsWith('custom-')) {
+      customAxes.push({ ...existingAxes.get(input.dataset.axisKey), key: input.dataset.axisKey, label });
+    } else if (label !== input.dataset.defaultLabel) {
+      axisLabels[input.dataset.axisKey] = label;
+    }
+  }
+  const activeKeys = new Set(customAxes.map((axis) => axis.key));
+  existingAxes.forEach((axis, key) => {
+    if (activeKeys.has(key)) return;
+    const baseline = getProfileBaselineScore(key, null);
+    customAxes.push({
+      ...axis,
+      archived: true,
+      ...(baseline !== null ? { baseline } : {}),
+    });
+    delete baselineScores[key];
+  });
+  userProfile.axisLabels = axisLabels;
+  userProfile.customAxes = customAxes;
+  userProfile.baselineScores = Object.keys(baselineScores).length ? baselineScores : null;
+  saveUserProfile();
+  if (typeof renderDailyLogView === 'function' && currentActiveTab === 'dailylog') renderDailyLogView();
+  syncProfileScoresLive();
+  openProfileRadar();
+  showToast('Đã lưu các chỉ số năng lực.');
 }
 
 function selectProfileAvatar(emoji) {
@@ -717,7 +855,7 @@ function submitProfileEdit(e) {
 function submitAssessmentForm(e) {
   e.preventDefault();
   const scores = {};
-  ASSESSMENT_QUESTIONS.forEach((q) => {
+  getProfileAssessmentQuestions().forEach((q) => {
     const sel = document.getElementById(`assess-${q.key}`);
     scores[q.key] = sel ? parseInt(sel.value, 10) : 60;
   });
@@ -773,7 +911,7 @@ function renderProfileRadarChart(axes) {
   if (userProfile.baselineScores) {
     datasets.push({
       label: 'Tự đánh giá (Khung chuẩn)',
-      data: axes.map((a) => userProfile.baselineScores[a.key] || 60),
+      data: axes.map((a) => getProfileBaselineScore(a.key, null)),
       backgroundColor: 'rgba(245, 158, 11, 0.08)',
       borderColor: '#f59e0b',
       borderWidth: 2,
@@ -833,33 +971,75 @@ function renderProfileModal() {
   const body = document.getElementById('profileModalBody');
   if (!body) return;
 
-  // Mode: 6-Question Self-Assessment
+  if (profileModalMode === 'axes') {
+    const axes = computeHexagonStats().axes;
+    body.innerHTML = `
+      <form onsubmit="submitProfileAxisSettings(event)" class="space-y-3">
+        <h4 class="text-sm font-extrabold text-slate-900">Chỉnh sửa chỉ số Life Pulse</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          ${axes.map(({ key, label }) => `
+            <div class="flex items-end gap-2">
+              <label class="block min-w-0 flex-1 text-xs font-semibold text-slate-700">
+                ${escapeHtml(label)}
+                <input type="text" required maxlength="48" data-axis-key="${key}"
+                data-default-label="${escapeHtml(typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel(key) : label)}"
+                value="${escapeHtml(label)}" class="mt-1 w-full p-2 rounded-xl border border-slate-200 text-base sm:text-sm disabled:bg-slate-100 disabled:line-through" />
+              </label>
+              ${key.startsWith('custom-') ? `<button type="button" onclick="toggleProfileAxisRemoval(this)"
+                aria-pressed="false" title="${escapeHtml(label)}"
+                class="shrink-0 rounded-lg px-2 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50">Xóa</button>` : ''}
+            </div>`).join('')}
+        </div>
+        <fieldset class="space-y-2 rounded-xl border border-slate-200 p-3">
+          <legend class="px-1 text-xs font-extrabold text-slate-800">Thêm chỉ số</legend>
+          <label class="block text-xs font-semibold text-slate-700">
+            Tên chỉ số
+            <input type="text" name="newAxis" maxlength="48" placeholder="Ví dụ: Ngoại ngữ"
+              class="mt-1 w-full p-2 rounded-xl border border-slate-200 text-base sm:text-sm" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-700">
+            Câu hỏi tự đánh giá
+            <textarea name="newAxisQuestion" rows="2" maxlength="240" placeholder="Ví dụ: Bạn tự tin giao tiếp bằng ngoại ngữ đến mức nào?"
+              class="mt-1 w-full p-2 rounded-xl border border-slate-200 text-base sm:text-sm"></textarea>
+          </label>
+          <label class="block text-xs font-semibold text-slate-700">
+            Điểm tự đánh giá (0–100)
+            <input type="number" name="newAxisBaseline" min="0" max="100" step="1" inputmode="numeric"
+              class="mt-1 block w-28 p-2 rounded-xl border border-slate-200 text-base sm:text-sm" />
+          </label>
+        </fieldset>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="openProfileRadar()" class="px-3 py-2 rounded-xl bg-slate-100 text-xs font-bold">Hủy</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">Lưu chỉ số</button>
+        </div>
+      </form>`;
+    return;
+  }
+
   if (profileModalMode === 'assess') {
-    const currentBase = userProfile.baselineScores || {
-      time: 60, study: 60, health: 60, finance: 60, discipline: 60, focus: 60,
-    };
+    const questions = getProfileAssessmentQuestions();
 
     body.innerHTML = `
       <form onsubmit="submitAssessmentForm(event)" class="space-y-4">
         <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
-          <strong>Đánh giá khung năng lực (6 câu · 45 giây):</strong> Trả lời trung thực mức hiện tại của bạn để vẽ <strong>Lớp nét đứt (Tự đánh giá)</strong> đối chiếu trực tiếp với <strong>Lớp màu thực tế</strong> trên sơ đồ mạng nhện!
+          <strong>Đánh giá khung năng lực (${questions.length} chỉ số).</strong> Chọn mức tự đánh giá để đối chiếu với điểm thực tế trên sơ đồ mạng nhện.
         </div>
         <div class="space-y-3">
-          ${ASSESSMENT_QUESTIONS.map(
+          ${questions.map(
             (q, idx) => `
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-extrabold text-slate-900">${idx + 1}. ${q.label}</span>
-                <span id="assess-val-${q.key}" class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[11px] font-extrabold">${currentBase[q.key]}/100</span>
+                <span class="text-xs font-extrabold text-slate-900">${idx + 1}. ${escapeHtml(q.label)}</span>
+                <span id="assess-val-${q.key}" class="px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[11px] font-extrabold">${getProfileBaselineScore(q.key)}/100</span>
               </div>
-              <p class="text-xs text-slate-600">${q.question}</p>
-              <input type="range" id="assess-${q.key}" min="20" max="100" step="20" value="${currentBase[q.key]}"
+              <p class="text-xs text-slate-600 whitespace-pre-wrap">${escapeHtml(q.question)}</p>
+              <input type="range" id="assess-${q.key}" min="0" max="100" step="1" value="${getProfileBaselineScore(q.key)}"
                 oninput="document.getElementById('assess-val-${q.key}').textContent = this.value + '/100'" class="w-full" />
               <div class="flex justify-between text-[10px] text-slate-400 font-medium">
-                <span>20 (Yếu)</span>
-                <span>40</span>
-                <span>60 (Khá)</span>
-                <span>80</span>
+                <span>0</span>
+                <span>25</span>
+                <span>50</span>
+                <span>75</span>
                 <span>100 (Xuất sắc)</span>
               </div>
             </div>
@@ -945,10 +1125,10 @@ function renderProfileModal() {
                 class="px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold flex items-center gap-1 transition">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
               </button>
-              <button type="button" onclick="setProfileMode('assess')" title="Đánh giá 6 câu hỏi năng lực"
+              <button type="button" onclick="setProfileMode('assess')" title="Đánh giá khung năng lực"
                 class="px-2.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 hover:bg-amber-300 text-xs font-extrabold flex items-center gap-1 transition">
                 <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
-                <span class="hidden sm:inline">${typeof getThemeProfileText === 'function' ? getThemeProfileText('testBtn') : 'Test 6 câu'}</span>
+                <span class="hidden sm:inline">Tự đánh giá</span>
               </button>
             </div>
           </div>
@@ -1032,12 +1212,12 @@ function renderProfileModal() {
       </div>
 
       <!-- Dual-Layer Hexagon Radar Chart + Smart Coaching Tip -->
-      <div id="profileRadarSection" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-        <div class="lg:col-span-7 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div id="profileRadarSection" class="lg:col-span-7 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
           <div class="flex items-center justify-between mb-2">
             <h4 class="text-xs sm:text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
               <i data-lucide="hexagon" class="w-4 h-4 text-blue-600"></i>
-              ${typeof getThemeProfileText === 'function' ? getThemeProfileText('radarTitle') : 'Sơ đồ mạng nhện 6 chỉ số năng lực'}
+              ${axes.length === 6 && typeof getThemeProfileText === 'function' ? getThemeProfileText('radarTitle') : `Sơ đồ mạng nhện · ${axes.length} chỉ số`}
             </h4>
             <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800">${typeof getThemeProfileText === 'function' ? getThemeProfileText('overallLabel') : 'Toàn diện'}: ${overall}/100</span>
           </div>
@@ -1050,17 +1230,17 @@ function renderProfileModal() {
           <div class="grid grid-cols-2 gap-2">
             ${axes
               .map((a) => {
-                const base = userProfile.baselineScores ? userProfile.baselineScores[a.key] : null;
+                const base = getProfileBaselineScore(a.key, null);
                 return `
-                  <button type="button" onclick="navigateFromProfileAxis('${a.target}')" title="Bấm để mở mục ${a.label} và nâng điểm"
+                  <button type="button" onclick="navigateFromProfileAxis('${a.target}')" title="Bấm để mở mục ${escapeHtml(a.label)} và nâng điểm"
                     class="text-left p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200/80 hover:border-blue-400 transition group">
                     <div class="flex items-center justify-between text-[11px] font-bold text-slate-700 group-hover:text-blue-700">
-                      <span class="truncate">${a.label}</span>
+                      <span class="truncate">${escapeHtml(a.label)}</span>
                       <span class="text-[10px] text-blue-600 shrink-0">→</span>
                     </div>
                     <div class="flex items-baseline justify-between mt-0.5">
                       <span class="text-base font-extrabold text-slate-900">${a.score}<span class="text-[10px] font-semibold text-slate-400">/100 điểm</span></span>
-                      ${base ? `<span class="text-[9px] text-amber-600 font-bold">MT ${base}</span>` : ''}
+                      ${base !== null ? `<span class="text-[9px] text-amber-600 font-bold">MT ${base}</span>` : ''}
                     </div>
                     <div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1">
                       <div class="h-full bg-blue-600 rounded-full" style="width:${a.score}%"></div>
@@ -1077,7 +1257,7 @@ function renderProfileModal() {
             <div class="font-extrabold flex items-center justify-between gap-1.5">
               <span class="flex items-center gap-1.5">
                 <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
-                <span>Ưu tiên nâng điểm: ${weakest.label} (${weakest.score}/100)</span>
+                <span>Ưu tiên nâng điểm: ${escapeHtml(weakest.label)} (${weakest.score}/100)</span>
               </span>
               <span class="text-[11px] font-bold text-amber-700 shrink-0">Đi tới →</span>
             </div>
@@ -1098,5 +1278,8 @@ function renderProfileModal() {
   `;
 
   lucide.createIcons();
-  setTimeout(() => renderProfileRadarChart(axes), 30);
+  const canvas = document.getElementById('profileRadarCanvas');
+  requestAnimationFrame(() => {
+    if (canvas?.isConnected) renderProfileRadarChart(axes);
+  });
 }
