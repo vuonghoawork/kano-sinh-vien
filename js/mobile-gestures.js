@@ -124,7 +124,7 @@
 (function initSmartScroll() {
   const GROUP_SELECTOR = '[data-smart-scroll]';
   const INTENT_DISTANCE = 8;
-  const FAST_SWIPE_SPEED = 0.5; // CSS pixels per millisecond
+  const FAST_SWIPE_SPEED = 0.2; // CSS pixels per millisecond
   const SAMPLE_TIME = 80;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let gesture = null;
