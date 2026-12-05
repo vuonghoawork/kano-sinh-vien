@@ -162,10 +162,18 @@ function renderFloatingHexHud() {
   const hud = document.getElementById('floatingHexHud');
   const headerToggle = document.getElementById('headerHexHudToggle');
 
-  if (headerToggle) {
-    headerToggle.className = isHexHudEnabled
-      ? 'inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-200/80 transition shrink-0'
-      : 'inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-400 transition shrink-0';
+  const expanded = String(isHexHudEnabled);
+  if (headerToggle && headerToggle.getAttribute('aria-expanded') !== expanded) {
+    const action = isHexHudEnabled ? 'Tắt sơ đồ lục giác nổi' : 'Bật sơ đồ lục giác nổi';
+    headerToggle.title = action;
+    headerToggle.setAttribute('aria-label', action);
+    headerToggle.setAttribute('aria-expanded', expanded);
+    for (const className of ['bg-blue-50', 'hover:bg-blue-100', 'text-blue-600', 'border', 'border-blue-200/80']) {
+      headerToggle.classList.toggle(className, !isHexHudEnabled);
+    }
+    for (const className of ['bg-slate-100', 'hover:bg-slate-200', 'text-slate-600']) {
+      headerToggle.classList.toggle(className, isHexHudEnabled);
+    }
   }
 
   if (!hud) return;
@@ -251,7 +259,8 @@ function renderFloatingHexHud() {
     <div class="hover-card relative bg-white border border-slate-200/80 rounded-2xl p-2 shadow-lg cursor-grab active:cursor-grabbing touch-none select-none"
       onclick="if (document.getElementById('floatingHexHud')?.dataset.justDragged === '1') return; openProfileRadar();"
       title="Sơ đồ năng lực hôm nay (${overall}/100) — ${escapeHtml(detailTip)} — Kéo để di chuyển, bấm để mở Hồ sơ">
-      <button type="button" onclick="event.stopPropagation(); toggleFloatingHexHud();" title="Ẩn sơ đồ lục giác nổi"
+      <button type="button" onclick="event.stopPropagation(); toggleFloatingHexHud();"
+        title="Tắt sơ đồ lục giác nổi" aria-label="Tắt sơ đồ lục giác nổi"
         class="hover-reveal-inline hex-hud-close absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full border border-slate-200 text-slate-600 text-[10px] font-bold flex items-center justify-center shadow-xs hover:text-rose-600 transition">
         ×
       </button>
