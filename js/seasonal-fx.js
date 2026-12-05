@@ -55,7 +55,7 @@
 
   function getConfiguredMode() {
     if (typeof themePrefs !== 'undefined' && themePrefs && typeof themePrefs.seasonMode === 'string') {
-      return SEASON_META[themePrefs.seasonMode] ? themePrefs.seasonMode : 'auto';
+      return Object.hasOwn(SEASON_META, themePrefs.seasonMode) ? themePrefs.seasonMode : 'off';
     }
     return 'auto';
   }
@@ -849,10 +849,11 @@
   }
 
   function setSeasonalMode(mode) {
-    if (!SEASON_META[mode]) return;
+    if (!Object.hasOwn(SEASON_META, mode)) return;
     if (typeof themePrefs !== 'undefined' && themePrefs) {
       themePrefs.seasonMode = mode;
-      if (typeof saveThemePrefs === 'function') saveThemePrefs();
+      if (mode !== 'off') themePrefs.lastSeasonMode = mode;
+      if (typeof saveThemePackSettings === 'function') saveThemePackSettings();
     }
     refreshSeasonalEffects();
     if (typeof renderThemeStudioModal === 'function') renderThemeStudioModal();
@@ -864,11 +865,17 @@
     }
   }
 
+  function toggleSeasonalEffects() {
+    const previous = themePrefs.lastSeasonMode;
+    const resumeMode = previous !== 'off' && Object.hasOwn(SEASON_META, previous) ? previous : 'auto';
+    setSeasonalMode(getConfiguredMode() === 'off' ? resumeMode : 'off');
+  }
+
   function setSeasonalIntensity(level) {
     if (!INTENSITY_MULT[level]) return;
     if (typeof themePrefs !== 'undefined' && themePrefs) {
       themePrefs.seasonIntensity = level;
-      if (typeof saveThemePrefs === 'function') saveThemePrefs();
+      if (typeof saveThemePackSettings === 'function') saveThemePackSettings();
     }
     refreshSeasonalEffects();
     if (typeof renderThemeStudioModal === 'function') renderThemeStudioModal();
@@ -885,6 +892,7 @@
   window.refreshSeasonalEffects = refreshSeasonalEffects;
   window.syncSeasonalPalette = syncSeasonalPalette;
   window.setSeasonalMode = setSeasonalMode;
+  window.toggleSeasonalEffects = toggleSeasonalEffects;
   window.setSeasonalIntensity = setSeasonalIntensity;
   window.cycleSeasonalMode = cycleSeasonalMode;
   window.getEffectiveSeasonName = () => resolveEffectiveSeason(getConfiguredMode());

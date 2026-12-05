@@ -1,6 +1,6 @@
 // ============================================================================
 // KANO SINH VIÊN — BRAIN WARM-UP MINI-GAMES (30-45s COGNITIVE PRIMING)
-// 1. Schulte Table (3x3 / 4x4)  2. Stroop Color Focus  3. Flash Memory Grid
+// Schulte Table, Stroop Color Focus, Flash Memory Grid, and Reaction Pulse
 // Anti-addiction design: quick 1-round finish -> hands off directly to Deep Work
 // ============================================================================
 
@@ -11,6 +11,7 @@ let warmupStats = {
   bestSchulte4: null,
   bestStroop: 0,
   bestMemory: 0,
+  bestPulseHits: 0,
   rewardedDate: '',
   rewardedCount: 0,
 };
@@ -42,6 +43,12 @@ let memFound = new Set();
 let memCanClick = false;
 let memTimeoutId = null;
 
+const PULSE_ROUND_MS = 30_000;
+const PULSE_SPAWN_MS = 950;
+const PULSE_LIFETIME_MS = 1_450;
+let pulseRound = null;
+let pulseTimerId = null;
+
 function loadWarmupStats() {
   try {
     const raw = localStorage.getItem(WARMUP_KEY);
@@ -62,6 +69,11 @@ function clearWarmupTimers() {
     clearTimeout(memTimeoutId);
     memTimeoutId = null;
   }
+  if (pulseTimerId !== null) {
+    clearInterval(pulseTimerId);
+    pulseTimerId = null;
+  }
+  pulseRound = null;
 }
 
 function awardWarmupXp() {
@@ -104,9 +116,10 @@ function closeBrainWarmupModal() {
 function switchWarmupGame(gameId) {
   clearWarmupTimers();
   activeWarmupGame = gameId;
-  ['schulte', 'stroop', 'memory'].forEach((id) => {
+  ['schulte', 'stroop', 'memory', 'pulse'].forEach((id) => {
     const btn = document.getElementById(`warmup-tab-${id}`);
     if (!btn) return;
+    btn.setAttribute('aria-pressed', String(id === gameId));
     btn.className =
       id === gameId
         ? 'flex-1 py-2 px-2.5 rounded-xl text-xs font-bold bg-blue-600 text-white shadow-xs transition'
@@ -116,6 +129,7 @@ function switchWarmupGame(gameId) {
   if (gameId === 'schulte') startSchulteGame(schulteSize);
   else if (gameId === 'stroop') startStroopGame();
   else if (gameId === 'memory') startMemoryGame(1);
+  else if (gameId === 'pulse') renderPulseLobby();
 }
 
 function launchDeepWorkFromWarmup() {
@@ -405,4 +419,120 @@ function clickMemoryTile(idx) {
     if (status) status.textContent = 'Nhầm mất rồi — thử lại màn này nhé!';
     memTimeoutId = setTimeout(() => startMemoryGame(memLevel), 650);
   }
+}
+
+function renderPulseLobby() {
+  const body = document.getElementById('brainWarmupBody');
+  if (!body) return;
+  body.innerHTML = `
+    <section class="ds-subtle rounded-2xl border p-4 text-center space-y-3">
+      <h4 class="text-base font-extrabold">Nhịp phản xạ</h4>
+      <p class="warmup-pulse-muted text-xs">Chạm vào các vòng sáng trước khi chúng tắt. Bạn cũng có thể dùng phím 1–9.</p>
+      <p class="warmup-pulse-muted text-xs tabular-nums">Kỷ lục <strong>${warmupStats.bestPulseHits}</strong> lần trúng</p>
+      <button type="button" id="warmupPulseStart" class="theme-accent-gradient min-h-[44px] px-5 py-2 rounded-xl text-sm font-bold">Bắt đầu · 30 giây</button>
+    </section>`;
+  document.getElementById('warmupPulseStart').addEventListener('click', startPulseRound);
+}
+
+function startPulseRound() {
+  const body = document.getElementById('brainWarmupBody');
+  if (!body || pulseRound || activeWarmupGame !== 'pulse') return;
+  body.innerHTML = `
+    <div class="space-y-2">
+      <div class="flex items-center justify-between gap-2 text-xs font-bold tabular-nums">
+        <span id="warmupPulseTime">30 giây</span>
+        <span id="warmupPulseHits">0 trúng</span>
+      </div>
+      <div id="warmupPulseBoard" class="warmup-pulse-board" role="group" aria-label="Bảng phản xạ. Dùng phím từ 1 đến 9." tabindex="0">
+        ${Array.from({ length: 9 }, (_, index) => `
+          <button type="button" class="warmup-pulse-cell" data-game-target data-pulse-cell="${index}" tabindex="-1" aria-label="Ô ${index + 1}">
+            <span class="warmup-pulse-key" aria-hidden="true">${index + 1}</span>
+            <span class="warmup-pulse-dot" aria-hidden="true"></span>
+          </button>`).join('')}
+        <div id="warmupPulseCountdown" class="warmup-pulse-countdown" role="status"></div>
+      </div>
+    </div>`;
+  const board = document.getElementById('warmupPulseBoard');
+  const startsAt = performance.now() + 3000;
+  pulseRound = {
+    startsAt,
+    endsAt: startsAt + PULSE_ROUND_MS,
+    nextSpawn: startsAt,
+    hits: 0, misses: 0, shown: 0, lastCell: -1,
+    active: new Map(),
+    cells: [...board.querySelectorAll('[data-pulse-cell]')],
+    countdown: document.getElementById('warmupPulseCountdown'),
+    time: document.getElementById('warmupPulseTime'),
+    score: document.getElementById('warmupPulseHits'),
+  };
+  board.addEventListener('click', (event) => {
+    const cell = event.target.closest('[data-pulse-cell]');
+    if (!cell) return;
+    const aimedAtDot = event.detail === 0 || Boolean(event.target.closest('.warmup-pulse-dot'));
+    hitPulseCell(Number(cell.dataset.pulseCell), aimedAtDot);
+  });
+  board.addEventListener('keydown', (event) => {
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || !/^[1-9]$/.test(event.key)) return;
+    event.preventDefault();
+    hitPulseCell(Number(event.key) - 1, true);
+  });
+  board.focus({ preventScroll: true });
+  tickPulseRound();
+  pulseTimerId = setInterval(tickPulseRound, 75);
+}
+
+function tickPulseRound() {
+  const round = pulseRound;
+  if (!round) return;
+  const now = performance.now();
+  if (now < round.startsAt) {
+    const remaining = String(Math.ceil((round.startsAt - now) / 1000));
+    if (round.countdown.textContent !== remaining) round.countdown.textContent = remaining;
+    return;
+  }
+  if (now >= round.endsAt) {
+    const accuracy = round.hits + round.misses ? Math.round(round.hits * 100 / (round.hits + round.misses)) : 0;
+    warmupStats.bestPulseHits = Math.max(warmupStats.bestPulseHits, round.hits);
+    saveWarmupStats();
+    clearWarmupTimers();
+    const gotXp = awardWarmupXp();
+    renderWarmupComplete('Hoàn thành Nhịp phản xạ',
+      `<strong>${round.hits}/${round.shown} mục tiêu</strong> · ${round.misses} lần chạm hụt<br>Chính xác <strong>${accuracy}%</strong> · Kỷ lục ${warmupStats.bestPulseHits} lần trúng`, gotXp);
+    document.querySelector('#brainWarmupBody button')?.focus({ preventScroll: true });
+    return;
+  }
+  if (!round.countdown.hidden) round.countdown.hidden = true;
+  const time = `${Math.ceil((round.endsAt - now) / 1000)} giây`;
+  if (round.time.textContent !== time) round.time.textContent = time;
+  for (const [index, expiresAt] of round.active) {
+    if (expiresAt <= now) clearPulseCell(round, index);
+  }
+  if (now >= round.nextSpawn) {
+    const choices = round.cells.map((_, index) => index).filter((index) => !round.active.has(index) && index !== round.lastCell);
+    const index = choices[Math.floor(Math.random() * choices.length)];
+    round.active.set(index, now + PULSE_LIFETIME_MS);
+    round.cells[index].dataset.pulseLit = '';
+    round.lastCell = index;
+    round.shown++;
+    round.nextSpawn = now + PULSE_SPAWN_MS;
+  }
+}
+
+function clearPulseCell(round, index) {
+  round.active.delete(index);
+  delete round.cells[index].dataset.pulseLit;
+}
+
+function hitPulseCell(index, aimedAtDot) {
+  const round = pulseRound;
+  const now = performance.now();
+  if (!round || now < round.startsAt || now >= round.endsAt) return;
+  if (!aimedAtDot || !(round.active.get(index) > now)) {
+    round.misses++;
+    return;
+  }
+  clearPulseCell(round, index);
+  round.hits++;
+  round.score.textContent = `${round.hits} trúng`;
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
 }

@@ -281,7 +281,7 @@ function renderGamificationWidgets() {
 }
 
 // ============================================================================
-// THEME STUDIO MODAL (DEDICATED TO 10 THEMES — ACHIEVEMENTS LIVE IN REVIEW TAB)
+// THEME STUDIO MODAL
 // ============================================================================
 function openThemeStudioModal() {
   if (typeof closeSidebar === 'function') closeSidebar();
@@ -315,6 +315,7 @@ function selectThemeFromStudio(themeId) {
 function renderThemeStudioModal() {
   const bodyEl = document.getElementById('themeStudioBody');
   if (!bodyEl) return;
+  const focusedPreference = bodyEl.contains(document.activeElement) ? document.activeElement.dataset.themePreference : '';
 
   const cardsHtml = THEME_ORDER.map((tid) => {
     const pack = THEME_PACKS[tid];
@@ -322,21 +323,15 @@ function renderThemeStudioModal() {
     const unlocked = isThemeUnlocked(tid);
 
     return `
-      <button type="button" onclick="selectThemeFromStudio('${tid}')"
-        class="text-left p-3 rounded-2xl border-2 transition flex flex-col justify-between gap-2.5 ${
-          active
-            ? 'border-blue-600 ring-2 ring-blue-500/20 bg-blue-50/40'
-            : unlocked
-            ? 'border-slate-200 hover:border-blue-400 bg-white'
-            : 'border-dashed border-slate-300 bg-slate-50 opacity-80'
-        }">
+      <button type="button" onclick="selectThemeFromStudio('${tid}')" aria-pressed="${active}"
+        class="theme-studio-option text-left p-3 rounded-2xl border transition flex flex-col justify-between gap-2.5 ${unlocked ? '' : 'border-dashed'}">
         <div class="w-full h-14 rounded-xl border border-black/10 p-2 flex items-end justify-between relative overflow-hidden" style="background:${pack.previewBg}">
           <span class="w-7 h-7 rounded-lg flex items-center justify-center text-white shadow-sm" style="background:${pack.previewAccent}">
             ${getThemeBrandIconSvg(tid)}
           </span>
           ${
             active
-              ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-600 text-white">Đang dùng</span>'
+              ? '<span class="theme-studio-active-label px-2 py-0.5 rounded-full text-[10px] font-extrabold">Đang dùng</span>'
               : !unlocked
               ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-900/80 text-white flex items-center gap-1"><i data-lucide="lock" class="w-2.5 h-2.5"></i>${pack.unlockXp} điểm</span>`
               : tid === 'default'
@@ -352,8 +347,8 @@ function renderThemeStudioModal() {
     `;
   }).join('');
 
-  const curSeasonMode = (themePrefs && themePrefs.seasonMode) || 'auto';
-  const curSeasonIntensity = (themePrefs && themePrefs.seasonIntensity) || 'medium';
+  const curSeasonMode = themePrefs.seasonMode;
+  const curSeasonIntensity = themePrefs.seasonIntensity;
   const seasonOptions = [
     { id: 'auto', icon: '✨', label: 'Tự động', sub: 'Theo tháng' },
     { id: 'spring', icon: '🌸', label: 'Xuân', sub: 'Hoa rơi' },
@@ -365,12 +360,8 @@ function renderThemeStudioModal() {
   const seasonBtnsHtml = seasonOptions
     .map(
       (s) => `
-      <button type="button" onclick="setSeasonalMode('${s.id}')"
-        class="p-2 rounded-xl border text-center transition ${
-          curSeasonMode === s.id
-            ? 'border-blue-600 bg-blue-50 text-blue-800 ring-2 ring-blue-500/20'
-            : 'border-slate-200 bg-white hover:border-blue-300 text-slate-700'
-        }">
+      <button type="button" onclick="setSeasonalMode('${s.id}')" aria-pressed="${curSeasonMode === s.id}"
+        class="theme-studio-option p-2 rounded-xl border text-center transition">
         <div class="text-base leading-none">${s.icon}</div>
         <div class="text-[11px] font-extrabold mt-1">${s.label}</div>
         <div class="text-[9.5px] text-slate-400 truncate">${s.sub}</div>
@@ -386,15 +377,32 @@ function renderThemeStudioModal() {
   ]
     .map(
       (lv) => `
-      <button type="button" onclick="setSeasonalIntensity('${lv.id}')"
-        class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-          curSeasonIntensity === lv.id ? 'bg-blue-600 text-white shadow-xs' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-        }">
+      <button type="button" onclick="setSeasonalIntensity('${lv.id}')" aria-pressed="${curSeasonIntensity === lv.id}"
+        class="theme-studio-option px-2.5 py-1 rounded-lg border text-[11px] font-bold transition">
         ${lv.label}
       </button>
     `
     )
     .join('');
+
+  const preferences = [
+    { id: 'roleplayLabels', icon: 'languages', label: 'Ngôn ngữ nhập vai', checked: themePrefs.roleplayLabels },
+    { id: 'soundEnabled', icon: 'volume-2', label: 'Âm thanh hiệu ứng', checked: themePrefs.soundEnabled },
+    { id: 'fxEnabled', icon: 'party-popper', label: 'Hiệu ứng ăn mừng', checked: themePrefs.fxEnabled },
+    { id: 'unlockAllFree', icon: 'lock-open', label: 'Mở khóa tự do 12 theme', checked: themePrefs.unlockAllFree },
+    { id: 'themePack', icon: 'palette', label: 'Bật giao diện tùy chọn', checked: activeThemePack !== 'default', action: 'toggleThemePack()' },
+    { id: 'seasonMode', icon: 'sparkles', label: 'Hiệu ứng 4 Mùa', checked: curSeasonMode !== 'off', action: 'toggleSeasonalEffects()' },
+  ];
+  const preferencesHtml = preferences.map(({ id, icon, label, checked, action }) => `
+    <label class="theme-studio-option theme-studio-preference flex items-center justify-between gap-2 p-2.5 rounded-xl border cursor-pointer">
+      <span class="flex min-w-0 items-center gap-2 font-semibold">
+        <i data-lucide="${icon}" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+        ${label}
+      </span>
+      <input type="checkbox" role="switch" class="sr-only" data-theme-preference="${id}" ${checked ? 'checked' : ''}
+        onchange="${action || `toggleThemePref('${id}')`}" />
+      <span class="theme-studio-switch" aria-hidden="true"></span>
+    </label>`).join('');
 
   bodyEl.innerHTML = `
     <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-4">
@@ -402,7 +410,7 @@ function renderThemeStudioModal() {
     </div>
 
     <!-- 4-Season Atmospheric Effects Picker -->
-    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5 mb-3.5">
+    <div class="ds-subtle p-3.5 rounded-2xl border space-y-2.5 mb-3.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
           <i data-lucide="sparkles" class="w-4 h-4 text-blue-600"></i>
@@ -418,28 +426,16 @@ function renderThemeStudioModal() {
       </div>
     </div>
 
-    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-      <div class="text-xs font-bold text-slate-700">Tùy chỉnh trải nghiệm (giữ nguyên vị trí nút bấm)</div>
+    <div class="ds-subtle p-3.5 rounded-2xl border space-y-2.5">
+      <div class="text-xs font-bold">Tùy chỉnh trải nghiệm (giữ nguyên vị trí nút bấm)</div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-        <label class="flex items-center justify-between gap-2 p-2 rounded-xl bg-white border border-slate-200/70 cursor-pointer">
-          <span class="font-semibold text-slate-700">Ngôn ngữ nhập vai</span>
-          <input type="checkbox" ${themePrefs.roleplayLabels ? 'checked' : ''} onchange="toggleThemePref('roleplayLabels')" class="w-4 h-4 rounded text-blue-600" />
-        </label>
-        <label class="flex items-center justify-between gap-2 p-2 rounded-xl bg-white border border-slate-200/70 cursor-pointer">
-          <span class="font-semibold text-slate-700">Âm thanh hiệu ứng</span>
-          <input type="checkbox" ${themePrefs.soundEnabled ? 'checked' : ''} onchange="toggleThemePref('soundEnabled')" class="w-4 h-4 rounded text-blue-600" />
-        </label>
-        <label class="flex items-center justify-between gap-2 p-2 rounded-xl bg-white border border-slate-200/70 cursor-pointer">
-          <span class="font-semibold text-slate-700">Hiệu ứng ăn mừng</span>
-          <input type="checkbox" ${themePrefs.fxEnabled ? 'checked' : ''} onchange="toggleThemePref('fxEnabled')" class="w-4 h-4 rounded text-blue-600" />
-        </label>
-        <label class="flex items-center justify-between gap-2 p-2 rounded-xl bg-white border border-slate-200/70 cursor-pointer">
-          <span class="font-semibold text-slate-700">Mở khóa tự do 12 theme</span>
-          <input type="checkbox" ${themePrefs.unlockAllFree ? 'checked' : ''} onchange="toggleThemePref('unlockAllFree')" class="w-4 h-4 rounded text-blue-600" />
-        </label>
+        ${preferencesHtml}
       </div>
     </div>
   `;
 
   lucide.createIcons();
+  if (focusedPreference) {
+    bodyEl.querySelector(`[data-theme-preference="${focusedPreference}"]`)?.focus({ preventScroll: true });
+  }
 }

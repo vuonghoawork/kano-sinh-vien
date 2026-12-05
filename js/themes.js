@@ -1,5 +1,5 @@
 // ============================================================================
-// KANO SINH VIÊN — THEME PACK ENGINE (7 THEMES: DEFAULT + 6 STYLES)
+// KANO SINH VIÊN — THEME PACK ENGINE
 // Keeps layout 100% fixed while transforming visuals, lexicon, icons, SFX & FX
 // ============================================================================
 
@@ -9,13 +9,14 @@ const THEME_PREFS_KEY = 'kano_sv_theme_prefs_v1';
 const THEME_PACKS = {
   default: {
     id: 'default',
-    name: 'Tiêu chuẩn',
-    tagline: 'Giao diện mặc định sạch sẽ, hiện đại & cân bằng',
+    name: 'Trắng đen',
+    tagline: 'Nền đơn sắc, đường viền mảnh và độ tương phản rõ',
     unlockXp: 0,
-    previewBg: 'linear-gradient(135deg, #eff6ff, #dbeafe)',
-    previewAccent: '#2563eb',
-    metaColor: '#2563eb',
-    chartColors: { must: '#ea580c', perf: '#2563eb', attr: '#059669', indiff: '#64748b', rev: '#e11d48' },
+    previewBg: 'linear-gradient(135deg, #ffffff, #e7e7e7)',
+    previewAccent: '#181818',
+    metaColor: '#fafafa',
+    darkMetaColor: '#111111',
+    chartColors: { must: '#ea580c', perf: '#525252', attr: '#059669', indiff: '#737373', rev: '#e11d48' },
     ranks: ['Tân binh Kano', 'Người giữ nhịp', 'Tối ưu thời gian', 'Chuyên gia tập trung', 'Bậc thầy Kano'],
     lexicon: {
       brandSubtitle: 'Web & App tối ưu tự học',
@@ -41,7 +42,7 @@ const THEME_PACKS = {
         guide: 'Cẩm nang Kano',
       },
     },
-    particles: ['#2563eb', '#10b981', '#f59e0b'],
+    particles: ['#262626', '#737373', '#a3a3a3'],
   },
 
   minimal: {
@@ -439,7 +440,9 @@ let themePrefs = {
   soundEnabled: true,
   fxEnabled: true,
   unlockAllFree: false,
-  seasonMode: 'auto', // 'auto' | 'spring' | 'summer' | 'autumn' | 'winter' | 'off'
+  lastThemePack: null,
+  seasonMode: 'off', // 'auto' | 'spring' | 'summer' | 'autumn' | 'winter' | 'off'
+  lastSeasonMode: 'auto',
   seasonIntensity: 'medium', // 'light' | 'medium' | 'vivid'
 };
 
@@ -1217,8 +1220,8 @@ function getTabDisplayTitle(tabId) {
 }
 
 function isThemeUnlocked(themeId) {
+  if (!Object.hasOwn(THEME_PACKS, themeId)) return false;
   const pack = THEME_PACKS[themeId];
-  if (!pack) return false;
   if (pack.unlockXp === 0 || themePrefs.unlockAllFree) return true;
   if (typeof gamificationState !== 'undefined') {
     return gamificationState.xp >= pack.unlockXp;
@@ -1229,7 +1232,7 @@ function isThemeUnlocked(themeId) {
 function loadThemePackSettings() {
   try {
     const savedTheme = localStorage.getItem(THEME_PACK_KEY);
-    if (savedTheme && THEME_PACKS[savedTheme]) {
+    if (Object.hasOwn(THEME_PACKS, savedTheme)) {
       activeThemePack = savedTheme;
     }
     const rawPrefs = localStorage.getItem(THEME_PREFS_KEY);
@@ -1250,27 +1253,38 @@ function saveThemePackSettings() {
   }
 }
 
+function syncThemeMetaColor() {
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  if (!themeMeta) return;
+  const pack = getCurrentThemePack();
+  const inherentlyDark = pack.id === 'lofi' || pack.id === 'cyber';
+  const dark = document.documentElement.classList.contains('dark');
+  themeMeta.setAttribute('content', dark && !inherentlyDark ? (pack.darkMetaColor || '#0f172a') : pack.metaColor);
+}
+
+function toggleThemePack() {
+  const previous = themePrefs.lastThemePack;
+  const resumeTheme = previous !== 'default' && isThemeUnlocked(previous) ? previous : 'brutal';
+  const next = activeThemePack === 'default' ? resumeTheme : 'default';
+  applyThemePack(next);
+  if (next !== 'default' && typeof recordGamificationEvent === 'function') {
+    recordGamificationEvent('theme_switch', { themeId: next });
+  }
+}
+
 function applyThemePack(themeId, silent = false) {
-  if (!THEME_PACKS[themeId]) themeId = 'default';
   if (!isThemeUnlocked(themeId)) {
     themeId = 'default';
   }
 
   activeThemePack = themeId;
+  if (themeId !== 'default') themePrefs.lastThemePack = themeId;
   saveThemePackSettings();
 
   const pack = getCurrentThemePack();
   document.documentElement.setAttribute('data-theme', themeId);
 
-  // Update browser theme-color meta
-  const themeMeta = document.querySelector('meta[name="theme-color"]');
-  if (themeMeta) {
-    const isDarkTheme = themeId === 'lofi' || themeId === 'cyber';
-    themeMeta.setAttribute(
-      'content',
-      isDarkTheme ? pack.metaColor : document.documentElement.classList.contains('dark') ? '#0f172a' : pack.metaColor
-    );
-  }
+  syncThemeMetaColor();
 
   // Update Brand Logo SVG & Subtitle
   const brandIcon = document.getElementById('sidebarBrandIcon');
@@ -1448,7 +1462,6 @@ function cycleNextThemePack() {
 
 function toggleThemePref(key) {
   themePrefs[key] = !themePrefs[key];
-  saveThemePackSettings();
   applyThemePack(activeThemePack, true);
   if (typeof showToast === 'function') {
     if (key === 'roleplayLabels') {

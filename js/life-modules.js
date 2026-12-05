@@ -9,6 +9,8 @@ const MINDSET_KEY = 'kano_sv_mindset_v1';
 const TIMETABLE_KEY = 'kano_sv_timetable_v1';
 const TIMETABLE_WEEKS_KEY = 'kano_sv_timetable_weeks_v1';
 const TIMETABLE_SEMESTER_KEY = 'kano_sv_timetable_semester_v1';
+const TIMETABLE_DAY_SELECT_ORDER = [2, 3, 4, 5, 6, 7, 8];
+const TIMETABLE_WEEK_DISPLAY_ORDER = [8, 2, 3, 4, 5, 6, 7];
 
 // Default States
 let timetableState = [];
@@ -1021,13 +1023,7 @@ function renderTimetableAddFormInModal(editItem = null, prefillDay = null) {
         <div>
           <label for="ttDaySelect" class="block text-xs font-semibold text-slate-700 mb-1">Thứ trong tuần</label>
           <select id="ttDaySelect" class="w-full min-h-[42px] px-2.5 py-2 rounded-xl border border-slate-200 text-base sm:text-xs font-semibold">
-            <option value="8" ${preDay === 8 ? 'selected' : ''}>Chủ Nhật</option>
-            <option value="2" ${preDay === 2 ? 'selected' : ''}>Thứ 2</option>
-            <option value="3" ${preDay === 3 ? 'selected' : ''}>Thứ 3</option>
-            <option value="4" ${preDay === 4 ? 'selected' : ''}>Thứ 4</option>
-            <option value="5" ${preDay === 5 ? 'selected' : ''}>Thứ 5</option>
-            <option value="6" ${preDay === 6 ? 'selected' : ''}>Thứ 6</option>
-            <option value="7" ${preDay === 7 ? 'selected' : ''}>Thứ 7</option>
+            ${TIMETABLE_DAY_SELECT_ORDER.map((day) => `<option value="${day}" ${preDay === day ? 'selected' : ''}>${day === 8 ? 'Chủ Nhật' : `Thứ ${day}`}</option>`).join('')}
           </select>
         </div>
         <div>
@@ -1123,7 +1119,6 @@ function renderTimetableView() {
     })
     .join('');
 
-  const days = [2, 3, 4, 5, 6, 7, 8];
   const renderDayPillBtn = (p) => {
     const active = selectedTimetableDay === p.d;
     return `
@@ -1157,14 +1152,14 @@ function renderTimetableView() {
     .join('');
 
   // Row 2: T2 · T3 · T4 · T5 · T6 · T7 · CN
-  const weekdayPillsHtml = days
+  const weekdayPillsHtml = TIMETABLE_DAY_SELECT_ORDER
     .map((d) => ({ d, label: d === 8 ? 'CN' : `T${d}`, isToday: isViewingCurrentWeek && d === todayNum }))
     .map(renderDayPillBtn)
     .join('');
 
   const daysToShow =
     selectedTimetableDay === 0 || (!isViewingCurrentWeek && (selectedTimetableDay === -1 || selectedTimetableDay === -2))
-      ? days
+      ? TIMETABLE_WEEK_DISPLAY_ORDER
       : selectedTimetableDay === -1
       ? [todayNum]
       : selectedTimetableDay === -2
@@ -1383,7 +1378,7 @@ function renderTimetableView() {
 
         ${
           !isSemesterMode
-            ? `<!-- 2-Row Day Filter: Row 1 (Cả tuần / Hôm nay / Ngày mai) -> xuống dòng -> Row 2 (T2..CN) -->
+            ? `<!-- Two rows: quick filters, then weekday filters. -->
               <div class="space-y-1.5 pt-2 border-t border-slate-100">
                 <div class="flex items-center gap-1.5 flex-wrap">${quickDayPillsHtml}</div>
                 <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">${weekdayPillsHtml}</div>

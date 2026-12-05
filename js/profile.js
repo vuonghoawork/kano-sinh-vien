@@ -1295,20 +1295,13 @@ function renderProfileModal() {
           </div>`}
         </div>
 
-          ${visibleAxes.length ? `<div id="profilePrimaryAxes" class="profile-primary-axes grid grid-cols-2 gap-2">
+          ${visibleAxes.length ? `<div id="profilePrimaryAxes" class="profile-primary-axes profile-axis-grid disclosure-card-grid">
             ${visibleAxes.map(renderProfileAxisCard).join('')}
           </div>` : ''}
           </div>
           ${extraAxes.length ? `<details id="profileExtraAxes" class="group" ${extraAxesOpen ? 'open' : ''}>
-            <summary class="profile-extra-axes-toggle text-slate-500">
-              <span class="sr-only group-open:hidden">Xem thêm ${extraAxes.length} chỉ số</span>
-              <span class="sr-only hidden group-open:inline">Thu gọn ${extraAxes.length} chỉ số</span>
-              <svg class="profile-extra-axes-icon" width="20" height="20" viewBox="0 0 20 20" fill="none"
-                stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m3 6 7 3.25L17 6M3 11l7 3.25L17 11" />
-              </svg>
-            </summary>
-            <div class="profile-extra-axes-grid grid gap-2">
+            ${renderExtraItemsSummary(`${extraAxes.length} chỉ số`)}
+            <div class="profile-axis-grid disclosure-card-grid">
               ${extraAxes.map(renderProfileAxisCard).join('')}
             </div>
           </details>` : ''}
