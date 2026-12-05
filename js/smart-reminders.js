@@ -262,7 +262,7 @@ function renderSmartReminderModal() {
     return `
       <button type="button" id="reminder-toggle-${field}" onclick="toggleSmartReminderSetting('${field}', this)" aria-pressed="${on}"
         aria-label="${title}" aria-describedby="reminder-desc-${field}"
-        class="smart-reminder-control w-full p-3 rounded-xl border flex items-center justify-between gap-3 text-left transition">
+        class="theme-studio-option smart-reminder-rule w-full p-3 rounded-xl border flex items-center justify-between gap-3 text-left transition">
         <div class="flex items-start gap-2.5 min-w-0">
           <span class="smart-reminder-rule-icon ds-surface flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border" aria-hidden="true">
             <i data-lucide="${icon}" class="h-4 w-4"></i>
@@ -331,7 +331,7 @@ function renderSmartReminderModal() {
               ? `<button type="button" onclick="requestSmartNotificationPermission()"
                   class="smart-reminder-action theme-accent-gradient px-3 py-1.5 rounded-xl border text-xs font-bold transition">Bật thông báo đẩy</button>`
               : `<button type="button" onclick="dispatchSmartReminder('Thử nhắc việc thông minh', 'Hệ thống nhắc việc Kano Sinh Viên đang hoạt động ổn định!')"
-                  class="smart-reminder-control px-3 py-1.5 rounded-xl border text-xs font-bold transition">Thử thông báo</button>`
+                  class="theme-studio-option px-3 py-1.5 rounded-xl border text-xs font-bold transition">Thử thông báo</button>`
           }
         </div>
       </div>

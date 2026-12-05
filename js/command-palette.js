@@ -271,7 +271,7 @@ function renderCommandPaletteResults(query) {
   if (cmdPaletteSelectedIdx >= cmdPaletteItems.length) cmdPaletteSelectedIdx = 0;
 
   if (cmdPaletteItems.length === 0) {
-    listEl.innerHTML = `<div class="py-10 text-center text-xs text-slate-400">Không tìm thấy kết quả nào cho "<strong>${escapeHtml(query)}</strong>".</div>`;
+    listEl.innerHTML = `<div class="quick-pick-detail py-10 text-center text-xs">Không tìm thấy kết quả nào cho "<strong>${escapeHtml(query)}</strong>".</div>`;
     return;
   }
 
@@ -280,25 +280,24 @@ function renderCommandPaletteResults(query) {
     .map((item, idx) => {
       const groupHdr =
         item.group !== lastGroup
-          ? `<div class="px-3 pt-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">${escapeHtml(item.group)}</div>`
+          ? `<div class="quick-pick-detail px-3 pt-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-wider">${escapeHtml(item.group)}</div>`
           : '';
       lastGroup = item.group;
       const active = idx === cmdPaletteSelectedIdx;
       return `
         ${groupHdr}
         <button type="button" data-cmd-idx="${idx}" onclick="executeCommandPaletteItem(${idx})"
+          ${active ? 'data-quick-pick-highlight' : ''}
           onmouseenter="cmdPaletteSelectedIdx=${idx}; highlightCommandPaletteActive()"
-          class="cmd-item w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition ${
-            active ? 'bg-blue-600 text-white' : 'hover:bg-slate-100 text-slate-800'
-          }">
+          class="theme-studio-option cmd-item w-full px-3 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-left transition">
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="text-base leading-none shrink-0">${item.icon}</span>
             <div class="min-w-0">
               <div class="text-xs font-bold truncate">${escapeHtml(item.title)}</div>
-              <div class="text-[11px] truncate ${active ? 'text-blue-100' : 'text-slate-500'}">${escapeHtml(item.sub || '')}</div>
+              <div class="quick-pick-detail text-[11px] truncate">${escapeHtml(item.sub || '')}</div>
             </div>
           </div>
-          <span class="text-[10px] font-bold shrink-0 ${active ? 'text-blue-100' : 'text-slate-400'}">↵</span>
+          <span class="quick-pick-detail text-[10px] font-bold shrink-0" aria-hidden="true">↵</span>
         </button>
       `;
     })
@@ -310,11 +309,7 @@ function highlightCommandPaletteActive() {
   btns.forEach((b) => {
     const idx = parseInt(b.getAttribute('data-cmd-idx'), 10);
     const active = idx === cmdPaletteSelectedIdx;
-    b.className = `cmd-item w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition ${
-      active ? 'bg-blue-600 text-white' : 'hover:bg-slate-100 text-slate-800'
-    }`;
-    const sub = b.querySelector('div > div:last-child');
-    if (sub) sub.className = `text-[11px] truncate ${active ? 'text-blue-100' : 'text-slate-500'}`;
+    b.toggleAttribute('data-quick-pick-highlight', active);
     if (active) b.scrollIntoView({ block: 'nearest' });
   });
 }

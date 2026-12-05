@@ -1791,22 +1791,22 @@
 
   <!-- ==================== WEB/APP INSTALL & BACKUP MODAL ==================== -->
   <div id="installAppModal"
-    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4" data-season-buttons>
     <div
-      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      class="modal-sheet ds-surface rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between gap-2 mb-4">
         <div class="flex items-center gap-2.5">
           <div
-            class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm">
+            class="w-10 h-10 shrink-0 rounded-xl theme-accent-gradient flex items-center justify-center shadow-sm">
             <i data-lucide="smartphone-nfc" class="w-5 h-5"></i>
           </div>
           <div>
-            <h3 class="text-base font-bold text-slate-900">Tải &amp; Cài đặt Web / App</h3>
-            <p class="text-xs text-slate-500">Dùng mượt như ứng dụng gốc trên Laptop &amp; Điện thoại</p>
+            <h3 class="text-base font-bold">Tải &amp; Cài đặt Web / App</h3>
+            <p class="install-guide-copy text-xs">Dùng mượt như ứng dụng gốc trên Laptop &amp; Điện thoại</p>
           </div>
         </div>
-        <button type="button" onclick="closeInstallModal()"
-          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+        <button type="button" onclick="closeInstallModal()" aria-label="Đóng hộp thoại cài đặt"
+          class="theme-studio-option shrink-0 border p-2 rounded-xl transition">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -1818,23 +1818,23 @@
 
       <!-- Platform Guide Cards -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
-          <div class="flex items-center gap-2 text-xs font-bold text-slate-800">
-            <i data-lucide="laptop" class="w-4 h-4 text-blue-600"></i>
+        <div class="ds-subtle p-3.5 rounded-xl border space-y-1.5">
+          <div class="flex items-center gap-2 text-xs font-bold">
+            <i data-lucide="laptop" class="install-guide-icon w-4 h-4 shrink-0"></i>
             <span>Trên Laptop (Chrome / Edge)</span>
           </div>
-          <p class="text-[11px] text-slate-600 leading-relaxed">
+          <p class="install-guide-copy text-[11px] leading-relaxed">
             Nhấn nút <strong>Cài đặt ứng dụng</strong> bên trên hoặc biểu tượng <strong>cài đặt (⊕)</strong> ở góc phải
             thanh địa chỉ để ghim lên Desktop / Taskbar.
           </p>
         </div>
 
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
-          <div class="flex items-center gap-2 text-xs font-bold text-slate-800">
-            <i data-lucide="smartphone" class="w-4 h-4 text-emerald-600"></i>
+        <div class="ds-subtle p-3.5 rounded-xl border space-y-1.5">
+          <div class="flex items-center gap-2 text-xs font-bold">
+            <i data-lucide="smartphone" class="install-guide-icon w-4 h-4 shrink-0"></i>
             <span>Trên Điện thoại (Android / iOS)</span>
           </div>
-          <p class="text-[11px] text-slate-600 leading-relaxed">
+          <p class="install-guide-copy text-[11px] leading-relaxed">
             <strong>Android:</strong> Bấm Cài đặt ngay hoặc Menu (⋮) → Cài đặt ứng dụng.<br />
             <strong>iPhone (Safari):</strong> Bấm <strong>Chia sẻ (↑)</strong> → <strong>Thêm vào MH chính</strong>.
           </p>
@@ -2428,15 +2428,15 @@
     onclick="if(event.target===this && typeof closeSmartReminderModal==='function') closeSmartReminderModal()"
     class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
     <div
-      class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      class="modal-sheet ds-surface rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border max-h-[92vh] overflow-y-auto">
       <div class="w-10 h-1.5 rounded-full bg-slate-300/80 mx-auto mb-3 sm:hidden"></div>
       <div class="flex items-center justify-between mb-4">
-        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+        <h3 class="text-base font-bold flex items-center gap-2">
           <i data-lucide="bell-ring" class="smart-reminder-action w-6 h-6 rounded-md border p-0.5" aria-hidden="true"></i>
           <span>Nhắc việc thông minh</span>
         </h3>
         <button type="button" onclick="closeSmartReminderModal()" data-season-button aria-label="Đóng nhắc việc thông minh"
-          class="smart-reminder-control p-2 rounded-xl border transition">
+          class="theme-studio-option p-2 rounded-xl border transition">
           <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
         </button>
       </div>
@@ -2449,17 +2449,18 @@
     onclick="if(event.target===this && typeof closeCommandPalette==='function') closeCommandPalette()"
     class="fixed inset-0 z-[75] hidden items-start justify-center bg-slate-900/55 backdrop-blur-sm p-3 sm:pt-20">
     <div
-      class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="px-4 py-3 border-b border-slate-200/80 flex items-center gap-2.5">
-        <i data-lucide="search" class="w-4 h-4 text-blue-600 shrink-0"></i>
+      class="modal-sheet ds-surface rounded-2xl max-w-xl w-full shadow-2xl border overflow-hidden">
+      <div class="command-palette-bar ds-surface px-4 py-3 border-b flex items-center gap-2.5">
+        <i data-lucide="search" class="command-palette-icon w-4 h-4 shrink-0" aria-hidden="true"></i>
         <input type="text" id="cmdPaletteInput" oninput="renderCommandPaletteResults(this.value)"
           placeholder="Tìm công việc, môn học, phòng thi, điểm môn, hoặc gõ lệnh..."
-          class="flex-1 bg-transparent text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none" />
+          aria-label="Tìm nhanh"
+          class="flex-1 min-w-0 bg-transparent text-sm font-medium focus:outline-none" />
         <button type="button" onclick="closeCommandPalette()" aria-label="Đóng tìm kiếm (Escape)"
-          class="shrink-0 rounded border border-slate-200 bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-blue-500">ESC</button>
+          class="theme-studio-option shrink-0 rounded border px-2 py-1 text-[10px] font-bold transition">ESC</button>
       </div>
-      <div id="cmdPaletteResults" data-smart-scroll class="study-scroll max-h-[60vh] overflow-y-auto p-2 space-y-0.5"></div>
-      <div class="px-4 py-2 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-[10px] font-semibold text-slate-400">
+      <div id="cmdPaletteResults" data-smart-scroll class="ds-subtle study-scroll max-h-[60vh] overflow-y-auto p-2 space-y-1.5"></div>
+      <div class="command-palette-bar ds-surface px-4 py-2 border-t flex items-center justify-between text-[10px] font-semibold">
         <span>↑↓ Di chuyển · ↵ Chọn · Esc Đóng</span>
         <span>Kano Command Palette</span>
       </div>
@@ -2776,26 +2777,26 @@
       </div>
 
       <!-- Mode Switch: Kế hoạch (Plan) first, then Thực tế (Actual) -->
-      <div id="dailyLogModeTabs" class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 mb-3.5">
-        <button type="button" id="dailyLogModePlanBtn" onclick="setDailyLogModalType('plan')"
-          class="py-2 px-3 rounded-lg text-xs font-extrabold transition text-slate-600 hover:text-slate-900">
+      <div id="dailyLogModeTabs" class="ds-subtle grid grid-cols-2 gap-1 p-1 rounded-xl border mb-3.5">
+        <button type="button" id="dailyLogModePlanBtn" onclick="setDailyLogModalType('plan')" aria-pressed="false"
+          class="theme-studio-option py-2 px-3 rounded-lg border text-xs font-extrabold transition">
           🗓 Kế hoạch (Dự kiến)
         </button>
-        <button type="button" id="dailyLogModeActualBtn" onclick="setDailyLogModalType('actual')"
-          class="py-2 px-3 rounded-lg text-xs font-extrabold transition bg-white text-blue-700 shadow-xs">
+        <button type="button" id="dailyLogModeActualBtn" onclick="setDailyLogModalType('actual')" aria-pressed="true"
+          class="theme-studio-option py-2 px-3 rounded-lg border text-xs font-extrabold transition">
           ▶ Thực tế (Đang làm)
         </button>
       </div>
 
       <!-- Contextual Plan Suggestions (Shown in Actual mode when selected day has plans) -->
       <div id="dailyLogPlanPickWrap"
-        class="hidden mb-3.5 p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80 space-y-1.5">
-        <div class="flex items-center justify-between gap-2 text-[11px] font-extrabold text-indigo-800">
+        class="ds-subtle hidden mb-3.5 p-2.5 rounded-xl border space-y-1.5">
+        <div class="flex items-center justify-between gap-2 text-[11px] font-extrabold">
           <span class="flex items-center gap-1.5">
             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
             <span>Chọn nhanh từ Kế hoạch hôm nay</span>
           </span>
-          <span class="text-[10px] font-semibold text-indigo-600/80">1 chạm để bắt đầu ngay</span>
+          <span class="quick-pick-detail text-[10px] font-semibold">1 chạm để bắt đầu ngay</span>
         </div>
         <div id="dailyLogPlanPickList" data-smart-scroll class="study-scroll max-h-[176px] overflow-y-auto pr-1 space-y-1.5"></div>
       </div>
@@ -3649,49 +3650,50 @@
       const card = document.getElementById('installStatusCard');
       if (!card) return;
       const { isStandaloneMode: standalone, isIos, isFileProtocol } = detectAppEnvironment();
+      const statusLayout = 'ds-subtle mb-4 space-y-2.5 rounded-2xl border p-4';
+      card.className = statusLayout;
 
       if (standalone) {
-        card.className = 'p-4 rounded-2xl border bg-emerald-50 border-emerald-200 space-y-2';
+        card.classList.add('ds-success');
         card.innerHTML = `
-          <div class="flex items-center gap-2 text-emerald-800 font-bold text-sm">
-            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+          <div class="flex items-center gap-2 font-bold text-sm">
+            <i data-lucide="check-circle-2" class="w-5 h-5 shrink-0"></i>
             <span>Bạn đang sử dụng phiên bản App!</span>
           </div>
-          <p class="text-xs text-emerald-900/80 leading-relaxed">
+          <p class="text-xs leading-relaxed">
             Kano Sinh Viên đã được cài đặt trên thiết bị này và hỗ trợ mở nhanh, lưu dữ liệu cục bộ ngay cả khi không có mạng.
           </p>
         `;
       } else if (deferredInstallPrompt) {
-        card.className = 'p-4 rounded-2xl border bg-blue-50 border-blue-200 space-y-3';
+        card.classList.add('install-status-highlight');
         card.innerHTML = `
-          <div class="flex items-center gap-2 text-blue-900 font-bold text-sm">
-            <i data-lucide="sparkles" class="w-5 h-5 text-blue-600"></i>
+          <div class="flex items-center gap-2 font-bold text-sm">
+            <i data-lucide="sparkles" class="install-guide-icon w-5 h-5 shrink-0"></i>
             <span>Trình duyệt hỗ trợ cài đặt App 1 chạm!</span>
           </div>
-          <p class="text-xs text-blue-900/80 leading-relaxed">
+          <p class="install-guide-copy text-xs leading-relaxed">
             Nhấn nút bên dưới để thêm biểu tượng <strong>Kano Sinh Viên</strong> vào màn hình chính điện thoại hoặc màn hình Desktop của laptop.
           </p>
           <button type="button" onclick="triggerNativeInstall()"
-            class="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-md shadow-blue-600/20 transition">
+            class="theme-accent-gradient w-full min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition">
             <i data-lucide="download" class="w-4 h-4"></i>
             <span>Cài đặt ứng dụng ngay</span>
           </button>
         `;
       } else if (isIos) {
-        card.className = 'p-4 rounded-2xl border bg-indigo-50 border-indigo-200 space-y-2.5';
         card.innerHTML = `
-          <div class="flex items-center gap-2 text-indigo-800 font-bold text-sm">
-            <i data-lucide="smartphone" class="w-5 h-5"></i>
+          <div class="flex items-center gap-2 font-bold text-sm">
+            <i data-lucide="smartphone" class="install-guide-icon w-5 h-5 shrink-0"></i>
             <span>Cách cài App trên iPhone / iPad (Safari)</span>
           </div>
-          <ol class="text-xs text-slate-700 space-y-1.5 list-decimal list-inside leading-relaxed">
+          <ol class="install-guide-copy text-xs space-y-1.5 list-decimal list-inside leading-relaxed">
             <li>Nhấn nút <strong>Chia sẻ (Share)</strong> ở thanh công cụ dưới cùng trình duyệt Safari.</li>
             <li>Cuộn xuống và chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.</li>
             <li>Nhấn <strong>Thêm (Add)</strong> để hoàn tất cài đặt.</li>
           </ol>
         `;
       } else if (isFileProtocol) {
-        card.className = 'pwa-local-status ds-subtle mb-4 space-y-2 rounded-2xl border p-4';
+        card.classList.add('install-status-highlight');
         card.innerHTML = `
           <div class="flex items-center gap-2 font-bold text-sm">
             <i data-lucide="info" class="w-5 h-5 shrink-0" aria-hidden="true"></i>
@@ -3702,13 +3704,12 @@
           </p>
         `;
       } else {
-        card.className = 'p-4 rounded-2xl border bg-slate-50 border-slate-200 space-y-2';
         card.innerHTML = `
-          <div class="flex items-center gap-2 text-slate-800 font-bold text-sm">
-            <i data-lucide="globe" class="w-5 h-5 text-blue-600"></i>
+          <div class="flex items-center gap-2 font-bold text-sm">
+            <i data-lucide="globe" class="install-guide-icon w-5 h-5 shrink-0"></i>
             <span>Cài đặt từ thanh địa chỉ trình duyệt</span>
           </div>
-          <p class="text-xs text-slate-600 leading-relaxed">
+          <p class="install-guide-copy text-xs leading-relaxed">
             Mở menu trình duyệt (biểu tượng <strong>⋮</strong> hoặc <strong>⊕</strong> trên thanh địa chỉ) và chọn <strong>"Cài đặt ứng dụng" / "Thêm vào Màn hình chính"</strong>.
           </p>
         `;

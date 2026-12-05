@@ -174,13 +174,16 @@ html.dark {
 
 #pwaModeStatusHint { color: var(--text-muted); }
 
-.pwa-local-status {
+.install-status-highlight {
   background-color: color-mix(in srgb, var(--theme-accent) 8%, var(--bg-subtle));
   border-color: color-mix(in srgb, var(--theme-accent) 30%, var(--border-default));
 }
 
-.pwa-local-status p { color: var(--text-secondary); }
-.pwa-local-status code { color: var(--text-primary); }
+.install-status-highlight p { color: var(--text-secondary); }
+.install-status-highlight code { color: var(--text-primary); }
+
+.install-guide-copy { color: var(--text-secondary); }
+.install-guide-icon { color: color-mix(in srgb, var(--theme-accent) 60%, var(--text-primary)); }
 
 #smartReminderModal,
 #headerReminderBtn {
@@ -206,9 +209,6 @@ html.dark {
   border-color: var(--reminder-accent-border);
 }
 
-.smart-reminder-control[aria-pressed='true']:hover {
-  background-color: color-mix(in srgb, var(--theme-accent) 15%, var(--bg-surface));
-}
 .smart-reminder-control:focus-visible,
 .smart-reminder-action:focus-visible {
   outline: 2px solid var(--theme-accent);
@@ -218,12 +218,12 @@ html.dark {
 .smart-reminder-secondary { color: var(--text-secondary); }
 .smart-reminder-section-divider { border-color: var(--border-default); }
 
-.smart-reminder-control[aria-pressed='true'] .smart-reminder-rule-icon {
+.smart-reminder-rule[aria-pressed='true'] .smart-reminder-rule-icon {
   border-color: var(--reminder-accent-border);
   color: color-mix(in srgb, var(--theme-accent) 44%, var(--text-primary));
 }
 
-.smart-reminder-control[aria-pressed='true'] .smart-reminder-toggle-state {
+.smart-reminder-rule[aria-pressed='true'] .smart-reminder-toggle-state {
   background-color: color-mix(in srgb, var(--theme-accent) 18%, var(--bg-surface));
   color: var(--text-primary);
 }
@@ -610,6 +610,25 @@ html[data-theme='default'] button.theme-accent-gradient:hover {
 .theme-studio-preference:focus-within {
   outline: 2px solid var(--theme-accent);
   outline-offset: 2px;
+}
+
+.quick-pick-detail,
+#cmdPaletteInput::placeholder,
+.command-palette-bar:last-child { color: var(--text-muted); }
+
+.command-palette-icon { color: color-mix(in srgb, var(--theme-accent) 60%, var(--text-primary)); }
+
+.theme-studio-option[data-plan-pick-nearest] {
+  border-color: color-mix(in srgb, var(--theme-accent) 48%, var(--border-default));
+}
+
+.theme-studio-option:is([data-quick-pick-highlight], .smart-reminder-rule[aria-pressed='true']) {
+  border-color: color-mix(in srgb, var(--theme-accent) 65%, var(--border-default));
+  background-color: color-mix(in srgb, var(--theme-accent) 14%, var(--bg-surface));
+}
+
+.theme-studio-option:is([data-quick-pick-highlight], .smart-reminder-rule[aria-pressed='true']):hover {
+  background-color: color-mix(in srgb, var(--theme-accent) 20%, var(--bg-surface));
 }
 
 .theme-studio-active-label { background: #212121; color: #fff; }
@@ -2155,7 +2174,7 @@ html[data-season]:where(.dark) nav.mobile-bottom-nav .mnav-btn.text-blue-600 {
     --season-button-level: calc(.42 * var(--season-button-balance, 1));
   }
 
-  &:where(#lifePulseStrip button:not(.theme-accent-gradient), .profile-axis-card, .daily-log-axis-picker) {
+  &:where(#lifePulseStrip button:not(.theme-accent-gradient), .profile-axis-card, .daily-log-axis-picker, #dailyLogModeTabs button, #dailyLogPlanPickList button, #cmdPaletteResults button, .smart-reminder-rule) {
     --season-button-level: calc(.58 * var(--season-button-balance, 1));
   }
 
@@ -2163,12 +2182,8 @@ html[data-season]:where(.dark) nav.mobile-bottom-nav .mnav-btn.text-blue-600 {
     --season-button-level: calc(.34 * var(--season-button-balance, 1));
   }
 
-  &:where(#smartReminderModal .smart-reminder-control, #headerReminderBtn[data-reminders-active='false']) {
+  &:where(#headerReminderBtn[data-reminders-active='false']) {
     --season-button-level: calc(.36 * var(--season-button-balance, 1));
-  }
-
-  &:where(#smartReminderModal .smart-reminder-control[aria-pressed='true']) {
-    --season-button-level: calc(.56 * var(--season-button-balance, 1));
   }
 
   /* Preserve the emphasis of danger buttons. */

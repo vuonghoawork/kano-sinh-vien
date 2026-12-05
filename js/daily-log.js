@@ -543,21 +543,16 @@ function renderContextualPlanPickers() {
       const catMeta = DAILY_LOG_CATEGORIES[p.category] || DAILY_LOG_CATEGORIES.other;
       return `
         <button type="button" data-plan-pick-idx="${idx}"
+          ${inWindow ? 'data-quick-pick-highlight' : isNearest ? 'data-plan-pick-nearest' : ''}
           onclick="startActivityFromPlan('${p.id}')"
-          class="w-full h-[38px] px-2.5 rounded-lg text-xs font-bold transition flex items-center justify-between gap-2 ${
-            inWindow
-              ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
-              : isNearest
-                ? 'bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-400'
-                : 'bg-white hover:bg-indigo-100 text-slate-800 border border-indigo-200/70'
-          }">
+          class="theme-studio-option w-full h-[38px] px-2.5 rounded-lg border text-xs font-bold transition flex items-center justify-between gap-2">
           <span class="flex items-center gap-2 min-w-0">
-            <span class="w-2 h-2 rounded-full shrink-0 ${inWindow ? 'bg-emerald-300 animate-pulse' : ''}" style="${inWindow ? '' : `background-color:${catMeta.color}`}"></span>
+            <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${catMeta.color}"></span>
             <span class="truncate">${escapeHtml(p.name)}</span>
           </span>
-          <span class="flex items-center gap-1.5 shrink-0 text-[10px] font-semibold ${inWindow ? 'text-indigo-100' : 'text-slate-500'} tabular-nums">
+          <span class="quick-pick-detail flex items-center gap-1.5 shrink-0 text-[10px] font-semibold tabular-nums">
             <span>${range}</span>
-            <i data-lucide="play" class="w-3 h-3 ${inWindow ? 'text-white' : 'text-blue-600'}"></i>
+            <i data-lucide="play" class="w-3 h-3" aria-hidden="true"></i>
           </span>
         </button>
       `;
@@ -756,14 +751,8 @@ function setDailyLogModalType(type) {
 
   const actualBtn = document.getElementById('dailyLogModeActualBtn');
   const planBtn = document.getElementById('dailyLogModePlanBtn');
-  if (actualBtn && planBtn) {
-    actualBtn.className = !isPlan
-      ? 'py-2 px-3 rounded-lg text-xs font-extrabold transition bg-white text-blue-700 shadow-xs'
-      : 'py-2 px-3 rounded-lg text-xs font-extrabold transition text-slate-600 hover:text-slate-900';
-    planBtn.className = isPlan
-      ? 'py-2 px-3 rounded-lg text-xs font-extrabold transition bg-white text-indigo-700 shadow-xs'
-      : 'py-2 px-3 rounded-lg text-xs font-extrabold transition text-slate-600 hover:text-slate-900';
-  }
+  actualBtn?.setAttribute('aria-pressed', String(!isPlan));
+  planBtn?.setAttribute('aria-pressed', String(isPlan));
 
   const editId = document.getElementById('dailyLogEditId')?.value || '';
   const timeRow = document.getElementById('dailyLogEditTimeRow');
