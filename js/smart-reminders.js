@@ -5,6 +5,10 @@
 
 const SMART_REMINDER_CFG_KEY = 'kano_sv_reminders_v1';
 const SMART_REMINDER_LOG_KEY = 'kano_sv_reminded_log_v1';
+const REMINDER_INBOX_KEY = 'kano_reminder_inbox_v1';
+const reminderPageTitle = document.title;
+const desktopReminderQuery = window.matchMedia('(min-width: 1024px)');
+let reminderInbox = [];
 
 let smartReminderCfg = {
   enabled: true,
@@ -62,30 +66,133 @@ function updateSmartReminderHeaderBtn() {
   if (!btn) return;
   const enabled = Boolean(smartReminderCfg.enabled);
   btn.dataset.remindersActive = String(enabled);
-  if (dot) dot.classList.toggle('hidden', !enabled);
+  const permissionGranted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  if (dot) dot.classList.toggle('hidden', !permissionGranted);
 }
 
-function dispatchSmartReminder(title, body, targetTab = '') {
+function updateReminderInbox(edit) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(REMINDER_INBOX_KEY));
+    if (Array.isArray(saved)) reminderInbox = saved.filter((item) => !item.read);
+  } catch (error) {}
+
+  if (edit) {
+    edit(reminderInbox);
+    try { localStorage.setItem(REMINDER_INBOX_KEY, JSON.stringify(reminderInbox)); } catch (error) {}
+  }
+
+  const unread = reminderInbox.length;
+  const title = desktopReminderQuery.matches && unread ? `(${unread}) ${reminderPageTitle}` : reminderPageTitle;
+  if (document.title !== title) document.title = title;
+
+  const inbox = document.getElementById('desktopReminderInbox');
+  if (!inbox) return;
+  const wasHidden = inbox.hidden;
+  inbox.hidden = unread === 0;
+  if (inbox.hidden) inbox.open = false;
+  if (wasHidden && !inbox.hidden && typeof positionFloatingHexHud === 'function') positionFloatingHexHud(false);
+  const count = document.getElementById('desktopReminderCount');
+  count.hidden = unread === 0;
+  count.textContent = unread;
+  inbox.querySelector('summary').setAttribute('aria-label', `Hộp thông báo, ${unread} chưa đọc`);
+  document.getElementById('desktopReminderReadAll').disabled = unread === 0;
+
+  const list = document.getElementById('desktopReminderList');
+  const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.reminderId : '';
+  const items = reminderInbox.map((item) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'theme-studio-option desktop-reminder-item';
+    button.dataset.reminderId = item.id;
+    button.setAttribute('data-unread', '');
+    const title = document.createElement('strong');
+    title.textContent = item.title;
+    const message = document.createElement('small');
+    message.textContent = item.body;
+    button.append(title, message);
+    button.addEventListener('click', () => {
+      dismissReminder(item.id);
+      if (item.targetTab && typeof switchTab === 'function') {
+        inbox.open = false;
+        switchTab(item.targetTab);
+      }
+      const focusTarget = inbox.hidden
+        ? document.getElementById('headerReminderBtn')
+        : inbox.open ? list.firstElementChild : inbox.querySelector('summary');
+      focusTarget?.focus({ preventScroll: true });
+    });
+    return button;
+  });
+  list.replaceChildren(...items);
+  items.find((item) => item.dataset.reminderId === focusedId)?.focus({ preventScroll: true });
+}
+
+function dismissReminder(id) {
+  updateReminderInbox((items) => {
+    const index = items.findIndex((entry) => entry.id === id);
+    if (index !== -1) items.splice(index, 1);
+  });
+}
+
+async function dispatchSmartReminder(title, body, targetTab = '') {
+  const reminderId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+  updateReminderInbox((items) => {
+    items.unshift({ id: reminderId, title, body, targetTab });
+    if (items.length > 50) items.length = 50;
+  });
   if (typeof showToast === 'function') {
     showToast(`🔔 ${title}: ${body}`);
   }
   if (typeof triggerHaptic === 'function') triggerHaptic(12);
 
-  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-    try {
-      const n = new Notification(title, {
-        body,
-        icon: './icons/icon-192.png',
-        badge: './icons/icon-192.png',
-      });
-      n.onclick = () => {
-        window.focus();
-        if (targetTab && typeof switchTab === 'function') switchTab(targetTab);
-        n.close();
-      };
-    } catch (e) {}
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+
+  const options = { body, icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { targetTab, reminderId } };
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (registration?.active) {
+      await registration.showNotification(title, options);
+      return true;
+    }
+  } catch (error) {
+    // Fall back to a page notification when the service worker is unavailable.
+  }
+
+  try {
+    const notification = new Notification(title, options);
+    notification.onclick = () => {
+      window.focus();
+      dismissReminder(reminderId);
+      if (targetTab && typeof switchTab === 'function') switchTab(targetTab);
+      notification.close();
+    };
+    return true;
+  } catch (error) {
+    return false;
   }
 }
+
+async function testSmartNotification() {
+  const status = document.getElementById('smartReminderTestStatus');
+  const sent = await dispatchSmartReminder('Thử nhắc việc thông minh', 'Đây là thông báo thử từ Kano Sinh Viên.');
+  if (!status) return;
+  if (sent) {
+    status.textContent = 'Trình duyệt đã nhận yêu cầu gửi. Hãy kiểm tra trung tâm thông báo và chế độ Không làm phiền.';
+  } else if (location.protocol === 'file:' || !window.isSecureContext) {
+    status.textContent = 'Thông báo hệ thống cần địa chỉ HTTPS hoặc localhost trên thiết bị đang thử.';
+  } else if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+    status.textContent = 'Hãy cho phép thông báo cho trang này trong cài đặt trình duyệt rồi thử lại.';
+  } else {
+    status.textContent = 'Trình duyệt chưa gửi được thông báo hệ thống. Tải lại trang và thử lại.';
+  }
+}
+
+navigator.serviceWorker?.addEventListener('message', (event) => {
+  if (event.data?.type !== 'kano-reminder-open-tab') return;
+  const { reminderId, targetTab } = event.data;
+  if (typeof reminderId === 'string') dismissReminder(reminderId);
+  if (typeof targetTab === 'string' && targetTab && typeof switchTab === 'function') switchTab(targetTab);
+});
 
 function parseHHMMToMinutes(str) {
   const m = String(str || '').trim().match(/^(\d{1,2}):(\d{2})/);
@@ -223,13 +330,16 @@ async function requestSmartNotificationPermission() {
   }
   try {
     const perm = await Notification.requestPermission();
+    updateSmartReminderHeaderBtn();
     renderSmartReminderModal();
     if (perm === 'granted') {
-      dispatchSmartReminder('Đã bật Thông báo Kano Sinh Viên!', 'Bạn sẽ nhận nhắc trước ca học 15p, nhắc lịch thi 3 ngày/1 ngày, uống nước & ngủ sớm.');
+      await testSmartNotification();
     } else if (typeof showToast === 'function') {
       showToast('Bạn đã từ chối thông báo hệ thống — web vẫn sẽ hiển thị nhắc việc trực tiếp trên màn hình.');
     }
-  } catch (e) {}
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('Trình duyệt chưa cấp được quyền thông báo. Hãy kiểm tra cài đặt quyền của trang.');
+  }
 }
 
 function openSmartReminderModal() {
@@ -327,13 +437,14 @@ function renderSmartReminderModal() {
         </span>
         <div class="flex items-center gap-2">
           ${
-            notifPerm !== 'granted' && notifPerm !== 'unsupported'
+            notifPerm === 'default'
               ? `<button type="button" onclick="requestSmartNotificationPermission()"
-                  class="smart-reminder-action theme-accent-gradient px-3 py-1.5 rounded-xl border text-xs font-bold transition">Bật thông báo đẩy</button>`
-              : `<button type="button" onclick="dispatchSmartReminder('Thử nhắc việc thông minh', 'Hệ thống nhắc việc Kano Sinh Viên đang hoạt động ổn định!')"
+                  class="smart-reminder-action theme-accent-gradient px-3 py-1.5 rounded-xl border text-xs font-bold transition">Bật thông báo hệ thống</button>`
+              : `<button type="button" onclick="testSmartNotification()"
                   class="theme-studio-option px-3 py-1.5 rounded-xl border text-xs font-bold transition">Thử thông báo</button>`
           }
         </div>
+        <p id="smartReminderTestStatus" class="smart-reminder-secondary w-full text-[11px]" aria-live="polite"></p>
       </div>
     </div>
   `;
@@ -342,9 +453,54 @@ function renderSmartReminderModal() {
 
 function initSmartReminders() {
   loadSmartReminderCfg();
+  const url = new URL(window.location.href);
+  const openedReminder = url.searchParams.get('kanoReminder');
+  if (openedReminder) {
+    dismissReminder(openedReminder);
+    url.searchParams.delete('kanoReminder');
+    history.replaceState(history.state, '', url);
+  }
   if (smartReminderTimer) clearInterval(smartReminderTimer);
   setTimeout(runSmartReminderCheck, 4000);
   smartReminderTimer = setInterval(runSmartReminderCheck, 60000);
+}
+
+const reminderInboxPanel = document.getElementById('desktopReminderInbox');
+if (reminderInboxPanel) {
+  document.getElementById('desktopReminderReadAll').addEventListener('click', () => {
+    updateReminderInbox((items) => { items.length = 0; });
+    document.getElementById('headerReminderBtn')?.focus({ preventScroll: true });
+  });
+  reminderInboxPanel.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !reminderInboxPanel.open) return;
+    event.stopPropagation();
+    reminderInboxPanel.open = false;
+    reminderInboxPanel.querySelector('summary').focus({ preventScroll: true });
+  });
+  desktopReminderQuery.addEventListener('change', () => updateReminderInbox());
+  window.addEventListener('storage', (event) => {
+    if (event.key === REMINDER_INBOX_KEY) {
+      if (event.newValue === null) reminderInbox = [];
+      updateReminderInbox();
+    }
+  });
+  updateReminderInbox();
+}
+
+window.addEventListener('focus', updateSmartReminderHeaderBtn);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) updateSmartReminderHeaderBtn();
+});
+
+if (typeof Notification !== 'undefined' && navigator.permissions?.query) {
+  navigator.permissions.query({ name: 'notifications' })
+    .then((permission) => {
+      permission.addEventListener('change', updateSmartReminderHeaderBtn);
+      updateSmartReminderHeaderBtn();
+    })
+    .catch(() => {
+      // Focus and visibility events cover browsers without a permission observer.
+    });
 }
 
 if (document.readyState === 'complete') {

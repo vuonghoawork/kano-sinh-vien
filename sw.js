@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kano-sv-pwa-v243';
+const CACHE_NAME = 'kano-sv-pwa-v252';
 const APP_SHELL = [
   './',
   './index.html',
@@ -56,6 +56,29 @@ self.addEventListener('activate', (event) => {
       )
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const { targetTab, reminderId } = event.notification.data || {};
+  const home = new URL(self.registration.scope);
+  const index = new URL('index.html', home);
+  if (targetTab) index.hash = targetTab;
+  if (reminderId) index.searchParams.set('kanoReminder', reminderId);
+
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = windows.find((client) => {
+      const url = new URL(client.url);
+      return url.origin === home.origin && (url.pathname === home.pathname || url.pathname === index.pathname);
+    });
+    if (!app) {
+      await self.clients.openWindow(index.href);
+      return;
+    }
+    await app.focus();
+    app.postMessage({ type: 'kano-reminder-open-tab', targetTab, reminderId });
+  })());
 });
 
 self.addEventListener('fetch', (event) => {

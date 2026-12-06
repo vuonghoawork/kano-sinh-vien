@@ -114,7 +114,7 @@ function getFloatingObstacleRects(el) {
   const rects = [];
   if (!el) return rects;
   const partnerId = el.id === 'focusTimerWidget' ? 'floatingHexHud' : 'focusTimerWidget';
-  [partnerId, 'mobileContextFab', 'mobileDailyLogFab'].forEach((id) => {
+  [partnerId, 'mobileContextFab', 'mobileDailyLogFab', 'desktopReminderInbox'].forEach((id) => {
     const node = document.getElementById(id);
     if (!node || node.classList.contains('hidden')) return;
     const r = node.getBoundingClientRect();

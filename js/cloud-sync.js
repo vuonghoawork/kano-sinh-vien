@@ -42,12 +42,20 @@
   let activeTplListener = null;
   let latestAnnouncement = null;
   let latestSharedTemplate = null;
+  const SUPPORT_SETTINGS_PATH = 'public_settings/donation';
+  const SUPPORT_SETTINGS_FALLBACK_PATH = 'announcements/donation';
+  const SUPPORT_QR_LIMIT = 128 * 1024;
+  let supportSettings = null;
+  let supportSettingsLoaded = false;
+  let supportSettingsError = '';
+  let stopSupportSettingsListener = null;
+  let supportSettingsRef = null;
   let isApplyingRemoteSync = false;
   let autoPushTimer = null;
   let activePush = null;
   let lastAppliedRemoteTs = 0;
   let storageHookBound = false;
-  let currentAdminTab = 'broadcast'; // 'broadcast' | 'template' | 'members'
+  let currentAdminTab = 'broadcast';
 
   // Keys represented in buildFullBackupPayload. UI-only preferences stay local.
   const BACKUP_STORAGE_KEYS = new Set([
@@ -182,7 +190,10 @@
         s.dataset.loaded = '1';
         resolve();
       };
-      s.onerror = () => reject(new Error('Không tải được Firebase SDK (kiểm tra kết nối mạng).'));
+      s.onerror = () => {
+        s.remove();
+        reject(new Error('Không tải được Firebase SDK (kiểm tra kết nối mạng).'));
+      };
       document.head.appendChild(s);
     });
   }
@@ -197,7 +208,11 @@
       const base = 'https://www.gstatic.com/firebasejs/10.12.5';
       fbSdkPromise = loadScriptOnce(`${base}/firebase-app-compat.js`)
         .then(() => loadScriptOnce(`${base}/firebase-auth-compat.js`))
-        .then(() => loadScriptOnce(`${base}/firebase-database-compat.js`));
+        .then(() => loadScriptOnce(`${base}/firebase-database-compat.js`))
+        .catch((error) => {
+          fbSdkPromise = null;
+          throw error;
+        });
     }
     await fbSdkPromise;
 
@@ -308,8 +323,68 @@
   // =========================================================================
   // GLOBAL ANNOUNCEMENTS & SHARED TEMPLATES (REALTIME)
   // =========================================================================
+  function refreshSupportSettingsUi() {
+    renderSupportDialog();
+    if (currentAdminTab === 'support' && document.getElementById('adminControlModal')?.classList.contains('flex')) {
+      renderAdminControlModalBody();
+    }
+  }
+
+  function resetSupportSettings() {
+    stopSupportSettingsListener?.();
+    stopSupportSettingsListener = null;
+    supportSettingsRef = null;
+    supportSettings = null;
+    supportSettingsLoaded = false;
+    supportSettingsError = '';
+  }
+
+  function isSupportPermissionError(error) {
+    return String(error?.code || '').toUpperCase() === 'PERMISSION_DENIED';
+  }
+
+  function attachSupportSettings(path = SUPPORT_SETTINGS_PATH) {
+    resetSupportSettings();
+    refreshSupportSettingsUi();
+    const ref = fbDb.ref(path);
+    const onValue = (snapshot) => {
+      if (supportSettingsRef !== ref) return;
+      supportSettings = normalizeSupportSettings(snapshot.val());
+      const firstRead = !supportSettingsLoaded;
+      supportSettingsLoaded = true;
+      if (firstRead) refreshSupportSettingsUi();
+      else renderSupportDialog();
+    };
+    supportSettingsRef = ref;
+    stopSupportSettingsListener = () => ref.off('value', onValue);
+    ref.on('value', onValue, (error) => {
+      if (supportSettingsRef !== ref) return;
+      const denied = isSupportPermissionError(error);
+      if (denied && path === SUPPORT_SETTINGS_PATH) {
+        attachSupportSettings(SUPPORT_SETTINGS_FALLBACK_PATH);
+        return;
+      }
+      resetSupportSettings();
+      supportSettingsError = denied
+        ? 'Firebase chưa cấp quyền đọc cấu hình ủng hộ.'
+        : 'Mất kết nối với Firebase khi đọc cấu hình ủng hộ.';
+      refreshSupportSettingsUi();
+    });
+  }
+
+  async function retrySupportSettings() {
+    try {
+      if (fbDb) attachSupportSettings();
+      else await ensureFirebaseInitialized();
+    } catch (error) {
+      supportSettingsError = 'Chưa kết nối được với Firebase để đọc cấu hình ủng hộ.';
+      refreshSupportSettingsUi();
+    }
+  }
+
   function attachGlobalChannels() {
     if (!fbDb) return;
+    attachSupportSettings();
     if (!activeAnnRef) {
       let lastSeenAnnId = '';
       let isFirstAnnSnap = true;
@@ -340,6 +415,134 @@
       activeTplRef.on('value', activeTplListener, (err) => {
         console.warn('[KanoCloud] Không đọc được shared_templates/featured:', err);
       });
+    }
+  }
+
+  function normalizeSupportSettings(value) {
+    const text = (field, limit) => typeof value?.[field] === 'string' ? value[field].trim().slice(0, limit) : '';
+    const url = text('url', 1000);
+    let parsedUrl;
+    try { parsedUrl = new URL(url); } catch (error) {}
+    const bank = text('bank', 100);
+    const recipient = text('recipient', 100);
+    const account = text('account', 40);
+    const qr = typeof value?.qr === 'string' ? value.qr : '';
+    return {
+      enabled: value?.enabled === true,
+      url: parsedUrl?.protocol === 'https:' && !parsedUrl.username && !parsedUrl.password && parsedUrl.href.length <= 1000 ? parsedUrl.href : '',
+      purpose: text('purpose', 280),
+      bank,
+      recipient,
+      account: /^[0-9A-Za-z -]+$/.test(account) ? account : '',
+      qr: qr.length <= Math.ceil(SUPPORT_QR_LIMIT / 3) * 4 + 32 &&
+        /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(qr) ? qr : '',
+      amounts: Array.isArray(value?.amounts) ? [...new Set(value.amounts.filter((amount) =>
+        Number.isSafeInteger(amount) && amount > 0 && amount <= 1_000_000_000))].slice(0, 3) : [],
+    };
+  }
+
+  function renderSupportDialog() {
+    const get = (id) => document.getElementById(id);
+    const settings = supportSettings;
+    const url = settings?.enabled ? settings.url : '';
+    const bankAvailable = Boolean(settings?.enabled && settings.bank && settings.recipient && settings.account);
+    const link = get('supportDialogLink');
+    if (!link) return;
+    if (url) link.href = url;
+    else link.removeAttribute('href');
+    link.hidden = !url;
+    get('supportDialogBank').hidden = !bankAvailable;
+    const unavailable = get('supportDialogUnavailable');
+    unavailable.hidden = Boolean(url || bankAvailable);
+    unavailable.textContent = supportSettingsLoaded
+      ? 'Kênh ủng hộ chưa được công bố.'
+      : supportSettingsError || 'Đang chờ cấu hình ủng hộ từ Firebase…';
+    get('supportDialogDescription').textContent = (url || bankAvailable) && settings.purpose ||
+      'Nếu Kano Sinh Viên hữu ích với bạn, một khoản ủng hộ tự nguyện sẽ giúp nhà phát triển duy trì và cải tiến ứng dụng.';
+    get('supportDialogBankName').textContent = bankAvailable ? settings.bank : '';
+    get('supportDialogRecipient').textContent = bankAvailable ? settings.recipient : '';
+    get('supportDialogAccount').value = bankAvailable ? settings.account : '';
+    get('supportDialogCopyStatus').textContent = '';
+    const qr = get('supportDialogQr');
+    const qrSource = bankAvailable ? settings.qr : '';
+    qr.hidden = !qrSource;
+    if (qrSource) qr.src = qrSource;
+    else qr.removeAttribute('src');
+
+    const amounts = get('supportDialogAmounts');
+    amounts.hidden = !(url || bankAvailable) || !settings.amounts.length;
+    amounts.textContent = amounts.hidden ? '' : 'Mức gợi ý · ' +
+      settings.amounts.map((amount) => amount.toLocaleString('vi-VN') + ' ₫').join(' · ');
+  }
+
+  function openSupportDialog() {
+    renderSupportDialog();
+    const dialog = document.getElementById('supportDialog');
+    if (!dialog.open) dialog.showModal();
+  }
+
+  async function copySupportAccount() {
+    const input = document.getElementById('supportDialogAccount');
+    const status = document.getElementById('supportDialogCopyStatus');
+    try {
+      await navigator.clipboard.writeText(input.value);
+      status.textContent = 'Đã sao chép số tài khoản.';
+    } catch (error) {
+      input.focus();
+      input.select();
+      status.textContent = 'Số tài khoản đã được chọn. Hãy sao chép bằng menu của thiết bị.';
+    }
+  }
+
+  async function saveSupportSettings(event) {
+    event.preventDefault();
+    const ref = supportSettingsRef;
+    const user = currentCloudUser;
+    if (!ref || !user || !isCurrentUserAdmin() || !supportSettingsLoaded) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const submit = form.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const qrFile = form.elements.qrFile.files[0];
+      if (qrFile && (qrFile.size > SUPPORT_QR_LIMIT || !/^image\/(png|jpeg|webp)$/.test(qrFile.type))) {
+        setAdminPanelStatus('Chọn ảnh QR PNG, JPEG hoặc WebP tối đa 128 KB.', 'error');
+        return;
+      }
+      const qr = qrFile ? await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(qrFile);
+      }) : fields.has('removeQr') ? '' : supportSettings?.qr || '';
+      const raw = Object.fromEntries(fields);
+      const amounts = raw.amounts.trim() ? raw.amounts.trim().split(/[ ,]+/).map(Number) : [];
+      const settings = normalizeSupportSettings({ ...raw, enabled: fields.has('enabled'), qr, amounts });
+      const bankComplete = Boolean(settings.bank && settings.recipient && settings.account);
+      if (qr && !qrFile && ['bank', 'recipient', 'account'].some((field) => settings[field] !== supportSettings?.[field])) {
+        setAdminPanelStatus('Khi đổi tài khoản nhận tiền, hãy thay hoặc gỡ ảnh QR cũ.', 'error');
+        return;
+      }
+      if ((raw.url.trim() && !settings.url) || ((settings.bank || settings.recipient || raw.account.trim() || qr) && !bankComplete) ||
+          (settings.enabled && !settings.url && !bankComplete) || amounts.length !== settings.amounts.length) {
+        setAdminPanelStatus('Nhập đường dẫn HTTPS hoặc đủ thông tin ngân hàng. Mức gợi ý gồm tối đa 3 số tiền nguyên, cách nhau bằng dấu phẩy.', 'error');
+        return;
+      }
+      if (supportSettingsRef !== ref || currentCloudUser !== user || !isCurrentUserAdmin()) return;
+      await ref.set(settings);
+      if (currentAdminTab === 'support' && document.getElementById('adminControlModalBody')?.contains(form)) {
+        form.elements.qrFile.value = '';
+        form.elements.removeQr.checked = false;
+        form.querySelector('[data-support-qr-status]').textContent = settings.qr ? 'Đã có ảnh QR.' : 'Chưa có ảnh QR.';
+        setAdminPanelStatus(settings.enabled ? 'Đã công bố kênh ủng hộ.' : 'Đã lưu và tạm ẩn kênh ủng hộ.', 'success');
+      }
+    } catch (error) {
+      const message = isSupportPermissionError(error)
+        ? 'Firebase chưa cấp quyền lưu cấu hình ủng hộ cho tài khoản này. Hãy kiểm tra quyền quản trị viên trong Firebase.'
+        : 'Chưa lưu được cấu hình ủng hộ. Hãy kiểm tra kết nối rồi thử lại.';
+      setAdminPanelStatus(message, 'error');
+    } finally {
+      submit.disabled = false;
     }
   }
 
@@ -731,6 +934,7 @@
     fbApp = null;
     fbAuth = null;
     fbDb = null;
+    resetSupportSettings();
     renderFirebaseCloudPanel();
     const msg = `✓ Đã lưu cấu hình Firebase (${parsed.projectId})!`;
     setCloudSyncStatus(msg, 'success');
@@ -748,6 +952,7 @@
     fbApp = null;
     fbAuth = null;
     fbDb = null;
+    resetSupportSettings();
     currentCloudUser = null;
     currentUserRole = 'member';
     renderFirebaseCloudPanel();
@@ -981,13 +1186,12 @@
       { id: 'broadcast', label: '📢 Thông báo chung' },
       { id: 'template', label: '📦 Phát mẫu' },
       { id: 'members', label: '👥 Thành viên & Config' },
+      { id: 'support', label: 'Ủng hộ' },
     ]
       .map(
         (t) => `
-        <button type="button" onclick="setAdminControlTab('${t.id}')"
-          class="flex-1 py-2 px-2 rounded-lg text-[11px] font-extrabold transition ${
-            currentAdminTab === t.id ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-          }">
+        <button type="button" onclick="setAdminControlTab('${t.id}')" aria-pressed="${currentAdminTab === t.id}"
+          class="theme-studio-option py-2 px-2 rounded-lg border text-[11px] font-extrabold transition">
           ${t.label}
         </button>
       `
@@ -1061,6 +1265,35 @@
           </button>
         </form>
       `;
+    } else if (currentAdminTab === 'support') {
+      const settings = supportSettings || normalizeSupportSettings(null);
+      const field = (name, label, max, value, type = 'text') => `
+        <label class="block text-xs font-semibold">${label}
+          <input type="${type}" name="${name}" maxlength="${max}" value="${escapeSafe(value)}"
+            class="theme-field block mt-1 w-full rounded-xl border px-3 py-2 text-sm" />
+        </label>`;
+      panelHtml = supportSettingsLoaded ? `
+        <form onsubmit="saveSupportSettings(event)" class="ds-subtle space-y-3 rounded-xl border p-3.5">
+          <label class="flex items-center gap-2 text-sm font-bold">
+            <input type="checkbox" name="enabled" ${settings.enabled ? 'checked' : ''} /> Công bố kênh ủng hộ
+          </label>
+          <p class="support-dialog-copy text-xs">Khi công bố, người dùng sẽ thấy thông tin bên dưới trong mục Ủng hộ nhà phát triển.</p>
+          ${field('url', 'Đường dẫn nhận ủng hộ (HTTPS)', 1000, settings.url, 'url')}
+          ${field('purpose', 'Lời nhắn hoặc mục đích ủng hộ', 280, settings.purpose)}
+          ${field('bank', 'Tên ngân hàng', 100, settings.bank)}
+          ${field('recipient', 'Tên người nhận', 100, settings.recipient)}
+          ${field('account', 'Số tài khoản công khai', 40, settings.account)}
+          <label class="block text-xs font-semibold">Ảnh QR chuyển khoản (tùy chọn, tối đa 128 KB)
+            <input type="file" name="qrFile" accept="image/png,image/jpeg,image/webp" class="block mt-1 w-full text-xs" />
+          </label>
+          <p class="support-dialog-copy text-xs" data-support-qr-status>${settings.qr ? 'Đã có ảnh QR.' : 'Chưa có ảnh QR.'}</p>
+          <label class="flex items-center gap-2 text-xs"><input type="checkbox" name="removeQr" /> Gỡ ảnh QR hiện tại</label>
+          ${field('amounts', 'Mức gợi ý bằng VNĐ (tùy chọn, ví dụ 20000, 50000, 100000)', 50, settings.amounts.join(', '))}
+          <button type="submit" class="theme-accent-gradient w-full rounded-xl px-4 py-2.5 text-sm font-bold">Lưu cấu hình ủng hộ</button>
+        </form>` : `<div class="ds-subtle rounded-xl border p-3 text-xs" aria-live="polite">
+          <p>${supportSettingsError || 'Đang chờ cấu hình ủng hộ từ Firebase…'}</p>
+          ${supportSettingsError ? '<button type="button" onclick="retrySupportSettings()" class="mt-2 rounded-xl border px-3 py-2 font-bold">Thử lại</button>' : ''}
+        </div>`;
     } else {
       const cfgJsonPreview = cfg
         ? JSON.stringify(
@@ -1124,7 +1357,7 @@
 
     body.innerHTML = `
       <div class="space-y-3.5">
-        <div class="grid grid-cols-3 p-1 rounded-xl bg-slate-100 border border-slate-200/70 gap-1">
+        <div class="ds-subtle grid grid-cols-2 sm:grid-cols-4 p-1 rounded-xl border gap-1">
           ${tabsHtml}
         </div>
         ${panelHtml}
@@ -1275,7 +1508,7 @@
 
   function bootFirebaseCloudSyncIfConfigured() {
     if (!getEffectiveFirebaseConfig()) return;
-    ensureFirebaseInitialized().catch(() => {});
+    retrySupportSettings();
   }
 
   // Expose public API
@@ -1291,6 +1524,10 @@
   window.openAdminControlModal = openAdminControlModal;
   window.closeAdminControlModal = closeAdminControlModal;
   window.setAdminControlTab = setAdminControlTab;
+  window.openSupportDialog = openSupportDialog;
+  window.copySupportAccount = copySupportAccount;
+  window.saveSupportSettings = saveSupportSettings;
+  window.retrySupportSettings = retrySupportSettings;
   window.publishGlobalAnnouncement = publishGlobalAnnouncement;
   window.clearGlobalAnnouncement = clearGlobalAnnouncement;
   window.dismissGlobalAnnouncement = dismissGlobalAnnouncement;

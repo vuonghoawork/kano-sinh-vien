@@ -830,6 +830,11 @@
             <span id="sidebarPwaBadge"
               class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white shrink-0">PWA</span>
           </button>
+          <button type="button" id="sidebarSupportBtn" onclick="openSupportDialog()"
+            class="theme-studio-option w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-sm font-semibold text-left transition">
+            <i data-lucide="heart" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span>Ủng hộ nhà phát triển</span>
+          </button>
         </div>
       </div>
 
@@ -965,7 +970,7 @@
               data-reminders-active="true"
               class="smart-reminder-control relative inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border transition shrink-0">
               <i data-lucide="bell-ring" class="w-4 h-4"></i>
-              <span id="headerReminderDot" class="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-2 h-2 rounded-full" aria-hidden="true"></span>
+              <span id="headerReminderDot" class="hidden absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-2 h-2 rounded-full" aria-hidden="true"></span>
             </button>
 
             <button type="button" id="headerProfileBtn" onclick="openProfileModal()" title="Hồ sơ cá nhân & Sơ đồ mạng nhện"
@@ -1612,9 +1617,14 @@
       <div class="max-w-7xl mx-auto px-6 lg:px-8 py-4 flex items-center justify-between gap-2 text-xs text-slate-500">
         <span><strong>Kano Sinh Viên</strong> — Hỗ trợ cài đặt Web/App (PWA) &amp; lưu dữ liệu tự động trên thiết
           bị.</span>
-        <button type="button" onclick="openInstallModal()" class="text-blue-600 hover:underline font-semibold">
-          Tải Web / App &amp; Sao lưu dữ liệu
-        </button>
+        <div class="flex flex-wrap justify-end gap-3">
+          <button type="button" onclick="openInstallModal()" class="text-blue-600 hover:underline font-semibold">
+            Tải Web / App &amp; Sao lưu dữ liệu
+          </button>
+          <button type="button" onclick="openSupportDialog()" class="text-blue-600 hover:underline font-semibold">
+            Ủng hộ nhà phát triển
+          </button>
+        </div>
       </div>
     </footer>
   </div>
@@ -1781,6 +1791,46 @@
       </form>
     </div>
   </div>
+
+  <dialog id="supportDialog" class="support-dialog ds-surface modal-sheet border rounded-2xl p-5 sm:p-6 shadow-2xl"
+    aria-labelledby="supportDialogTitle" aria-describedby="supportDialogDescription">
+    <div class="flex items-start justify-between gap-3">
+      <div class="theme-accent-gradient flex items-center justify-center w-10 h-10 rounded-xl">
+        <i data-lucide="heart" class="w-5 h-5" aria-hidden="true"></i>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="theme-studio-option p-2 rounded-xl border transition" aria-label="Đóng hộp thoại ủng hộ" autofocus>
+          <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+        </button>
+      </form>
+    </div>
+    <h2 id="supportDialogTitle" class="text-lg font-extrabold mt-3">Ủng hộ nhà phát triển</h2>
+    <p id="supportDialogDescription" class="support-dialog-copy text-sm leading-relaxed mt-1">
+      Nếu Kano Sinh Viên hữu ích với bạn, một khoản ủng hộ tự nguyện sẽ giúp nhà phát triển duy trì và cải tiến ứng dụng.
+    </p>
+    <div class="mt-4">
+      <p id="supportDialogAmounts" class="support-dialog-copy text-xs mb-2" hidden></p>
+      <a id="supportDialogLink" class="support-dialog-link theme-accent-gradient rounded-xl px-4 py-2.5 text-sm font-bold"
+        target="_blank" rel="noopener noreferrer" hidden>
+        <span>Mở trang ủng hộ</span>
+        <i data-lucide="external-link" class="w-4 h-4" aria-hidden="true"></i>
+      </a>
+      <section id="supportDialogBank" class="ds-subtle rounded-xl border p-3 mt-2 space-y-2" hidden>
+        <h3 class="text-xs font-bold">Chuyển khoản ngân hàng</h3>
+        <img id="supportDialogQr" class="support-dialog-qr" alt="Mã QR chuyển khoản ủng hộ" hidden />
+        <p id="supportDialogBankName" class="text-xs font-semibold"></p>
+        <p id="supportDialogRecipient" class="text-xs"></p>
+        <label class="block text-xs" for="supportDialogAccount">Số tài khoản</label>
+        <input id="supportDialogAccount" class="theme-field w-full min-w-0 rounded-lg border px-2 py-1.5 text-sm" readonly />
+        <button type="button" class="theme-studio-option rounded-lg border px-3 py-2 text-xs font-bold"
+          onclick="copySupportAccount()">Sao chép số tài khoản</button>
+        <p id="supportDialogCopyStatus" class="support-dialog-copy text-xs" aria-live="polite"></p>
+      </section>
+      <p id="supportDialogUnavailable" class="ds-subtle rounded-xl border px-3 py-2.5 text-xs">
+        Kênh nhận ủng hộ chưa được thiết lập.
+      </p>
+    </div>
+  </dialog>
 
   <!-- ==================== WEB/APP INSTALL & BACKUP MODAL ==================== -->
   <div id="installAppModal"
@@ -3280,6 +3330,19 @@
   <div id="themeFxLayer" aria-hidden="true"></div>
 
   <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <details id="desktopReminderInbox" class="desktop-reminder-inbox" hidden>
+    <summary class="theme-studio-option desktop-reminder-button" aria-label="Hộp thông báo">
+      <i data-lucide="bell" class="w-4 h-4" aria-hidden="true"></i>
+      <span id="desktopReminderCount" class="desktop-reminder-count" aria-live="polite" hidden></span>
+    </summary>
+    <section class="ds-surface desktop-reminder-panel">
+      <div class="flex items-center justify-between gap-2 p-3">
+        <h3 class="text-sm font-bold">Thông báo</h3>
+        <button type="button" id="desktopReminderReadAll" class="theme-studio-option rounded-lg border px-2 py-1 text-xs">Đọc tất cả</button>
+      </div>
+      <div id="desktopReminderList" data-smart-scroll data-season-buttons class="study-scroll desktop-reminder-list"></div>
+    </section>
+  </details>
   <div id="toast"
     class="fixed bottom-20 right-3 left-3 sm:left-auto sm:right-5 lg:bottom-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-xl transition-all">
     <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
@@ -5084,6 +5147,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !e.repeat && !e.isComposing) {
+        if (document.getElementById('supportDialog').open) return;
         if (isSidebarOpen) closeSidebar();
         closeInstallModal();
         closeWeeklyReviewModal();

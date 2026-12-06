@@ -36,7 +36,24 @@ Vào **Build → Realtime Database → tab Rules**, dán đúng bộ quy tắc b
     },
     "announcements": {
       ".read": true,
-      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true"
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "donation": {
+        ".validate": "newData.hasChildren(['enabled'])",
+        "enabled": { ".validate": "newData.isBoolean()" },
+        "url": { ".validate": "newData.isString() && newData.val().length <= 1000" },
+        "purpose": { ".validate": "newData.isString() && newData.val().length <= 280" },
+        "bank": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "recipient": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "account": { ".validate": "newData.isString() && newData.val().length <= 40" },
+        "qr": { ".validate": "newData.isString() && newData.val().length <= 174796" },
+        "amounts": {
+          ".validate": "newData.hasChild('0')",
+          "$index": {
+            ".validate": "($index === '0' || $index === '1' || $index === '2') && newData.isNumber() && newData.val() > 0 && newData.val() <= 1000000000"
+          }
+        },
+        "$other": { ".validate": false }
+      }
     },
     "shared_templates": {
       ".read": true,
@@ -50,6 +67,9 @@ Vào **Build → Realtime Database → tab Rules**, dán đúng bộ quy tắc b
 - `users/$uid`: Dữ liệu cá nhân (Nhật ký, Tài chính, Sức khỏe, TKB, Kanban) **chỉ chính chủ tài khoản đọc/ghi được** — ngay cả Quản trị viên cũng không xem được dữ liệu riêng tư của thành viên.
 - `announcements` & `shared_templates`: Mọi người đều đọc được, **chỉ Quản trị viên** mới được phát thông báo & mẫu chung.
 - `user_directory`: Chỉ lưu tên, email và thời gian hoạt động gần nhất để Admin xem số lượng thành viên & cấp/gỡ quyền đồng quản trị.
+- `announcements/donation`: Cấu hình ủng hộ dùng quyền đọc công khai và quyền ghi của quản trị viên đã có ở `announcements`. Với Firebase mặc định của Kano, bạn có thể lưu từ ứng dụng mà không cần tạo nhánh này trước. Nếu dự án riêng đã cấp quyền cho `public_settings/donation`, ứng dụng vẫn đọc và lưu ở nhánh đó.
+
+Trong Kano, mở **Quản trị → Ủng hộ**, nhập đường dẫn HTTPS hoặc thông tin chuyển khoản, rồi bật **Công bố kênh ủng hộ** và lưu. Chỉ tải lên mã QR và thông tin tài khoản dành để công khai. Công tắc công bố điều khiển hiển thị trong ứng dụng. Xóa dữ liệu tài khoản và ảnh QR khỏi cấu hình nếu muốn ngừng công khai chúng.
 
 ## Bước 3: Kích hoạt quyền Quản trị viên đầu tiên cho chính bạn (1 lần duy nhất — không cần `?admin=1`)
 1. Mở web Kano bình thường → bấm **Đăng nhập bằng Google** với tài khoản Gmail của bạn.

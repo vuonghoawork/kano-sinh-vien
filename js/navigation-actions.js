@@ -21,7 +21,7 @@ function initNavigationActions() {
       'nav-exams': 'Lịch thi', 'nav-grades': 'Bảng điểm', 'nav-dailylog': 'Nhật ký sinh hoạt',
       'nav-guide': 'Cẩm nang Kano', sidebarProfileBtn: 'Hồ sơ cá nhân',
       sidebarThemeBtn: 'Đổi giao diện', sidebarSeasonBtn: 'Hiệu ứng 4 Mùa',
-      sidebarInstallBtn: 'Tải Web / App', sidebarHoursText: 'Quỹ giờ tuần',
+      sidebarInstallBtn: 'Tải Web / App', sidebarSupportBtn: 'Ủng hộ nhà phát triển', sidebarHoursText: 'Quỹ giờ tuần',
     },
     'Header': {
       timeOfDayBadge: 'Khung giờ trong ngày', headerThemeBtn: 'Đổi giao diện',
@@ -39,6 +39,7 @@ function initNavigationActions() {
   };
   const actions = new Map();
   let hidden = new Set();
+  let timetableWasOpen = false;
 
   function createIcon(name, size) {
     const icon = document.createElement('i');
@@ -83,8 +84,10 @@ function initNavigationActions() {
   function render() {
     for (const [id, { slot }] of actions) slot.hidden = hidden.has(id);
     for (const group of groups) group.hidden = !group.querySelector('.nav-action-slot:not([hidden])');
+    const timetableJustRestored = timetableToggle.hidden && !timetableItems.hidden;
     timetableToggle.hidden = timetableItems.hidden;
     if (timetableItems.hidden) toggleTimetableSubmenu(false);
+    else if (timetableJustRestored && editButton.getAttribute('aria-pressed') === 'true') toggleTimetableSubmenu(true);
     bottomNav.hidden = !bottomActions.querySelector('.nav-action-slot:not([hidden])');
     document.documentElement.classList.toggle('mobile-nav-empty', bottomNav.hidden);
     const academic = actions.get('mnav-academic');
@@ -131,7 +134,11 @@ function initNavigationActions() {
     const editing = document.documentElement.classList.toggle('editing-nav-actions');
     editButton.setAttribute('aria-pressed', String(editing));
     editButton.querySelector('span').textContent = editing ? 'Xong' : 'Chỉnh nút';
-    if (!editing) {
+    if (editing) {
+      timetableWasOpen = timetableToggle.getAttribute('aria-expanded') === 'true';
+      toggleTimetableSubmenu(true);
+    } else {
+      toggleTimetableSubmenu(timetableWasOpen);
       vault.open = false;
       vaultSummary.focus({ preventScroll: true });
     }

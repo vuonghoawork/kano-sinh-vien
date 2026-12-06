@@ -213,6 +213,44 @@ html.dark {
 .install-guide-copy { color: var(--text-secondary); }
 .install-guide-icon { color: color-mix(in srgb, var(--theme-accent) 60%, var(--text-primary)); }
 
+.support-dialog {
+  inset: 0;
+  margin: auto;
+  width: min(26rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.support-dialog::backdrop {
+  background: rgb(15 23 42 / 55%);
+  backdrop-filter: blur(4px);
+}
+
+.support-dialog-copy { color: var(--text-secondary); }
+.support-dialog-qr:not([hidden]) {
+  display: block;
+  width: min(100%, 12rem);
+  height: auto;
+  margin-inline: auto;
+  padding: 0.5rem;
+  background: white;
+  border-radius: 0.5rem;
+}
+
+.support-dialog-link:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.support-dialog-link:hover { filter: brightness(1.08); }
+.support-dialog-link:focus-visible {
+  outline: 2px solid var(--theme-accent);
+  outline-offset: 2px;
+}
+
 #smartReminderModal,
 #headerReminderBtn {
   --reminder-accent-surface: color-mix(in srgb, var(--theme-accent) 11%, var(--bg-surface));
@@ -245,6 +283,78 @@ html.dark {
 
 .smart-reminder-secondary { color: var(--text-secondary); }
 .smart-reminder-section-divider { border-color: var(--border-default); }
+
+.desktop-reminder-inbox { display: none; }
+
+@media (min-width: 1024px) {
+  .desktop-reminder-inbox:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: auto 1.25rem 1.25rem auto;
+    z-index: 40;
+  }
+
+  html:has(.desktop-reminder-inbox:not([hidden])) #toast { bottom: 4.75rem; }
+}
+
+.desktop-reminder-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding-inline: 0.65rem;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  list-style: none;
+  cursor: pointer;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 12%);
+}
+.desktop-reminder-button::-webkit-details-marker { display: none; }
+
+.desktop-reminder-count {
+  border-radius: 999px;
+  padding: 0.1rem 0.35rem;
+  background: var(--theme-solid, var(--theme-accent));
+  color: var(--theme-solid-text, var(--theme-accent-contrast));
+  font-size: 0.6875rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.desktop-reminder-count[hidden] { display: none; }
+
+.desktop-reminder-panel {
+  position: absolute;
+  inset: auto 0 calc(100% + 0.5rem) auto;
+  width: min(22rem, calc(100vw - 2.5rem));
+  border: 1px solid var(--border-default);
+  border-radius: 1rem;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 18%);
+}
+
+.desktop-reminder-list {
+  display: grid;
+  gap: 0.375rem;
+  max-height: min(24rem, 50vh);
+  overflow-y: auto;
+  padding: 0 0.75rem 0.75rem;
+}
+
+.desktop-reminder-item {
+  display: grid;
+  gap: 0.25rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+  padding: 0.625rem;
+  border: 1px solid var(--border-default);
+  border-radius: 0.625rem;
+  font-size: 0.75rem;
+}
+
+.desktop-reminder-item small { color: var(--text-secondary); }
+.desktop-reminder-item[data-unread] { border-inline-start: 3px solid var(--theme-accent); }
+#desktopReminderReadAll:disabled { opacity: 0.55; cursor: default; }
 
 .smart-reminder-rule[aria-pressed='true'] .smart-reminder-rule-icon {
   border-color: var(--reminder-accent-border);
