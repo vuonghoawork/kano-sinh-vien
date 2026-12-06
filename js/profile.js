@@ -1011,7 +1011,7 @@ function renderProfileAxisCard(axis) {
     <button type="button" onclick="navigateFromProfileAxis('${axis.target}')" title="Bấm để mở mục ${escapeHtml(axis.label)} và nâng điểm"
       class="profile-axis-card flex min-w-0 flex-col gap-1.5 text-left p-2.5 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200/80 hover:border-blue-400 transition group">
       <div class="flex w-full items-start justify-between gap-1 text-xs font-bold text-slate-700 group-hover:text-blue-700">
-        <span class="min-w-0 break-words line-clamp-2">${escapeHtml(axis.label)}</span>
+        <span data-scroll-name class="min-w-0 break-words">${escapeHtml(axis.label)}</span>
         <span class="text-xs text-blue-600 shrink-0" aria-hidden="true">→</span>
       </div>
       <div class="flex w-full flex-wrap items-baseline justify-between gap-x-1 mt-auto">

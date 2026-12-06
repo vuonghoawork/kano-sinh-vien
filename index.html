@@ -9,7 +9,14 @@
     content="Ứng dụng quản lý quỹ thời gian 40-40-20, Kanban Kano, Deep Work và kỹ năng tự học chủ động cho sinh viên trên cả Laptop và Điện thoại." />
 
   <!-- PWA & Mobile Web App Meta -->
-  <link rel="manifest" href="./manifest.webmanifest" />
+  <script>
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      const manifest = document.createElement('link');
+      manifest.rel = 'manifest';
+      manifest.href = './manifest.webmanifest';
+      document.head.append(manifest);
+    }
+  </script>
   <meta name="theme-color" content="#f4f4ef" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -25,23 +32,9 @@
     href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Lora:wght@500;600;700&family=Noto+Serif:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Quicksand:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
     rel="stylesheet" />
 
-  <!-- Multi-Theme Pack Stylesheet -->
+  <!-- Compiled Tailwind utilities and theme styles -->
+  <link rel="stylesheet" href="./css/tailwind.css" />
   <link rel="stylesheet" href="./css/themes.css" />
-
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['var(--theme-font-body)', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
-          },
-        },
-      },
-    };
-  </script>
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -5378,6 +5371,7 @@
   <script src="./js/cloud-sync.js"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js"></script>
+  <script src="./js/name-marquee.js"></script>
   <script>
     // =========================================================================
     // 8. KANO INTERACTIVE CHART (SYNCED WITH STUDENT DATA)
@@ -5800,6 +5794,7 @@
       initTheme();
       initDesktopSidebarState();
       initNavigationActions();
+      initNameMarquee();
       initPWA();
       loadTasks();
       loadStudyLogs();

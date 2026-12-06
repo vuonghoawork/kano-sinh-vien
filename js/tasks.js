@@ -907,7 +907,7 @@ function renderCompactTaskRow(t) {
             class="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
         </label>
         <div class="min-w-0 flex-1">
-          <p class="text-sm font-semibold text-slate-800 leading-snug break-words ${t.completed ? 'line-through text-slate-400' : ''}">
+          <p data-scroll-name class="text-sm font-semibold text-slate-800 leading-snug break-words ${t.completed ? 'line-through text-slate-400' : ''}">
             ${escapeHtml(t.title)}
           </p>
           ${t.content ? `<p class="task-content-text mt-0.5 text-xs text-slate-500 leading-snug whitespace-pre-line break-words">${escapeHtml(t.content)}</p>` : ''}
@@ -1235,7 +1235,7 @@ function renderKanbanBoard() {
                     class="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
                 </label>
                 <div class="flex-1 min-w-0">
-                  <p class="text-sm font-semibold text-slate-800 leading-snug break-words ${t.completed ? 'line-through text-slate-400' : ''}">
+                  <p data-scroll-name class="text-sm font-semibold text-slate-800 leading-snug break-words ${t.completed ? 'line-through text-slate-400' : ''}">
                     ${escapeHtml(t.title)}
                   </p>
                   ${t.content ? `<p class="task-content-text mt-1 text-xs text-slate-500 leading-snug whitespace-pre-line break-words ${t.completed ? 'line-through opacity-70' : ''}">${escapeHtml(t.content)}</p>` : ''}

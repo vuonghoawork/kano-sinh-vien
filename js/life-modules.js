@@ -1205,7 +1205,7 @@ function renderTimetableView() {
                       </div>
                       ${isNow ? '<span class="text-[10px] font-extrabold text-blue-600 animate-pulse shrink-0">● Đang học</span>' : ''}
                     </div>
-                    <h4 class="text-sm font-bold text-slate-900 leading-snug">${escapeHtml(c.subject)}</h4>
+                    <h4 data-scroll-name class="text-sm font-bold text-slate-900 leading-snug break-words">${escapeHtml(c.subject)}</h4>
                     <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
                       ${c.room ? `<span class="inline-flex items-center gap-1"><i data-lucide="map-pin" class="w-3 h-3"></i>${escapeHtml(c.room)}</span>` : ''}
                       ${c.note ? `<span class="truncate text-slate-400">· ${escapeHtml(c.note)}</span>` : ''}

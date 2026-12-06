@@ -307,8 +307,8 @@ function autoSyncTimetableForDate(dateStr) {
     }
     if (!startVal || !endVal) return;
 
-    const startMs = parseDateAndTimeToMs(dateStr, startVal);
-    const endMs = parseDateAndTimeToMs(dateStr, endVal);
+    const startMs = hhmmToMsOnDate(dateStr, startVal);
+    const endMs = hhmmToMsOnDate(dateStr, endVal);
     if (!startMs || !endMs || endMs <= startMs) return;
 
     const name = `[TKB] ${cls.subject || 'Ca học'}${cls.room ? ` · ${cls.room}` : ''}`;
@@ -1652,15 +1652,15 @@ function renderDailyLogView() {
           aria-pressed="${isHighlighted}"
           style="${isHighlighted ? `box-shadow: 0 0 0 2px ${meta.color};` : ''}"
           title="Ấn để làm nổi bật nhóm này trên biểu đồ tròn (ấn lại để tắt)"
-          class="w-full min-w-0 min-h-[3.25rem] text-left p-2.5 rounded-xl border ${meta.soft} hover:brightness-[0.98] active:scale-[0.99] flex items-center justify-between gap-2 cursor-pointer transition">
-          <div class="flex items-center gap-2 min-w-0">
+          class="w-full min-w-0 min-h-[3.25rem] text-left p-2.5 rounded-xl border ${meta.soft} hover:brightness-[0.98] active:scale-[0.99] flex flex-col gap-1 cursor-pointer transition">
+          <div class="flex items-center gap-1.5 min-w-0">
             <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${meta.color}"></span>
-            <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(meta.label)}</span>
+            <span data-scroll-name class="min-w-0 break-words text-xs font-bold text-slate-800">${escapeHtml(meta.label)}</span>
             <span data-dailylog-cat-active-tag class="${isHighlighted ? '' : 'hidden'} px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-white/90 text-slate-700 border border-slate-200/80 shrink-0">Đang chọn</span>
           </div>
-          <div class="text-right shrink-0 whitespace-nowrap">
+          <div class="mt-auto flex flex-wrap items-baseline gap-x-1 pl-4">
             <span data-dailylog-cat-time="${key}" class="text-xs font-extrabold text-slate-900 tabular-nums">${formatDurationSeconds(sec, false)}</span>
-            <span data-dailylog-cat-pct="${key}" class="text-[10px] font-semibold text-slate-500 ml-1">(${pct}%)</span>
+            <span data-dailylog-cat-pct="${key}" class="text-[10px] font-semibold text-slate-500">(${pct}%)</span>
           </div>
         </button>
       `;
@@ -1690,7 +1690,7 @@ function renderDailyLogView() {
                   <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1 sm:mt-0 ${active ? 'animate-pulse' : ''}" style="background-color:${meta.color}"></span>
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(item.name)}</span>
+                      <span data-scroll-name class="min-w-0 max-w-full text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(item.name)}</span>
                       <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${escapeHtml(meta.label)}</span>
                       ${active ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500 text-white whitespace-nowrap">Đang chạy</span>' : ''}
                     </div>
@@ -1764,7 +1764,7 @@ function renderDailyLogView() {
                   <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1 sm:mt-0 ${isNowSlot ? 'animate-pulse' : ''}" style="background-color:${meta.color}"></span>
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(p.name)}</span>
+                      <span data-scroll-name class="min-w-0 max-w-full text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(p.name)}</span>
                       <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${escapeHtml(meta.label)}</span>
                       ${isNowSlot ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white whitespace-nowrap">● Khung giờ này</span>' : ''}
                       <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold whitespace-nowrap ${

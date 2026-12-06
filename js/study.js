@@ -124,7 +124,7 @@ function renderStudyMethods() {
               <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${cat.badgeBg}">${cat.name}</span>
               <span class="text-[11px] font-semibold text-slate-500">~${m.hours}h/phiên</span>
             </div>
-            <h4 class="text-sm font-bold text-slate-900 leading-snug">${escapeHtml(m.name)}</h4>
+            <h4 data-scroll-name class="text-sm font-bold text-slate-900 leading-snug break-words">${escapeHtml(m.name)}</h4>
             ${
               isOpen
                 ? `<div class="mt-2 space-y-2.5">

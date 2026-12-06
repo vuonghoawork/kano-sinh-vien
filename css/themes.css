@@ -162,6 +162,30 @@ html.dark {
 }
 
 /* Reusable Semantic Design System Classes (auto-themed across all themes) */
+[data-scroll-name] {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(:is(button, a):focus-visible [data-scroll-name-overflow], [data-scroll-name-overflow]:hover) {
+    text-overflow: clip;
+  }
+
+  :is(:is(button, a):focus-visible [data-scroll-name-overflow], [data-scroll-name-overflow]:hover) > .name-marquee-track {
+    display: inline-block;
+    animation: scroll-long-name var(--name-scroll-duration, 4s) linear infinite;
+  }
+}
+
+@keyframes scroll-long-name {
+  0%, 22% { transform: translateX(0); }
+  80%, 99.99% { transform: translateX(var(--name-scroll-distance, 0)); }
+  100% { transform: translateX(0); }
+}
+
 .ds-surface { background-color: var(--bg-surface); color: var(--text-primary); border-color: var(--border-default); }
 .ds-subtle { background-color: var(--bg-subtle); color: var(--text-primary); border-color: var(--border-default); }
 .ds-info { background-color: var(--info-bg); border-color: var(--info-border); color: var(--info-text); }
@@ -2004,10 +2028,8 @@ details[open] > .extra-items-toggle .extra-items-icon { transform: rotate(180deg
   }
 }
 
-@media (min-width: 640px) {
-  #dailyLogCategorySummary .disclosure-card-grid {
-    --disclosure-card-width: calc((100% - var(--disclosure-card-gap)) / 2);
-  }
+#dailyLogCategorySummary .disclosure-card-grid {
+  --disclosure-card-width: calc((100% - var(--disclosure-card-gap)) / 2);
 }
 
 @container (max-width: 24rem) {

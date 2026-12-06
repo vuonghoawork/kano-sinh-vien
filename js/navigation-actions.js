@@ -127,6 +127,10 @@ function initNavigationActions() {
     const editing = document.documentElement.classList.toggle('editing-nav-actions');
     editButton.setAttribute('aria-pressed', String(editing));
     editButton.querySelector('span').textContent = editing ? 'Xong' : 'Chỉnh nút';
+    if (!editing) {
+      vault.open = false;
+      vaultSummary.focus({ preventScroll: true });
+    }
   });
   render();
 }
