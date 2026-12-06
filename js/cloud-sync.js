@@ -458,40 +458,74 @@
       ? 'Kênh ủng hộ chưa được công bố.'
       : supportSettingsError || 'Đang chờ cấu hình ủng hộ từ Firebase…';
     get('supportDialogDescription').textContent = (url || bankAvailable) && settings.purpose ||
-      'Nếu Kano Sinh Viên hữu ích với bạn, một khoản ủng hộ tự nguyện sẽ giúp nhà phát triển duy trì và cải tiến ứng dụng.';
-    get('supportDialogBankName').textContent = bankAvailable ? settings.bank : '';
+      'Cảm ơn bạn đã dùng Kano Sinh Viên. Sự ủng hộ của bạn giúp duy trì và cải tiến ứng dụng.';
+    get('supportDialogBankName').value = bankAvailable ? settings.bank : '';
     get('supportDialogRecipient').textContent = bankAvailable ? settings.recipient : '';
     get('supportDialogAccount').value = bankAvailable ? settings.account : '';
     get('supportDialogCopyStatus').textContent = '';
     const qr = get('supportDialogQr');
     const qrSource = bankAvailable ? settings.qr : '';
-    qr.hidden = !qrSource;
+    get('supportDialogScan').hidden = !qrSource;
     if (qrSource) qr.src = qrSource;
     else qr.removeAttribute('src');
 
     const amounts = get('supportDialogAmounts');
     amounts.hidden = !(url || bankAvailable) || !settings.amounts.length;
-    amounts.textContent = amounts.hidden ? '' : 'Mức gợi ý · ' +
-      settings.amounts.map((amount) => amount.toLocaleString('vi-VN') + ' ₫').join(' · ');
+    const amountItems = amounts.hidden ? [] : settings.amounts.map((amount) => {
+      const item = document.createElement('li');
+      item.textContent = amount.toLocaleString('vi-VN') + ' ₫';
+      return item;
+    });
+    get('supportDialogAmountList').replaceChildren(...amountItems);
   }
 
   function openSupportDialog() {
     renderSupportDialog();
     const dialog = document.getElementById('supportDialog');
-    if (!dialog.open) dialog.showModal();
+    if (dialog.open) return;
+    dialog.querySelector('.support-progress').open = false;
+    dialog.showModal();
   }
 
-  async function copySupportAccount() {
-    const input = document.getElementById('supportDialogAccount');
+  async function copySupportField(inputId, label) {
+    const input = document.getElementById(inputId);
+    if (!input?.value) return;
     const status = document.getElementById('supportDialogCopyStatus');
     try {
       await navigator.clipboard.writeText(input.value);
-      status.textContent = 'Đã sao chép số tài khoản.';
+      status.textContent = `Đã sao chép ${label}.`;
     } catch (error) {
       input.focus();
       input.select();
-      status.textContent = 'Số tài khoản đã được chọn. Hãy sao chép bằng menu của thiết bị.';
+      status.textContent = `Đã chọn ${label}. Hãy sao chép bằng menu của thiết bị.`;
     }
+  }
+
+  function isValidSupportQrFile(file) {
+    return file.size > 0 && file.size <= SUPPORT_QR_LIMIT && /^image\/(png|jpeg|webp)$/.test(file.type);
+  }
+
+  function renderSupportQrStatus(form, savedQr = supportSettings?.qr) {
+    const { qrFile, removeQr } = form.elements;
+    const file = qrFile.files[0];
+    const status = form.querySelector('[data-support-qr-status]');
+    if (file) {
+      status.textContent = isValidSupportQrFile(file)
+        ? 'Đã có ảnh QR. Bấm lưu để cập nhật.'
+        : 'Chọn ảnh QR PNG, JPEG hoặc WebP tối đa 128 KB.';
+    } else if (savedQr && removeQr.checked) {
+      status.textContent = 'Ảnh QR sẽ được gỡ khi lưu.';
+    } else {
+      status.textContent = savedQr ? 'Đã có ảnh QR.' : 'Chưa có ảnh QR.';
+    }
+  }
+
+  function onSupportQrChange(input) {
+    const form = input.form;
+    const { qrFile, removeQr } = form.elements;
+    if (input === qrFile && qrFile.files.length) removeQr.checked = false;
+    if (input === removeQr && removeQr.checked) qrFile.value = '';
+    renderSupportQrStatus(form);
   }
 
   async function saveSupportSettings(event) {
@@ -505,7 +539,7 @@
     submit.disabled = true;
     try {
       const qrFile = form.elements.qrFile.files[0];
-      if (qrFile && (qrFile.size > SUPPORT_QR_LIMIT || !/^image\/(png|jpeg|webp)$/.test(qrFile.type))) {
+      if (qrFile && !isValidSupportQrFile(qrFile)) {
         setAdminPanelStatus('Chọn ảnh QR PNG, JPEG hoặc WebP tối đa 128 KB.', 'error');
         return;
       }
@@ -514,10 +548,14 @@
         reader.onload = () => resolve(reader.result);
         reader.onerror = () => reject(reader.error);
         reader.readAsDataURL(qrFile);
-      }) : fields.has('removeQr') ? '' : supportSettings?.qr || '';
+      }).catch(() => '') : fields.has('removeQr') ? '' : supportSettings?.qr || '';
       const raw = Object.fromEntries(fields);
       const amounts = raw.amounts.trim() ? raw.amounts.trim().split(/[ ,]+/).map(Number) : [];
       const settings = normalizeSupportSettings({ ...raw, enabled: fields.has('enabled'), qr, amounts });
+      if (qrFile && !settings.qr) {
+        setAdminPanelStatus('Không đọc được ảnh QR. Hãy chọn lại ảnh.', 'error');
+        return;
+      }
       const bankComplete = Boolean(settings.bank && settings.recipient && settings.account);
       if (qr && !qrFile && ['bank', 'recipient', 'account'].some((field) => settings[field] !== supportSettings?.[field])) {
         setAdminPanelStatus('Khi đổi tài khoản nhận tiền, hãy thay hoặc gỡ ảnh QR cũ.', 'error');
@@ -533,8 +571,10 @@
       if (currentAdminTab === 'support' && document.getElementById('adminControlModalBody')?.contains(form)) {
         form.elements.qrFile.value = '';
         form.elements.removeQr.checked = false;
-        form.querySelector('[data-support-qr-status]').textContent = settings.qr ? 'Đã có ảnh QR.' : 'Chưa có ảnh QR.';
-        setAdminPanelStatus(settings.enabled ? 'Đã công bố kênh ủng hộ.' : 'Đã lưu và tạm ẩn kênh ủng hộ.', 'success');
+        renderSupportQrStatus(form, settings.qr);
+        setAdminPanelStatus(settings.enabled
+          ? 'Đã lưu và công bố kênh ủng hộ.'
+          : 'Đã lưu bản nháp. Để mở kênh cho người dùng, chọn “Công bố kênh ủng hộ” rồi bấm “Lưu và công bố”.', 'success');
       }
     } catch (error) {
       const message = isSupportPermissionError(error)
@@ -1274,9 +1314,6 @@
         </label>`;
       panelHtml = supportSettingsLoaded ? `
         <form onsubmit="saveSupportSettings(event)" class="ds-subtle space-y-3 rounded-xl border p-3.5">
-          <label class="flex items-center gap-2 text-sm font-bold">
-            <input type="checkbox" name="enabled" ${settings.enabled ? 'checked' : ''} /> Công bố kênh ủng hộ
-          </label>
           <p class="support-dialog-copy text-xs">Khi công bố, người dùng sẽ thấy thông tin bên dưới trong mục Ủng hộ nhà phát triển.</p>
           ${field('url', 'Đường dẫn nhận ủng hộ (HTTPS)', 1000, settings.url, 'url')}
           ${field('purpose', 'Lời nhắn hoặc mục đích ủng hộ', 280, settings.purpose)}
@@ -1284,12 +1321,20 @@
           ${field('recipient', 'Tên người nhận', 100, settings.recipient)}
           ${field('account', 'Số tài khoản công khai', 40, settings.account)}
           <label class="block text-xs font-semibold">Ảnh QR chuyển khoản (tùy chọn, tối đa 128 KB)
-            <input type="file" name="qrFile" accept="image/png,image/jpeg,image/webp" class="block mt-1 w-full text-xs" />
+            <input type="file" name="qrFile" accept="image/png,image/jpeg,image/webp" class="block mt-1 w-full text-xs"
+              onchange="onSupportQrChange(this)" />
           </label>
-          <p class="support-dialog-copy text-xs" data-support-qr-status>${settings.qr ? 'Đã có ảnh QR.' : 'Chưa có ảnh QR.'}</p>
-          <label class="flex items-center gap-2 text-xs"><input type="checkbox" name="removeQr" /> Gỡ ảnh QR hiện tại</label>
+          <p class="support-dialog-copy text-xs" data-support-qr-status role="status">${settings.qr ? 'Đã có ảnh QR.' : 'Chưa có ảnh QR.'}</p>
+          <label class="flex items-center gap-2 text-xs"><input type="checkbox" name="removeQr" onchange="onSupportQrChange(this)" /> Gỡ ảnh QR hiện tại</label>
           ${field('amounts', 'Mức gợi ý bằng VNĐ (tùy chọn, ví dụ 20000, 50000, 100000)', 50, settings.amounts.join(', '))}
-          <button type="submit" class="theme-accent-gradient w-full rounded-xl px-4 py-2.5 text-sm font-bold">Lưu cấu hình ủng hộ</button>
+          <label class="flex items-center gap-2 text-sm font-bold">
+            <input type="checkbox" name="enabled" ${settings.enabled ? 'checked' : ''}
+              onchange="this.form.elements.saveSupport.textContent = this.checked ? 'Lưu và công bố' : 'Lưu bản nháp'" />
+            Công bố kênh ủng hộ
+          </label>
+          <button type="submit" name="saveSupport" class="theme-accent-gradient w-full rounded-xl px-4 py-2.5 text-sm font-bold">
+            ${settings.enabled ? 'Lưu và công bố' : 'Lưu bản nháp'}
+          </button>
         </form>` : `<div class="ds-subtle rounded-xl border p-3 text-xs" aria-live="polite">
           <p>${supportSettingsError || 'Đang chờ cấu hình ủng hộ từ Firebase…'}</p>
           ${supportSettingsError ? '<button type="button" onclick="retrySupportSettings()" class="mt-2 rounded-xl border px-3 py-2 font-bold">Thử lại</button>' : ''}
@@ -1525,7 +1570,8 @@
   window.closeAdminControlModal = closeAdminControlModal;
   window.setAdminControlTab = setAdminControlTab;
   window.openSupportDialog = openSupportDialog;
-  window.copySupportAccount = copySupportAccount;
+  window.copySupportField = copySupportField;
+  window.onSupportQrChange = onSupportQrChange;
   window.saveSupportSettings = saveSupportSettings;
   window.retrySupportSettings = retrySupportSettings;
   window.publishGlobalAnnouncement = publishGlobalAnnouncement;

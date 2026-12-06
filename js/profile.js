@@ -8,6 +8,7 @@
 // ============================================================================
 
 const PROFILE_KEY = 'kano_sv_profile_v1';
+const PROFILE_PROGRESS_KEY = 'kano_sv_profile_progress_v1';
 const DAILY_METRICS_KEY = 'kano_sv_daily_metrics_v1';
 const HEX_HUD_KEY = 'kano_sv_hex_hud_v1';
 
@@ -30,6 +31,8 @@ let dailyMetrics = {
 };
 
 let profileRadarChart = null;
+let supportProgressCharts = [];
+let profileProgressReady = false;
 let profileModalMode = 'view'; // 'view' | 'edit' | 'assess' | 'axes'
 
 const AVATAR_OPTIONS = ['🎓', '🚀', '⚔️', '🐉', '🧠', '💻', '📚', '🔥', '🌿', '⭐'];
@@ -144,6 +147,7 @@ function loadUserProfile() {
 
   updateProfileHeaderChips();
   startDailyUsageTracker();
+  profileProgressReady = true;
   renderFloatingHexHud();
 }
 
@@ -702,6 +706,7 @@ function getModuleScore(key) {
 
 function syncProfileScoresLive() {
   const { byKey } = computeHexagonStats();
+  if (profileProgressReady) recordProfileProgress(byKey);
 
   const map = [
     ['timeModuleScoreVal', byKey.time],
@@ -728,6 +733,120 @@ function syncProfileScoresLive() {
   if (profModal && !profModal.classList.contains('hidden') && profileModalMode === 'view') {
     renderProfileModal();
   }
+}
+
+function recordProfileProgress(scores) {
+  const today = getOffsetDateStr(0);
+  try {
+    const saved = localStorage.getItem(PROFILE_PROGRESS_KEY);
+    const days = JSON.parse(saved) || {};
+    days[today] = { start: days[today]?.start || scores, end: scores };
+    const dates = Object.keys(days).sort();
+    const keptDates = new Set([dates[0], ...dates.slice(-3)]);
+    const next = JSON.stringify(Object.fromEntries([...keptDates].map((date) => [date, days[date]])));
+    if (saved !== next) localStorage.setItem(PROFILE_PROGRESS_KEY, next);
+    return days;
+  } catch (error) {
+    return {};
+  }
+}
+
+function renderSupportProgress(section) {
+  supportProgressCharts.forEach((chart) => chart.destroy());
+  supportProgressCharts = [];
+  const content = section.querySelector('[data-support-progress]');
+  if (!section.open) {
+    content.replaceChildren();
+    return;
+  }
+
+  const { axes, byKey } = computeHexagonStats();
+  const today = getOffsetDateStr(0);
+  const yesterday = getOffsetDateStr(-1);
+  const days = recordProfileProgress(byKey);
+  const firstDate = Object.keys(days).sort()[0];
+  const firstDay = firstDate === today;
+  const secondDay = firstDate === yesterday;
+  const firstScores = firstDay || secondDay ? days[firstDate]?.start : days[firstDate]?.end;
+  const lastScores = firstDay ? days[today]?.end : days[yesterday]?.end;
+  const comparable = axes.filter(({ key }) => Number.isFinite(firstScores?.[key]) && Number.isFinite(lastScores?.[key]));
+  const shown = comparable.length ? comparable : axes;
+  if (!shown.length) {
+    content.textContent = 'Hãy bật ít nhất một chỉ số trong Hồ sơ để xem tiến bộ của bạn.';
+    return;
+  }
+
+  const initial = shown.map(({ key }) => firstScores?.[key] ?? null);
+  const previous = shown.map(({ key }) => lastScores?.[key] ?? null);
+  const changes = comparable.map(({ key }) => lastScores[key] - firstScores[key]);
+  const average = (values) => Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+  const signed = (score) => score > 0 ? `+${score}` : String(score);
+  const dateLabel = (date) => date.split('-').reverse().join('/');
+  const canCompare = comparable.length > 0;
+  const canDraw = shown.length >= 3 && typeof Chart !== 'undefined';
+  const weakest = axes.filter(({ key }) => Number.isFinite(lastScores?.[key]))
+    .sort((a, b) => lastScores[a.key] - lastScores[b.key])[0];
+  let goalText = 'Ghi lại hoạt động hôm nay để có thêm một mốc so sánh.';
+  if (weakest) {
+    const score = lastScores[weakest.key];
+    const target = getProfileBaselineScore(weakest.key, null);
+    const goal = target > score ? target : Math.min(100, score + 10);
+    goalText = `${weakest.label} · ${score === 100 ? 'Duy trì 100/100.' : `Từ ${score} lên ${goal}/100. ${weakest.tip}`}`;
+  }
+  let summary = 'Chưa có đủ chỉ số ở cả hai ngày để đánh giá thay đổi.';
+  if (canCompare) {
+    const up = changes.filter((change) => change > 0).length;
+    const down = changes.filter((change) => change < 0).length;
+    summary = `${up} tăng, ${down} giảm, ${changes.length - up - down} giữ nguyên. Điểm trung bình thay đổi ${signed(average(changes))} điểm.`;
+  } else if (firstDate && !lastScores) {
+    summary = 'Chưa có điểm được lưu cho ngày hôm qua.';
+  }
+
+  const description = firstDay
+    ? 'So sánh điểm lúc bắt đầu sử dụng app với điểm hiện tại.'
+    : secondDay
+      ? 'So sánh điểm lúc bắt đầu và lúc kết thúc hoạt động hôm qua.'
+      : 'So sánh điểm cuối ngày đầu ghi nhận trên thiết bị này với điểm cuối ngày hôm qua.';
+  const firstLabel = firstDay ? 'Lúc mới vào app' : secondDay ? 'Đầu ngày hôm qua' : 'Cuối ngày đầu ghi nhận';
+  const lastLabel = firstDay ? 'Hiện tại' : 'Cuối ngày hôm qua';
+
+  const chartData = [];
+  const renderFigure = (label, values) => {
+    const recorded = values.filter(Number.isFinite);
+    const draw = canDraw && recorded.length >= 3;
+    if (draw) chartData.push(values);
+    return `<figure>
+      <figcaption>${escapeHtml(label)}</figcaption>
+      <strong>${recorded.length ? `${average(recorded)}/100` : 'Chưa có điểm'}</strong>
+      ${draw ? '<div><canvas aria-hidden="true"></canvas></div>' : ''}
+    </figure>`;
+  };
+  content.innerHTML = `
+    <p class="support-dialog-copy">${description}</p>
+    <div class="support-progress-charts">
+      ${renderFigure(`${firstLabel}${firstDate ? ` · ${dateLabel(firstDate)}` : ''}`, initial)}
+      ${renderFigure(`${lastLabel} · ${dateLabel(firstDay ? today : yesterday)}`, previous)}
+    </div>
+    <p><strong>Thay đổi</strong> ${summary}</p>
+    ${comparable.length && comparable.length < axes.length ? '<p class="support-dialog-copy">So sánh các chỉ số có điểm ở cả hai mốc.</p>' : ''}
+    <table class="support-progress-scores">
+      <thead><tr><th scope="col">Chỉ số</th><th scope="col">Mốc đầu</th><th scope="col">Mốc sau</th><th scope="col">Đổi</th></tr></thead>
+      <tbody>${shown.map(({ label }, index) => `
+        <tr><th scope="row">${escapeHtml(label)}</th><td>${initial[index] ?? '—'}</td>
+          <td>${previous[index] ?? '—'}</td><td>${canCompare ? signed(changes[index]) : '—'}</td></tr>`).join('')}
+      </tbody>
+    </table>
+    <p class="support-progress-goal"><strong>Mục tiêu tiếp theo</strong><br>
+      ${escapeHtml(goalText)}
+    </p>`;
+
+  const labels = shown.map(({ label }) => label);
+  const canvases = content.querySelectorAll('canvas');
+  canvases.forEach((canvas, index) => {
+    supportProgressCharts.push(createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[index])], {
+      compact: true,
+    }));
+  });
 }
 
 // ============================================================================
@@ -929,22 +1048,7 @@ function renderProfileRadarChart(axes) {
     profileRadarChart = null;
   }
 
-  const { dark, stroke, fill, surface } = getProfileRadarPalette();
-
-  const datasets = [
-    {
-      label: 'Thực tế',
-      data: axes.map((a) => a.score),
-      backgroundColor: fill,
-      borderColor: stroke,
-      borderWidth: 2.5,
-      pointBackgroundColor: stroke,
-      pointBorderColor: surface,
-      pointBorderWidth: 2,
-      pointRadius: 4.5,
-      pointHoverRadius: 6,
-    },
-  ];
+  const datasets = [createProfileRadarScoreDataset(axes.map((a) => a.score))];
 
   if (userProfile.baselineScores) {
     datasets.push({
@@ -959,18 +1063,42 @@ function renderProfileRadarChart(axes) {
     });
   }
 
-  profileRadarChart = new Chart(canvas.getContext('2d'), {
+  profileRadarChart = createProfileRadarChart(canvas, axes.map((a) => a.label), datasets, {
+    showLegend: Boolean(userProfile.baselineScores),
+  });
+}
+
+function createProfileRadarScoreDataset(data) {
+  const { stroke, fill, surface } = getProfileRadarPalette();
+  return {
+    label: 'Thực tế',
+    data,
+    backgroundColor: fill,
+    borderColor: stroke,
+    borderWidth: 2.5,
+    pointBackgroundColor: stroke,
+    pointBorderColor: surface,
+    pointBorderWidth: 2,
+    pointRadius: 4.5,
+    pointHoverRadius: 6,
+  };
+}
+
+function createProfileRadarChart(canvas, labels, datasets, { showLegend = false, compact = false } = {}) {
+  const { dark } = getProfileRadarPalette();
+  return new Chart(canvas.getContext('2d'), {
     type: 'radar',
     data: {
-      labels: axes.map((a) => a.label),
+      labels,
       datasets,
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      ...(compact ? { animation: false } : {}),
       plugins: {
         legend: {
-          display: Boolean(userProfile.baselineScores),
+          display: showLegend,
           position: 'bottom',
           labels: {
             color: dark ? '#cbd5e1' : '#475569',
@@ -994,7 +1122,8 @@ function renderProfileRadarChart(axes) {
           angleLines: { color: dark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(15, 23, 42, 0.10)' },
           pointLabels: {
             color: dark ? '#e2e8f0' : '#1e293b',
-            font: { family: 'Inter, sans-serif', size: 12, weight: '700' },
+            font: { family: 'Inter, sans-serif', size: compact ? 10 : 12, weight: '700' },
+            ...(compact ? { callback: (label) => label.length > 15 ? `${label.slice(0, 14)}…` : label } : {}),
           },
         },
       },

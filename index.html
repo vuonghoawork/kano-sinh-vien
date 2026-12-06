@@ -1792,43 +1792,68 @@
     </div>
   </div>
 
-  <dialog id="supportDialog" class="support-dialog ds-surface modal-sheet border rounded-2xl p-5 sm:p-6 shadow-2xl"
-    aria-labelledby="supportDialogTitle" aria-describedby="supportDialogDescription">
-    <div class="flex items-start justify-between gap-3">
-      <div class="theme-accent-gradient flex items-center justify-center w-10 h-10 rounded-xl">
+  <dialog id="supportDialog" class="support-dialog ds-surface modal-sheet"
+    aria-labelledby="supportDialogTitle" aria-describedby="supportDialogDescription"
+    onclose="if (!this.open) this.querySelector('.support-progress').open = false">
+    <div class="support-dialog-header">
+      <div class="support-dialog-heart" aria-hidden="true">
         <i data-lucide="heart" class="w-5 h-5" aria-hidden="true"></i>
       </div>
-      <form method="dialog">
-        <button type="submit" class="theme-studio-option p-2 rounded-xl border transition" aria-label="Đóng hộp thoại ủng hộ" autofocus>
+      <div class="support-dialog-intro">
+        <h2 id="supportDialogTitle">Ủng hộ nhà phát triển</h2>
+        <p id="supportDialogDescription" class="support-dialog-copy">Cảm ơn bạn đã dùng Kano Sinh Viên. Sự ủng hộ của bạn giúp duy trì và cải tiến ứng dụng.</p>
+      </div>
+      <form method="dialog" class="support-dialog-close">
+        <button type="submit" class="theme-studio-option rounded-xl border transition" aria-label="Đóng hộp thoại ủng hộ" autofocus>
           <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
         </button>
       </form>
     </div>
-    <h2 id="supportDialogTitle" class="text-lg font-extrabold mt-3">Ủng hộ nhà phát triển</h2>
-    <p id="supportDialogDescription" class="support-dialog-copy text-sm leading-relaxed mt-1">
-      Nếu Kano Sinh Viên hữu ích với bạn, một khoản ủng hộ tự nguyện sẽ giúp nhà phát triển duy trì và cải tiến ứng dụng.
-    </p>
-    <div class="mt-4">
-      <p id="supportDialogAmounts" class="support-dialog-copy text-xs mb-2" hidden></p>
+    <div class="support-dialog-body">
+      <div id="supportDialogAmounts" class="support-dialog-amounts" hidden>
+        <p class="support-dialog-copy">Mức ủng hộ gợi ý</p>
+        <ul id="supportDialogAmountList"></ul>
+      </div>
       <a id="supportDialogLink" class="support-dialog-link theme-accent-gradient rounded-xl px-4 py-2.5 text-sm font-bold"
-        target="_blank" rel="noopener noreferrer" hidden>
+        target="_blank" rel="noopener noreferrer" aria-label="Mở trang ủng hộ trong thẻ mới" hidden>
         <span>Mở trang ủng hộ</span>
         <i data-lucide="external-link" class="w-4 h-4" aria-hidden="true"></i>
       </a>
-      <section id="supportDialogBank" class="ds-subtle rounded-xl border p-3 mt-2 space-y-2" hidden>
-        <h3 class="text-xs font-bold">Chuyển khoản ngân hàng</h3>
-        <img id="supportDialogQr" class="support-dialog-qr" alt="Mã QR chuyển khoản ủng hộ" hidden />
-        <p id="supportDialogBankName" class="text-xs font-semibold"></p>
-        <p id="supportDialogRecipient" class="text-xs"></p>
-        <label class="block text-xs" for="supportDialogAccount">Số tài khoản</label>
-        <input id="supportDialogAccount" class="theme-field w-full min-w-0 rounded-lg border px-2 py-1.5 text-sm" readonly />
-        <button type="button" class="theme-studio-option rounded-lg border px-3 py-2 text-xs font-bold"
-          onclick="copySupportAccount()">Sao chép số tài khoản</button>
+      <section id="supportDialogBank" class="support-dialog-bank ds-subtle rounded-xl border" aria-labelledby="supportDialogBankTitle" hidden>
+        <h3 id="supportDialogBankTitle">Chuyển khoản ngân hàng</h3>
+        <div class="support-dialog-transfer">
+          <figure id="supportDialogScan" class="support-dialog-scan" hidden>
+            <img id="supportDialogQr" class="support-dialog-qr" alt="Mã QR chuyển khoản ủng hộ" />
+            <figcaption class="support-dialog-copy">Quét bằng ứng dụng ngân hàng</figcaption>
+          </figure>
+          <div class="support-dialog-details">
+            <label class="support-dialog-copy" for="supportDialogBankName">Tên ngân hàng</label>
+            <div class="support-dialog-copy-row">
+              <input id="supportDialogBankName" class="theme-field w-full min-w-0 rounded-lg border px-2 py-1.5 text-sm" readonly />
+              <button type="button" class="theme-studio-option rounded-lg border px-3 text-xs font-bold"
+                aria-label="Sao chép tên ngân hàng" onclick="copySupportField('supportDialogBankName', 'tên ngân hàng')">Sao chép</button>
+            </div>
+            <label class="support-dialog-copy" for="supportDialogAccount">Số tài khoản</label>
+            <div class="support-dialog-copy-row">
+              <input id="supportDialogAccount" class="theme-field w-full min-w-0 rounded-lg border px-2 py-1.5 text-sm" readonly />
+              <button type="button" class="theme-studio-option rounded-lg border px-3 text-xs font-bold"
+                aria-label="Sao chép số tài khoản" onclick="copySupportField('supportDialogAccount', 'số tài khoản')">Sao chép</button>
+            </div>
+            <dl class="support-dialog-recipient">
+              <dt class="support-dialog-copy">Người nhận</dt>
+              <dd id="supportDialogRecipient"></dd>
+            </dl>
+          </div>
+        </div>
         <p id="supportDialogCopyStatus" class="support-dialog-copy text-xs" aria-live="polite"></p>
       </section>
       <p id="supportDialogUnavailable" class="ds-subtle rounded-xl border px-3 py-2.5 text-xs">
         Kênh nhận ủng hộ chưa được thiết lập.
       </p>
+      <details class="support-progress" ontoggle="renderSupportProgress(this)">
+        <summary><span>Xem tiến bộ của bạn</span></summary>
+        <div class="support-progress-content" data-support-progress></div>
+      </details>
     </div>
   </dialog>
 

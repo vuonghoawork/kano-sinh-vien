@@ -216,9 +216,15 @@ html.dark {
 .support-dialog {
   inset: 0;
   margin: auto;
-  width: min(26rem, calc(100% - 2rem));
-  max-height: calc(100dvh - 2rem);
+  width: min(36rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
   overflow-y: auto;
+  border: 1px solid var(--border-default);
+  border-radius: 1.25rem;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 26%);
+  --support-tint: color-mix(in srgb, var(--theme-accent) 9%, var(--bg-surface));
+  --support-border: color-mix(in srgb, var(--theme-accent) 24%, var(--border-default));
 }
 
 .support-dialog::backdrop {
@@ -227,7 +233,87 @@ html.dark {
 }
 
 .support-dialog-copy { color: var(--text-secondary); }
-.support-dialog-qr:not([hidden]) {
+
+.support-dialog-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.85rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  background: linear-gradient(145deg, var(--support-tint), var(--bg-surface) 85%);
+  border-bottom: 1px solid var(--border-default);
+}
+
+.support-dialog-heart,
+.support-dialog-close button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.support-dialog-heart {
+  border: 1px solid var(--support-border);
+  border-radius: 0.9rem;
+  background: var(--support-tint);
+  color: color-mix(in srgb, var(--theme-accent) 48%, var(--text-primary));
+}
+
+.support-dialog-intro h2 {
+  font-size: clamp(1.2rem, 4vw, 1.55rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.support-dialog-intro p {
+  margin-top: 0.45rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.support-dialog-body {
+  display: grid;
+  gap: 0.85rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+
+.support-dialog-amounts:not([hidden]),
+.support-dialog-amounts ul {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.support-dialog-amounts li {
+  padding: 0.25rem 0.65rem;
+  background: var(--support-tint);
+  border: 1px solid var(--support-border);
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.support-dialog-bank { padding: clamp(0.75rem, 2.5vw, 1.125rem); }
+.support-dialog-bank h3 { margin-bottom: 0.75rem; font-size: 0.95rem; font-weight: 750; }
+
+.support-dialog-transfer {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 35rem) {
+  .support-dialog-transfer:has(.support-dialog-scan:not([hidden])) {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    align-items: start;
+  }
+}
+
+.support-dialog-scan { text-align: center; }
+.support-dialog-scan figcaption { margin-top: 0.4rem; font-size: 0.75rem; }
+
+.support-dialog-qr {
   display: block;
   width: min(100%, 12rem);
   height: auto;
@@ -236,6 +322,20 @@ html.dark {
   background: white;
   border-radius: 0.5rem;
 }
+
+.support-dialog-details label,
+.support-dialog-recipient { display: block; font-size: 0.8rem; }
+
+.support-dialog-copy-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+  margin: 0.25rem 0 0.65rem;
+}
+
+.support-dialog-copy-row button { min-height: 44px; }
+.support-dialog-recipient dd { font-weight: 700; overflow-wrap: anywhere; }
+#supportDialogCopyStatus:not(:empty) { margin-top: 0.65rem; }
 
 .support-dialog-link:not([hidden]) {
   display: flex;
@@ -249,6 +349,64 @@ html.dark {
 .support-dialog-link:focus-visible {
   outline: 2px solid var(--theme-accent);
   outline-offset: 2px;
+}
+
+.support-progress { border-top: 1px solid var(--border-default); }
+
+.support-progress summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 700;
+  list-style: none;
+}
+
+.support-progress summary::-webkit-details-marker { display: none; }
+.support-progress summary:hover { color: var(--text-primary); }
+.support-progress summary:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 3px; }
+
+.support-progress summary::after {
+  content: '';
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-inline-end: 0.2rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.support-progress[open] summary::after { transform: rotate(225deg); }
+
+.support-progress-content {
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.support-progress-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.support-progress-charts figure,
+.support-progress-goal {
+  border: 1px solid var(--border-default);
+  border-radius: 0.75rem;
+  padding: 0.65rem;
+  background: var(--bg-subtle);
+}
+.support-progress-charts figcaption { color: var(--text-secondary); font-size: 0.75rem; }
+.support-progress-charts figure > div { position: relative; height: 10rem; }
+.support-progress-charts canvas { display: block; max-width: 100%; max-height: 100%; }
+.support-progress-scores { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.support-progress-scores :is(th, td) { padding: 0.3rem; border-bottom: 1px solid var(--border-default); }
+.support-progress-scores :is(th, td):not(:first-child) { text-align: end; white-space: nowrap; }
+.support-progress-scores th:first-child { text-align: start; overflow-wrap: anywhere; }
+
+@media (max-width: 30rem) {
+  .support-progress-charts { grid-template-columns: minmax(0, 1fr); }
 }
 
 #smartReminderModal,
