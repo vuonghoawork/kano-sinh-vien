@@ -10,12 +10,14 @@ function initNavigationActions() {
   const bottomNav = bottomActions.closest('nav');
   const academicActions = document.querySelector('.mobile-academic-actions');
   const academicEmpty = document.getElementById('mobileAcademicEmpty');
+  const timetableItems = document.getElementById('timetableSubmenuItems');
+  const timetableToggle = document.getElementById('timetableSubmenuToggleBtn');
   const groups = document.querySelectorAll('[data-nav-action-group]');
   const definitions = {
     'Sidebar': {
       'nav-dashboard': 'Thời gian', 'nav-study': 'Tự học', 'nav-health': 'Sức khỏe',
       'nav-finance': 'Tài chính', 'nav-mindset': 'Tư duy & Thói quen',
-      'nav-timetable': 'Thời khóa biểu', timetableSubmenuToggleBtn: 'Mở rộng học vụ',
+      'nav-timetable': 'Thời khóa biểu',
       'nav-exams': 'Lịch thi', 'nav-grades': 'Bảng điểm', 'nav-dailylog': 'Nhật ký sinh hoạt',
       'nav-guide': 'Cẩm nang Kano', sidebarProfileBtn: 'Hồ sơ cá nhân',
       sidebarThemeBtn: 'Đổi giao diện', sidebarSeasonBtn: 'Hiệu ứng 4 Mùa',
@@ -81,6 +83,8 @@ function initNavigationActions() {
   function render() {
     for (const [id, { slot }] of actions) slot.hidden = hidden.has(id);
     for (const group of groups) group.hidden = !group.querySelector('.nav-action-slot:not([hidden])');
+    timetableToggle.hidden = timetableItems.hidden;
+    if (timetableItems.hidden) toggleTimetableSubmenu(false);
     bottomNav.hidden = !bottomActions.querySelector('.nav-action-slot:not([hidden])');
     document.documentElement.classList.toggle('mobile-nav-empty', bottomNav.hidden);
     const academic = actions.get('mnav-academic');

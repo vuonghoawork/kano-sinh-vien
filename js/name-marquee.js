@@ -15,8 +15,11 @@ function initNameMarquee() {
     const overflows = available > 0 && distance > 1;
     label.toggleAttribute('data-scroll-name-overflow', overflows);
     if (overflows) {
+      const duration = Math.max(2, 1.4 + distance / 26);
       track.style.setProperty('--name-scroll-distance', `${-distance}px`);
-      track.style.setProperty('--name-scroll-duration', `${Math.min(5, Math.max(2.5, 1.4 + distance / 38))}s`);
+      track.style.setProperty('--name-scroll-duration', `${duration}s`);
+      track.style.setProperty('--name-scroll-start', `${55 / duration}%`);
+      track.style.setProperty('--name-scroll-end', `${100 - 85 / duration}%`);
     }
   }
 

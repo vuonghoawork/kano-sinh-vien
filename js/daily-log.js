@@ -16,7 +16,6 @@ const DAILY_LOG_CATEGORIES = {
     planColor: 'rgba(37, 99, 235, 0.45)',
     badge: 'bg-blue-100 text-blue-800',
     soft: 'bg-blue-50 border-blue-200/80',
-    defaults: ['Học bài / Làm bài tập', 'Lên lớp nghe giảng', 'Tự học ngoại ngữ', 'Làm đồ án nhóm'],
   },
   health: {
     label: 'Ngủ & Thể chất',
@@ -24,7 +23,6 @@ const DAILY_LOG_CATEGORIES = {
     planColor: 'rgba(16, 185, 129, 0.45)',
     badge: 'bg-emerald-100 text-emerald-800',
     soft: 'bg-emerald-50 border-emerald-200/80',
-    defaults: ['Ngủ / Nghỉ trưa', 'Thể dục / Đi bộ', 'Chạy bộ / Tập gym'],
   },
   life: {
     label: 'Ăn uống & Sinh hoạt',
@@ -32,7 +30,6 @@ const DAILY_LOG_CATEGORIES = {
     planColor: 'rgba(245, 158, 11, 0.45)',
     badge: 'bg-amber-100 text-amber-800',
     soft: 'bg-amber-50 border-amber-200/80',
-    defaults: ['Ăn sáng', 'Ăn trưa', 'Ăn tối', 'Vệ sinh cá nhân / Dọn phòng'],
   },
   leisure: {
     label: 'Giải trí & Nghỉ ngơi',
@@ -40,7 +37,6 @@ const DAILY_LOG_CATEGORIES = {
     planColor: 'rgba(168, 85, 247, 0.45)',
     badge: 'bg-purple-100 text-purple-800',
     soft: 'bg-purple-50 border-purple-200/80',
-    defaults: ['Giải trí / Lướt mạng', 'Xem phim / Nghe nhạc', 'Gặp gỡ bạn bè'],
   },
   other: {
     label: 'Di chuyển & Khác',
@@ -48,7 +44,6 @@ const DAILY_LOG_CATEGORIES = {
     planColor: 'rgba(100, 116, 139, 0.45)',
     badge: 'bg-slate-200 text-slate-700',
     soft: 'bg-slate-50 border-slate-200/80',
-    defaults: ['Di chuyển', 'Việc cá nhân / Giấy tờ', 'Làm thêm'],
   },
 };
 
@@ -466,24 +461,13 @@ function syncDailyLogQuickPick() {
   const axisIcon = LIFE_PULSE_META[category.slice(5)]?.icon || 'activity';
   setDailyLogIcon('dailyLogAxisIcon', axisIcon);
   const date = dailyLogSelectedDate || getDailyLogTodayStr();
-  const presets = [
-    { name: 'Học bài / Làm bài tập', category: 'study', label: 'Học bài', icon: '📚' },
-    { name: 'Ngủ / Nghỉ trưa', category: 'health', label: 'Ngủ trưa', icon: '😴' },
-    { name: 'Thể dục / Đi bộ', category: 'health', label: 'Thể dục', icon: '🏃' },
-    { name: 'Ăn uống', category: 'life', icon: '🍚' },
-    { name: 'Di chuyển', category: 'other', icon: '🛵' },
-    { name: 'Giải trí / Lướt mạng', category: 'leisure', label: 'Giải trí', icon: '🎮' },
-  ];
   const categoryIcons = { study: '📚', health: '🌿', life: '🍚', other: '🛵', leisure: '🎮' };
   const existing = [
+    ...dailyLogEntries,
     ...dailyLogPlans.filter((item) => item.date === date),
-    ...dailyLogEntries.filter((item) => getDailyLogHexCategory(item.category) === category),
   ];
-  const defaults = Object.entries(DAILY_LOG_CATEGORIES).flatMap(([key, meta]) =>
-    (meta.defaults || []).map((name) => ({ name, category: key }))
-  );
   const seen = new Set();
-  const buttons = [...presets, ...existing, ...defaults].flatMap((item) => {
+  const buttons = existing.flatMap((item) => {
     const name = String(item.name || '').trim();
     const cat = Object.hasOwn(DAILY_LOG_CATEGORIES, item.category) ? item.category : 'other';
     const key = `${getDailyLogHexCategory(cat)}:${name.toLocaleLowerCase('vi')}`;
@@ -492,11 +476,13 @@ function syncDailyLogQuickPick() {
     return `<button type="button" class="daily-log-suggestion daily-log-preset" title="${escapeHtml(name)}"
       data-name="${escapeHtml(name)}" data-category="${cat}"
       onclick="applyDailyLogPreset(this.dataset.name, this.dataset.category)">
-      <span aria-hidden="true">${item.icon || categoryIcons[cat] || '🗒️'}</span>
-      ${escapeHtml(item.label || name)}
+      <span aria-hidden="true">${categoryIcons[cat] || '🗒️'}</span>
+      ${escapeHtml(name)}
     </button>`;
   });
   renderDailyLogSuggestionGrid(list, buttons);
+  const editing = Boolean(document.getElementById('dailyLogEditId')?.value);
+  document.getElementById('dailyLogPresetsWrap')?.classList.toggle('hidden', editing || buttons.length === 0);
 }
 
 function renderContextualPlanPickers() {
@@ -824,8 +810,6 @@ function openDailyLogAddModal(defaultType = 'actual') {
   setDailyLogIcon('dailyLogModalIcon', 'notebook-pen');
   const modeTabs = document.getElementById('dailyLogModeTabs');
   if (modeTabs) modeTabs.classList.remove('hidden');
-  const presetsWrap = document.getElementById('dailyLogPresetsWrap');
-  if (presetsWrap) presetsWrap.classList.remove('hidden');
 
   setDailyLogModalType(defaultType === 'plan' ? 'plan' : 'actual');
   syncDailyLogQuickPick();
@@ -871,8 +855,6 @@ function openEditDailyLogModal(id, type = 'actual') {
 
   const modeTabs = document.getElementById('dailyLogModeTabs');
   if (modeTabs) modeTabs.classList.add('hidden');
-  const presetsWrap = document.getElementById('dailyLogPresetsWrap');
-  if (presetsWrap) presetsWrap.classList.add('hidden');
   const planPickWrap = document.getElementById('dailyLogPlanPickWrap');
   if (planPickWrap) planPickWrap.classList.add('hidden');
   const hintText = document.getElementById('dailyLogHintText');

@@ -177,13 +177,13 @@ html.dark {
   :is(:is(button, a):focus-visible [data-scroll-name-overflow], [data-scroll-name-overflow]:hover) > .name-marquee-track {
     display: inline-block;
     animation: scroll-long-name var(--name-scroll-duration, 4s) linear infinite;
+    animation-timing-function: linear(0 0%, 0 var(--name-scroll-start, 15%), 1 var(--name-scroll-end, 80%), 1 100%);
   }
 }
 
 @keyframes scroll-long-name {
-  0%, 22% { transform: translateX(0); }
-  80%, 99.99% { transform: translateX(var(--name-scroll-distance, 0)); }
-  100% { transform: translateX(0); }
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--name-scroll-distance, 0)); }
 }
 
 .ds-surface { background-color: var(--bg-surface); color: var(--text-primary); border-color: var(--border-default); }
@@ -705,6 +705,7 @@ html[data-theme='default'] button.theme-accent-gradient:hover {
 
 .nav-action-slot[hidden],
 [data-nav-action-group][hidden],
+#timetableSubmenuToggleBtn[hidden],
 .mobile-bottom-nav[hidden],
 .nav-action-vault [hidden] { display: none !important; }
 
@@ -769,10 +770,6 @@ html[data-theme='default'] button.theme-accent-gradient:hover {
   gap: 0.25rem;
 }
 .editing-nav-actions #appSidebar .nav-action-remove { position: static; }
-
-#appSidebar div:has(> .nav-action-slot[hidden] > #timetableSubmenuToggleBtn) + #timetableSubmenuItems:not([hidden]) {
-  display: block;
-}
 
 #slimAdaptiveHeader .nav-action-slot { display: contents; }
 .editing-nav-actions #slimAdaptiveHeader .nav-action-slot { display: flex; }
