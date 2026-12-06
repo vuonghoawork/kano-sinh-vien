@@ -196,6 +196,10 @@ html.dark {
 .ds-orange { background-color: var(--orange-bg); border-color: var(--orange-border); color: var(--orange-text); }
 .ds-danger { background-color: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
 
+[data-smart-scroll],
+.modal-sheet,
+#mobileAcademicSheet > div { overscroll-behavior-y: contain; }
+
 #pwaModeStatusHint { color: var(--text-muted); }
 
 .install-status-highlight {

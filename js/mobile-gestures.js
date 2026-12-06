@@ -118,11 +118,38 @@
 (function initSmartScroll() {
   const GROUP_SELECTOR = '[data-smart-scroll]';
   const INTENT_DISTANCE = 8;
-  const FAST_SWIPE_SPEED = 0.2; // CSS pixels per millisecond
   const SAMPLE_TIME = 80;
+  const PARENT_LOCK_SPEED = 1.5; // CSS pixels per millisecond
+  const PARENT_REST_TIME = 125;
+  const EDGE_RELEASE_DISTANCE = 64;
+  const WHEEL_IDLE_TIME = 300;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let gesture = null;
   let momentumFrame = 0;
+  let momentumChain = [];
+  let wheelGesture = null;
+  let scrollSamples = new WeakMap();
+
+  function sampleScroll(element, time) {
+    if (!element) return;
+    const top = element.scrollTop;
+    const previous = scrollSamples.get(element);
+    if (previous && Math.abs(top - previous.top) < 1) return;
+    const elapsed = previous ? time - previous.time : Infinity;
+    const moving = momentumChain.includes(element) || (elapsed <= PARENT_REST_TIME &&
+      (previous.moving || Math.abs(top - previous.top) / Math.max(elapsed, 8) > PARENT_LOCK_SPEED));
+    scrollSamples.set(element, { top, time, moving });
+  }
+
+  sampleScroll(document.scrollingElement, performance.now());
+  document.addEventListener('scroll', (event) => {
+    sampleScroll(event.target === document ? document.scrollingElement : event.target, event.timeStamp);
+  }, { capture: true, passive: true });
+
+  function parentIsMoving(parent, time) {
+    const sample = scrollSamples.get(parent);
+    return momentumChain.includes(parent) || Boolean(sample?.moving && time - sample.time <= PARENT_REST_TIME);
+  }
 
   function canScroll(element) {
     return element.scrollHeight > element.clientHeight + 1;
@@ -147,19 +174,31 @@
   }
 
   function scrollByDistance(chain, distance) {
-    const initialDistance = distance;
     for (const element of chain) {
       const before = element.scrollTop;
       element.scrollBy({ top: distance, behavior: 'instant' });
       distance -= element.scrollTop - before;
       if (Math.abs(distance) < 1) break;
     }
-    return Math.abs(initialDistance - distance) >= 1;
+    return distance;
+  }
+
+  function beyondEdge(state, distance) {
+    if (!distance) return 0;
+    const direction = Math.sign(distance);
+    if (direction !== state.edgeDirection) {
+      state.edgeDirection = direction;
+      state.edgeDistance = 0;
+    }
+    const remaining = Math.max(0, EDGE_RELEASE_DISTANCE - state.edgeDistance);
+    state.edgeDistance += Math.abs(distance);
+    return direction * Math.max(0, Math.abs(distance) - remaining);
   }
 
   function stopMomentum() {
     if (momentumFrame) cancelAnimationFrame(momentumFrame);
     momentumFrame = 0;
+    momentumChain = [];
   }
 
   function startMomentum({ group, chain, velocity }) {
@@ -168,8 +207,14 @@
     let lastTime = performance.now();
     let remainder = 0;
 
+    function scheduleStep() {
+      momentumChain = chain;
+      momentumFrame = requestAnimationFrame(step);
+    }
+
     function step(time) {
       momentumFrame = 0;
+      momentumChain = [];
       if (!group.isConnected || !group.clientHeight) return;
       const elapsed = Math.max(0, Math.min(32, time - lastTime));
       lastTime = time;
@@ -177,38 +222,46 @@
       const distance = remainder + speed * 170 * (1 - decay);
       const pixels = Math.trunc(distance);
       remainder = distance - pixels;
-      if (pixels && !scrollByDistance(chain, pixels)) return;
+      if (pixels && Math.abs(pixels - scrollByDistance(chain, pixels)) < 1) return;
       speed *= decay;
-      if (Math.abs(speed) >= 0.04) momentumFrame = requestAnimationFrame(step);
+      if (Math.abs(speed) >= 0.04) scheduleStep();
     }
 
-    momentumFrame = requestAnimationFrame(step);
+    scheduleStep();
   }
 
   document.addEventListener('touchstart', (event) => {
     const stoppedMomentum = momentumFrame !== 0;
-    stopMomentum();
     gesture = null;
-    if (event.touches.length !== 1) return;
+    if (event.touches.length !== 1) {
+      stopMomentum();
+      return;
+    }
     const target = event.target;
     const group = target.closest?.(GROUP_SELECTOR);
-    if (!group || target.closest('textarea, select, input[type="range"], [contenteditable]:not([contenteditable="false"]), .kanban-drag-handle')) return;
-    if (!canScroll(group)) return;
-    const chain = scrollChain(group);
-    if (chain.length === 1) return;
+    const chain = group ? scrollChain(group) : [];
+    const parents = chain.slice(1);
+    const parentLocked = parents.some((parent) => parentIsMoving(parent, event.timeStamp));
+    stopMomentum();
+    if (!parents.length || target.closest('textarea, select, input[type="range"], [contenteditable]:not([contenteditable="false"]), .kanban-drag-handle')) return;
+    const scrollable = canScroll(group);
+    if (!scrollable && getComputedStyle(group).overflowY === 'visible') return;
 
     const touch = event.touches[0];
     gesture = {
       group,
-      chain,
+      parents,
+      parentLocked,
       id: touch.identifier,
       x: touch.clientX,
       y: touch.clientY,
-      time: event.timeStamp,
       lastY: touch.clientY,
       lastTime: event.timeStamp,
       velocity: 0,
       scrolling: false,
+      scrollable,
+      edgeDirection: 0,
+      edgeDistance: 0,
       stoppedMomentum,
     };
   }, { capture: true, passive: true });
@@ -235,8 +288,6 @@
       // Claim vertical movement early, before the browser latches onto the child.
       event.preventDefault();
       if (dy < INTENT_DISTANCE) return;
-      const speed = dy / Math.max(8, now - gesture.time);
-      if (speed >= FAST_SWIPE_SPEED) gesture.chain.shift();
       gesture.scrolling = true;
     } else {
       event.preventDefault();
@@ -248,7 +299,16 @@
       const speed = distance / Math.max(8, elapsed);
       gesture.velocity = elapsed >= SAMPLE_TIME ? speed : gesture.velocity * 0.25 + speed * 0.75;
     }
-    scrollByDistance(gesture.chain, distance);
+    if (gesture.parentLocked || !gesture.scrollable) {
+      scrollByDistance(gesture.parents, distance);
+    } else {
+      const leftover = scrollByDistance([gesture.group], distance);
+      if (Math.abs(leftover) < 1) gesture.edgeDistance = 0;
+      else {
+        const release = beyondEdge(gesture, leftover);
+        if (release) scrollByDistance(gesture.parents, release);
+      }
+    }
     gesture.lastY = y;
     gesture.lastTime = now;
   }, { capture: true, passive: false });
@@ -258,12 +318,54 @@
     const ended = gesture;
     gesture = null;
     if (ended.scrolling || ended.stoppedMomentum) event.preventDefault();
-    if (ended.scrolling && event.timeStamp - ended.lastTime < SAMPLE_TIME) startMomentum(ended);
+    if (ended.scrolling && event.timeStamp - ended.lastTime < SAMPLE_TIME) {
+      const handoff = ended.edgeDistance > EDGE_RELEASE_DISTANCE && Math.sign(ended.velocity) === ended.edgeDirection;
+      const chain = handoff || ended.parentLocked || !ended.scrollable ? ended.parents : [ended.group];
+      startMomentum({ ...ended, chain });
+    }
   }, { capture: true, passive: false });
 
   document.addEventListener('touchcancel', () => { gesture = null; }, { passive: true });
+
+  document.addEventListener('wheel', (event) => {
+    if (event.ctrlKey || event.defaultPrevented || !event.cancelable || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    const group = event.target.closest?.(GROUP_SELECTOR);
+    const textarea = event.target.closest?.('textarea, [contenteditable]:not([contenteditable="false"])');
+    if (!group || (textarea && canScroll(textarea))) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? group.clientHeight : 1;
+    const distance = event.deltaY * unit;
+    if (!canScroll(group)) {
+      wheelGesture = null;
+      if (getComputedStyle(group).overflowY === 'visible') return;
+      const parents = scrollChain(group).slice(1);
+      if (!parents.length) return;
+      event.preventDefault();
+      scrollByDistance(parents, distance);
+      return;
+    }
+    const atEdge = distance > 0
+      ? group.scrollTop + group.clientHeight >= group.scrollHeight - 1
+      : group.scrollTop <= 1;
+    if (!atEdge) {
+      wheelGesture = null;
+      return;
+    }
+    if (wheelGesture?.group !== group || event.timeStamp - wheelGesture.time > WHEEL_IDLE_TIME) {
+      wheelGesture = { group, edgeDirection: Math.sign(distance), edgeDistance: Math.min(Math.abs(distance), EDGE_RELEASE_DISTANCE), time: event.timeStamp };
+      event.preventDefault();
+      return;
+    }
+    wheelGesture.time = event.timeStamp;
+    event.preventDefault();
+    const release = beyondEdge(wheelGesture, distance);
+    if (release) scrollByDistance(scrollChain(group).slice(1), release);
+  }, { passive: false });
+
   window.addEventListener('blur', () => {
     gesture = null;
+    wheelGesture = null;
+    scrollSamples = new WeakMap();
+    sampleScroll(document.scrollingElement, performance.now());
     stopMomentum();
   });
 })();
