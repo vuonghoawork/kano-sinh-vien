@@ -572,14 +572,22 @@ function syncDailyLogEndHint() {
   hintEl.classList.toggle('hidden', hide);
 }
 
+function resetDailyLogQuickDuration() {
+  const endEl = document.getElementById('dailyLogEditEndInput');
+  if (endEl) delete endEl.dataset.quickDurationApplied;
+}
+
 function setDailyLogPlanDuration(mins) {
   const startEl = document.getElementById('dailyLogEditStartInput');
   const endEl = document.getElementById('dailyLogEditEndInput');
   if (!startEl || !endEl) return;
   const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
-  const baseMs = startEl.value ? hhmmToMsOnDate(dateStr, startEl.value) : Date.now();
+  const startTime = startEl.value || formatDateToHHMM(new Date());
+  const baseTime = endEl.dataset.quickDurationApplied ? (endEl.value || startTime) : startTime;
+  const baseMs = hhmmToMsOnDate(dateStr, baseTime);
   const endDate = new Date(Math.min(getDayStartTimestamp(dateStr) + 86340000, baseMs + mins * 60000));
   endEl.value = formatDateToHHMM(endDate);
+  endEl.dataset.quickDurationApplied = 'true';
   syncDailyLogEndHint();
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
 }
@@ -799,6 +807,7 @@ function openDailyLogAddModal(defaultType = 'actual') {
   if (!modal) return;
   const form = document.getElementById('dailyLogForm');
   if (form) form.reset();
+  resetDailyLogQuickDuration();
   syncDailyLogCategoryOptions();
   document.getElementById('dailyLogPlanPickList').replaceChildren();
   document.getElementById('dailyLogPresetList').replaceChildren();
@@ -828,6 +837,7 @@ function openEditDailyLogModal(id, type = 'actual') {
   const item = pool.find((x) => x.id === id);
   const modal = document.getElementById('dailyLogAddModal');
   if (!item || !modal) return;
+  resetDailyLogQuickDuration();
 
   const editIdEl = document.getElementById('dailyLogEditId');
   const typeEl = document.getElementById('dailyLogRecordType');
@@ -874,6 +884,7 @@ function openEditDailyLogModal(id, type = 'actual') {
 function closeDailyLogAddModal() {
   const modal = document.getElementById('dailyLogAddModal');
   if (!modal) return;
+  resetDailyLogQuickDuration();
   const editIdEl = document.getElementById('dailyLogEditId');
   if (editIdEl) editIdEl.value = '';
   modal.classList.add('hidden');
