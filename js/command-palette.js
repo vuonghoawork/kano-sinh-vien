@@ -107,6 +107,7 @@ function buildCommandPaletteCatalog() {
     { group: 'Điều hướng', icon: '📝', title: 'Lịch thi sinh viên', sub: 'Ngày giờ thi, phòng thi & lộ trình ôn tập', run: () => switchTab('exams') },
     { group: 'Điều hướng', icon: '📊', title: 'Bảng điểm sinh viên', sub: '12 cột điểm, GPA hệ 4 & Mô phỏng GPA', run: () => switchTab('grades') },
     { group: 'Điều hướng', icon: '🕒', title: 'Nhật ký sinh hoạt 24h', sub: 'Kế hoạch ngày, biểu đồ tròn & đổ TKB', run: () => switchTab('dailylog') },
+    { group: 'Điều hướng', icon: '📈', title: 'Tiến bộ của bạn', sub: 'So sánh biểu đồ & điểm Ngày trước kia và Ngày trước', run: () => switchTab('progress') },
     { group: 'Điều hướng', icon: '📖', title: 'Cẩm nang Kano', sub: 'Biểu đồ tương tác & lộ trình 4 năm đại học', run: () => switchTab('guide') },
   ];
   navItems.forEach((n) => catalog.push(n));

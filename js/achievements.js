@@ -136,10 +136,19 @@ function updateDailyStreak() {
   saveGamification();
 }
 
+const LEVEL_THRESHOLDS = [0, 60, 140, 260, 420];
+
+const LEVEL_DESCRIPTIONS = [
+  'Khởi đầu hành trình tối ưu thời gian và tự học theo mô hình Kano.',
+  'Hình thành nhịp học tập đều đặn, bắt đầu tích lũy chuỗi ngày kỷ luật.',
+  'Làm chủ bảng Kanban, duy trì phiên Deep Work và ôn tập chủ động.',
+  'Tối ưu hiệu suất cao, loại bỏ bận rộn ảo và kiểm soát tốt mục tiêu.',
+  'Cấp bậc cao nhất — làm chủ toàn diện 5 phân hệ học tập & cuộc sống.',
+];
+
 function getLevelInfo() {
   const xp = gamificationState.xp || 0;
-  // Level thresholds: 0, 60, 140, 260, 420
-  const thresholds = [0, 60, 140, 260, 420];
+  const thresholds = LEVEL_THRESHOLDS;
   let level = 1;
   for (let i = thresholds.length - 1; i >= 0; i--) {
     if (xp >= thresholds[i]) {
@@ -147,14 +156,17 @@ function getLevelInfo() {
       break;
     }
   }
+  const isMaxLevel = level >= thresholds.length;
   const currentFloor = thresholds[level - 1] || 0;
-  const nextCeil = thresholds[level] || currentFloor + 200;
-  const progressPct = Math.min(100, Math.round(((xp - currentFloor) / (nextCeil - currentFloor)) * 100));
+  const nextCeil = isMaxLevel ? thresholds[thresholds.length - 1] : thresholds[level];
+  const progressPct = isMaxLevel
+    ? 100
+    : Math.min(100, Math.max(0, Math.round(((xp - currentFloor) / (nextCeil - currentFloor)) * 100)));
 
   const pack = typeof getCurrentThemePack === 'function' ? getCurrentThemePack() : { ranks: ['Tân binh'] };
   const rankTitle = pack.ranks[Math.min(level - 1, pack.ranks.length - 1)];
 
-  return { level, xp, nextCeil, progressPct, rankTitle };
+  return { level, xp, currentFloor, nextCeil, isMaxLevel, progressPct, rankTitle, thresholds };
 }
 
 function getAchievementDisplayName(def) {
@@ -258,7 +270,7 @@ function checkAndUnlockAchievements() {
 }
 
 function renderGamificationWidgets() {
-  const { level, xp, nextCeil, progressPct, rankTitle } = getLevelInfo();
+  const { level, xp, nextCeil, isMaxLevel, progressPct, rankTitle } = getLevelInfo();
 
   // Sidebar Mini Level Card
   const rankEl = document.getElementById('sidebarRankTitle');
@@ -267,9 +279,8 @@ function renderGamificationWidgets() {
   const streakEl = document.getElementById('sidebarStreakText');
 
   if (rankEl) rankEl.textContent = `Lv.${level} · ${rankTitle}`;
-  const overallScore = typeof computeHexagonStats === 'function' ? computeHexagonStats().overall : null;
-  if (xpEl) xpEl.textContent = overallScore !== null ? `Lục giác: ${overallScore}/100 điểm` : `${xp}/${nextCeil} điểm`;
-  if (xpBar) xpBar.style.width = `${overallScore !== null ? overallScore : progressPct}%`;
+  if (xpEl) xpEl.textContent = isMaxLevel ? `${xp} XP · Tối đa` : `${xp}/${nextCeil} XP`;
+  if (xpBar) xpBar.style.width = `${progressPct}%`;
   if (streakEl) streakEl.textContent = `${gamificationState.streak || 1} ngày`;
 
   // Current theme labels in the header and sidebar
@@ -278,6 +289,246 @@ function renderGamificationWidgets() {
     const label = document.getElementById(id);
     if (label) label.textContent = themeName;
   }
+
+  const levelModal = document.getElementById('levelRoadmapModal');
+  if (levelModal && !levelModal.classList.contains('hidden')) {
+    renderLevelModal();
+  }
+}
+
+// ============================================================================
+// LEVEL ROADMAP MODAL
+// ============================================================================
+function openLevelModal() {
+  if (typeof closeSidebar === 'function') closeSidebar();
+  const modal = document.getElementById('levelRoadmapModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  renderLevelModal();
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+function closeLevelModal() {
+  const modal = document.getElementById('levelRoadmapModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function getLevelThemeRewards(levelIndex) {
+  if (typeof THEME_ORDER === 'undefined' || typeof THEME_PACKS === 'undefined') return [];
+  const minXp = LEVEL_THRESHOLDS[levelIndex] || 0;
+  const nextXp = LEVEL_THRESHOLDS[levelIndex + 1];
+  return THEME_ORDER.map((id) => THEME_PACKS[id]).filter((pack) => {
+    if (!pack || !pack.unlockXp) return false;
+    if (levelIndex === 0) return false;
+    if (nextXp === undefined) return pack.unlockXp >= minXp;
+    return pack.unlockXp >= minXp && pack.unlockXp < nextXp;
+  });
+}
+
+function renderLevelModal() {
+  const bodyEl = document.getElementById('levelRoadmapBody');
+  if (!bodyEl) return;
+
+  const { level, xp, nextCeil, isMaxLevel, progressPct, rankTitle, thresholds } = getLevelInfo();
+  const pack = typeof getCurrentThemePack === 'function' ? getCurrentThemePack() : { ranks: [] };
+  const ranks = Array.isArray(pack.ranks) && pack.ranks.length ? pack.ranks : ['Tân binh Kano'];
+  const subEl = document.getElementById('levelModalSubtitle');
+  if (subEl) {
+    subEl.textContent = isMaxLevel
+      ? `Lv.${level} · ${rankTitle} — Đã đạt cấp độ tối đa`
+      : `Lv.${level} · ${rankTitle} — Còn ${Math.max(0, nextCeil - xp)} XP để lên Lv.${level + 1}`;
+  }
+
+  const unlockedAch = Array.isArray(gamificationState.unlockedAchievements) ? gamificationState.unlockedAchievements : [];
+  const nextRankTitle = !isMaxLevel ? ranks[Math.min(level, ranks.length - 1)] : rankTitle;
+
+  const levelsHtml = thresholds
+    .map((reqXp, idx) => {
+      const lvNum = idx + 1;
+      const lvTitle = ranks[Math.min(idx, ranks.length - 1)] || `Cấp ${lvNum}`;
+      const desc = LEVEL_DESCRIPTIONS[idx] || '';
+      const isCurrent = lvNum === level;
+      const isUnlocked = lvNum < level;
+      const isLocked = lvNum > level;
+      const missingXp = Math.max(0, reqXp - xp);
+      const rewards = getLevelThemeRewards(idx);
+
+      const cardCls = isCurrent
+        ? 'bg-blue-50/80 border-blue-400 ring-1 ring-blue-400/40'
+        : isUnlocked
+          ? 'bg-emerald-50/50 border-emerald-200/80'
+          : 'bg-slate-50/70 border-slate-200/80 opacity-75';
+
+      const iconBoxCls = isCurrent
+        ? 'theme-accent-gradient text-white shadow-xs'
+        : isUnlocked
+          ? 'bg-emerald-600 text-white'
+          : 'bg-slate-200 text-slate-500';
+
+      const statusBadge = isCurrent
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-600 text-white shrink-0">Đang ở cấp này</span>'
+        : isUnlocked
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 shrink-0">Đã mở khóa</span>'
+          : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 text-slate-600 shrink-0"><i data-lucide="lock" class="w-3 h-3"></i>Đã khóa</span>';
+
+      const rewardHtml = rewards.length
+        ? `<div class="mt-2 flex flex-wrap items-center gap-1.5">
+            ${rewards
+              .map(
+                (r) =>
+                  `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                    isLocked ? 'bg-slate-200/80 text-slate-600' : 'bg-indigo-100 text-indigo-800'
+                  }"><i data-lucide="palette" class="w-3 h-3"></i>Mở giao diện: ${escapeHtml(r.name)} (${r.unlockXp} XP)</span>`
+              )
+              .join('')}
+          </div>`
+        : '';
+
+      return `
+        <div class="rounded-2xl border p-3.5 transition ${cardCls}">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-extrabold text-xs ${iconBoxCls}">
+              ${isLocked ? '<i data-lucide="lock" class="w-4 h-4"></i>' : isUnlocked ? '<i data-lucide="check" class="w-4 h-4"></i>' : `Lv.${lvNum}`}
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-xs font-extrabold ${isLocked ? 'text-slate-500' : 'text-slate-900'}">Lv.${lvNum} · ${escapeHtml(lvTitle)}</span>
+                </div>
+                ${statusBadge}
+              </div>
+              <p class="text-xs text-slate-500 mt-1 leading-relaxed">${escapeHtml(desc)}</p>
+              <div class="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                <span class="px-2 py-0.5 rounded-md bg-white/80 border border-slate-200/80 text-slate-700 tabular-nums">Mốc: ${reqXp} XP</span>
+                ${
+                  isLocked
+                    ? `<span class="text-amber-700 font-bold tabular-nums">Cần thêm ${missingXp} XP để mở khóa</span>`
+                    : isCurrent && !isMaxLevel
+                      ? `<span class="text-blue-700 font-bold tabular-nums">Tiến độ lên Lv.${lvNum + 1}: ${progressPct}%</span>`
+                      : ''
+                }
+              </div>
+              ${rewardHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  const achievementsHtml = ACHIEVEMENT_DEFS.map((def) => {
+    const done = unlockedAch.includes(def.id);
+    return `
+      <div class="rounded-xl border p-2.5 flex items-start gap-2.5 ${
+        done ? 'bg-emerald-50/50 border-emerald-200/80' : 'bg-slate-50/70 border-slate-200/80 opacity-75'
+      }">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+          done ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-500'
+        }">
+          <i data-lucide="${done ? def.icon : 'lock'}" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-1.5">
+            <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(getAchievementDisplayName(def))}</span>
+            <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0 ${
+              done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+            }">+${def.xp} XP</span>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">${escapeHtml(def.desc)}</p>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  bodyEl.innerHTML = `
+    <!-- Current Level Hero -->
+    <div class="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-11 h-11 rounded-xl theme-accent-gradient flex items-center justify-center text-white font-extrabold text-sm shadow-sm shrink-0">
+            Lv.${level}
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm sm:text-base font-extrabold text-slate-900 truncate">${escapeHtml(rankTitle)}</div>
+            <div class="text-xs font-semibold text-slate-500 tabular-nums">
+              Tổng tích lũy: <strong class="text-slate-800">${xp} XP</strong> · Chuỗi <strong class="text-amber-600">${gamificationState.streak || 1} ngày</strong>
+            </div>
+          </div>
+        </div>
+        <span class="px-2.5 py-1 rounded-xl text-xs font-extrabold tabular-nums ${
+          isMaxLevel ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+        }">
+          ${isMaxLevel ? 'Cấp tối đa' : `${xp} / ${nextCeil} XP`}
+        </span>
+      </div>
+
+      <div>
+        <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+          <div class="h-full bg-amber-400 rounded-full transition-all duration-300" style="width:${progressPct}%"></div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] font-semibold text-slate-500 mt-1.5">
+          <span>${isMaxLevel ? 'Bạn đã mở khóa toàn bộ cấp độ hiện có!' : `Tiếp theo: Lv.${level + 1} · ${escapeHtml(nextRankTitle)}`}</span>
+          <span class="tabular-nums font-bold">${progressPct}%</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+        <div class="rounded-xl bg-white border border-slate-200/80 p-2.5 text-center">
+          <div class="text-sm font-extrabold text-slate-900 tabular-nums">${gamificationState.tasksCompleted || 0}</div>
+          <div class="text-[10px] font-semibold text-slate-500">Việc đã xong</div>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200/80 p-2.5 text-center">
+          <div class="text-sm font-extrabold text-slate-900 tabular-nums">${gamificationState.deepWorkCount || 0}</div>
+          <div class="text-[10px] font-semibold text-slate-500">Phiên Deep Work</div>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200/80 p-2.5 text-center">
+          <div class="text-sm font-extrabold text-slate-900 tabular-nums">${gamificationState.studyActions || 0}</div>
+          <div class="text-[10px] font-semibold text-slate-500">Lượt tự học</div>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200/80 p-2.5 text-center">
+          <div class="text-sm font-extrabold text-slate-900 tabular-nums">${unlockedAch.length}/${ACHIEVEMENT_DEFS.length}</div>
+          <div class="text-[10px] font-semibold text-slate-500">Thành tựu</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- All Levels Roadmap -->
+    <div class="space-y-2.5">
+      <div class="flex items-center justify-between">
+        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Lộ trình các Level (1 → ${thresholds.length})</h4>
+        <span class="text-[11px] font-semibold text-slate-400">Đã mở ${level}/${thresholds.length}</span>
+      </div>
+      <div class="space-y-2">
+        ${levelsHtml}
+      </div>
+    </div>
+
+    <!-- How to earn XP -->
+    <div class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2">
+      <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Cách tích lũy XP để mở khóa Level</h4>
+      <div class="flex flex-wrap gap-1.5 text-[11px] font-semibold text-slate-700">
+        <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/80">Hoàn thành việc: <strong>+20~30 XP</strong></span>
+        <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/80">Phiên Deep Work: <strong>+35 XP</strong></span>
+        <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/80">Ôn tập tự học: <strong>+15~25 XP</strong></span>
+        <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/80">Chốt tuần: <strong>+50 XP</strong></span>
+        <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/80">Đạt chuẩn sức khỏe: <strong>+25 XP</strong></span>
+        <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200/80">Thói quen / Khởi động não: <strong>+10 XP</strong></span>
+      </div>
+    </div>
+
+    <!-- Achievements -->
+    <div class="space-y-2">
+      <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Thành tựu thưởng XP (${unlockedAch.length}/${ACHIEVEMENT_DEFS.length})</h4>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        ${achievementsHtml}
+      </div>
+    </div>
+  `;
+
+  if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
 // ============================================================================

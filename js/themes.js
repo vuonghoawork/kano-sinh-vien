@@ -1103,7 +1103,7 @@ function applyThemePack(themeId, silent = false) {
 
   // Sync Profile / Hexagon / Sidebar / Module badge labels with current theme
   const sidebarProfLink = document.getElementById('sidebarProfileLinkLabel');
-  if (sidebarProfLink) sidebarProfLink.textContent = getThemeProfileText('sidebarLink');
+  if (sidebarProfLink) sidebarProfLink.textContent = 'Lộ trình Level →';
   const profTitle = document.getElementById('profileModalTitle');
   if (profTitle) profTitle.textContent = getThemeProfileText('modalTitle');
   const profSub = document.getElementById('profileModalSub');

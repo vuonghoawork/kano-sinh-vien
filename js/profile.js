@@ -733,6 +733,9 @@ function syncProfileScoresLive() {
   if (profModal && !profModal.classList.contains('hidden') && profileModalMode === 'view') {
     renderProfileModal();
   }
+  if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'progress') {
+    renderProgressTab();
+  }
 }
 
 function recordProfileProgress(scores) {
@@ -846,6 +849,168 @@ function renderSupportProgress(section) {
     supportProgressCharts.push(createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[index])], {
       compact: true,
     }));
+  });
+}
+
+let progressTabCharts = [];
+
+function renderProgressTab() {
+  progressTabCharts.forEach((chart) => chart.destroy());
+  progressTabCharts = [];
+  const content = document.getElementById('progressTabContent');
+  if (!content) return;
+
+  const { axes, byKey } = computeHexagonStats();
+  const today = getOffsetDateStr(0);
+  const days = recordProfileProgress(byKey);
+  const pastDates = Object.keys(days)
+    .filter((d) => d < today)
+    .sort();
+
+  const hasTwoPastDays = pastDates.length >= 2;
+  const hasOnePastDay = pastDates.length === 1;
+
+  let firstDate = today;
+  let lastDate = today;
+  let firstScores = days[today]?.start;
+  let lastScores = days[today]?.end;
+  let firstLabel = 'Lúc mới vào app';
+  let lastLabel = 'Hiện tại';
+  let firstColHead = 'Mốc đầu';
+  let lastColHead = 'Mốc sau';
+  let description =
+    'Ngày đầu ghi nhận: so sánh điểm lúc mới vào app với hiện tại. Khi đủ 2 ngày cũ sẽ tự động hiển thị Ngày trước kia và Ngày trước để so sánh.';
+
+  if (hasTwoPastDays) {
+    firstDate = pastDates[pastDates.length - 2];
+    lastDate = pastDates[pastDates.length - 1];
+    firstScores = days[firstDate]?.end || days[firstDate]?.start;
+    lastScores = days[lastDate]?.end || days[lastDate]?.start;
+    firstLabel = 'Ngày trước kia';
+    lastLabel = 'Ngày trước';
+    firstColHead = 'Ngày trước kia';
+    lastColHead = 'Ngày trước';
+    description = 'So sánh dữ liệu 2 ngày cũ gần nhất (Ngày trước kia và Ngày trước).';
+  } else if (hasOnePastDay) {
+    firstDate = pastDates[0];
+    lastDate = pastDates[0];
+    firstScores = days[firstDate]?.start;
+    lastScores = days[lastDate]?.end;
+    firstLabel = 'Đầu ngày trước';
+    lastLabel = 'Cuối ngày trước';
+    firstColHead = 'Đầu ngày';
+    lastColHead = 'Cuối ngày';
+    description =
+      'Mới có dữ liệu của 1 ngày cũ. Khi đủ 2 ngày cũ sẽ tự động hiển thị Ngày trước kia và Ngày trước để so sánh.';
+  }
+
+  const comparable = axes.filter(({ key }) => Number.isFinite(firstScores?.[key]) && Number.isFinite(lastScores?.[key]));
+  const shown = comparable.length ? comparable : axes;
+  if (!shown.length) {
+    content.innerHTML =
+      '<p class="text-sm text-slate-500">Hãy bật ít nhất một chỉ số trong Hồ sơ để xem tiến bộ của bạn.</p>';
+    return;
+  }
+
+  const initial = shown.map(({ key }) => firstScores?.[key] ?? null);
+  const previous = shown.map(({ key }) => lastScores?.[key] ?? null);
+  const changes = shown.map(({ key }) =>
+    Number.isFinite(firstScores?.[key]) && Number.isFinite(lastScores?.[key])
+      ? lastScores[key] - firstScores[key]
+      : null
+  );
+  const validChanges = changes.filter(Number.isFinite);
+  const average = (values) => Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+  const signed = (score) => (score > 0 ? `+${score}` : String(score));
+  const dateLabel = (date) => String(date || '').split('-').reverse().join('/');
+  const canCompare = validChanges.length > 0;
+  const canDraw = shown.length >= 3 && typeof Chart !== 'undefined';
+
+  const weakest = axes
+    .filter(({ key }) => Number.isFinite(lastScores?.[key]))
+    .sort((a, b) => lastScores[a.key] - lastScores[b.key])[0];
+  let goalText = 'Ghi lại hoạt động hôm nay để có thêm mốc so sánh.';
+  if (weakest) {
+    const score = lastScores[weakest.key];
+    const target = getProfileBaselineScore(weakest.key, null);
+    const goal = target > score ? target : Math.min(100, score + 10);
+    goalText = `${weakest.label} · ${score === 100 ? 'Duy trì 100/100.' : `Từ ${score} lên ${goal}/100. ${weakest.tip}`}`;
+  }
+
+  let summary = 'Chưa có đủ chỉ số ở cả hai mốc để đánh giá thay đổi.';
+  if (canCompare) {
+    const up = validChanges.filter((change) => change > 0).length;
+    const down = validChanges.filter((change) => change < 0).length;
+    summary = `${up} tăng, ${down} giảm, ${validChanges.length - up - down} giữ nguyên. Điểm trung bình thay đổi ${signed(average(validChanges))} điểm.`;
+  }
+
+  const chartData = [];
+  const renderFigure = (label, values) => {
+    const recorded = values.filter(Number.isFinite);
+    const draw = canDraw && recorded.length >= 3;
+    if (draw) chartData.push(values);
+    return `<figure>
+      <figcaption>${escapeHtml(label)}</figcaption>
+      <strong>${recorded.length ? `${average(recorded)}/100` : 'Chưa có điểm'}</strong>
+      ${draw ? '<div><canvas aria-hidden="true"></canvas></div>' : ''}
+    </figure>`;
+  };
+
+  const formatDeltaCell = (delta) => {
+    if (!Number.isFinite(delta)) return '—';
+    const cls =
+      delta > 0
+        ? 'text-emerald-600 font-bold'
+        : delta < 0
+          ? 'text-rose-600 font-bold'
+          : 'text-slate-500 font-semibold';
+    return `<span class="${cls}">${signed(delta)}</span>`;
+  };
+
+  content.innerHTML = `
+    <p class="support-dialog-copy text-xs sm:text-sm">${escapeHtml(description)}</p>
+    <div class="support-progress-charts">
+      ${renderFigure(`${firstLabel}${firstDate ? ` · ${dateLabel(firstDate)}` : ''}`, initial)}
+      ${renderFigure(`${lastLabel}${lastDate ? ` · ${dateLabel(lastDate)}` : ''}`, previous)}
+    </div>
+    <p class="text-xs sm:text-sm"><strong>Thay đổi:</strong> ${escapeHtml(summary)}</p>
+    ${comparable.length && comparable.length < axes.length ? '<p class="support-dialog-copy text-xs">So sánh các chỉ số có điểm ở cả hai mốc.</p>' : ''}
+    <div class="overflow-x-auto">
+      <table class="support-progress-scores">
+        <thead>
+          <tr>
+            <th scope="col">Chỉ số</th>
+            <th scope="col">${escapeHtml(firstColHead)}</th>
+            <th scope="col">${escapeHtml(lastColHead)}</th>
+            <th scope="col">Đổi</th>
+          </tr>
+        </thead>
+        <tbody>${shown
+          .map(
+            ({ label }, index) => `
+          <tr>
+            <th scope="row">${escapeHtml(label)}</th>
+            <td>${initial[index] ?? '—'}</td>
+            <td>${previous[index] ?? '—'}</td>
+            <td>${formatDeltaCell(changes[index])}</td>
+          </tr>`
+          )
+          .join('')}
+        </tbody>
+      </table>
+    </div>
+    <p class="support-progress-goal"><strong>Mục tiêu tiếp theo</strong><br>
+      ${escapeHtml(goalText)}
+    </p>`;
+
+  const labels = shown.map(({ label }) => label);
+  const canvases = content.querySelectorAll('canvas');
+  canvases.forEach((canvas, index) => {
+    progressTabCharts.push(
+      createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[index])], {
+        compact: true,
+      })
+    );
   });
 }
 

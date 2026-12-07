@@ -767,6 +767,14 @@
               </span>
             </button>
 
+            <button type="button" onclick="switchTab('progress')" id="nav-progress"
+              class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="trending-up" class="w-4 h-4 shrink-0"></i>
+                <span id="nav-label-progress" class="truncate">Tiến bộ của bạn</span>
+              </span>
+            </button>
+
             <button type="button" onclick="switchTab('guide')" id="nav-guide"
               class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
               <span class="flex items-center gap-2.5 min-w-0">
@@ -783,7 +791,7 @@
         <div class="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
           Giao diện &amp; Ứng dụng
         </div>
-        <button type="button" id="sidebarProfileBtn" onclick="openProfileModal()"
+        <button type="button" id="sidebarProfileBtn" onclick="openLevelModal()"
           class="w-full p-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-left space-y-2 transition mb-2">
           <div class="flex items-center justify-between gap-1 text-xs">
             <span id="sidebarRankTitle" class="font-extrabold text-slate-800 truncate">Lv.1 · Tân binh Kano</span>
@@ -794,8 +802,8 @@
               style="width: 0%"></div>
           </div>
           <div class="flex items-center justify-between text-[10px] font-semibold text-slate-500">
-            <span id="sidebarXpText">Lục giác: 0/100 điểm</span>
-            <span id="sidebarProfileLinkLabel" class="text-blue-600">Hồ sơ &amp; Lục giác →</span>
+            <span id="sidebarXpText">0/60 XP</span>
+            <span id="sidebarProfileLinkLabel" class="text-blue-600">Lộ trình Level →</span>
           </div>
         </button>
 
@@ -1607,6 +1615,31 @@
             </h3>
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" id="handbookGrid"></div>
           </div>
+        </div>
+      </section>
+
+      <!-- ========================================================== -->
+      <!-- TAB: TIẾN BỘ CỦA BẠN (SO SÁNH NGÀY TRƯỚC KIA & NGÀY TRƯỚC) -->
+      <!-- ========================================================== -->
+      <section id="tab-progress" class="tab-panel hidden space-y-5 sm:space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-xl font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="trending-up" class="w-5 h-5 text-blue-600"></i>
+                <span>Tiến bộ của bạn</span>
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                Theo dõi sự thay đổi các chỉ số năng lực giữa 2 ngày cũ gần nhất.
+              </p>
+            </div>
+            <button type="button" onclick="openProfileModal('view', 'profileRadarSection')"
+              class="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition shrink-0">
+              <i data-lucide="hexagon" class="w-3.5 h-3.5 text-blue-600"></i>
+              <span>Hồ sơ &amp; Chỉ số</span>
+            </button>
+          </div>
+          <div id="progressTabContent" class="support-progress-content"></div>
         </div>
       </section>
 
@@ -3346,6 +3379,34 @@
       </div>
 
       <div id="themeStudioBody">
+        <!-- Populated dynamically by js/achievements.js -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LEVEL ROADMAP MODAL ==================== -->
+  <div id="levelRoadmapModal"
+    onclick="if(event.target===this && typeof closeLevelModal==='function') closeLevelModal()"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+    <div
+      class="modal-sheet ds-surface rounded-t-3xl sm:rounded-2xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 shrink-0 rounded-xl theme-accent-gradient flex items-center justify-center">
+            <i data-lucide="award" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-base font-bold truncate">Cấp độ &amp; Lộ trình Level</h3>
+            <p id="levelModalSubtitle" class="text-xs text-slate-500 truncate">Theo dõi cấp bậc, mốc XP và các cấp tiếp theo</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeLevelModal()" aria-label="Đóng cửa sổ cấp độ"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 shrink-0">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="levelRoadmapBody" class="space-y-4">
         <!-- Populated dynamically by js/achievements.js -->
       </div>
     </div>
@@ -5133,6 +5194,7 @@
       grades: 'Bảng điểm',
       exams: 'Lịch thi',
       dailylog: 'Nhật ký sinh hoạt',
+      progress: 'Tiến bộ của bạn',
       guide: 'Cẩm nang Kano',
     };
 
@@ -5177,6 +5239,7 @@
         closeInstallModal();
         closeWeeklyReviewModal();
         closeThemeStudioModal();
+        if (typeof closeLevelModal === 'function') closeLevelModal();
         closeBrainWarmupModal();
         closeProfileModal();
         closeZenFocusMode();
@@ -5418,6 +5481,8 @@
         if (typeof renderExamsView === 'function') renderExamsView();
       } else if (tabId === 'dailylog') {
         if (typeof renderDailyLogView === 'function') renderDailyLogView();
+      } else if (tabId === 'progress') {
+        if (typeof renderProgressTab === 'function') renderProgressTab();
       } else if (tabId === 'health') {
         if (typeof renderHealthTab === 'function') renderHealthTab();
       } else if (tabId === 'finance') {
@@ -5431,9 +5496,9 @@
         renderDashboard();
       }
 
-      // Show mobile FAB (+) on all active action modules (hide only on Guide tab)
+      // Show mobile FAB (+) on all active action modules (hide on Guide & Progress tabs)
       const fab = document.getElementById('mobileContextFab');
-      if (fab) fab.classList.toggle('hidden', tabId === 'guide');
+      if (fab) fab.classList.toggle('hidden', tabId === 'guide' || tabId === 'progress');
 
       window.scrollTo({ top: 0, behavior: 'instant' });
       lucide.createIcons();
