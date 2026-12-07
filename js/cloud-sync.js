@@ -2003,7 +2003,90 @@
     if (label) label.textContent = formatCloudSyncTimestamp(meta);
   }
 
+  function openAccountSyncModal() {
+    if (typeof closeSidebar === 'function') closeSidebar();
+    const modal = document.getElementById('accountSyncModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    renderFirebaseCloudPanel();
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  function closeAccountSyncModal() {
+    const modal = document.getElementById('accountSyncModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  function continueGuestLocalMode() {
+    closeAccountSyncModal();
+    if (typeof showToast === 'function') {
+      showToast('Đang dùng ngay ở chế độ cục bộ — bạn có thể đăng nhập đồng bộ bất cứ lúc nào!');
+    }
+  }
+
+  function renderSidebarAccountCard() {
+    const host = document.getElementById('sidebarAccountCard');
+    if (!host) return;
+    const escapeSafe = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
+    const isAdmin = isCurrentUserAdmin();
+
+    if (currentCloudUser) {
+      const displayName = currentCloudUser.displayName || currentCloudUser.email || 'Tài khoản Google';
+      const photoUrl = currentCloudUser.photoURL || '';
+      const initial = String(displayName).trim().charAt(0).toUpperCase() || 'U';
+      const avatarHtml = photoUrl
+        ? `<img src="${escapeSafe(photoUrl)}" alt="${escapeSafe(displayName)}" referrerpolicy="no-referrer" class="w-8 h-8 rounded-full object-cover border border-slate-200/80 shrink-0" />`
+        : `<div class="w-8 h-8 rounded-full theme-accent-gradient text-white text-xs font-extrabold flex items-center justify-center shrink-0">${escapeSafe(initial)}</div>`;
+      const subText = isAdmin ? '👑 Quản trị viên · Đồng bộ 2 chiều' : 'Đã đồng bộ Cloud Realtime';
+
+      host.innerHTML = `
+        <button type="button" onclick="openAccountSyncModal()"
+          class="theme-studio-option w-full flex items-center gap-2.5 p-2 rounded-xl border text-left transition">
+          <div class="relative shrink-0">
+            ${avatarHtml}
+            <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"></span>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-extrabold text-slate-900 truncate leading-tight">${escapeSafe(displayName)}</div>
+            <div class="text-[10px] font-semibold text-slate-500 truncate mt-0.5">${subText}</div>
+          </div>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+        </button>
+      `;
+    } else {
+      host.innerHTML = `
+        <div class="rounded-xl border border-slate-200/80 bg-white/80 p-2 space-y-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+              <i data-lucide="user" class="w-3.5 h-3.5"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[11px] font-extrabold text-slate-800 truncate leading-tight">Chế độ dùng ngay</div>
+              <div class="text-[10px] text-slate-500 truncate">Lưu cục bộ · Chưa đồng bộ</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" onclick="openAccountSyncModal()"
+              class="theme-accent-gradient py-1.5 px-2 rounded-lg text-white text-[11px] font-extrabold flex items-center justify-center gap-1 transition hover:brightness-105">
+              <i data-lucide="log-in" class="w-3 h-3"></i>
+              <span>Đăng nhập</span>
+            </button>
+            <button type="button" onclick="continueGuestLocalMode()"
+              class="theme-studio-option py-1.5 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-center transition">
+              <span>Dùng ngay</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
   function renderFirebaseCloudPanel() {
+    renderSidebarAccountCard();
     const container = document.getElementById('firebaseCloudSyncContainer');
     if (!container) return;
 
@@ -2035,36 +2118,47 @@
     if (currentCloudUser) {
       const displayName = currentCloudUser.displayName || currentCloudUser.email || 'Tài khoản Google';
       const email = currentCloudUser.email || '';
+      const photoUrl = currentCloudUser.photoURL || '';
+      const initial = String(displayName).trim().charAt(0).toUpperCase() || 'U';
+      const avatarHtml = photoUrl
+        ? `<img src="${escapeSafe(photoUrl)}" alt="${escapeSafe(displayName)}" referrerpolicy="no-referrer" class="w-10 h-10 rounded-full object-cover border border-emerald-200 shrink-0" />`
+        : `<div class="w-10 h-10 rounded-full theme-accent-gradient text-white text-sm font-extrabold flex items-center justify-center shrink-0">${escapeSafe(initial)}</div>`;
       const roleBadge = isAdmin
         ? `<span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold shrink-0">👑 Quản trị viên</span>`
         : `<span class="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold shrink-0">Thành viên</span>`;
 
       container.innerHTML = `
-        <div class="space-y-2.5">
-          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/80">
-            <div class="min-w-0">
-              <div class="text-xs font-extrabold text-emerald-900 flex items-center gap-1.5 flex-wrap">
-                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                <span class="truncate">${escapeSafe(displayName)}</span>
-                ${roleBadge}
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2.5 p-3 rounded-2xl bg-emerald-50 border border-emerald-200/80">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="relative shrink-0">
+                ${avatarHtml}
+                <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"></span>
               </div>
-              <div class="text-[10.5px] text-emerald-700 truncate mt-0.5">${escapeSafe(email)} · <span id="firebaseLastSyncTime">${escapeSafe(lastTxt)}</span></div>
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-extrabold text-emerald-900 flex items-center gap-1.5 flex-wrap">
+                  <span class="truncate">${escapeSafe(displayName)}</span>
+                  ${roleBadge}
+                </div>
+                <div class="text-[11px] text-emerald-700 truncate mt-0.5">${escapeSafe(email)}</div>
+                <div class="text-[10px] text-emerald-600/90 truncate mt-0.5"><span id="firebaseLastSyncTime">${escapeSafe(lastTxt)}</span></div>
+              </div>
             </div>
             <button type="button" onclick="signOutFirebaseCloud()"
-              class="shrink-0 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold transition">
+              class="shrink-0 px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-bold transition">
               Đăng xuất
             </button>
           </div>
 
-          <div class="grid grid-cols-2 gap-2">
+          <div class="grid grid-cols-2 gap-2.5">
             <button type="button" onclick="pushToFirebaseCloud(false)"
-              class="min-h-[38px] px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition">
-              <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i>
+              class="min-h-[42px] px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition">
+              <i data-lucide="cloud-upload" class="w-4 h-4"></i>
               <span>Đẩy lên ngay</span>
             </button>
             <button type="button" onclick="pullFromFirebaseCloud()"
-              class="min-h-[38px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition">
-              <i data-lucide="cloud-download" class="w-3.5 h-3.5"></i>
+              class="min-h-[42px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs transition">
+              <i data-lucide="cloud-download" class="w-4 h-4"></i>
               <span>Tải từ Cloud</span>
             </button>
           </div>
@@ -2072,7 +2166,7 @@
           ${
             isAdmin
               ? `<button type="button" onclick="openAdminControlModal('broadcast')"
-                  class="w-full min-h-[38px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+                  class="w-full min-h-[42px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
                   <i data-lucide="shield-check" class="w-4 h-4 text-amber-600"></i>
                   <span>Mở Bảng Quản trị viên (Thông báo · Mẫu · Thành viên · Config)</span>
                 </button>`
@@ -2081,9 +2175,9 @@
 
           ${sharedTplBannerHtml}
 
-          <label class="flex items-center gap-2 text-[11px] font-semibold text-slate-600 cursor-pointer">
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer pt-1">
             <input type="checkbox" ${meta.autoSync !== false ? 'checked' : ''} onchange="toggleFirebaseAutoSync(this.checked)"
-              class="w-3.5 h-3.5 rounded text-blue-600 focus:ring-blue-500" />
+              class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500" />
             <span>Tự động đồng bộ 2 chiều khi có thay đổi (Realtime)</span>
           </label>
           <div id="firebaseSyncStatusBox" class="hidden"></div>
@@ -2094,22 +2188,29 @@
     }
 
     container.innerHTML = `
-      <div class="space-y-2.5">
-        <p class="text-[11px] text-slate-500 leading-relaxed">
-          Đăng nhập bằng tài khoản Google trên Laptop &amp; Điện thoại để <strong>tự động đồng bộ 2 chiều Realtime</strong> toàn bộ dữ liệu (dữ liệu của mỗi tài khoản được bảo mật riêng biệt).
+      <div class="space-y-3">
+        <p class="text-xs text-slate-500 leading-relaxed">
+          Chọn <strong>Đăng nhập bằng Google</strong> để tự động đồng bộ 2 chiều toàn bộ dữ liệu giữa Laptop &amp; Điện thoại, hoặc chọn <strong>Dùng ngay</strong> để lưu dữ liệu trực tiếp trên thiết bị này.
         </p>
 
-        ${
-          cfg
-            ? `<button type="button" onclick="signInFirebaseGoogle()"
-                class="w-full min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm transition">
-                <i data-lucide="log-in" class="w-4 h-4"></i>
-                <span>Đăng nhập bằng Google (Đồng bộ 2 chiều)</span>
-              </button>`
-            : `<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-semibold">
-                Chưa kết nối Firebase Project.
-              </div>`
-        }
+        <div class="space-y-2">
+          ${
+            cfg
+              ? `<button type="button" onclick="signInFirebaseGoogle()"
+                  class="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 shadow-sm transition">
+                  <i data-lucide="log-in" class="w-4 h-4"></i>
+                  <span>Đăng nhập bằng Google (Đồng bộ tài khoản)</span>
+                </button>`
+              : `<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-semibold">
+                  Chưa kết nối Firebase Project.
+                </div>`
+          }
+          <button type="button" onclick="continueGuestLocalMode()"
+            class="theme-studio-option w-full min-h-[42px] px-4 py-2 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition">
+            <i data-lucide="arrow-right-circle" class="w-4 h-4"></i>
+            <span>Dùng ngay (Không cần đăng nhập)</span>
+          </button>
+        </div>
 
         ${sharedTplBannerHtml}
 
@@ -2137,6 +2238,10 @@
   window.openAdminControlModal = openAdminControlModal;
   window.closeAdminControlModal = closeAdminControlModal;
   window.setAdminControlTab = setAdminControlTab;
+  window.openAccountSyncModal = openAccountSyncModal;
+  window.closeAccountSyncModal = closeAccountSyncModal;
+  window.continueGuestLocalMode = continueGuestLocalMode;
+  window.renderSidebarAccountCard = renderSidebarAccountCard;
   window.getKanoFirebaseDb = () => fbDb;
   window.ensureKanoFirebaseReady = ensureFirebaseInitialized;
   window.isCurrentUserAdmin = isCurrentUserAdmin;

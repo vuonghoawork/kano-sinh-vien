@@ -885,6 +885,9 @@
       <p id="pwaModeStatusHint" class="text-[11px] truncate">
         Sẵn sàng cài đặt trên trình duyệt
       </p>
+      <div id="sidebarAccountCard" class="pt-2 border-t border-slate-200/80">
+        <!-- Populated dynamically by renderSidebarAccountCard() in js/cloud-sync.js -->
+      </div>
     </div>
     <div id="sidebarResizeHandle" role="separator" tabindex="0" aria-orientation="vertical"
       aria-label="Điều chỉnh chiều rộng menu bên trái" aria-controls="appSidebar"
@@ -1923,6 +1926,34 @@
     </div>
   </dialog>
 
+  <!-- ==================== ACCOUNT & REALTIME SYNC MODAL ==================== -->
+  <div id="accountSyncModal"
+    onclick="if(event.target===this && typeof closeAccountSyncModal==='function') closeAccountSyncModal()"
+    class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4" data-season-buttons>
+    <div
+      class="modal-sheet ds-surface rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border max-h-[90vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 shrink-0 rounded-xl theme-accent-gradient flex items-center justify-center shadow-sm">
+            <i data-lucide="zap" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-base font-bold truncate">Tài khoản &amp; Đồng bộ 2 chiều</h3>
+            <p class="text-xs text-slate-500 truncate">Đồng bộ Realtime giữa Laptop &amp; Điện thoại</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeAccountSyncModal()" aria-label="Đóng cửa sổ tài khoản và đồng bộ"
+          class="theme-studio-option shrink-0 border p-2 rounded-xl transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="firebaseCloudSyncContainer">
+        <div class="text-xs text-slate-400">Đang tải trạng thái đồng bộ Realtime...</div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== WEB/APP INSTALL & BACKUP MODAL ==================== -->
   <div id="installAppModal"
     class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4" data-season-buttons>
@@ -2003,21 +2034,18 @@
           </button>
         </div>
 
-        <!-- 2-Way Realtime Cloud Sync (Firebase Auth + Realtime Database) -->
-        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-              <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
-              <span>Đồng bộ 2 chiều Realtime (Firebase)</span>
+        <!-- Quick Shortcut to Dedicated Account & Realtime Sync Modal -->
+        <button type="button" onclick="closeInstallModal(); openAccountSyncModal();"
+          class="w-full p-3 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 flex items-center justify-between gap-2 text-left transition">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="zap" class="w-4 h-4 text-amber-500 shrink-0"></i>
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-slate-800 truncate">Tài khoản &amp; Đồng bộ 2 chiều (Firebase)</div>
+              <div class="text-[10.5px] text-slate-500 truncate">Đăng nhập Google, đồng bộ Realtime &amp; Quản trị</div>
             </div>
-            <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
-              Tự động 2 chiều
-            </span>
           </div>
-          <div id="firebaseCloudSyncContainer">
-            <div class="text-[11px] text-slate-400">Đang tải trạng thái đồng bộ Realtime...</div>
-          </div>
-        </div>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
+        </button>
 
         <!-- Personal GitHub Gist Cloud Sync (Private Gist for Full JSON Backup) -->
         <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
@@ -4508,6 +4536,7 @@
           const data = JSON.parse(e.target.result);
           applyFullBackupPayload(data);
           closeInstallModal();
+        if (typeof closeAccountSyncModal === 'function') closeAccountSyncModal();
           showToast('Đã khôi phục dữ liệu thành công!');
         } catch (err) {
           showToast('File sao lưu không hợp lệ!');
@@ -5271,6 +5300,7 @@
         if (document.getElementById('supportDialog').open) return;
         if (isSidebarOpen) closeSidebar();
         closeInstallModal();
+        if (typeof closeAccountSyncModal === 'function') closeAccountSyncModal();
         closeWeeklyReviewModal();
         closeThemeStudioModal();
         if (typeof closeLevelModal === 'function') closeLevelModal();
@@ -5562,9 +5592,9 @@
   <script src="./js/smart-reminders.js"></script>
   <script src="./js/command-palette.js"></script>
   <script src="./js/mobile-gestures.js"></script>
-  <script src="./js/vietqr-assets.js?v=291"></script>
-  <script src="./js/cloud-sync.js?v=291"></script>
-  <script src="./js/feedback.js?v=291"></script>
+  <script src="./js/vietqr-assets.js?v=292"></script>
+  <script src="./js/cloud-sync.js?v=292"></script>
+  <script src="./js/feedback.js?v=292"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js"></script>
   <script src="./js/name-marquee.js"></script>
