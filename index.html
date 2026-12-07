@@ -1889,7 +1889,7 @@
             <div id="supportCustomAmountWrap" class="support-custom-amount" hidden>
               <label class="support-dialog-copy" for="supportCustomAmountInput">Số tiền tuỳ tâm (VNĐ)</label>
               <div class="support-custom-amount-row">
-                <input id="supportCustomAmountInput" type="tel" inputmode="numeric"
+                <input id="supportCustomAmountInput" type="tel" inputmode="numeric" maxlength="15"
                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"
                   placeholder="Nhập mức ủng hộ..."
                   class="theme-field w-full min-w-0 min-h-[44px] rounded-lg border px-2.5 py-2 text-sm font-bold tabular-nums" />
@@ -3037,6 +3037,14 @@
               <span>Tạo nhanh khung kế hoạch cả ngày (00:00 → 24:00)</span>
             </button>
           </div>
+          <label id="dailyLogAutoTrackWrap"
+            class="hidden flex items-start gap-2.5 p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/80 cursor-pointer select-none">
+            <input type="checkbox" id="dailyLogAutoTrackInput"
+              class="mt-0.5 w-4 h-4 rounded accent-amber-600 cursor-pointer shrink-0" />
+            <span class="text-[11px] leading-relaxed text-slate-700">
+              <strong class="text-slate-900">Tự động ghi thực tế theo khung giờ</strong> — Tự bắt đầu khi đến giờ và tự kết thúc khi hết giờ (mặc định bật cho lịch TKB).
+            </span>
+          </label>
         </div>
 
         <p id="dailyLogHintText"
@@ -5586,15 +5594,15 @@
   <script src="./js/tasks.js"></script>
   <script src="./js/floating-ui.js"></script>
   <script src="./js/study.js"></script>
-  <script src="./js/daily-log.js"></script>
+  <script src="./js/daily-log.js?v=303"></script>
   <script src="./js/grades.js"></script>
   <script src="./js/exams.js"></script>
   <script src="./js/smart-reminders.js"></script>
   <script src="./js/command-palette.js"></script>
   <script src="./js/mobile-gestures.js"></script>
-  <script src="./js/vietqr-assets.js?v=292"></script>
-  <script src="./js/cloud-sync.js?v=292"></script>
-  <script src="./js/feedback.js?v=292"></script>
+  <script src="./js/vietqr-assets.js?v=303"></script>
+  <script src="./js/cloud-sync.js?v=303"></script>
+  <script src="./js/feedback.js?v=303"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js"></script>
   <script src="./js/name-marquee.js"></script>

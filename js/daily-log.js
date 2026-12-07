@@ -97,6 +97,8 @@ let dailyLogChartActualSegments = [];
 let dailyLogChartPlanSegments = [];
 let dailyLogHighlightedCat = null;
 let dailyLogLiveInterval = null;
+let dailyLogAutoTrackInterval = null;
+let dailyLogAutoTrackListenersBound = false;
 let dailyLogRenderFrame = null;
 let dailyLogOverviewObserver = null;
 
@@ -230,6 +232,8 @@ function loadDailyLogs() {
     dailyLogPlans = [];
   }
   if (!dailyLogSelectedDate) dailyLogSelectedDate = getDailyLogTodayStr();
+  ensureDailyLogAutoTrackScheduler();
+  syncAutoTrackedDailyActivities(Date.now(), { skipRender: true, silent: true });
 }
 
 function saveDailyLogs() {
@@ -261,6 +265,196 @@ function getClassesForDailyLogDate(dateStr) {
 }
 
 const DAILY_TKB_DISMISSED_KEY = 'kano_sv_daily_tkb_dismissed_v1';
+const DAILY_AUTO_TRACK_ENABLED_KEY = 'kano_sv_daily_auto_track_v1';
+const DAILY_AUTO_DISMISSED_KEY = 'kano_sv_daily_auto_dismissed_v1';
+
+function isDailyAutoTrackGlobalEnabled() {
+  try {
+    const raw = localStorage.getItem(DAILY_AUTO_TRACK_ENABLED_KEY);
+    return raw === null ? true : raw !== '0';
+  } catch (e) {
+    return true;
+  }
+}
+
+function toggleDailyAutoTrackGlobal() {
+  const next = !isDailyAutoTrackGlobalEnabled();
+  try {
+    localStorage.setItem(DAILY_AUTO_TRACK_ENABLED_KEY, next ? '1' : '0');
+  } catch (e) {}
+  if (next) {
+    syncAutoTrackedDailyActivities(Date.now(), { skipRender: true, silent: true });
+  }
+  renderDailyLogView();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  if (typeof showToast === 'function') {
+    showToast(
+      next
+        ? 'Đã bật tự động ghi thực tế cho lịch TKB & hoạt động mặc định'
+        : 'Đã tạm tắt tự động ghi thực tế theo khung giờ'
+    );
+  }
+}
+
+function getDismissedAutoPlanIds() {
+  try {
+    const raw = localStorage.getItem(DAILY_AUTO_DISMISSED_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (e) {
+    return new Set();
+  }
+}
+
+function setDismissedAutoPlanId(planId, dismissed = true) {
+  if (!planId) return;
+  const set = getDismissedAutoPlanIds();
+  if (dismissed) set.add(planId);
+  else set.delete(planId);
+  try {
+    localStorage.setItem(DAILY_AUTO_DISMISSED_KEY, JSON.stringify(Array.from(set).slice(-160)));
+  } catch (e) {}
+}
+
+function isPlanAutoTrackEnabled(plan) {
+  if (!plan || typeof plan !== 'object') return false;
+  if (typeof plan.autoTrack === 'boolean') return plan.autoTrack;
+  return Boolean(
+    plan.fromTimetable ||
+    String(plan.id || '').startsWith('dp_tkb_') ||
+    String(plan.name || '').startsWith('[TKB] ')
+  );
+}
+
+function syncAutoTrackedDailyActivities(nowMs = Date.now(), options = {}) {
+  if (!isDailyAutoTrackGlobalEnabled()) return false;
+  const todayStr = getDailyLogTodayStr();
+  if (!todayStr) return false;
+
+  autoSyncTimetableForDate(todayStr);
+
+  const dismissed = getDismissedAutoPlanIds();
+  const todayAutoPlans = dailyLogPlans
+    .filter((p) => p && p.date === todayStr && isPlanAutoTrackEnabled(p) && p.startMs && p.endMs && p.endMs > p.startMs)
+    .sort((a, b) => a.startMs - b.startMs);
+
+  let changed = false;
+  const startedNames = [];
+  const endedNames = [];
+
+  // 1. Auto-finish any active entry whose scheduled autoEndMs has elapsed
+  dailyLogEntries.forEach((entry) => {
+    if (isDailyLogActive(entry) && entry.autoEndMs && nowMs >= entry.autoEndMs) {
+      finishDailyLogEntry(entry.id, entry.autoEndMs, true);
+      changed = true;
+      endedNames.push(entry.name);
+    }
+  });
+
+  // 2. Auto-start ongoing default plans & auto-complete elapsed ones
+  todayAutoPlans.forEach((plan) => {
+    if (dismissed.has(plan.id)) return;
+    if (nowMs < plan.startMs) return;
+
+    const autoId = `dl_auto_${plan.id}`;
+    const existing = dailyLogEntries.find(
+      (e) => e && (e.id === autoId || (e.date === todayStr && e.planId === plan.id))
+    );
+
+    if (nowMs >= plan.startMs && nowMs < plan.endMs) {
+      if (!existing) {
+        // Finish any other currently active activity cleanly before auto-starting this scheduled one
+        dailyLogEntries.forEach((entry) => {
+          if (isDailyLogActive(entry)) {
+            const cutMs = entry.startMs < plan.startMs ? Math.min(nowMs, plan.startMs) : nowMs;
+            finishDailyLogEntry(entry.id, Math.max(entry.startMs + 1000, cutMs), true);
+          }
+        });
+        if (typeof clearSyncDeletion === 'function') clearSyncDeletion(autoId);
+        dailyLogEntries.unshift({
+          id: autoId,
+          date: todayStr,
+          startTime: plan.startTime,
+          startMs: plan.startMs,
+          endTime: null,
+          endMs: null,
+          seconds: 0,
+          minutes: 0,
+          time: formatHHMMToAmPm(plan.startTime),
+          name: plan.name,
+          category: getDailyLogHexCategory(plan.category || 'study'),
+          planId: plan.id,
+          autoTracked: true,
+          autoEndMs: plan.endMs,
+          updatedAt: nowMs,
+        });
+        changed = true;
+        startedNames.push(plan.name);
+      } else if (isDailyLogActive(existing) && existing.autoEndMs !== plan.endMs) {
+        existing.autoEndMs = plan.endMs;
+        changed = true;
+      }
+    } else if (nowMs >= plan.endMs) {
+      if (existing && isDailyLogActive(existing)) {
+        finishDailyLogEntry(existing.id, plan.endMs, true);
+        changed = true;
+        endedNames.push(existing.name);
+      } else if (!existing) {
+        if (typeof clearSyncDeletion === 'function') clearSyncDeletion(autoId);
+        const sec = Math.max(60, Math.floor((plan.endMs - plan.startMs) / 1000));
+        dailyLogEntries.unshift({
+          id: autoId,
+          date: todayStr,
+          startTime: plan.startTime,
+          startMs: plan.startMs,
+          endTime: plan.endTime,
+          endMs: plan.endMs,
+          seconds: sec,
+          minutes: Math.max(1, Math.round(sec / 60)),
+          time: formatHHMMToAmPm(plan.startTime),
+          name: plan.name,
+          category: getDailyLogHexCategory(plan.category || 'study'),
+          planId: plan.id,
+          autoTracked: true,
+          autoEndMs: plan.endMs,
+          updatedAt: nowMs,
+        });
+        changed = true;
+      }
+    }
+  });
+
+  if (changed) {
+    saveDailyLogs();
+    if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+    const tab = document.getElementById('tab-dailylog');
+    if (!options.skipRender && tab && !tab.classList.contains('hidden')) {
+      renderDailyLogView();
+    }
+    if (!options.silent && !document.hidden && typeof showToast === 'function') {
+      if (startedNames.length > 0) {
+        showToast(`⚡ Tự động bắt đầu "${startedNames[0]}" theo khung giờ`);
+      } else if (endedNames.length > 0) {
+        showToast(`⚡ Tự động kết thúc "${endedNames[0]}" đúng giờ`);
+      }
+    }
+  }
+  return changed;
+}
+
+function ensureDailyLogAutoTrackScheduler() {
+  if (!dailyLogAutoTrackInterval) {
+    dailyLogAutoTrackInterval = setInterval(() => {
+      syncAutoTrackedDailyActivities(Date.now());
+    }, 15000);
+  }
+  if (!dailyLogAutoTrackListenersBound && typeof document !== 'undefined') {
+    dailyLogAutoTrackListenersBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) syncAutoTrackedDailyActivities(Date.now());
+    });
+  }
+}
 
 function getDismissedTkbKeys() {
   try {
@@ -327,6 +521,7 @@ function autoSyncTimetableForDate(dateStr) {
       endMs,
       seconds: Math.max(60, Math.round((endMs - startMs) / 1000)),
       fromTimetable: true,
+      autoTrack: true,
     });
     added++;
   });
@@ -751,6 +946,8 @@ function setDailyLogModalType(type) {
   const editId = document.getElementById('dailyLogEditId')?.value || '';
   const timeRow = document.getElementById('dailyLogEditTimeRow');
   const durChips = document.getElementById('dailyLogPlanDurChips');
+  const autoTrackWrap = document.getElementById('dailyLogAutoTrackWrap');
+  const autoTrackInput = document.getElementById('dailyLogAutoTrackInput');
   const hintText = document.getElementById('dailyLogHintText');
   const submitLabel = document.getElementById('dailyLogSubmitLabel');
   const startEl = document.getElementById('dailyLogEditStartInput');
@@ -759,6 +956,8 @@ function setDailyLogModalType(type) {
   if (!editId) {
     if (timeRow) timeRow.classList.toggle('hidden', !isPlan);
     if (durChips) durChips.classList.toggle('hidden', !isPlan);
+    if (autoTrackWrap) autoTrackWrap.classList.toggle('hidden', !isPlan);
+    if (autoTrackInput && isPlan) autoTrackInput.checked = false;
     if (submitLabel) submitLabel.textContent = isPlan ? 'Lưu vào kế hoạch' : 'Bắt đầu hoạt động';
     if (hintText) {
       hintText.classList.remove('hidden');
@@ -873,6 +1072,10 @@ function openEditDailyLogModal(id, type = 'actual') {
   if (timeRow) timeRow.classList.remove('hidden');
   const durChips = document.getElementById('dailyLogPlanDurChips');
   if (durChips) durChips.classList.toggle('hidden', !isPlan);
+  const autoTrackWrap = document.getElementById('dailyLogAutoTrackWrap');
+  if (autoTrackWrap) autoTrackWrap.classList.toggle('hidden', !isPlan);
+  const autoTrackInput = document.getElementById('dailyLogAutoTrackInput');
+  if (autoTrackInput) autoTrackInput.checked = isPlan ? isPlanAutoTrackEnabled(item) : false;
 
   syncDailyLogEndHint();
   modal.classList.remove('hidden');
@@ -909,7 +1112,7 @@ function applyDailyLogPreset(name, cat) {
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
 }
 
-function startActualActivityQuick(name, category = 'axis-time', planId = null) {
+function startActualActivityQuick(name, category = 'axis-time', planId = null, extraMeta = null) {
   const cleanName = String(name || '').trim();
   if (!cleanName) return;
 
@@ -939,6 +1142,7 @@ function startActualActivityQuick(name, category = 'axis-time', planId = null) {
     name: cleanName,
     category: getDailyLogHexCategory(category),
     ...(planId ? { planId } : {}),
+    ...(extraMeta && typeof extraMeta === 'object' ? extraMeta : {}),
   });
 
   saveDailyLogs();
@@ -980,7 +1184,8 @@ function finishDailyLogEntry(id, finishMs = Date.now(), silent = false) {
 function startActivityFromPlan(planId) {
   const plan = dailyLogPlans.find((p) => p.id === planId);
   if (!plan) return;
-  startActualActivityQuick(plan.name, plan.category || 'study', plan.id);
+  const extra = isPlanAutoTrackEnabled(plan) && plan.endMs ? { autoEndMs: plan.endMs } : null;
+  startActualActivityQuick(plan.name, plan.category || 'study', plan.id, extra);
 }
 
 function addDailyLogEntry(e) {
@@ -1004,6 +1209,8 @@ function addDailyLogEntry(e) {
     endVal = formatDateToHHMM(new Date(endMs));
     const sec = Math.max(60, Math.floor((endMs - startMs) / 1000));
 
+    const autoTrack = Boolean(document.getElementById('dailyLogAutoTrackInput')?.checked);
+
     if (editId) {
       const plan = dailyLogPlans.find((p) => p.id === editId);
       if (plan) {
@@ -1015,8 +1222,11 @@ function addDailyLogEntry(e) {
         plan.endMs = endMs;
         plan.seconds = sec;
         plan.minutes = Math.max(1, Math.round(sec / 60));
+        plan.autoTrack = autoTrack;
+        if (autoTrack) setDismissedAutoPlanId(plan.id, false);
       }
       saveDailyPlans();
+      if (autoTrack) syncAutoTrackedDailyActivities(Date.now(), { skipRender: true, silent: true });
       closeDailyLogAddModal();
       renderDailyLogView();
       if (typeof showToast === 'function') showToast(`Đã cập nhật kế hoạch "${name}"`);
@@ -1034,8 +1244,10 @@ function addDailyLogEntry(e) {
       endMs,
       seconds: sec,
       minutes: Math.max(1, Math.round(sec / 60)),
+      autoTrack,
     });
     saveDailyPlans();
+    if (autoTrack) syncAutoTrackedDailyActivities(Date.now(), { skipRender: true, silent: true });
     e.target.reset();
     closeDailyLogAddModal();
     dailyLogListTab = 'plan';
@@ -1120,6 +1332,8 @@ function deleteDailyLogEntry(id, type = 'actual') {
   const idx = dailyLogEntries.findIndex((x) => x.id === id);
   if (idx < 0) return;
   const removed = dailyLogEntries[idx];
+  const dismissedAutoPlanId = removed && removed.autoTracked && removed.planId ? removed.planId : '';
+  if (dismissedAutoPlanId) setDismissedAutoPlanId(dismissedAutoPlanId, true);
   if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
   dailyLogEntries = dailyLogEntries.filter((x) => x.id !== id);
   saveDailyLogs();
@@ -1127,6 +1341,7 @@ function deleteDailyLogEntry(id, type = 'actual') {
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof pushUndoAction === 'function') {
     pushUndoAction(`Đã xóa hoạt động "${removed.name || ''}"`, () => {
+      if (dismissedAutoPlanId) setDismissedAutoPlanId(dismissedAutoPlanId, false);
       if (typeof clearSyncDeletion === 'function') clearSyncDeletion(id);
       removed.updatedAt = Date.now();
       dailyLogEntries.splice(Math.min(idx, dailyLogEntries.length), 0, removed);
@@ -1481,6 +1696,9 @@ function tickDailyLogRealtime() {
   }
 
   const nowMs = Date.now();
+  // Immediately handle auto-end or auto-start transitions on the exact second while viewing the clock
+  if (syncAutoTrackedDailyActivities(nowMs)) return;
+
   let totalSec = 0;
   const byCatSec = {};
   Object.keys(DAILY_LOG_CATEGORIES).forEach((k) => { byCatSec[k] = 0; });
@@ -1614,6 +1832,9 @@ function renderDailyLogView() {
     previousList.querySelector('#dailyLogExtraItems')?.open;
   // Automatically sync that day's Timetable classes into the 24h plan (skips duplicates & user-deleted items)
   autoSyncTimetableForDate(dailyLogSelectedDate);
+  // Auto-start/end default scheduled activities (e.g. Timetable classes) for today
+  syncAutoTrackedDailyActivities(Date.now(), { skipRender: true, silent: true });
+  ensureDailyLogAutoTrackScheduler();
 
   const nowMs = Date.now();
   const dayActuals = dailyLogEntries.filter((x) => x.date === dailyLogSelectedDate);
@@ -1685,6 +1906,7 @@ function renderDailyLogView() {
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span data-scroll-name class="min-w-0 max-w-full text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(item.name)}</span>
                       <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${escapeHtml(meta.label)}</span>
+                      ${item.autoTracked ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 whitespace-nowrap" title="Tự động ghi nhận theo khung giờ mặc định">⚡ Tự động</span>' : ''}
                       ${active ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500 text-white whitespace-nowrap">Đang chạy</span>' : ''}
                     </div>
                     <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">${timeRangeLabel}</div>
@@ -1759,6 +1981,7 @@ function renderDailyLogView() {
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span data-scroll-name class="min-w-0 max-w-full text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(p.name)}</span>
                       <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${escapeHtml(meta.label)}</span>
+                      ${isPlanAutoTrackEnabled(p) ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 whitespace-nowrap" title="Tự động bắt đầu & kết thúc vào Thực tế theo khung giờ">⚡ Tự ghi</span>' : ''}
                       ${isNowSlot ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white whitespace-nowrap">● Khung giờ này</span>' : ''}
                       <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold whitespace-nowrap ${
                         prog.pct >= 80 ? 'bg-emerald-100 text-emerald-800' : prog.pct > 0 ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-600'
@@ -1907,16 +2130,28 @@ function renderDailyLogView() {
           <span class="text-[11px] text-slate-400 font-medium">
             ${dailyLogListTab === 'plan' ? 'Bấm "Bắt đầu" trên mục kế hoạch để chuyển sang thực tế ngay' : 'Hoạt động cũ tự kết thúc khi bắt đầu hoạt động mới'}
           </span>
-          ${
-            dailyLogListTab === 'plan' && dayPlans.length > 0 && !isDayPlanMatchingTemplate(dayPlans)
-              ? `<button type="button" onclick="confirmRestoreFullDayPlanTemplate()"
-                  title="Khôi phục lại khung kế hoạch mẫu 24h ban đầu"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-[11px] font-bold transition shrink-0">
-                  <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
-                  <span>Khôi phục mẫu 24h</span>
-                </button>`
-              : ''
-          }
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" onclick="toggleDailyAutoTrackGlobal()"
+              title="Tự động bắt đầu và kết thúc thực tế cho lịch TKB & các kế hoạch đánh dấu tự ghi"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition shrink-0 ${
+                isDailyAutoTrackGlobalEnabled()
+                  ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200/90'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-500 border-slate-200'
+              }">
+              <i data-lucide="zap" class="w-3 h-3"></i>
+              <span>Tự ghi TKB: ${isDailyAutoTrackGlobalEnabled() ? 'Bật' : 'Tắt'}</span>
+            </button>
+            ${
+              dailyLogListTab === 'plan' && dayPlans.length > 0 && !isDayPlanMatchingTemplate(dayPlans)
+                ? `<button type="button" onclick="confirmRestoreFullDayPlanTemplate()"
+                    title="Khôi phục lại khung kế hoạch mẫu 24h ban đầu"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-[11px] font-bold transition shrink-0">
+                    <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                    <span>Khôi phục mẫu 24h</span>
+                  </button>`
+                : ''
+            }
+          </div>
         </div>
 
         <div id="dailyLogItemsList" data-view="${escapeHtml(listView)}" class="daily-log-items-list">

@@ -435,7 +435,6 @@
       bank,
       recipient,
       account: /^[0-9A-Za-z -]+$/.test(account) ? account : '',
-      hideQr: value?.hideQr === true,
     };
   }
 
@@ -488,7 +487,18 @@
   let customSupportAmount = 0;
   let lastCustomAmountDigits = '';
   let preCapSupportDigits = '';
+  let justRestoredPreCapDigits = '';
+  let justRestoredPreCapUntil = 0;
   let lastCompDataLen = 0;
+  let lastCompDataDigits = '';
+  let imeHandledUntil = 0;
+  let imeHandledDigitsAfterCaret = 0;
+  const amountDebugEvents = [];
+  window.__kanoAmountDebug = amountDebugEvents;
+  function logSupportAmountDebug(phase, extra) {
+    amountDebugEvents.push({ t: Date.now() % 100000, phase, amt: customSupportAmount, pre: preCapSupportDigits, ...extra });
+    if (amountDebugEvents.length > 30) amountDebugEvents.shift();
+  }
   let pendingDeleteFromCap = false;
   let customAmountQrTimer = null;
 
@@ -669,7 +679,7 @@
     if (!qr || !scan) return;
 
     const effectiveAmount = getEffectiveSupportAmount();
-    const targetSrc = bankAvailable && !settings?.hideQr ? renderLocalVietQrDataUrl(settings, effectiveAmount) : '';
+    const targetSrc = bankAvailable ? renderLocalVietQrDataUrl(settings, effectiveAmount) : '';
 
     scan.hidden = !targetSrc;
     if (!targetSrc) {
@@ -686,6 +696,7 @@
     input.addEventListener('beforeinput', onSupportCustomAmountBeforeInput);
     input.addEventListener('keydown', onSupportCustomAmountKeyDown);
     input.addEventListener('input', (evt) => onSupportCustomAmountInput(input, evt));
+    input.addEventListener('compositionend', () => syncCanonicalSupportAmountInput(input, imeHandledDigitsAfterCaret));
     input.addEventListener('blur', flushSupportCustomQrNow);
   }
 
@@ -718,7 +729,24 @@
     }
   }
 
-  function applyFormattedSupportAmount(inputEl, rawNextVal, digitsAfterCaret) {
+  function syncCanonicalSupportAmountInput(inputEl, digitsAfterCaret = 0) {
+    if (!inputEl) return;
+    const formatted = customSupportAmount > 0 ? formatVndDigits(String(customSupportAmount)) : '';
+    if (inputEl.value !== formatted) {
+      inputEl.value = formatted;
+    }
+    let nextCaret = formatted.length;
+    let seenRight = 0;
+    while (nextCaret > 0 && seenRight < digitsAfterCaret) {
+      nextCaret--;
+      if (/[0-9]/.test(formatted[nextCaret])) seenRight++;
+    }
+    try {
+      inputEl.setSelectionRange(nextCaret, nextCaret);
+    } catch (_) {}
+  }
+
+  function applyFormattedSupportAmount(inputEl, rawNextVal, digitsAfterCaret, isFullReplace = false) {
     const digits = String(rawNextVal || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
     let parsed = 0;
     if (digits.length > 10) {
@@ -727,8 +755,8 @@
       parsed = parseInt(digits, 10) || 0;
     }
     if (parsed > 1_000_000_000) {
-      if (!preCapSupportDigits) {
-        if (lastCustomAmountDigits && lastCustomAmountDigits.length <= 9) {
+      if (isFullReplace || !preCapSupportDigits) {
+        if (!isFullReplace && lastCustomAmountDigits && lastCustomAmountDigits.length <= 9) {
           preCapSupportDigits = lastCustomAmountDigits;
         } else {
           preCapSupportDigits = digits.slice(0, 9);
@@ -770,7 +798,11 @@
     if (!preCapSupportDigits) return false;
     const restored = preCapSupportDigits;
     preCapSupportDigits = '';
+    justRestoredPreCapDigits = restored;
+    justRestoredPreCapUntil = Date.now() + 120;
     lastCompDataLen = restored.length;
+    lastCompDataDigits = restored;
+    logSupportAmountDebug('restore', { restored });
     applyFormattedSupportAmount(inputEl, restored, 0);
     return true;
   }
@@ -781,6 +813,20 @@
     if (!input) return;
     const type = e.inputType || '';
     const isDeleteType = type === 'deleteContentBackward' || type === 'deleteContentForward';
+    logSupportAmountDebug('beforeinput', { type, cancelable: e.cancelable, data: e.data, val: input.value });
+
+    // Ignore trailing IME events (fake deleteContentBackward / insertCompositionText) already handled in keydown
+    // Never block explicit paste or cut shortcuts (Ctrl+V / Ctrl+X) right after pressing Ctrl!
+    if (Date.now() < imeHandledUntil && type !== 'insertFromPaste' && type !== 'deleteByCut') {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
+
+    // Prevent double-delete if keydown just restored the 9 pre-cap digits (UniKey / Windows Touch Keyboard / IME)
+    if (isDeleteType && justRestoredPreCapDigits && Date.now() < justRestoredPreCapUntil) {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
 
     // Flag deletion from 1B cap even when Android Chrome fires non-cancelable beforeinput
     if (isDeleteType && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
@@ -798,9 +844,10 @@
       const cleanInserted = inserted.replace(/[^0-9]/g, '');
       e.preventDefault();
       if (!cleanInserted && start === end) return;
+      const isFullReplace = start === 0 && end === val.length && val.length > 0;
       const nextRaw = val.slice(0, start) + cleanInserted + val.slice(end);
       const digitsAfter = val.slice(end).replace(/[^0-9]/g, '').length;
-      applyFormattedSupportAmount(input, nextRaw, digitsAfter);
+      applyFormattedSupportAmount(input, nextRaw, digitsAfter, isFullReplace);
     } else if (type === 'deleteContentBackward') {
       e.preventDefault();
       if (start === end && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
@@ -832,19 +879,99 @@
     }
   }
 
-  // Smooth Backspace fallback for browsers without cancelable beforeinput
+  // Handle Windows Vietnamese Telex / IME (key === 'Process', keyCode === 229) via physical e.code,
+  // plus smooth Backspace fallback across browsers
   function onSupportCustomAmountKeyDown(e) {
     const input = e?.currentTarget || e?.target;
     if (!input) return;
-    if (e.key !== 'Backspace' && e.key !== 'Delete') return;
+    const isBs = e.key === 'Backspace' || e.code === 'Backspace' || e.keyCode === 8;
+    const isDel = e.key === 'Delete' || e.code === 'Delete' || e.keyCode === 46;
+    const isProcessIme = e.key === 'Process' || e.keyCode === 229;
+    logSupportAmountDebug('keydown', { key: e.key, code: e.code, keyCode: e.keyCode, repeat: e.repeat, val: input.value });
+
+    // On Windows Vietnamese Telex IME, every key arrives as key='Process', keyCode=229 with exact e.code,
+    // followed by fake deleteContentBackward + insertCompositionText. Own the state directly from e.code!
+    if (isProcessIme && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const code = String(e.code || '');
+      const topDigit = !e.shiftKey ? code.match(/^Digit([0-9])$/) : null;
+      const padDigit =
+        !topDigit && (!e.getModifierState || e.getModifierState('NumLock') !== false)
+          ? code.match(/^Numpad([0-9])$/)
+          : null;
+      const digitMatch = topDigit || padDigit;
+      const canonical = customSupportAmount > 0 ? formatVndDigits(String(customSupportAmount)) : '';
+      const useDomSel = input.value === canonical && typeof input.selectionStart === 'number';
+      const start = useDomSel ? input.selectionStart : canonical.length;
+      const end = useDomSel && typeof input.selectionEnd === 'number' ? input.selectionEnd : start;
+
+      if (digitMatch) {
+        e.preventDefault();
+        const nextRaw = canonical.slice(0, start) + digitMatch[1] + canonical.slice(end);
+        const digitsAfter = canonical.slice(end).replace(/[^0-9]/g, '').length;
+        imeHandledUntil = Date.now() + 120;
+        imeHandledDigitsAfterCaret = digitsAfter;
+        applyFormattedSupportAmount(input, nextRaw, digitsAfter);
+        return;
+      }
+
+      if (isBs || isDel) {
+        e.preventDefault();
+        imeHandledUntil = Date.now() + 120;
+        const isAllSelected = start === 0 && end === canonical.length && canonical.length > 0;
+        if (!isAllSelected && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
+          imeHandledDigitsAfterCaret = 0;
+          restorePreCapAmount(input);
+          return;
+        }
+        if (isBs) {
+          let delStart = start;
+          if (start === end) {
+            if (start === 0) return;
+            delStart = canonical[start - 1] === '.' && start > 1 ? start - 2 : start - 1;
+          }
+          const nextRaw = canonical.slice(0, delStart) + canonical.slice(end);
+          const digitsAfter = canonical.slice(end).replace(/[^0-9]/g, '').length;
+          imeHandledDigitsAfterCaret = digitsAfter;
+          applyFormattedSupportAmount(input, nextRaw, digitsAfter);
+          return;
+        }
+        let delEnd = end;
+        if (start === end) {
+          if (end >= canonical.length) return;
+          delEnd = canonical[end] === '.' && end + 1 < canonical.length ? end + 2 : end + 1;
+        }
+        const nextRaw = canonical.slice(0, start) + canonical.slice(delEnd);
+        const digitsAfter = canonical.slice(delEnd).replace(/[^0-9]/g, '').length;
+        imeHandledDigitsAfterCaret = digitsAfter;
+        applyFormattedSupportAmount(input, nextRaw, digitsAfter);
+        return;
+      }
+
+      // Any other Process/229 key with a known physical code (letters KeyA-Z, punctuation, Space, Shift/Ctrl/Alt/Enter/Tab/Escape)
+      // must NOT let IME fire fake deleteContentBackward + insertCompositionText("345hgasdfqwe")
+      if (code && !/^(ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Home|End)$/.test(code)) {
+        e.preventDefault();
+        imeHandledUntil = Date.now() + 120;
+        imeHandledDigitsAfterCaret = canonical.slice(end).replace(/[^0-9]/g, '').length;
+        syncCanonicalSupportAmountInput(input, imeHandledDigitsAfterCaret);
+        return;
+      }
+    } else if (isProcessIme) {
+      // Modifier-combo Process/229 (e.g. ControlLeft while composing)
+      imeHandledUntil = Date.now() + 120;
+      return;
+    }
+
+    if (!isBs && !isDel) return;
     const start = input.selectionStart;
     const end = input.selectionEnd;
-    if (typeof start === 'number' && start === end && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
+    const isAllSelected = typeof start === 'number' && start === 0 && end === input.value.length;
+    if (!isAllSelected && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
       e.preventDefault();
       restorePreCapAmount(input);
       return;
     }
-    if (e.key === 'Backspace' && typeof start === 'number' && start === end && start > 1 && input.value[start - 1] === '.') {
+    if (isBs && typeof start === 'number' && start === end && start > 1 && input.value[start - 1] === '.') {
       e.preventDefault();
       const nextVal = input.value.slice(0, start - 2) + input.value.slice(start);
       const digitsAfter = input.value.slice(start).replace(/[^0-9]/g, '').length;
@@ -877,19 +1004,70 @@
     const rawDigits = rawVal.replace(/[^0-9]/g, '');
     const dataDigits = typeof evt?.data === 'string' ? evt.data.replace(/[^0-9]/g, '') : '';
     const isComp = evt?.inputType === 'insertCompositionText' || evt?.isComposing;
+    logSupportAmountDebug('input', { type: evt?.inputType, isComp, data: evt?.data, val: rawVal });
 
-    // Detect Backspace/Delete while capped at 1 billion (compare pure digit counts < 10 across ALL keyboards/IMEs)
-    const isGboardShrink = isComp && lastCompDataLen > 0 && dataDigits.length < lastCompDataLen;
+    // Re-sync DOM immediately if Windows IME mutated input.value with stale composition text after keydown handled it
+    if (Date.now() < imeHandledUntil && evt?.inputType !== 'insertFromPaste' && evt?.inputType !== 'deleteByCut') {
+      syncCanonicalSupportAmountInput(inputEl, imeHandledDigitsAfterCaret);
+      return;
+    }
+
+    // Block stale IME/UniKey orphan input arriving right after restore (including buffered 10+ digit IME strings)
+    if (
+      justRestoredPreCapDigits &&
+      Date.now() < justRestoredPreCapUntil &&
+      (rawDigits === '100000000' ||
+        rawDigits === '1000000000' ||
+        rawDigits.length >= 10 ||
+        rawDigits === justRestoredPreCapDigits.slice(0, -1))
+    ) {
+      applyFormattedSupportAmount(inputEl, justRestoredPreCapDigits, 0);
+      return;
+    }
+
+    // Ctrl+X (deleteByCut) or clearing the entire field should actually clear to empty, never restore pre-cap digits
+    if (evt?.inputType === 'deleteByCut' || (rawDigits === '' && !isComp)) {
+      pendingDeleteFromCap = false;
+      preCapSupportDigits = '';
+      applyFormattedSupportAmount(inputEl, '', 0);
+      return;
+    }
+
+    // Detect Backspace/Delete while capped at 1 billion across Desktop, UniKey, Windows Touch Keyboard & Android Gboard
+    // - Case 1: Normal shrink within <=10 digits
+    // - Case 2: IME buffer held 11..15+ digits and shrunk by prefix match (e.g. "543216789123456" -> "54321678912345")
+    const isImePrefixShrink =
+      isComp &&
+      lastCompDataDigits.length >= 10 &&
+      dataDigits.length > 0 &&
+      dataDigits.length < lastCompDataDigits.length &&
+      lastCompDataDigits.startsWith(dataDigits);
+    const isGboardShrink =
+      isComp &&
+      ((rawDigits.length <= 10 && lastCompDataLen > 0 && dataDigits.length < lastCompDataLen) || isImePrefixShrink);
+    const isGboardBackToPreCap =
+      isComp &&
+      rawDigits.length <= 10 &&
+      Boolean(preCapSupportDigits) &&
+      Boolean(dataDigits) &&
+      (dataDigits === preCapSupportDigits ||
+        (preCapSupportDigits.startsWith(dataDigits) && dataDigits.length <= preCapSupportDigits.length));
     const isDeleting =
       pendingDeleteFromCap ||
       evt?.inputType === 'deleteContentBackward' ||
       evt?.inputType === 'deleteContentForward' ||
       isGboardShrink ||
+      isGboardBackToPreCap ||
       (customSupportAmount === 1_000_000_000 && rawDigits.length < 10);
     pendingDeleteFromCap = false;
 
-    if (isComp) lastCompDataLen = dataDigits.length;
-    else lastCompDataLen = rawDigits.length;
+    if (isComp) {
+      lastCompDataLen = dataDigits.length;
+      lastCompDataDigits = dataDigits;
+    } else {
+      lastCompDataLen = rawDigits.length;
+      lastCompDataDigits = rawDigits;
+    }
 
     if (isDeleting && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
       restorePreCapAmount(inputEl);
@@ -1132,7 +1310,7 @@
     submit.disabled = true;
     try {
       const raw = Object.fromEntries(fields);
-      const settings = normalizeSupportSettings({ ...raw, enabled: fields.has('enabled'), hideQr: fields.has('hideQr') });
+      const settings = normalizeSupportSettings({ ...raw, enabled: fields.has('enabled') });
       const bankComplete = Boolean(settings.bank && settings.recipient && settings.account);
       if ((String(raw.url || '').trim() && !settings.url) ||
           ((settings.bank || settings.recipient || String(raw.account || '').trim()) && !bankComplete) ||
@@ -1891,10 +2069,6 @@
           ${field('bank', 'Tên ngân hàng', 100, settings.bank)}
           ${field('recipient', 'Tên người nhận', 100, settings.recipient)}
           ${field('account', 'Số tài khoản công khai', 40, settings.account)}
-          <label class="flex items-center gap-2 text-xs">
-            <input type="checkbox" name="hideQr" ${settings.hideQr ? 'checked' : ''} />
-            Gỡ ảnh QR hiện tại
-          </label>
           <label class="flex items-center gap-2 text-sm font-bold">
             <input type="checkbox" name="enabled" ${settings.enabled ? 'checked' : ''}
               onchange="this.form.elements.saveSupport.textContent = this.checked ? 'Lưu và công bố' : 'Lưu bản nháp'" />
