@@ -486,6 +486,9 @@
   let selectedSupportAmount = 30000; // 0 = custom ("Tuỳ tâm")
   let isCustomSupportMode = false;
   let customSupportAmount = 0;
+  let lastCustomAmountDigits = '';
+  let preCapSupportDigits = '';
+  let lastCompDataLen = 0;
   let customAmountQrTimer = null;
 
   function getEffectiveSupportAmount() {
@@ -794,13 +797,25 @@
     qr.src = targetSrc;
   }
 
+  function bindSupportCustomAmountListeners() {
+    const input = document.getElementById('supportCustomAmountInput');
+    if (!input || input.dataset.amountBound === '1') return;
+    input.dataset.amountBound = '1';
+    input.addEventListener('beforeinput', onSupportCustomAmountBeforeInput);
+    input.addEventListener('keydown', onSupportCustomAmountKeyDown);
+    input.addEventListener('input', (evt) => onSupportCustomAmountInput(input, evt));
+    input.addEventListener('blur', flushSupportCustomQrNow);
+  }
+
   function syncSupportCustomAmountVisibility(shouldFocus = false) {
+    bindSupportCustomAmountListeners();
     const wrap = document.getElementById('supportCustomAmountWrap');
     const input = document.getElementById('supportCustomAmountInput');
     if (!wrap) return;
     wrap.hidden = !isCustomSupportMode;
+    lastCustomAmountDigits = customSupportAmount > 0 ? String(customSupportAmount) : '';
     if (input && document.activeElement !== input) {
-      input.value = customSupportAmount > 0 ? formatVndDigits(String(customSupportAmount)) : '';
+      input.value = customSupportAmount > 0 ? formatVndDigits(lastCustomAmountDigits) : '';
     }
     if (isCustomSupportMode && input && shouldFocus) {
       setTimeout(() => {
@@ -825,10 +840,22 @@
     const digits = String(rawNextVal || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
     let parsed = digits ? parseInt(digits, 10) : 0;
     if (!Number.isSafeInteger(parsed) || parsed < 0) parsed = 0;
-    if (parsed > 1_000_000_000) parsed = 1_000_000_000;
+    if (parsed > 1_000_000_000) {
+      if (!preCapSupportDigits) {
+        if (lastCustomAmountDigits && lastCustomAmountDigits.length <= 9) {
+          preCapSupportDigits = lastCustomAmountDigits;
+        } else {
+          preCapSupportDigits = digits.slice(0, 9);
+        }
+      }
+      parsed = 1_000_000_000;
+    } else if (parsed < 1_000_000_000) {
+      preCapSupportDigits = '';
+    }
     customSupportAmount = parsed;
+    lastCustomAmountDigits = parsed > 0 ? String(parsed) : '';
 
-    const formatted = parsed > 0 ? formatVndDigits(String(parsed)) : '';
+    const formatted = parsed > 0 ? formatVndDigits(lastCustomAmountDigits) : '';
     if (inputEl.value !== formatted) {
       inputEl.value = formatted;
     }
@@ -852,9 +879,18 @@
     }, 150);
   }
 
+  function restorePreCapAmount(inputEl) {
+    if (!preCapSupportDigits) return false;
+    const restored = preCapSupportDigits;
+    preCapSupportDigits = '';
+    lastCompDataLen = restored.length;
+    applyFormattedSupportAmount(inputEl, restored, 0);
+    return true;
+  }
+
   // Intercept standard text insertion/deletion BEFORE browser mutates DOM (prevents IME 1234+5 -> 112345 duplication)
   function onSupportCustomAmountBeforeInput(e) {
-    const input = e?.currentTarget;
+    const input = e?.currentTarget || e?.target;
     if (!input || !e.cancelable) return;
     const type = e.inputType || '';
     const start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
@@ -871,6 +907,10 @@
       applyFormattedSupportAmount(input, nextRaw, digitsAfter);
     } else if (type === 'deleteContentBackward') {
       e.preventDefault();
+      if (start === end && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
+        restorePreCapAmount(input);
+        return;
+      }
       let delStart = start;
       if (start === end) {
         if (start === 0) return;
@@ -881,6 +921,10 @@
       applyFormattedSupportAmount(input, nextRaw, digitsAfter);
     } else if (type === 'deleteContentForward') {
       e.preventDefault();
+      if (start === end && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
+        restorePreCapAmount(input);
+        return;
+      }
       let delEnd = end;
       if (start === end) {
         if (end >= val.length) return;
@@ -894,10 +938,15 @@
 
   // Smooth Backspace fallback for browsers without cancelable beforeinput
   function onSupportCustomAmountKeyDown(e) {
-    const input = e?.currentTarget;
+    const input = e?.currentTarget || e?.target;
     if (!input || e.key !== 'Backspace') return;
     const start = input.selectionStart;
     const end = input.selectionEnd;
+    if (typeof start === 'number' && start === end && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
+      e.preventDefault();
+      restorePreCapAmount(input);
+      return;
+    }
     if (typeof start === 'number' && start === end && start > 1 && input.value[start - 1] === '.') {
       e.preventDefault();
       const nextVal = input.value.slice(0, start - 2) + input.value.slice(start);
@@ -906,13 +955,50 @@
     }
   }
 
+  // Recover from Android Gboard / IME composition prefix duplication (e.g. "1.234"+5 -> "112345", Backspace -> "1123")
+  function recoverImeDuplicatedDigits(rawDigits, prevDigits, evt) {
+    if (!evt || !prevDigits) return rawDigits;
+    const isComp = evt.inputType === 'insertCompositionText' || evt.isComposing;
+    if (!isComp) return rawDigits;
+    const dataDigits = typeof evt.data === 'string' ? evt.data.replace(/[^0-9]/g, '') : '';
+    if (!dataDigits || rawDigits.length <= dataDigits.length) return rawDigits;
+    if (rawDigits.endsWith(dataDigits)) {
+      const extraPrefix = rawDigits.slice(0, rawDigits.length - dataDigits.length);
+      if (prevDigits.startsWith(extraPrefix) && (dataDigits.startsWith(prevDigits) || prevDigits.startsWith(dataDigits))) {
+        return dataDigits;
+      }
+    }
+    return rawDigits;
+  }
+
   // Fallback for IME composition or non-cancelable input events: always show thousand dots live
-  function onSupportCustomAmountInput(inputEl) {
+  function onSupportCustomAmountInput(inputEl, evt) {
     if (!inputEl) return;
     const rawVal = String(inputEl.value || '');
     const caretPos = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : rawVal.length;
     const digitsAfterCaret = rawVal.slice(caretPos).replace(/[^0-9]/g, '').length;
-    applyFormattedSupportAmount(inputEl, rawVal, digitsAfterCaret);
+    const rawDigits = rawVal.replace(/[^0-9]/g, '');
+    const dataDigits = typeof evt?.data === 'string' ? evt.data.replace(/[^0-9]/g, '') : '';
+    const isComp = evt?.inputType === 'insertCompositionText' || evt?.isComposing;
+
+    // Detect Backspace/Delete while capped at 1 billion (compare digit counts, never dot-formatted length!)
+    const isGboardShrink = isComp && lastCompDataLen > 0 && dataDigits.length < lastCompDataLen;
+    const isDeleting =
+      evt?.inputType === 'deleteContentBackward' ||
+      evt?.inputType === 'deleteContentForward' ||
+      isGboardShrink ||
+      (!isComp && customSupportAmount === 1_000_000_000 && rawDigits.length < 10);
+
+    if (isComp) lastCompDataLen = dataDigits.length;
+    else lastCompDataLen = rawDigits.length;
+
+    if (isDeleting && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
+      restorePreCapAmount(inputEl);
+      return;
+    }
+
+    const safeDigits = recoverImeDuplicatedDigits(rawDigits, lastCustomAmountDigits, evt);
+    applyFormattedSupportAmount(inputEl, safeDigits, digitsAfterCaret);
   }
 
   function selectSupportAmount(amount) {

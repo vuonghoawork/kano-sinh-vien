@@ -838,8 +838,8 @@
             <span id="sidebarPwaBadge"
               class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white shrink-0">PWA</span>
           </button>
-          <button type="button" onclick="switchTab('feedback')" id="nav-feedback"
-            class="nav-btn theme-studio-option w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-sm font-semibold text-left transition">
+          <button type="button" onclick="switchTab('feedback')" id="nav-feedback" aria-pressed="false"
+            class="theme-studio-option w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-sm font-semibold text-left transition">
             <i data-lucide="message-square-plus" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
             <span id="nav-label-feedback" class="truncate">Phản hồi</span>
           </button>
@@ -1888,11 +1888,7 @@
               <div class="support-custom-amount-row">
                 <input id="supportCustomAmountInput" type="tel" inputmode="numeric"
                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"
-                  placeholder="VD: 20.000"
-                  onbeforeinput="onSupportCustomAmountBeforeInput(event)"
-                  onkeydown="onSupportCustomAmountKeyDown(event)"
-                  oninput="onSupportCustomAmountInput(this)"
-                  onblur="flushSupportCustomQrNow()"
+                  placeholder="Nhập số tiền..."
                   class="theme-field w-full min-w-0 min-h-[44px] rounded-lg border px-2.5 py-2 text-sm font-bold tabular-nums" />
                 <span class="support-custom-amount-unit" aria-hidden="true">₫</span>
               </div>
@@ -5478,9 +5474,13 @@
         btn.classList.add('text-slate-600', 'hover:bg-slate-100', 'hover:text-slate-900');
       });
       const activeBtn = document.getElementById(`nav-${tabId}`);
-      if (activeBtn) {
+      if (activeBtn && activeBtn.classList.contains('nav-btn')) {
         activeBtn.classList.remove('text-slate-600', 'hover:bg-slate-100', 'hover:text-slate-900');
         activeBtn.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+      }
+      const feedbackNavBtn = document.getElementById('nav-feedback');
+      if (feedbackNavBtn) {
+        feedbackNavBtn.setAttribute('aria-pressed', tabId === 'feedback' ? 'true' : 'false');
       }
 
       // Update Mobile Bottom nav buttons
