@@ -720,8 +720,12 @@
 
   function applyFormattedSupportAmount(inputEl, rawNextVal, digitsAfterCaret) {
     const digits = String(rawNextVal || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
-    let parsed = digits ? parseInt(digits, 10) : 0;
-    if (!Number.isSafeInteger(parsed) || parsed < 0) parsed = 0;
+    let parsed = 0;
+    if (digits.length > 10) {
+      parsed = 1_000_000_001; // Force 1B cap cleanly without MAX_SAFE_INTEGER overflow
+    } else if (digits) {
+      parsed = parseInt(digits, 10) || 0;
+    }
     if (parsed > 1_000_000_000) {
       if (!preCapSupportDigits) {
         if (lastCustomAmountDigits && lastCustomAmountDigits.length <= 9) {
