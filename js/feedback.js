@@ -37,6 +37,7 @@ let feedbackCloudListener = null;
 let feedbackCloudPath = 'app_feedback';
 let feedbackCloudConnected = false;
 let feedbackCloudInitialized = false;
+let feedbackCloudError = '';
 let feedbackKnownIds = new Set();
 let feedbackDraft = {
   rating: 0,
@@ -82,7 +83,16 @@ function initGlobalFeedbackSync(dbInstance, pathIdx = 0) {
     (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && typeof firebase.database === 'function'
       ? firebase.database()
       : null);
-  if (!db) return;
+  if (!db) {
+    if (typeof window.ensureKanoFirebaseReady === 'function') {
+      window.ensureKanoFirebaseReady()
+        .then((res) => {
+          if (res && res.db) initGlobalFeedbackSync(res.db, pathIdx);
+        })
+        .catch(() => {});
+    }
+    return;
+  }
 
   const path = FEEDBACK_CLOUD_PATHS[pathIdx] || FEEDBACK_CLOUD_PATHS[0];
   if (feedbackCloudRef && feedbackCloudPath === path) return;
@@ -95,6 +105,7 @@ function initGlobalFeedbackSync(dbInstance, pathIdx = 0) {
   const listener = (snap) => {
     if (feedbackCloudRef !== ref) return;
     feedbackCloudConnected = true;
+    feedbackCloudError = '';
     const val = snap && typeof snap.val === 'function' ? snap.val() : null;
     const remoteList = [];
     if (val && typeof val === 'object') {
@@ -140,11 +151,28 @@ function initGlobalFeedbackSync(dbInstance, pathIdx = 0) {
       return;
     }
     feedbackCloudConnected = false;
-    console.warn(`[KanoFeedback] Không thể đồng bộ realtime tại ${path}:`, err);
+    feedbackCloudError = denied ? 'PERMISSION_DENIED' : 'OFFLINE';
+    if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'feedback') {
+      renderFeedbackView();
+    }
   });
 }
 
 window.initGlobalFeedbackSync = initGlobalFeedbackSync;
+
+function copyFeedbackFirebaseRules(btnEl) {
+  const snippet = `"app_feedback": {\n  ".read": true,\n  "$fbId": {\n    ".write": "(!data.exists() && newData.exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)"\n  }\n}`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(snippet).then(() => {
+      if (btnEl) {
+        const orig = btnEl.textContent;
+        btnEl.textContent = '✓ Đã sao chép Rules';
+        setTimeout(() => { btnEl.textContent = orig; }, 2000);
+      }
+      if (typeof showToast === 'function') showToast('Đã sao chép quy tắc app_feedback cho Firebase Rules!');
+    }).catch(() => {});
+  }
+}
 
 function loadFeedbackEntries() {
   try {
@@ -253,11 +281,15 @@ function onFeedbackMessageInput(el) {
 
 async function trySyncFeedbackToCloud(entry) {
   try {
-    const db =
+    let db =
       (typeof window.getKanoFirebaseDb === 'function' ? window.getKanoFirebaseDb() : null) ||
       (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && typeof firebase.database === 'function'
         ? firebase.database()
         : null);
+    if (!db && typeof window.ensureKanoFirebaseReady === 'function') {
+      const res = await window.ensureKanoFirebaseReady().catch(() => null);
+      if (res && res.db) db = res.db;
+    }
     if (!db) return false;
     const uid =
       typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser
@@ -280,10 +312,15 @@ async function trySyncFeedbackToCloud(entry) {
         await db.ref(`${p}/${entry.id}`).set(payload);
         feedbackCloudPath = p;
         feedbackCloudConnected = true;
+        feedbackCloudError = '';
         if (!feedbackCloudRef) initGlobalFeedbackSync(db, FEEDBACK_CLOUD_PATHS.indexOf(p));
         return true;
       } catch (err) {
-        if (String(err?.code || '').toUpperCase() !== 'PERMISSION_DENIED') throw err;
+        if (String(err?.code || '').toUpperCase() === 'PERMISSION_DENIED') {
+          feedbackCloudError = 'PERMISSION_DENIED';
+          continue;
+        }
+        throw err;
       }
     }
     return false;
@@ -599,6 +636,16 @@ function renderFeedbackView() {
             </h3>
             <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 tabular-nums">${total}</span>
           </div>
+          ${
+            feedbackCloudError === 'PERMISSION_DENIED' && isAdmin
+              ? `<div class="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900 space-y-2">
+                   <p><strong>Firebase chưa cấp quyền đọc/ghi nhánh <code>app_feedback</code></strong> nên phản hồi chưa đồng bộ sang tài khoản khác.</p>
+                   <button type="button" onclick="copyFeedbackFirebaseRules(this)" class="px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition">
+                     Sao chép Firebase Rules
+                   </button>
+                 </div>`
+              : ''
+          }
           <div class="study-scroll space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
             ${historyHtml}
           </div>

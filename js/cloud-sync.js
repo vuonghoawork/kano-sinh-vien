@@ -564,64 +564,35 @@
     return payload + computeCrc16CcittFalse(payload);
   }
 
-  function drawVietQrVMark(ctx, cx, cy, size) {
-    const halfW = size * 0.44;
-    const halfH = size * 0.44;
-    const lw = Math.max(4, size * 0.28);
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = lw;
+  let cachedSupportQrPng = '';
+  let cachedSupportQrKey = '';
 
-    // Left arm (deep VietQR crimson, underneath)
-    ctx.strokeStyle = '#b91c22';
-    ctx.beginPath();
-    ctx.moveTo(cx - halfW, cy - halfH * 0.72);
-    ctx.lineTo(cx, cy + halfH * 0.76);
-    ctx.stroke();
-
-    // Right arm (vibrant VietQR scarlet, overlapping cleanly at apex)
-    ctx.strokeStyle = '#ee1d23';
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + halfH * 0.76);
-    ctx.lineTo(cx + halfW, cy - halfH * 0.72);
-    ctx.stroke();
-    ctx.restore();
+  function escapeSvgText(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
-  function drawMbStarMark(ctx, cx, cy, r) {
-    // Segmented 5-point MB Bank red star (pairs of crisp capsules forming each star point)
-    ctx.save();
-    ctx.fillStyle = '#ed1c24';
-    for (let i = 0; i < 5; i++) {
-      const a = (-Math.PI / 2) + (i * Math.PI * 2) / 5;
-      const tipX = cx + Math.cos(a) * r;
-      const tipY = cy + Math.sin(a) * r;
-      const leftA = a - 0.52;
-      const rightA = a + 0.52;
-      const innerR = r * 0.44;
-      const p1x = cx + Math.cos(leftA) * innerR;
-      const p1y = cy + Math.sin(leftA) * innerR;
-      const p2x = cx + Math.cos(rightA) * innerR;
-      const p2y = cy + Math.sin(rightA) * innerR;
-
-      ctx.strokeStyle = '#ed1c24';
-      ctx.lineCap = 'round';
-      ctx.lineWidth = Math.max(2.4, r * 0.19);
-
-      // Left leg of star point
-      ctx.beginPath();
-      ctx.moveTo(p1x + (tipX - p1x) * 0.18, p1y + (tipY - p1y) * 0.18);
-      ctx.lineTo(p1x + (tipX - p1x) * 0.84, p1y + (tipY - p1y) * 0.84);
-      ctx.stroke();
-
-      // Right leg of star point
-      ctx.beginPath();
-      ctx.moveTo(p2x + (tipX - p2x) * 0.18, p2y + (tipY - p2y) * 0.18);
-      ctx.lineTo(p2x + (tipX - p2x) * 0.84, p2y + (tipY - p2y) * 0.84);
-      ctx.stroke();
-    }
-    ctx.restore();
+  function preRenderSvgToPng(svgDataUri, cacheKey) {
+    cachedSupportQrKey = cacheKey;
+    cachedSupportQrPng = '';
+    const img = new Image();
+    img.onload = () => {
+      if (cachedSupportQrKey !== cacheKey) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1080;
+        canvas.height = 1280;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        cachedSupportQrPng = canvas.toDataURL('image/png');
+      } catch (_) {}
+    };
+    img.src = svgDataUri;
   }
 
   function renderLocalVietQrDataUrl(settings, amount) {
@@ -631,143 +602,53 @@
     if (!payload) return '';
 
     try {
-      // High error correction ('H' = 30%) so the center VietQR emblem never hurts scan reliability
       const qr = window.qrcode(0, 'H');
       qr.addData(payload, 'Byte');
       qr.make();
 
       const count = qr.getModuleCount();
-      // 2x HiDPI logical 600x760 -> 1200x1520 physical pixels for razor-sharp viewing & zooming
-      const dpr = 2;
-      const width = 600;
-      const height = 760;
-      const canvas = document.createElement('canvas');
-      canvas.width = width * dpr;
-      canvas.height = height * dpr;
-      const ctx = canvas.getContext('2d');
-      ctx.scale(dpr, dpr);
-      ctx.imageSmoothingEnabled = true;
+      const assets = window.KANO_VIETQR_ASSETS || null;
 
-      // Pure white background
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, width, height);
-
-      // 1. Top VIETQR header mark
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left';
-      ctx.font = '800 42px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
-      const ietW = ctx.measureText('IET').width;
-      ctx.font = '900 44px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
-      const qrW = ctx.measureText('QR').width;
-      const vSize = 58;
-      const totalBrandW = vSize + 3 + ietW + 1 + qrW;
-      const brandX = Math.round((width - totalBrandW) / 2);
-      const brandY = 54;
-
-      drawVietQrVMark(ctx, brandX + vSize / 2, brandY, vSize);
-      ctx.font = '800 42px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = '#ee1d23';
-      ctx.fillText('IET', brandX + vSize + 3, brandY + 6);
-      ctx.font = '900 44px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
-      ctx.fillStyle = '#15397f';
-      ctx.fillText('QR', brandX + vSize + 3 + ietW + 1, brandY + 6);
-
-      // 2. Navy-framed QR Code box
-      const frameSize = 448;
-      const frameX = Math.round((width - frameSize) / 2);
-      const frameY = 104;
-      const innerPad = 16;
-      const usablePx = frameSize - innerPad * 2;
-      // Integer module size in physical pixels for zero subpixel blur
-      const physCell = Math.floor((usablePx * dpr) / count);
-      const cell = physCell / dpr;
-      const matrixPx = cell * count;
-      const offsetX = Math.round((frameX + (frameSize - matrixPx) / 2) * dpr) / dpr;
-      const offsetY = Math.round((frameY + (frameSize - matrixPx) / 2) * dpr) / dpr;
-
-      ctx.strokeStyle = '#15397f';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(frameX + 1.5, frameY + 1.5, frameSize - 3, frameSize - 3);
-
-      ctx.fillStyle = '#000000';
+      // Build single crisp SVG path for all dark QR modules (357x357 inside 374x374 navy frame)
+      const qrScale = 357 / count;
+      let pathParts = [];
       for (let r = 0; r < count; r++) {
         for (let c = 0; c < count; c++) {
           if (qr.isDark(r, c)) {
-            ctx.fillRect(offsetX + c * cell, offsetY + r * cell, cell, cell);
+            pathParts.push(`M${c} ${r}h1v1h-1z`);
           }
         }
       }
 
-      // Center white badge + VietQR V emblem (~16% of matrix width, safe for level 'H')
-      const badgeSize = Math.round(matrixPx * 0.165);
-      const badgeX = Math.round(width / 2 - badgeSize / 2);
-      const badgeY = Math.round(offsetY + matrixPx / 2 - badgeSize / 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(badgeX, badgeY, badgeSize, badgeSize);
-      drawVietQrVMark(ctx, width / 2, offsetY + matrixPx / 2, badgeSize * 0.62);
-
-      // 3. Partner row: napas 247 | BANK
-      const rowY = 602;
-      const divX = Math.round(width / 2) + 14;
-
-      // Vertical navy divider
-      ctx.strokeStyle = '#15397f';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(divX, rowY - 26);
-      ctx.lineTo(divX, rowY + 26);
-      ctx.stroke();
-
-      // Left: napas 247
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = 'italic 800 30px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
-      const napasW = ctx.measureText('napas ').width;
-      const n24W = ctx.measureText('24').width;
-      const n7W = ctx.measureText('7').width;
-      const napasStartX = divX - 32 - (napasW + n24W + n7W);
-
-      ctx.fillStyle = '#15397f';
-      ctx.fillText('napas ', napasStartX, rowY);
-      ctx.fillStyle = '#00a8e8';
-      ctx.fillText('24', napasStartX + napasW, rowY);
-      ctx.fillStyle = '#8dc63f';
-      ctx.fillText('7', napasStartX + napasW + n24W, rowY);
-
-      // Right: Bank badge (MB segmented star + bold MB, or clean brand label)
       const bankRaw = String(settings.bank || '').trim().toUpperCase();
-      const bankRightX = divX + 30;
       const isMb = bankRaw === 'MB' || bankRaw === 'MBBANK' || bankRaw === 'MB BANK';
-      if (isMb) {
-        drawMbStarMark(ctx, bankRightX + 20, rowY, 19);
-        ctx.fillStyle = '#1b3fab';
-        ctx.font = '900 34px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
-        ctx.fillText('MB', bankRightX + 48, rowY + 1);
-      } else {
-        ctx.fillStyle = '#15397f';
-        ctx.font = '800 28px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
-        ctx.fillText(bankRaw.slice(0, 14), bankRightX, rowY + 1);
-      }
+      const bankMark =
+        isMb && assets?.mbBank
+          ? assets.mbBank
+          : `<text x="292" y="515" font-family="Arial, sans-serif" font-size="26" font-weight="bold" fill="#05296c">${escapeSvgText(bankRaw.slice(0, 14))}</text>`;
 
-      // 4. Footer: Recipient, Account, Amount
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      const topMark =
+        assets?.topVietQr ||
+        `<text x="270" y="52" text-anchor="middle" font-family="Arial, sans-serif" font-size="36" font-weight="bold" fill="#05296c">VIETQR</text>`;
+      const napasMark =
+        assets?.napas247 ||
+        `<text x="250" y="515" text-anchor="end" font-family="Arial, sans-serif" font-size="24" font-weight="bold" font-style="italic" fill="#05296c">napas 247</text>`;
+      const centerMark = assets?.centerV
+        ? `<g transform="translate(92 94) scale(5.852459)"><rect x="25.62" y="25.62" width="9.76" height="9.76" fill="#ffffff"/>${assets.centerV}</g>`
+        : '';
 
-      ctx.fillStyle = '#1e293b';
-      ctx.font = '700 22px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
-      ctx.fillText(String(settings.recipient || '').trim().toUpperCase(), width / 2, 662);
+      const recipientText = escapeSvgText(String(settings.recipient || '').trim().toUpperCase());
+      const accountText = escapeSvgText(String(settings.account || '').trim());
+      const amountLine =
+        Number.isSafeInteger(amount) && amount > 0
+          ? `<text x="270" y="610" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" fill="#262626">Số tiền: ${escapeSvgText(amount.toLocaleString('vi-VN'))} VND</text>`
+          : '';
 
-      ctx.fillStyle = '#475569';
-      ctx.font = '500 21px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
-      ctx.fillText(String(settings.account || '').trim(), width / 2, 694);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="640" viewBox="0 0 540 640" role="img"><rect width="540" height="640" fill="#ffffff"/>${topMark}<rect x="82.25" y="85.25" width="374" height="374" fill="none" stroke="#05296c" stroke-width="2.5"/>${napasMark}<rect x="269.2" y="483" width="1.8" height="51" fill="#002167"/>${bankMark}<g transform="translate(92 94) scale(${qrScale.toFixed(6)})"><path fill="#000000" d="${pathParts.join('')}"/></g>${centerMark}<text x="270" y="562" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" fill="#4a4a4a" font-weight="bold">${recipientText}</text><text x="270" y="586" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" fill="#4a4a4a">${accountText}</text>${amountLine}</svg>`;
 
-      if (Number.isSafeInteger(amount) && amount > 0) {
-        ctx.fillStyle = '#1e293b';
-        ctx.font = '500 21px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
-        ctx.fillText(`Số tiền: ${amount.toLocaleString('vi-VN')} VND`, width / 2, 726);
-      }
-
-      return canvas.toDataURL('image/png');
+      const svgDataUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      preRenderSvgToPng(svgDataUri, `${payload}__${amount}`);
+      return svgDataUri;
     } catch (error) {
       return '';
     }
@@ -1059,17 +940,46 @@
     if (!src) return;
     const effectiveAmount = getEffectiveSupportAmount();
     const suffix = effectiveAmount > 0 ? `-${effectiveAmount}d` : '';
-    const ext = src.startsWith('data:image/jpeg') ? 'jpg' : src.startsWith('data:image/webp') ? 'webp' : 'png';
-    const filename = `QR-Ung-ho-Kano-Sinh-Vien${suffix}.${ext}`;
+    const filename = `QR-Ung-ho-Kano-Sinh-Vien${suffix}.png`;
 
-    const a = document.createElement('a');
-    a.href = src;
-    a.download = filename;
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    flashSupportButtonCopied(btn, '<span>✓ Đã lưu QR</span>');
+    const triggerDownload = (href) => {
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = filename;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      flashSupportButtonCopied(btn, '<span>✓ Đã lưu QR</span>');
+    };
+
+    if (cachedSupportQrPng) {
+      triggerDownload(cachedSupportQrPng);
+      return;
+    }
+
+    if (src.startsWith('data:image/svg+xml')) {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 1080;
+          canvas.height = 1280;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          cachedSupportQrPng = canvas.toDataURL('image/png');
+          triggerDownload(cachedSupportQrPng);
+        } catch (_) {
+          triggerDownload(src);
+        }
+      };
+      img.src = src;
+      return;
+    }
+
+    triggerDownload(src);
   }
 
   function renderSupportDialog() {
@@ -2224,6 +2134,7 @@
   window.closeAdminControlModal = closeAdminControlModal;
   window.setAdminControlTab = setAdminControlTab;
   window.getKanoFirebaseDb = () => fbDb;
+  window.ensureKanoFirebaseReady = ensureFirebaseInitialized;
   window.isCurrentUserAdmin = isCurrentUserAdmin;
   window.openSupportDialog = openSupportDialog;
   window.copySupportField = copySupportField;
