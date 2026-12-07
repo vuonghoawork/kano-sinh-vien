@@ -108,6 +108,7 @@ function buildCommandPaletteCatalog() {
     { group: 'Điều hướng', icon: '📊', title: 'Bảng điểm sinh viên', sub: '12 cột điểm, GPA hệ 4 & Mô phỏng GPA', run: () => switchTab('grades') },
     { group: 'Điều hướng', icon: '🕒', title: 'Nhật ký sinh hoạt 24h', sub: 'Kế hoạch ngày, biểu đồ tròn & đổ TKB', run: () => switchTab('dailylog') },
     { group: 'Điều hướng', icon: '📈', title: 'Tiến bộ của bạn', sub: 'So sánh biểu đồ & điểm Ngày trước kia và Ngày trước', run: () => switchTab('progress') },
+    { group: 'Điều hướng', icon: '⭐', title: 'Phản hồi & Đánh giá', sub: 'Đánh giá 1 – 5 sao và gửi góp ý về ứng dụng', run: () => switchTab('feedback') },
     { group: 'Điều hướng', icon: '📖', title: 'Cẩm nang Kano', sub: 'Biểu đồ tương tác & lộ trình 4 năm đại học', run: () => switchTab('guide') },
   ];
   navItems.forEach((n) => catalog.push(n));

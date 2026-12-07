@@ -838,6 +838,11 @@
             <span id="sidebarPwaBadge"
               class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white shrink-0">PWA</span>
           </button>
+          <button type="button" onclick="switchTab('feedback')" id="nav-feedback"
+            class="nav-btn theme-studio-option w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-sm font-semibold text-left transition">
+            <i data-lucide="message-square-plus" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+            <span id="nav-label-feedback" class="truncate">Phản hồi</span>
+          </button>
           <button type="button" id="sidebarSupportBtn" onclick="openSupportDialog()"
             class="theme-studio-option w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-sm font-semibold text-left transition">
             <i data-lucide="heart" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
@@ -1643,6 +1648,13 @@
         </div>
       </section>
 
+      <!-- ========================================================== -->
+      <!-- TAB: PHẢN HỒI & ĐÁNH GIÁ 5 SAO                             -->
+      <!-- ========================================================== -->
+      <section id="tab-feedback" class="tab-panel hidden space-y-5 sm:space-y-6">
+        <div id="feedbackViewWrap"></div>
+      </section>
+
     </main>
 
     <!-- ==================== FOOTER (DESKTOP) ==================== -->
@@ -1844,33 +1856,46 @@
     </div>
     <div class="support-dialog-body">
       <div id="supportDialogAmounts" class="support-dialog-amounts" hidden>
-        <p class="support-dialog-copy">Mức ủng hộ gợi ý</p>
-        <ul id="supportDialogAmountList"></ul>
+        <p class="support-dialog-copy">Chọn nhanh mức ủng hộ</p>
+        <div id="supportDialogAmountList" class="support-amount-grid" role="group" aria-label="Mức ủng hộ gợi ý"></div>
       </div>
-      <a id="supportDialogLink" class="support-dialog-link theme-accent-gradient rounded-xl px-4 py-2.5 text-sm font-bold"
-        target="_blank" rel="noopener noreferrer" aria-label="Mở trang ủng hộ trong thẻ mới" hidden>
-        <span>Mở trang ủng hộ</span>
-        <i data-lucide="external-link" class="w-4 h-4" aria-hidden="true"></i>
-      </a>
       <section id="supportDialogBank" class="support-dialog-bank ds-subtle rounded-xl border" aria-labelledby="supportDialogBankTitle" hidden>
-        <h3 id="supportDialogBankTitle">Chuyển khoản ngân hàng</h3>
+        <h3 id="supportDialogBankTitle">Chuyển khoản ngân hàng (VietQR)</h3>
         <div class="support-dialog-transfer">
           <figure id="supportDialogScan" class="support-dialog-scan" hidden>
             <img id="supportDialogQr" class="support-dialog-qr" alt="Mã QR chuyển khoản ủng hộ" />
-            <figcaption class="support-dialog-copy">Quét bằng ứng dụng ngân hàng</figcaption>
+            <button type="button" id="supportDialogSaveQrBtn" onclick="downloadSupportQr(this)"
+              class="support-dialog-save-qr theme-studio-option rounded-lg border px-3 py-1.5 text-xs font-bold">
+              <i data-lucide="download" class="w-3.5 h-3.5" aria-hidden="true"></i>
+              <span>Lưu ảnh QR</span>
+            </button>
           </figure>
           <div class="support-dialog-details">
             <label class="support-dialog-copy" for="supportDialogBankName">Tên ngân hàng</label>
             <div class="support-dialog-copy-row">
               <input id="supportDialogBankName" class="theme-field w-full min-w-0 rounded-lg border px-2 py-1.5 text-sm" readonly />
               <button type="button" class="theme-studio-option rounded-lg border px-3 text-xs font-bold"
-                aria-label="Sao chép tên ngân hàng" onclick="copySupportField('supportDialogBankName', 'tên ngân hàng')">Sao chép</button>
+                aria-label="Sao chép tên ngân hàng" onclick="copySupportField('supportDialogBankName', 'tên ngân hàng', this)">Sao chép</button>
             </div>
             <label class="support-dialog-copy" for="supportDialogAccount">Số tài khoản</label>
             <div class="support-dialog-copy-row">
               <input id="supportDialogAccount" class="theme-field w-full min-w-0 rounded-lg border px-2 py-1.5 text-sm" readonly />
               <button type="button" class="theme-studio-option rounded-lg border px-3 text-xs font-bold"
-                aria-label="Sao chép số tài khoản" onclick="copySupportField('supportDialogAccount', 'số tài khoản')">Sao chép</button>
+                aria-label="Sao chép số tài khoản" onclick="copySupportField('supportDialogAccount', 'số tài khoản', this)">Sao chép</button>
+            </div>
+            <div id="supportCustomAmountWrap" class="support-custom-amount" hidden>
+              <label class="support-dialog-copy" for="supportCustomAmountInput">Số tiền tuỳ tâm (VNĐ)</label>
+              <div class="support-custom-amount-row">
+                <input id="supportCustomAmountInput" type="tel" inputmode="numeric"
+                  autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"
+                  placeholder="VD: 20.000"
+                  onbeforeinput="onSupportCustomAmountBeforeInput(event)"
+                  onkeydown="onSupportCustomAmountKeyDown(event)"
+                  oninput="onSupportCustomAmountInput(this)"
+                  onblur="flushSupportCustomQrNow()"
+                  class="theme-field w-full min-w-0 min-h-[44px] rounded-lg border px-2.5 py-2 text-sm font-bold tabular-nums" />
+                <span class="support-custom-amount-unit" aria-hidden="true">₫</span>
+              </div>
             </div>
             <dl class="support-dialog-recipient">
               <dt class="support-dialog-copy">Người nhận</dt>
@@ -1880,6 +1905,18 @@
         </div>
         <p id="supportDialogCopyStatus" class="support-dialog-copy text-xs" aria-live="polite"></p>
       </section>
+      <div id="supportDialogThanksWrap" class="support-thanks-wrap" hidden>
+        <button type="button" id="supportDialogThankBtn" onclick="confirmSupportThankYou(this)"
+          class="support-thanks-btn theme-studio-option rounded-xl border px-4 py-2 text-xs font-bold">
+          <span>Mình đã ủng hộ 💖</span>
+        </button>
+        <div id="supportDialogThanksMsg" class="support-thanks-msg rounded-xl border px-3.5 py-2.5 text-xs" role="status" aria-live="polite" hidden></div>
+      </div>
+      <a id="supportDialogLink" class="support-dialog-link theme-studio-option rounded-xl border px-4 py-2 text-xs font-bold"
+        target="_blank" rel="noopener noreferrer" aria-label="Mở trang ủng hộ trong thẻ mới" hidden>
+        <span>Hoặc mở trang ủng hộ ngoài</span>
+        <i data-lucide="external-link" class="w-3.5 h-3.5" aria-hidden="true"></i>
+      </a>
       <p id="supportDialogUnavailable" class="ds-subtle rounded-xl border px-3 py-2.5 text-xs">
         Kênh nhận ủng hộ chưa được thiết lập.
       </p>
@@ -5195,6 +5232,7 @@
       exams: 'Lịch thi',
       dailylog: 'Nhật ký sinh hoạt',
       progress: 'Tiến bộ của bạn',
+      feedback: 'Phản hồi & Đánh giá',
       guide: 'Cẩm nang Kano',
     };
 
@@ -5483,6 +5521,8 @@
         if (typeof renderDailyLogView === 'function') renderDailyLogView();
       } else if (tabId === 'progress') {
         if (typeof renderProgressTab === 'function') renderProgressTab();
+      } else if (tabId === 'feedback') {
+        if (typeof renderFeedbackView === 'function') renderFeedbackView();
       } else if (tabId === 'health') {
         if (typeof renderHealthTab === 'function') renderHealthTab();
       } else if (tabId === 'finance') {
@@ -5496,9 +5536,9 @@
         renderDashboard();
       }
 
-      // Show mobile FAB (+) on all active action modules (hide on Guide & Progress tabs)
+      // Show mobile FAB (+) on all active action modules (hide on Guide, Progress & Feedback tabs)
       const fab = document.getElementById('mobileContextFab');
-      if (fab) fab.classList.toggle('hidden', tabId === 'guide' || tabId === 'progress');
+      if (fab) fab.classList.toggle('hidden', tabId === 'guide' || tabId === 'progress' || tabId === 'feedback');
 
       window.scrollTo({ top: 0, behavior: 'instant' });
       lucide.createIcons();
@@ -5523,6 +5563,7 @@
   <script src="./js/command-palette.js"></script>
   <script src="./js/mobile-gestures.js"></script>
   <script src="./js/cloud-sync.js"></script>
+  <script src="./js/feedback.js"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js"></script>
   <script src="./js/name-marquee.js"></script>

@@ -44,7 +44,6 @@
   let latestSharedTemplate = null;
   const SUPPORT_SETTINGS_PATH = 'public_settings/donation';
   const SUPPORT_SETTINGS_FALLBACK_PATH = 'announcements/donation';
-  const SUPPORT_QR_LIMIT = 128 * 1024;
   let supportSettings = null;
   let supportSettingsLoaded = false;
   let supportSettingsError = '';
@@ -416,6 +415,9 @@
         console.warn('[KanoCloud] Không đọc được shared_templates/featured:', err);
       });
     }
+    if (typeof window.initGlobalFeedbackSync === 'function') {
+      window.initGlobalFeedbackSync(fbDb);
+    }
   }
 
   function normalizeSupportSettings(value) {
@@ -426,7 +428,6 @@
     const bank = text('bank', 100);
     const recipient = text('recipient', 100);
     const account = text('account', 40);
-    const qr = typeof value?.qr === 'string' ? value.qr : '';
     return {
       enabled: value?.enabled === true,
       url: parsedUrl?.protocol === 'https:' && !parsedUrl.username && !parsedUrl.password && parsedUrl.href.length <= 1000 ? parsedUrl.href : '',
@@ -434,11 +435,541 @@
       bank,
       recipient,
       account: /^[0-9A-Za-z -]+$/.test(account) ? account : '',
-      qr: qr.length <= Math.ceil(SUPPORT_QR_LIMIT / 3) * 4 + 32 &&
-        /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(qr) ? qr : '',
-      amounts: Array.isArray(value?.amounts) ? [...new Set(value.amounts.filter((amount) =>
-        Number.isSafeInteger(amount) && amount > 0 && amount <= 1_000_000_000))].slice(0, 3) : [],
+      hideQr: value?.hideQr === true,
     };
+  }
+
+  // Official 6-digit NAPAS Bank BINs for client-side EMVCo VietQR generation
+  const VIETQR_BANK_BIN_MAP = {
+    MB: '970422', MBBANK: '970422', 'MB BANK': '970422',
+    VCB: '970436', VIETCOMBANK: '970436',
+    TCB: '970407', TECHCOMBANK: '970407',
+    ACB: '970416',
+    BIDV: '970418',
+    VPB: '970432', VPBANK: '970432', 'VP BANK': '970432',
+    TPB: '970423', TPBANK: '970423', 'TP BANK': '970423',
+    VIB: '970441',
+    MSB: '970426',
+    OCB: '970448',
+    SHB: '970443',
+    STB: '970403', SACOMBANK: '970403',
+    CTG: '970415', ICB: '970415', VIETINBANK: '970415',
+    VBA: '970405', AGRIBANK: '970405',
+    HDB: '970437', HDBANK: '970437',
+    SEAB: '970440', SEABANK: '970440',
+    LPB: '970449', LPBANK: '970449', LIENVIETPOSTBANK: '970449',
+    EIB: '970431', EXIMBANK: '970431',
+    SCB: '970429',
+    CAKE: '546034',
+    UBANK: '546035',
+    TIMO: '963388',
+    NAB: '970428', NAMABANK: '970428',
+    ABB: '970425', ABBANK: '970425',
+    BAB: '970409', BACABANK: '970409',
+    PVCB: '970412', PVCOMBANK: '970412',
+    VCCB: '970454', BVBANK: '970454', VIETCAPITALBANK: '970454',
+    SHINHAN: '970424',
+    WOORI: '970457',
+    HSBC: '458761',
+    VAB: '970427', VIETABANK: '970427',
+    VIETBANK: '970433',
+    NCB: '970419',
+    PGBANK: '970430',
+    SAIGONBANK: '970400',
+    KLB: '970452', KIENLONGBANK: '970452',
+    COOPBANK: '970446',
+    CBBANK: '970444',
+    GPBANK: '970408',
+    OCEANBANK: '970414',
+  };
+
+  let selectedSupportAmount = 30000; // 0 = custom ("Tuỳ tâm")
+  let isCustomSupportMode = false;
+  let customSupportAmount = 0;
+  let customAmountQrTimer = null;
+
+  function getEffectiveSupportAmount() {
+    return isCustomSupportMode ? customSupportAmount : selectedSupportAmount;
+  }
+
+  function formatVndDigits(digitsStr) {
+    const clean = String(digitsStr || '').replace(/^0+/, '');
+    if (!clean) return '';
+    return clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function resolveVietQrBankBin(bankName) {
+    const raw = String(bankName || '').trim().toUpperCase();
+    if (!raw) return '';
+    if (/^\d{6}$/.test(raw)) return raw;
+    if (VIETQR_BANK_BIN_MAP[raw]) return VIETQR_BANK_BIN_MAP[raw];
+    const compact = raw.replace(/[^A-Z0-9]/g, '');
+    if (VIETQR_BANK_BIN_MAP[compact]) return VIETQR_BANK_BIN_MAP[compact];
+    for (const [key, bin] of Object.entries(VIETQR_BANK_BIN_MAP)) {
+      if (compact.includes(key.replace(/[^A-Z0-9]/g, ''))) return bin;
+    }
+    return '';
+  }
+
+  function formatEmvTlv(id, value) {
+    const val = String(value ?? '');
+    return `${id}${String(val.length).padStart(2, '0')}${val}`;
+  }
+
+  function computeCrc16CcittFalse(str) {
+    let crc = 0xffff;
+    for (let i = 0; i < str.length; i++) {
+      crc ^= (str.charCodeAt(i) & 0xff) << 8;
+      for (let b = 0; b < 8; b++) {
+        crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+      }
+    }
+    return crc.toString(16).toUpperCase().padStart(4, '0');
+  }
+
+  function buildVietQrPayload(settings, amount, memo = 'Ung ho Kano Sinh Vien') {
+    const bin = resolveVietQrBankBin(settings?.bank);
+    const acc = String(settings?.account || '').replace(/[^0-9A-Za-z]/g, '');
+    if (!bin || !acc) return '';
+
+    const beneficiary = formatEmvTlv('00', bin) + formatEmvTlv('01', acc);
+    const merchantInfo =
+      formatEmvTlv('00', 'A000000727') +
+      formatEmvTlv('01', beneficiary) +
+      formatEmvTlv('02', 'QRIBFTTA');
+
+    const hasAmount = Number.isSafeInteger(amount) && amount > 0;
+    const cleanMemo = String(memo || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .replace(/[^0-9A-Za-z ._-]/g, '')
+      .trim()
+      .slice(0, 50);
+
+    let payload = '';
+    payload += formatEmvTlv('00', '01'); // Payload Format Indicator
+    payload += formatEmvTlv('01', hasAmount ? '12' : '11'); // 12 = Dynamic, 11 = Static
+    payload += formatEmvTlv('38', merchantInfo); // NAPAS 247
+    payload += formatEmvTlv('53', '704'); // VND
+    if (hasAmount) payload += formatEmvTlv('54', String(amount));
+    payload += formatEmvTlv('58', 'VN');
+    if (cleanMemo) payload += formatEmvTlv('62', formatEmvTlv('08', cleanMemo));
+    payload += '6304';
+    return payload + computeCrc16CcittFalse(payload);
+  }
+
+  function drawVietQrVMark(ctx, cx, cy, size) {
+    const halfW = size * 0.44;
+    const halfH = size * 0.44;
+    const lw = Math.max(4, size * 0.28);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = lw;
+
+    // Left arm (deep VietQR crimson, underneath)
+    ctx.strokeStyle = '#b91c22';
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW, cy - halfH * 0.72);
+    ctx.lineTo(cx, cy + halfH * 0.76);
+    ctx.stroke();
+
+    // Right arm (vibrant VietQR scarlet, overlapping cleanly at apex)
+    ctx.strokeStyle = '#ee1d23';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + halfH * 0.76);
+    ctx.lineTo(cx + halfW, cy - halfH * 0.72);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMbStarMark(ctx, cx, cy, r) {
+    // Segmented 5-point MB Bank red star (pairs of crisp capsules forming each star point)
+    ctx.save();
+    ctx.fillStyle = '#ed1c24';
+    for (let i = 0; i < 5; i++) {
+      const a = (-Math.PI / 2) + (i * Math.PI * 2) / 5;
+      const tipX = cx + Math.cos(a) * r;
+      const tipY = cy + Math.sin(a) * r;
+      const leftA = a - 0.52;
+      const rightA = a + 0.52;
+      const innerR = r * 0.44;
+      const p1x = cx + Math.cos(leftA) * innerR;
+      const p1y = cy + Math.sin(leftA) * innerR;
+      const p2x = cx + Math.cos(rightA) * innerR;
+      const p2y = cy + Math.sin(rightA) * innerR;
+
+      ctx.strokeStyle = '#ed1c24';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(2.4, r * 0.19);
+
+      // Left leg of star point
+      ctx.beginPath();
+      ctx.moveTo(p1x + (tipX - p1x) * 0.18, p1y + (tipY - p1y) * 0.18);
+      ctx.lineTo(p1x + (tipX - p1x) * 0.84, p1y + (tipY - p1y) * 0.84);
+      ctx.stroke();
+
+      // Right leg of star point
+      ctx.beginPath();
+      ctx.moveTo(p2x + (tipX - p2x) * 0.18, p2y + (tipY - p2y) * 0.18);
+      ctx.lineTo(p2x + (tipX - p2x) * 0.84, p2y + (tipY - p2y) * 0.84);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function renderLocalVietQrDataUrl(settings, amount) {
+    if (typeof window.qrcode !== 'function') return '';
+    const memo = 'Ung ho Kano Sinh Vien';
+    const payload = buildVietQrPayload(settings, amount, memo);
+    if (!payload) return '';
+
+    try {
+      // High error correction ('H' = 30%) so the center VietQR emblem never hurts scan reliability
+      const qr = window.qrcode(0, 'H');
+      qr.addData(payload, 'Byte');
+      qr.make();
+
+      const count = qr.getModuleCount();
+      // 2x HiDPI logical 600x760 -> 1200x1520 physical pixels for razor-sharp viewing & zooming
+      const dpr = 2;
+      const width = 600;
+      const height = 760;
+      const canvas = document.createElement('canvas');
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.imageSmoothingEnabled = true;
+
+      // Pure white background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+
+      // 1. Top VIETQR header mark
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.font = '800 42px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
+      const ietW = ctx.measureText('IET').width;
+      ctx.font = '900 44px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
+      const qrW = ctx.measureText('QR').width;
+      const vSize = 58;
+      const totalBrandW = vSize + 3 + ietW + 1 + qrW;
+      const brandX = Math.round((width - totalBrandW) / 2);
+      const brandY = 54;
+
+      drawVietQrVMark(ctx, brandX + vSize / 2, brandY, vSize);
+      ctx.font = '800 42px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#ee1d23';
+      ctx.fillText('IET', brandX + vSize + 3, brandY + 6);
+      ctx.font = '900 44px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#15397f';
+      ctx.fillText('QR', brandX + vSize + 3 + ietW + 1, brandY + 6);
+
+      // 2. Navy-framed QR Code box
+      const frameSize = 448;
+      const frameX = Math.round((width - frameSize) / 2);
+      const frameY = 104;
+      const innerPad = 16;
+      const usablePx = frameSize - innerPad * 2;
+      // Integer module size in physical pixels for zero subpixel blur
+      const physCell = Math.floor((usablePx * dpr) / count);
+      const cell = physCell / dpr;
+      const matrixPx = cell * count;
+      const offsetX = Math.round((frameX + (frameSize - matrixPx) / 2) * dpr) / dpr;
+      const offsetY = Math.round((frameY + (frameSize - matrixPx) / 2) * dpr) / dpr;
+
+      ctx.strokeStyle = '#15397f';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(frameX + 1.5, frameY + 1.5, frameSize - 3, frameSize - 3);
+
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (qr.isDark(r, c)) {
+            ctx.fillRect(offsetX + c * cell, offsetY + r * cell, cell, cell);
+          }
+        }
+      }
+
+      // Center white badge + VietQR V emblem (~16% of matrix width, safe for level 'H')
+      const badgeSize = Math.round(matrixPx * 0.165);
+      const badgeX = Math.round(width / 2 - badgeSize / 2);
+      const badgeY = Math.round(offsetY + matrixPx / 2 - badgeSize / 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(badgeX, badgeY, badgeSize, badgeSize);
+      drawVietQrVMark(ctx, width / 2, offsetY + matrixPx / 2, badgeSize * 0.62);
+
+      // 3. Partner row: napas 247 | BANK
+      const rowY = 602;
+      const divX = Math.round(width / 2) + 14;
+
+      // Vertical navy divider
+      ctx.strokeStyle = '#15397f';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(divX, rowY - 26);
+      ctx.lineTo(divX, rowY + 26);
+      ctx.stroke();
+
+      // Left: napas 247
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'italic 800 30px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
+      const napasW = ctx.measureText('napas ').width;
+      const n24W = ctx.measureText('24').width;
+      const n7W = ctx.measureText('7').width;
+      const napasStartX = divX - 32 - (napasW + n24W + n7W);
+
+      ctx.fillStyle = '#15397f';
+      ctx.fillText('napas ', napasStartX, rowY);
+      ctx.fillStyle = '#00a8e8';
+      ctx.fillText('24', napasStartX + napasW, rowY);
+      ctx.fillStyle = '#8dc63f';
+      ctx.fillText('7', napasStartX + napasW + n24W, rowY);
+
+      // Right: Bank badge (MB segmented star + bold MB, or clean brand label)
+      const bankRaw = String(settings.bank || '').trim().toUpperCase();
+      const bankRightX = divX + 30;
+      const isMb = bankRaw === 'MB' || bankRaw === 'MBBANK' || bankRaw === 'MB BANK';
+      if (isMb) {
+        drawMbStarMark(ctx, bankRightX + 20, rowY, 19);
+        ctx.fillStyle = '#1b3fab';
+        ctx.font = '900 34px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
+        ctx.fillText('MB', bankRightX + 48, rowY + 1);
+      } else {
+        ctx.fillStyle = '#15397f';
+        ctx.font = '800 28px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
+        ctx.fillText(bankRaw.slice(0, 14), bankRightX, rowY + 1);
+      }
+
+      // 4. Footer: Recipient, Account, Amount
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '700 22px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
+      ctx.fillText(String(settings.recipient || '').trim().toUpperCase(), width / 2, 662);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '500 21px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
+      ctx.fillText(String(settings.account || '').trim(), width / 2, 694);
+
+      if (Number.isSafeInteger(amount) && amount > 0) {
+        ctx.fillStyle = '#1e293b';
+        ctx.font = '500 21px "Segoe UI", Inter, system-ui, -apple-system, sans-serif';
+        ctx.fillText(`Số tiền: ${amount.toLocaleString('vi-VN')} VND`, width / 2, 726);
+      }
+
+      return canvas.toDataURL('image/png');
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function getSupportAmountPresets() {
+    return [
+      { amount: 15000, label: '☕ Cà phê', popular: false },
+      { amount: 30000, label: '🧋 Trà sữa', popular: true },
+      { amount: 50000, label: '🍜 Bữa tối', popular: false },
+      { amount: 0, label: '✨ Tuỳ tâm', popular: false },
+    ];
+  }
+
+  function updateSupportQrDisplay(settings, bankAvailable) {
+    const qr = document.getElementById('supportDialogQr');
+    const scan = document.getElementById('supportDialogScan');
+    if (!qr || !scan) return;
+
+    const effectiveAmount = getEffectiveSupportAmount();
+    const targetSrc = bankAvailable && !settings?.hideQr ? renderLocalVietQrDataUrl(settings, effectiveAmount) : '';
+
+    scan.hidden = !targetSrc;
+    if (!targetSrc) {
+      qr.removeAttribute('src');
+      return;
+    }
+    qr.src = targetSrc;
+  }
+
+  function syncSupportCustomAmountVisibility(shouldFocus = false) {
+    const wrap = document.getElementById('supportCustomAmountWrap');
+    const input = document.getElementById('supportCustomAmountInput');
+    if (!wrap) return;
+    wrap.hidden = !isCustomSupportMode;
+    if (input && document.activeElement !== input) {
+      input.value = customSupportAmount > 0 ? formatVndDigits(String(customSupportAmount)) : '';
+    }
+    if (isCustomSupportMode && input && shouldFocus) {
+      setTimeout(() => {
+        input.focus();
+        const len = input.value.length;
+        try { input.setSelectionRange(len, len); } catch (_) {}
+      }, 20);
+    }
+  }
+
+  function flushSupportCustomQrNow() {
+    if (customAmountQrTimer) {
+      clearTimeout(customAmountQrTimer);
+      customAmountQrTimer = null;
+      const settings = supportSettings;
+      const bankAvailable = Boolean(settings?.enabled && settings.bank && settings.recipient && settings.account);
+      updateSupportQrDisplay(settings, bankAvailable);
+    }
+  }
+
+  function applyFormattedSupportAmount(inputEl, rawNextVal, digitsAfterCaret) {
+    const digits = String(rawNextVal || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
+    let parsed = digits ? parseInt(digits, 10) : 0;
+    if (!Number.isSafeInteger(parsed) || parsed < 0) parsed = 0;
+    if (parsed > 1_000_000_000) parsed = 1_000_000_000;
+    customSupportAmount = parsed;
+
+    const formatted = parsed > 0 ? formatVndDigits(String(parsed)) : '';
+    if (inputEl.value !== formatted) {
+      inputEl.value = formatted;
+    }
+
+    let nextCaret = formatted.length;
+    let seenRight = 0;
+    while (nextCaret > 0 && seenRight < digitsAfterCaret) {
+      nextCaret--;
+      if (/[0-9]/.test(formatted[nextCaret])) seenRight++;
+    }
+    try {
+      inputEl.setSelectionRange(nextCaret, nextCaret);
+    } catch (_) {}
+
+    if (customAmountQrTimer) clearTimeout(customAmountQrTimer);
+    customAmountQrTimer = setTimeout(() => {
+      customAmountQrTimer = null;
+      const settings = supportSettings;
+      const bankAvailable = Boolean(settings?.enabled && settings.bank && settings.recipient && settings.account);
+      updateSupportQrDisplay(settings, bankAvailable);
+    }, 150);
+  }
+
+  // Intercept standard text insertion/deletion BEFORE browser mutates DOM (prevents IME 1234+5 -> 112345 duplication)
+  function onSupportCustomAmountBeforeInput(e) {
+    const input = e?.currentTarget;
+    if (!input || !e.cancelable) return;
+    const type = e.inputType || '';
+    const start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+    const end = typeof input.selectionEnd === 'number' ? input.selectionEnd : start;
+    const val = input.value;
+
+    if (type === 'insertText' || type === 'insertFromPaste') {
+      const inserted = String(e.data ?? e.dataTransfer?.getData('text') ?? '');
+      const cleanInserted = inserted.replace(/[^0-9]/g, '');
+      e.preventDefault();
+      if (!cleanInserted && start === end) return;
+      const nextRaw = val.slice(0, start) + cleanInserted + val.slice(end);
+      const digitsAfter = val.slice(end).replace(/[^0-9]/g, '').length;
+      applyFormattedSupportAmount(input, nextRaw, digitsAfter);
+    } else if (type === 'deleteContentBackward') {
+      e.preventDefault();
+      let delStart = start;
+      if (start === end) {
+        if (start === 0) return;
+        delStart = val[start - 1] === '.' && start > 1 ? start - 2 : start - 1;
+      }
+      const nextRaw = val.slice(0, delStart) + val.slice(end);
+      const digitsAfter = val.slice(end).replace(/[^0-9]/g, '').length;
+      applyFormattedSupportAmount(input, nextRaw, digitsAfter);
+    } else if (type === 'deleteContentForward') {
+      e.preventDefault();
+      let delEnd = end;
+      if (start === end) {
+        if (end >= val.length) return;
+        delEnd = val[end] === '.' && end + 1 < val.length ? end + 2 : end + 1;
+      }
+      const nextRaw = val.slice(0, start) + val.slice(delEnd);
+      const digitsAfter = val.slice(delEnd).replace(/[^0-9]/g, '').length;
+      applyFormattedSupportAmount(input, nextRaw, digitsAfter);
+    }
+  }
+
+  // Smooth Backspace fallback for browsers without cancelable beforeinput
+  function onSupportCustomAmountKeyDown(e) {
+    const input = e?.currentTarget;
+    if (!input || e.key !== 'Backspace') return;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    if (typeof start === 'number' && start === end && start > 1 && input.value[start - 1] === '.') {
+      e.preventDefault();
+      const nextVal = input.value.slice(0, start - 2) + input.value.slice(start);
+      const digitsAfter = input.value.slice(start).replace(/[^0-9]/g, '').length;
+      applyFormattedSupportAmount(input, nextVal, digitsAfter);
+    }
+  }
+
+  // Fallback for IME composition or non-cancelable input events: always show thousand dots live
+  function onSupportCustomAmountInput(inputEl) {
+    if (!inputEl) return;
+    const rawVal = String(inputEl.value || '');
+    const caretPos = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : rawVal.length;
+    const digitsAfterCaret = rawVal.slice(caretPos).replace(/[^0-9]/g, '').length;
+    applyFormattedSupportAmount(inputEl, rawVal, digitsAfterCaret);
+  }
+
+  function selectSupportAmount(amount) {
+    if (customAmountQrTimer) {
+      clearTimeout(customAmountQrTimer);
+      customAmountQrTimer = null;
+    }
+    const isCustom = !(Number.isSafeInteger(amount) && amount > 0);
+    isCustomSupportMode = isCustom;
+    selectedSupportAmount = isCustom ? 0 : amount;
+    const settings = supportSettings;
+    const bankAvailable = Boolean(settings?.enabled && settings.bank && settings.recipient && settings.account);
+    const list = document.getElementById('supportDialogAmountList');
+    if (list) {
+      list.querySelectorAll('button[data-amount]').forEach((btn) => {
+        const isSelected = Number(btn.dataset.amount) === selectedSupportAmount;
+        btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+        btn.classList.toggle('is-selected', isSelected);
+      });
+    }
+    syncSupportCustomAmountVisibility(isCustom);
+    updateSupportQrDisplay(settings, bankAvailable);
+  }
+
+  function flashSupportButtonCopied(btn, copiedHtml) {
+    if (!btn) return;
+    if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+    if (btn._copiedTimer) clearTimeout(btn._copiedTimer);
+    btn.classList.add('is-copied');
+    btn.innerHTML = copiedHtml;
+    btn._copiedTimer = setTimeout(() => {
+      btn.classList.remove('is-copied');
+      if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+      btn._copiedTimer = null;
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }, 2000);
+  }
+
+  function downloadSupportQr(btnEl) {
+    flushSupportCustomQrNow();
+    const qr = document.getElementById('supportDialogQr');
+    const btn = btnEl || document.getElementById('supportDialogSaveQrBtn');
+    const src = qr?.currentSrc || qr?.src || '';
+    if (!src) return;
+    const effectiveAmount = getEffectiveSupportAmount();
+    const suffix = effectiveAmount > 0 ? `-${effectiveAmount}d` : '';
+    const ext = src.startsWith('data:image/jpeg') ? 'jpg' : src.startsWith('data:image/webp') ? 'webp' : 'png';
+    const filename = `QR-Ung-ho-Kano-Sinh-Vien${suffix}.${ext}`;
+
+    const a = document.createElement('a');
+    a.href = src;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    flashSupportButtonCopied(btn, '<span>✓ Đã lưu QR</span>');
   }
 
   function renderSupportDialog() {
@@ -463,20 +994,88 @@
     get('supportDialogRecipient').textContent = bankAvailable ? settings.recipient : '';
     get('supportDialogAccount').value = bankAvailable ? settings.account : '';
     get('supportDialogCopyStatus').textContent = '';
-    const qr = get('supportDialogQr');
-    const qrSource = bankAvailable ? settings.qr : '';
-    get('supportDialogScan').hidden = !qrSource;
-    if (qrSource) qr.src = qrSource;
-    else qr.removeAttribute('src');
 
     const amounts = get('supportDialogAmounts');
-    amounts.hidden = !(url || bankAvailable) || !settings.amounts.length;
-    const amountItems = amounts.hidden ? [] : settings.amounts.map((amount) => {
-      const item = document.createElement('li');
-      item.textContent = amount.toLocaleString('vi-VN') + ' ₫';
-      return item;
+    const showAmounts = Boolean(url || bankAvailable);
+    amounts.hidden = !showAmounts;
+    const presets = showAmounts ? getSupportAmountPresets(settings) : [];
+    if (presets.length && !presets.some((p) => p.amount === selectedSupportAmount)) {
+      const pop = presets.find((p) => p.popular) || presets[0];
+      selectedSupportAmount = pop ? pop.amount : 0;
+      isCustomSupportMode = selectedSupportAmount === 0;
+    }
+    syncSupportCustomAmountVisibility(false);
+
+    const amountButtons = presets.map((preset) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.amount = String(preset.amount);
+      const isSelected = preset.amount === selectedSupportAmount;
+      btn.className = `support-amount-btn${isSelected ? ' is-selected' : ''}`;
+      btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      btn.onclick = () => selectSupportAmount(preset.amount);
+      const priceText = preset.amount > 0 ? `${preset.amount.toLocaleString('vi-VN')} ₫` : 'Tuỳ chọn';
+      btn.innerHTML = `<span class="support-amount-label">${preset.label}${preset.popular ? ' <em>Gợi ý</em>' : ''}</span><strong>${priceText}</strong>`;
+      return btn;
     });
-    get('supportDialogAmountList').replaceChildren(...amountItems);
+    get('supportDialogAmountList').replaceChildren(...amountButtons);
+
+    updateSupportQrDisplay(settings, bankAvailable);
+
+    const thanksWrap = get('supportDialogThanksWrap');
+    const thanksBtn = get('supportDialogThankBtn');
+    const thanksMsg = get('supportDialogThanksMsg');
+    if (thanksWrap) thanksWrap.hidden = !showAmounts;
+    if (thanksBtn) thanksBtn.hidden = false;
+    if (thanksMsg) {
+      thanksMsg.hidden = true;
+      thanksMsg.textContent = '';
+    }
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  function launchSupportThanksHearts(originEl) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const dialog = document.getElementById('supportDialog');
+    const host = dialog && dialog.open ? dialog : document.body;
+    const rect = originEl ? originEl.getBoundingClientRect() : null;
+    const hostRect = host === document.body ? { left: 0, top: 0 } : host.getBoundingClientRect();
+    const baseX = rect ? rect.left + rect.width / 2 - hostRect.left : host.clientWidth / 2;
+    const baseY = rect ? rect.top - hostRect.top : host.clientHeight * 0.65;
+    const glyphs = ['💖', '✨', '🎉', '💗', '⭐', '💛'];
+
+    for (let i = 0; i < 14; i++) {
+      const p = document.createElement('span');
+      p.className = 'support-thanks-particle';
+      p.textContent = glyphs[i % glyphs.length];
+      const dx = Math.round((Math.random() - 0.5) * 180);
+      const dy = -Math.round(65 + Math.random() * 95);
+      const rot = Math.round((Math.random() - 0.5) * 45);
+      p.style.left = `${Math.round(baseX)}px`;
+      p.style.top = `${Math.round(baseY)}px`;
+      p.style.setProperty('--dx', `${dx}px`);
+      p.style.setProperty('--dy', `${dy}px`);
+      p.style.setProperty('--rot', `${rot}deg`);
+      p.style.animationDelay = `${Math.round(Math.random() * 140)}ms`;
+      host.appendChild(p);
+      setTimeout(() => p.remove(), 1550);
+    }
+  }
+
+  function confirmSupportThankYou(btnEl) {
+    const btn = btnEl || document.getElementById('supportDialogThankBtn');
+    const msg = document.getElementById('supportDialogThanksMsg');
+    launchSupportThanksHearts(btn);
+    if (typeof triggerHaptic === 'function') triggerHaptic(14);
+    if (btn) btn.hidden = true;
+    if (msg) {
+      const effectiveAmount = getEffectiveSupportAmount();
+      const amountPart =
+        effectiveAmount > 0 ? ` (${effectiveAmount.toLocaleString('vi-VN')} ₫)` : '';
+      msg.innerHTML = `<strong>Cảm ơn bạn rất nhiều${amountPart}! 💖</strong><br>Sự đồng hành của bạn là động lực rất lớn để mình tiếp tục duy trì và cải tiến Kano Sinh Viên mỗi ngày. Chúc bạn học tập thật hiệu quả!`;
+      msg.hidden = false;
+    }
   }
 
   function openSupportDialog() {
@@ -487,45 +1086,25 @@
     dialog.showModal();
   }
 
-  async function copySupportField(inputId, label) {
+  async function copySupportField(inputId, label, btnEl) {
     const input = document.getElementById(inputId);
     if (!input?.value) return;
     const status = document.getElementById('supportDialogCopyStatus');
+    if (status) status.textContent = '';
     try {
       await navigator.clipboard.writeText(input.value);
-      status.textContent = `Đã sao chép ${label}.`;
+      flashSupportButtonCopied(btnEl, '✓ Đã sao chép');
     } catch (error) {
       input.focus();
       input.select();
-      status.textContent = `Đã chọn ${label}. Hãy sao chép bằng menu của thiết bị.`;
+      try {
+        if (document.execCommand('copy')) {
+          flashSupportButtonCopied(btnEl, '✓ Đã sao chép');
+          return;
+        }
+      } catch (_) {}
+      if (status) status.textContent = `Đã chọn ${label}. Hãy sao chép bằng menu của thiết bị.`;
     }
-  }
-
-  function isValidSupportQrFile(file) {
-    return file.size > 0 && file.size <= SUPPORT_QR_LIMIT && /^image\/(png|jpeg|webp)$/.test(file.type);
-  }
-
-  function renderSupportQrStatus(form, savedQr = supportSettings?.qr) {
-    const { qrFile, removeQr } = form.elements;
-    const file = qrFile.files[0];
-    const status = form.querySelector('[data-support-qr-status]');
-    if (file) {
-      status.textContent = isValidSupportQrFile(file)
-        ? 'Đã có ảnh QR. Bấm lưu để cập nhật.'
-        : 'Chọn ảnh QR PNG, JPEG hoặc WebP tối đa 128 KB.';
-    } else if (savedQr && removeQr.checked) {
-      status.textContent = 'Ảnh QR sẽ được gỡ khi lưu.';
-    } else {
-      status.textContent = savedQr ? 'Đã có ảnh QR.' : 'Chưa có ảnh QR.';
-    }
-  }
-
-  function onSupportQrChange(input) {
-    const form = input.form;
-    const { qrFile, removeQr } = form.elements;
-    if (input === qrFile && qrFile.files.length) removeQr.checked = false;
-    if (input === removeQr && removeQr.checked) qrFile.value = '';
-    renderSupportQrStatus(form);
   }
 
   async function saveSupportSettings(event) {
@@ -538,40 +1117,18 @@
     const submit = form.querySelector('button[type="submit"]');
     submit.disabled = true;
     try {
-      const qrFile = form.elements.qrFile.files[0];
-      if (qrFile && !isValidSupportQrFile(qrFile)) {
-        setAdminPanelStatus('Chọn ảnh QR PNG, JPEG hoặc WebP tối đa 128 KB.', 'error');
-        return;
-      }
-      const qr = qrFile ? await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(qrFile);
-      }).catch(() => '') : fields.has('removeQr') ? '' : supportSettings?.qr || '';
       const raw = Object.fromEntries(fields);
-      const amounts = raw.amounts.trim() ? raw.amounts.trim().split(/[ ,]+/).map(Number) : [];
-      const settings = normalizeSupportSettings({ ...raw, enabled: fields.has('enabled'), qr, amounts });
-      if (qrFile && !settings.qr) {
-        setAdminPanelStatus('Không đọc được ảnh QR. Hãy chọn lại ảnh.', 'error');
-        return;
-      }
+      const settings = normalizeSupportSettings({ ...raw, enabled: fields.has('enabled'), hideQr: fields.has('hideQr') });
       const bankComplete = Boolean(settings.bank && settings.recipient && settings.account);
-      if (qr && !qrFile && ['bank', 'recipient', 'account'].some((field) => settings[field] !== supportSettings?.[field])) {
-        setAdminPanelStatus('Khi đổi tài khoản nhận tiền, hãy thay hoặc gỡ ảnh QR cũ.', 'error');
-        return;
-      }
-      if ((raw.url.trim() && !settings.url) || ((settings.bank || settings.recipient || raw.account.trim() || qr) && !bankComplete) ||
-          (settings.enabled && !settings.url && !bankComplete) || amounts.length !== settings.amounts.length) {
-        setAdminPanelStatus('Nhập đường dẫn HTTPS hoặc đủ thông tin ngân hàng. Mức gợi ý gồm tối đa 3 số tiền nguyên, cách nhau bằng dấu phẩy.', 'error');
+      if ((String(raw.url || '').trim() && !settings.url) ||
+          ((settings.bank || settings.recipient || String(raw.account || '').trim()) && !bankComplete) ||
+          (settings.enabled && !settings.url && !bankComplete)) {
+        setAdminPanelStatus('Nhập đường dẫn HTTPS hợp lệ hoặc điền đầy đủ thông tin ngân hàng (Tên ngân hàng, Người nhận, Số tài khoản).', 'error');
         return;
       }
       if (supportSettingsRef !== ref || currentCloudUser !== user || !isCurrentUserAdmin()) return;
       await ref.set(settings);
       if (currentAdminTab === 'support' && document.getElementById('adminControlModalBody')?.contains(form)) {
-        form.elements.qrFile.value = '';
-        form.elements.removeQr.checked = false;
-        renderSupportQrStatus(form, settings.qr);
         setAdminPanelStatus(settings.enabled
           ? 'Đã lưu và công bố kênh ủng hộ.'
           : 'Đã lưu bản nháp. Để mở kênh cho người dùng, chọn “Công bố kênh ủng hộ” rồi bấm “Lưu và công bố”.', 'success');
@@ -1320,13 +1877,10 @@
           ${field('bank', 'Tên ngân hàng', 100, settings.bank)}
           ${field('recipient', 'Tên người nhận', 100, settings.recipient)}
           ${field('account', 'Số tài khoản công khai', 40, settings.account)}
-          <label class="block text-xs font-semibold">Ảnh QR chuyển khoản (tùy chọn, tối đa 128 KB)
-            <input type="file" name="qrFile" accept="image/png,image/jpeg,image/webp" class="block mt-1 w-full text-xs"
-              onchange="onSupportQrChange(this)" />
+          <label class="flex items-center gap-2 text-xs">
+            <input type="checkbox" name="hideQr" ${settings.hideQr ? 'checked' : ''} />
+            Gỡ ảnh QR hiện tại
           </label>
-          <p class="support-dialog-copy text-xs" data-support-qr-status role="status">${settings.qr ? 'Đã có ảnh QR.' : 'Chưa có ảnh QR.'}</p>
-          <label class="flex items-center gap-2 text-xs"><input type="checkbox" name="removeQr" onchange="onSupportQrChange(this)" /> Gỡ ảnh QR hiện tại</label>
-          ${field('amounts', 'Mức gợi ý bằng VNĐ (tùy chọn, ví dụ 20000, 50000, 100000)', 50, settings.amounts.join(', '))}
           <label class="flex items-center gap-2 text-sm font-bold">
             <input type="checkbox" name="enabled" ${settings.enabled ? 'checked' : ''}
               onchange="this.form.elements.saveSupport.textContent = this.checked ? 'Lưu và công bố' : 'Lưu bản nháp'" />
@@ -1569,9 +2123,17 @@
   window.openAdminControlModal = openAdminControlModal;
   window.closeAdminControlModal = closeAdminControlModal;
   window.setAdminControlTab = setAdminControlTab;
+  window.getKanoFirebaseDb = () => fbDb;
+  window.isCurrentUserAdmin = isCurrentUserAdmin;
   window.openSupportDialog = openSupportDialog;
   window.copySupportField = copySupportField;
-  window.onSupportQrChange = onSupportQrChange;
+  window.downloadSupportQr = downloadSupportQr;
+  window.selectSupportAmount = selectSupportAmount;
+  window.onSupportCustomAmountBeforeInput = onSupportCustomAmountBeforeInput;
+  window.onSupportCustomAmountKeyDown = onSupportCustomAmountKeyDown;
+  window.onSupportCustomAmountInput = onSupportCustomAmountInput;
+  window.flushSupportCustomQrNow = flushSupportCustomQrNow;
+  window.confirmSupportThankYou = confirmSupportThankYou;
   window.saveSupportSettings = saveSupportSettings;
   window.retrySupportSettings = retrySupportSettings;
   window.publishGlobalAnnouncement = publishGlobalAnnouncement;

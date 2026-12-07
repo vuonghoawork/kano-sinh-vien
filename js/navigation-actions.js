@@ -19,7 +19,7 @@ function initNavigationActions() {
       'nav-finance': 'Tài chính', 'nav-mindset': 'Tư duy & Thói quen',
       'nav-timetable': 'Thời khóa biểu',
       'nav-exams': 'Lịch thi', 'nav-grades': 'Bảng điểm', 'nav-dailylog': 'Nhật ký sinh hoạt',
-      'nav-progress': 'Tiến bộ của bạn', 'nav-guide': 'Cẩm nang Kano', sidebarProfileBtn: 'Cấp độ & Level',
+      'nav-progress': 'Tiến bộ của bạn', 'nav-feedback': 'Phản hồi', 'nav-guide': 'Cẩm nang Kano', sidebarProfileBtn: 'Cấp độ & Level',
       sidebarThemeBtn: 'Đổi giao diện', sidebarSeasonBtn: 'Hiệu ứng 4 Mùa',
       sidebarInstallBtn: 'Tải Web / App', sidebarSupportBtn: 'Ủng hộ nhà phát triển', sidebarHoursText: 'Quỹ giờ tuần',
     },

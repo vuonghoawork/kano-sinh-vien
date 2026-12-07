@@ -253,10 +253,26 @@ html.dark {
 }
 
 .support-dialog-heart {
-  border: 1px solid var(--support-border);
+  border: 1px solid color-mix(in srgb, #f43f5e 34%, var(--border-default));
   border-radius: 0.9rem;
-  background: var(--support-tint);
-  color: color-mix(in srgb, var(--theme-accent) 48%, var(--text-primary));
+  background: color-mix(in srgb, #f43f5e 12%, var(--bg-surface));
+  color: #e11d48;
+}
+
+.support-dialog-heart svg {
+  animation: supportHeartPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes supportHeartPulse {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.14); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.08); }
+  56% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .support-dialog-heart svg { animation: none; }
 }
 
 .support-dialog-intro h2 {
@@ -278,21 +294,177 @@ html.dark {
   padding: clamp(1rem, 3vw, 1.5rem);
 }
 
-.support-dialog-amounts:not([hidden]),
-.support-dialog-amounts ul {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.45rem;
+.support-dialog-amounts:not([hidden]) {
+  display: grid;
+  gap: 0.5rem;
   font-size: 0.8rem;
 }
 
-.support-dialog-amounts li {
-  padding: 0.25rem 0.65rem;
+.support-amount-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+@media (min-width: 30rem) {
+  .support-amount-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.support-amount-btn {
+  display: grid;
+  gap: 0.15rem;
+  text-align: left;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border-default);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.support-amount-btn:hover {
+  border-color: var(--theme-accent);
   background: var(--support-tint);
-  border: 1px solid var(--support-border);
-  border-radius: 999px;
-  font-weight: 700;
+}
+
+.support-amount-btn.is-selected {
+  border-color: var(--theme-accent);
+  background: color-mix(in srgb, var(--theme-accent) 14%, var(--bg-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent) 45%, transparent);
+}
+
+.support-amount-label {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+
+.support-amount-label em {
+  font-style: normal;
+  font-size: 0.625rem;
+  font-weight: 800;
+  color: #e11d48;
+}
+
+.support-amount-btn strong {
+  font-size: 0.85rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.support-dialog-save-qr {
+  margin-top: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 36px;
+}
+
+.support-custom-amount:not([hidden]) {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 0.65rem;
+}
+
+.support-custom-amount label {
+  font-size: 0.8rem;
+}
+
+.support-custom-amount-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.support-custom-amount-row input {
+  padding-right: 2rem !important;
+}
+
+.support-custom-amount-unit {
+  position: absolute;
+  right: 0.7rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.support-dialog-copy-row button.is-copied,
+.support-dialog-save-qr.is-copied {
+  background: color-mix(in srgb, #10b981 16%, var(--bg-surface)) !important;
+  border-color: color-mix(in srgb, #10b981 55%, var(--border-default)) !important;
+  color: #059669 !important;
+}
+
+html.dark .support-dialog-copy-row button.is-copied,
+html.dark .support-dialog-save-qr.is-copied {
+  color: #34d399 !important;
+}
+
+.support-thanks-wrap:not([hidden]) {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+}
+
+.support-thanks-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 38px;
+  border-color: color-mix(in srgb, #f43f5e 35%, var(--border-default)) !important;
+  background: color-mix(in srgb, #f43f5e 10%, var(--bg-surface)) !important;
+  color: #be123c !important;
+}
+
+.support-thanks-btn:hover {
+  background: color-mix(in srgb, #f43f5e 16%, var(--bg-surface)) !important;
+}
+
+html.dark .support-thanks-btn {
+  color: #fda4af !important;
+}
+
+.support-thanks-msg:not([hidden]) {
+  width: 100%;
+  text-align: center;
+  line-height: 1.55;
+  border-color: color-mix(in srgb, #10b981 42%, var(--border-default));
+  background: color-mix(in srgb, #10b981 11%, var(--bg-surface));
+  color: var(--text-primary);
+}
+
+.support-thanks-particle {
+  position: absolute;
+  pointer-events: none;
+  z-index: 30;
+  font-size: 1rem;
+  line-height: 1;
+  user-select: none;
+  animation: supportThanksFloat 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes supportThanksFloat {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.55) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--dx) * 0.25), calc(var(--dy) * 0.3)) scale(1.08) rotate(var(--rot));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), var(--dy)) scale(0.85) rotate(calc(var(--rot) * 1.6));
+  }
 }
 
 .support-dialog-bank { padding: clamp(0.75rem, 2.5vw, 1.125rem); }
@@ -333,7 +505,10 @@ html.dark {
   margin: 0.25rem 0 0.65rem;
 }
 
-.support-dialog-copy-row button { min-height: 44px; }
+.support-dialog-copy-row button {
+  min-height: 44px;
+  white-space: nowrap;
+}
 .support-dialog-recipient dd { font-weight: 700; overflow-wrap: anywhere; }
 #supportDialogCopyStatus:not(:empty) { margin-top: 0.65rem; }
 
@@ -407,6 +582,61 @@ html.dark {
 
 @media (max-width: 30rem) {
   .support-progress-charts { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Feedback & 5-Star Rating UI */
+.feedback-star-btn {
+  color: #cbd5e1;
+  background: transparent;
+  cursor: pointer;
+}
+
+.feedback-star-btn svg {
+  fill: transparent;
+  transition: transform 0.14s ease, fill 0.14s ease, color 0.14s ease;
+}
+
+.feedback-star-btn:hover svg,
+.feedback-star-btn.is-active svg {
+  transform: scale(1.12);
+}
+
+.feedback-star-btn.is-active {
+  color: #f59e0b;
+}
+
+.feedback-star-btn.is-active svg {
+  fill: #fbbf24;
+}
+
+html.dark .feedback-star-btn:not(.is-active) {
+  color: #475569;
+}
+
+.feedback-chip,
+.feedback-tag-chip {
+  border-color: var(--border-default);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.feedback-chip:hover,
+.feedback-tag-chip:hover {
+  border-color: var(--theme-accent);
+  color: var(--text-primary);
+}
+
+.feedback-chip.is-active,
+.feedback-tag-chip.is-active {
+  border-color: var(--theme-accent);
+  background: color-mix(in srgb, var(--theme-accent) 14%, var(--bg-surface));
+  color: var(--text-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent) 40%, transparent);
+}
+
+.feedback-bar-fill {
+  background: linear-gradient(90deg, #f59e0b, #fbbf24);
 }
 
 #smartReminderModal,

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kano-sv-pwa-v259';
+const CACHE_NAME = 'kano-sv-pwa-v281';
 const APP_SHELL = [
   './',
   './index.html',
@@ -21,6 +21,7 @@ const APP_SHELL = [
   './js/command-palette.js',
   './js/mobile-gestures.js',
   './js/cloud-sync.js',
+  './js/feedback.js',
   './js/seasonal-fx.js',
   './js/navigation-actions.js',
   './js/name-marquee.js',
