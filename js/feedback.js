@@ -575,17 +575,10 @@ function renderFeedbackView() {
       <!-- Right: Rating Summary + Submitted History -->
       <div class="lg:col-span-5 space-y-5">
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-4">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <i data-lucide="star" class="w-4 h-4 text-amber-500"></i>
-              <span>Đánh giá cộng đồng</span>
-            </h3>
-            ${
-              feedbackCloudConnected
-                ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">● Trực tiếp</span>'
-                : ''
-            }
-          </div>
+          <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="star" class="w-4 h-4 text-amber-500"></i>
+            <span>Đánh giá cộng đồng</span>
+          </h3>
           <div class="flex items-center gap-4">
             <div class="text-center shrink-0 pr-3 border-r border-slate-200/80">
               <div class="text-3xl sm:text-4xl font-extrabold text-slate-900 tabular-nums leading-none">${avg}</div>

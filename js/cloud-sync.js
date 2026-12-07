@@ -489,6 +489,7 @@
   let lastCustomAmountDigits = '';
   let preCapSupportDigits = '';
   let lastCompDataLen = 0;
+  let pendingDeleteFromCap = false;
   let customAmountQrTimer = null;
 
   function getEffectiveSupportAmount() {
@@ -880,6 +881,7 @@
   }
 
   function restorePreCapAmount(inputEl) {
+    pendingDeleteFromCap = false;
     if (!preCapSupportDigits) return false;
     const restored = preCapSupportDigits;
     preCapSupportDigits = '';
@@ -891,13 +893,22 @@
   // Intercept standard text insertion/deletion BEFORE browser mutates DOM (prevents IME 1234+5 -> 112345 duplication)
   function onSupportCustomAmountBeforeInput(e) {
     const input = e?.currentTarget || e?.target;
-    if (!input || !e.cancelable) return;
+    if (!input) return;
     const type = e.inputType || '';
+    const isDeleteType = type === 'deleteContentBackward' || type === 'deleteContentForward';
+
+    // Flag deletion from 1B cap even when Android Chrome fires non-cancelable beforeinput
+    if (isDeleteType && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
+      pendingDeleteFromCap = true;
+    }
+
+    if (!e.cancelable) return;
     const start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
     const end = typeof input.selectionEnd === 'number' ? input.selectionEnd : start;
     const val = input.value;
 
     if (type === 'insertText' || type === 'insertFromPaste') {
+      pendingDeleteFromCap = false;
       const inserted = String(e.data ?? e.dataTransfer?.getData('text') ?? '');
       const cleanInserted = inserted.replace(/[^0-9]/g, '');
       e.preventDefault();
@@ -939,7 +950,8 @@
   // Smooth Backspace fallback for browsers without cancelable beforeinput
   function onSupportCustomAmountKeyDown(e) {
     const input = e?.currentTarget || e?.target;
-    if (!input || e.key !== 'Backspace') return;
+    if (!input) return;
+    if (e.key !== 'Backspace' && e.key !== 'Delete') return;
     const start = input.selectionStart;
     const end = input.selectionEnd;
     if (typeof start === 'number' && start === end && customSupportAmount === 1_000_000_000 && preCapSupportDigits) {
@@ -947,7 +959,7 @@
       restorePreCapAmount(input);
       return;
     }
-    if (typeof start === 'number' && start === end && start > 1 && input.value[start - 1] === '.') {
+    if (e.key === 'Backspace' && typeof start === 'number' && start === end && start > 1 && input.value[start - 1] === '.') {
       e.preventDefault();
       const nextVal = input.value.slice(0, start - 2) + input.value.slice(start);
       const digitsAfter = input.value.slice(start).replace(/[^0-9]/g, '').length;
@@ -981,13 +993,15 @@
     const dataDigits = typeof evt?.data === 'string' ? evt.data.replace(/[^0-9]/g, '') : '';
     const isComp = evt?.inputType === 'insertCompositionText' || evt?.isComposing;
 
-    // Detect Backspace/Delete while capped at 1 billion (compare digit counts, never dot-formatted length!)
+    // Detect Backspace/Delete while capped at 1 billion (compare pure digit counts < 10 across ALL keyboards/IMEs)
     const isGboardShrink = isComp && lastCompDataLen > 0 && dataDigits.length < lastCompDataLen;
     const isDeleting =
+      pendingDeleteFromCap ||
       evt?.inputType === 'deleteContentBackward' ||
       evt?.inputType === 'deleteContentForward' ||
       isGboardShrink ||
-      (!isComp && customSupportAmount === 1_000_000_000 && rawDigits.length < 10);
+      (customSupportAmount === 1_000_000_000 && rawDigits.length < 10);
+    pendingDeleteFromCap = false;
 
     if (isComp) lastCompDataLen = dataDigits.length;
     else lastCompDataLen = rawDigits.length;
