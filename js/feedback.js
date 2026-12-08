@@ -53,6 +53,39 @@ let feedbackDraft = {
 };
 
 const FEEDBACK_CLOUD_PATHS = ['app_feedback', 'announcements/feedback'];
+const FEEDBACK_PUBLIC_RTDB_BASE = 'https://kano-sinh-vien-sync-default-rtdb.asia-southeast1.firebasedatabase.app';
+let feedbackRestFetched = false;
+let feedbackAutoPushDone = false;
+
+async function fetchPublicFeedbackRestFallback() {
+  if (feedbackRestFetched || feedbackCloudConnected) return;
+  feedbackRestFetched = true;
+  for (const p of FEEDBACK_CLOUD_PATHS) {
+    try {
+      const resp = await fetch(`${FEEDBACK_PUBLIC_RTDB_BASE}/${p}.json`, { cache: 'no-store' });
+      if (!resp.ok) continue;
+      const val = await resp.json();
+      if (val && typeof val === 'object') {
+        const remoteList = [];
+        Object.entries(val).forEach(([key, item]) => {
+          const norm = normalizeFeedbackEntry({ ...(item || {}), syncedToCloud: true }, key);
+          if (norm) remoteList.push(norm);
+        });
+        if (remoteList.length > 0) {
+          const remoteIds = new Set(remoteList.map((x) => x.id));
+          const localUnsynced = feedbackEntries.filter((x) => x && !x.syncedToCloud && !remoteIds.has(x.id));
+          feedbackEntries = [...remoteList, ...localUnsynced].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          feedbackKnownIds = new Set(feedbackEntries.map((x) => x.id));
+          saveFeedbackEntries();
+          if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'feedback') {
+            renderFeedbackView();
+          }
+          return;
+        }
+      }
+    } catch (_) {}
+  }
+}
 
 function normalizeFeedbackEntry(raw, fallbackId = '') {
   if (!raw || typeof raw !== 'object') return null;
@@ -159,6 +192,19 @@ function initGlobalFeedbackSync(dbInstance, pathIdx = 0) {
     isFirstSnapshot = false;
     saveFeedbackEntries();
 
+    // Auto-push any locally saved unsynced feedback so other users & guests can see them too
+    if (!feedbackAutoPushDone && localUnsynced.length > 0) {
+      feedbackAutoPushDone = true;
+      localUnsynced.forEach((draftItem) => {
+        trySyncFeedbackToCloud(draftItem).then((ok) => {
+          if (ok) {
+            draftItem.syncedToCloud = true;
+            saveFeedbackEntries();
+          }
+        });
+      });
+    }
+
     if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'feedback') {
       renderFeedbackView();
     }
@@ -184,7 +230,7 @@ function initGlobalFeedbackSync(dbInstance, pathIdx = 0) {
 window.initGlobalFeedbackSync = initGlobalFeedbackSync;
 
 function copyFeedbackFirebaseRules(btnEl) {
-  const snippet = `"app_feedback": {\n  ".read": true,\n  "$fbId": {\n    ".write": "(!data.exists() && newData.exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)"\n  }\n}`;
+  const snippet = `"app_feedback": {\n  ".read": true,\n  "$fbId": {\n    ".write": "(!data.exists() && newData.exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)",\n    "likes": { ".write": true },\n    "dislikes": { ".write": true },\n    "comments": {\n      "$cmtId": {\n        ".write": "(!data.exists() && newData.exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)"\n      }\n    }\n  }\n}`;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(snippet).then(() => {
       if (btnEl) {
@@ -579,7 +625,10 @@ function deleteFeedbackEntry(id) {
 function renderFeedbackView() {
   const wrap = document.getElementById('feedbackViewWrap');
   if (!wrap) return;
-  if (!feedbackCloudRef) initGlobalFeedbackSync();
+  if (!feedbackCloudRef) {
+    fetchPublicFeedbackRestFallback();
+    initGlobalFeedbackSync();
+  }
 
   if (!feedbackDraft.author && typeof userProfile !== 'undefined' && userProfile?.name) {
     feedbackDraft.author = userProfile.name;
