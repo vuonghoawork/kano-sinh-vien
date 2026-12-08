@@ -2417,6 +2417,7 @@
   window.continueGuestLocalMode = continueGuestLocalMode;
   window.renderSidebarAccountCard = renderSidebarAccountCard;
   window.getKanoFirebaseDb = () => fbDb;
+  window.getKanoCurrentUser = () => currentCloudUser;
   window.ensureKanoFirebaseReady = ensureFirebaseInitialized;
   window.isCurrentUserAdmin = isCurrentUserAdmin;
   window.openSupportDialog = openSupportDialog;

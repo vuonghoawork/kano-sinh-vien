@@ -639,6 +639,63 @@ html.dark .feedback-star-btn:not(.is-active) {
   background: linear-gradient(90deg, #f59e0b, #fbbf24);
 }
 
+/* Keep compact feedback pills & action buttons crisp without seasonal leaf overlay obscuring text/counts */
+html[data-season] .feedback-mini-btn::before,
+html[data-season] .feedback-mini-btn::after {
+  display: none !important;
+  content: none !important;
+}
+
+.feedback-mini-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.feedback-review-card {
+  background: var(--bg-subtle);
+  border-color: var(--border-default);
+}
+
+.feedback-thread-list {
+  border-left: 2px solid color-mix(in srgb, var(--theme-accent, #3b82f6) 35%, var(--border-default));
+}
+
+/* Facebook-style nested comment bubbles & curved connector lines */
+.fb-comment-bubble {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+}
+
+.fb-comment-bubble.is-admin {
+  background: color-mix(in srgb, var(--theme-accent, #2563eb) 10%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--theme-accent, #2563eb) 32%, var(--border-default));
+}
+
+.fb-reply-branch {
+  position: relative;
+  border-left: 2px solid color-mix(in srgb, var(--text-muted, #94a3b8) 30%, transparent);
+  margin-left: 0.85rem;
+  padding-left: 0.75rem;
+}
+
+.fb-reply-node {
+  position: relative;
+}
+
+.fb-reply-node::before {
+  content: '';
+  position: absolute;
+  left: -0.75rem;
+  top: 0.85rem;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-left: 2px solid color-mix(in srgb, var(--text-muted, #94a3b8) 30%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--text-muted, #94a3b8) 30%, transparent);
+  border-bottom-left-radius: 0.5rem;
+  transform: translate(-2px, -0.55rem);
+  pointer-events: none;
+}
+
 #smartReminderModal,
 #headerReminderBtn {
   --reminder-accent-surface: color-mix(in srgb, var(--theme-accent) 11%, var(--bg-surface));
