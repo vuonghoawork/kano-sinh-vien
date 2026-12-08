@@ -203,12 +203,14 @@ function buildCommandPaletteCatalog() {
 
   // F. Finance transactions (recent 20)
   if (typeof financeState !== 'undefined' && Array.isArray(financeState.transactions)) {
+    const finCats = typeof getAllFinanceCategories === 'function' ? getAllFinanceCategories() : {};
     financeState.transactions.slice(0, 20).forEach((tx) => {
+      const catName = finCats[tx.category]?.name || '';
       catalog.push({
         group: 'Tài chính',
         icon: tx.type === 'income' ? '💵' : '🧾',
         title: tx.title || 'Giao dịch',
-        sub: `${tx.type === 'income' ? '+' : '-'}${typeof formatVnd === 'function' ? formatVnd(tx.amount) : tx.amount + 'đ'} · ${tx.date || ''}`,
+        sub: `${tx.type === 'income' ? '+' : '-'}${typeof formatVnd === 'function' ? formatVnd(tx.amount) : tx.amount + 'đ'}${catName ? ` · ${catName}` : ''} · ${tx.date || ''}`,
         run: () => {
           switchTab('finance');
           if (typeof openEditFinanceModal === 'function') openEditFinanceModal(tx.id);

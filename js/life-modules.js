@@ -29,14 +29,54 @@ let healthState = {
   exerciseGoal: 30,
   energyLevel: 0, // 0..5
   rewardedToday: false,
-  customMetrics: [], // [{ id, name, unit, goal, step, value, color }]
+  customMetrics: [], // [{ id, name, unit, goal, step, value, color, impact: 'healthy'|'harmful', icon? }]
+  deletedDefaultMetrics: [], // ['hm_def_late_sleep', ...]
+  history: [], // [{ time, label, detail, delta, score, impact }]
 };
+let healthTrendChart = null;
+
+const DEFAULT_HARMFUL_HEALTH_METRICS = [
+  { id: 'hm_def_late_sleep', name: 'Ngủ muộn', unit: 'lần', goal: 1, step: 1, value: 0, color: 'rose', impact: 'harmful', penalty: 12, icon: 'moon-star' },
+  { id: 'hm_def_wake_late', name: 'Dậy trễ', unit: 'lần', goal: 1, step: 1, value: 0, color: 'orange', impact: 'harmful', penalty: 12, icon: 'alarm-clock-off' },
+  { id: 'hm_def_skip_meal', name: 'Bỏ bữa', unit: 'bữa', goal: 1, step: 1, value: 0, color: 'amber', impact: 'harmful', penalty: 12, icon: 'utensils-crossed' },
+];
+
+function ensureDefaultHarmfulHealthMetrics() {
+  if (!Array.isArray(healthState.customMetrics)) healthState.customMetrics = [];
+  if (!Array.isArray(healthState.deletedDefaultMetrics)) healthState.deletedDefaultMetrics = [];
+  if (!Array.isArray(healthState.history)) healthState.history = [];
+  const deleted = new Set(healthState.deletedDefaultMetrics);
+  const existingIds = new Set(healthState.customMetrics.map((m) => m && m.id));
+  DEFAULT_HARMFUL_HEALTH_METRICS.forEach((def) => {
+    if (!deleted.has(def.id) && !existingIds.has(def.id)) {
+      healthState.customMetrics.push({ ...def });
+    }
+  });
+}
 
 let financeState = {
   monthlyBudget: 3500000,
   transactions: [],
   customCategories: [], // [{ id, name, target, color }]
+  categoryOverrides: {}, // { [defaultId]: { name, target, color, updatedAt } }
+  deletedDefaultCategories: [], // ['impulse', ...]
+  chartHiddenTxIds: [], // tx IDs cleared from the balance chart view
 };
+let financeBalanceChart = null;
+let financeTxListExpanded = false;
+
+function toggleFinanceTxList() {
+  financeTxListExpanded = !financeTxListExpanded;
+  const body = document.getElementById('financeTxListBody');
+  const chev = document.getElementById('financeTxToggleChevron');
+  const hint = document.getElementById('financeTxToggleHint');
+  const btn = document.getElementById('financeTxToggleBtn');
+  if (body) body.classList.toggle('hidden', !financeTxListExpanded);
+  if (chev) chev.classList.toggle('rotate-180', financeTxListExpanded);
+  if (hint) hint.textContent = financeTxListExpanded ? 'Thu gọn' : 'Bấm để xem';
+  if (btn) btn.setAttribute('aria-expanded', String(financeTxListExpanded));
+  if (typeof triggerHaptic === 'function') triggerHaptic(6);
+}
 
 const CUSTOM_MODULE_COLOR_PALETTE = {
   indigo: {
@@ -97,8 +137,40 @@ const CUSTOM_MODULE_COLOR_PALETTE = {
 
 function getAllFinanceCategories() {
   const merged = {};
+  const deletedDefaults = new Set(
+    Array.isArray(financeState.deletedDefaultCategories) ? financeState.deletedDefaultCategories : []
+  );
+  const overrides =
+    financeState.categoryOverrides && typeof financeState.categoryOverrides === 'object'
+      ? financeState.categoryOverrides
+      : {};
+
   Object.keys(FINANCE_CATEGORIES).forEach((k) => {
-    merged[k] = { ...FINANCE_CATEGORIES[k], isCustom: false };
+    if (deletedDefaults.has(k)) return;
+    const base = FINANCE_CATEGORIES[k];
+    const ov = overrides[k];
+    if (ov && typeof ov === 'object') {
+      const colorKey = ov.color || base.color || 'indigo';
+      const pal = CUSTOM_MODULE_COLOR_PALETTE[colorKey] || CUSTOM_MODULE_COLOR_PALETTE.indigo;
+      merged[k] = {
+        ...base,
+        id: k,
+        name: String(ov.name || base.name),
+        target: Math.max(0, Math.min(100, Number(ov.target ?? base.target) || 0)),
+        color: colorKey,
+        barBg: pal.barBg,
+        badgeBg: pal.badgeBg,
+        bgSoft: pal.bgSoft,
+        borderSoft: pal.borderSoft,
+        textDark: pal.textDark,
+        dot: pal.dot,
+        isCustom: false,
+        isDefault: true,
+        isEdited: true,
+      };
+    } else {
+      merged[k] = { ...base, id: k, isCustom: false, isDefault: true, isEdited: false };
+    }
   });
   const list = Array.isArray(financeState.customCategories) ? financeState.customCategories : [];
   list.forEach((item) => {
@@ -116,17 +188,34 @@ function getAllFinanceCategories() {
       textDark: pal.textDark,
       dot: pal.dot,
       isCustom: true,
+      isDefault: false,
     };
   });
   return merged;
 }
 
+function getFallbackFinanceCategoryId(allCats = getAllFinanceCategories(), excludeId = '') {
+  const keys = Object.keys(allCats).filter((k) => k !== excludeId);
+  if (keys.includes('essential')) return 'essential';
+  return keys[0] || '';
+}
+
+function hasModifiedDefaultFinanceCategories() {
+  const hasDeleted = Array.isArray(financeState.deletedDefaultCategories) && financeState.deletedDefaultCategories.length > 0;
+  const hasEdited =
+    financeState.categoryOverrides &&
+    typeof financeState.categoryOverrides === 'object' &&
+    Object.keys(financeState.categoryOverrides).length > 0;
+  return hasDeleted || hasEdited;
+}
+
 function populateFinanceCategorySelect(selectedVal) {
   const sel = document.getElementById('finCategorySelect');
   if (!sel) return;
-  const current = selectedVal !== undefined ? selectedVal : sel.value || 'essential';
   const allCats = getAllFinanceCategories();
-  const defaultDots = { essential: '🔴', invest: '🔵', saving: '🟢', impulse: '⚪' };
+  const fallbackId = getFallbackFinanceCategoryId(allCats);
+  const current = selectedVal !== undefined ? selectedVal : sel.value || fallbackId;
+  const defaultDots = { essential: '🟠', invest: '🔵', saving: '🟢', impulse: '🔴' };
   sel.innerHTML = Object.keys(allCats)
     .map((cid) => {
       const c = allCats[cid];
@@ -135,7 +224,7 @@ function populateFinanceCategorySelect(selectedVal) {
       return `<option value="${escapeHtml(cid)}">${dot} ${escapeHtml(c.name)} (${targetTxt})</option>`;
     })
     .join('');
-  sel.value = allCats[current] ? current : 'essential';
+  sel.value = allCats[current] ? current : fallbackId;
 }
 
 let mindsetState = {
@@ -147,6 +236,8 @@ const FINANCE_CATEGORIES = {
   essential: {
     name: 'Thiết yếu (Sống còn)',
     target: 50,
+    color: 'orange',
+    dot: '🟠',
     barBg: 'bg-orange-500',
     badgeBg: 'bg-orange-100 text-orange-800',
     bgSoft: 'bg-orange-50',
@@ -156,6 +247,8 @@ const FINANCE_CATEGORIES = {
   invest: {
     name: 'Học tập & Công cụ (Tích lũy)',
     target: 20,
+    color: 'blue',
+    dot: '🔵',
     barBg: 'bg-blue-600',
     badgeBg: 'bg-blue-100 text-blue-800',
     bgSoft: 'bg-blue-50',
@@ -165,6 +258,8 @@ const FINANCE_CATEGORIES = {
   saving: {
     name: 'Tiết kiệm / Dự phòng (Đột phá)',
     target: 20,
+    color: 'emerald',
+    dot: '🟢',
     barBg: 'bg-emerald-500',
     badgeBg: 'bg-emerald-100 text-emerald-800',
     bgSoft: 'bg-emerald-50',
@@ -174,6 +269,8 @@ const FINANCE_CATEGORIES = {
   impulse: {
     name: 'Cảm tính / Lãng phí',
     target: 10,
+    color: 'rose',
+    dot: '🔴',
     barBg: 'bg-rose-500',
     badgeBg: 'bg-rose-100 text-rose-800',
     bgSoft: 'bg-rose-50',
@@ -221,6 +318,8 @@ function loadLifeModules() {
           ...healthState,
           ...parsed,
           customMetrics: Array.isArray(parsed.customMetrics) ? parsed.customMetrics : [],
+          deletedDefaultMetrics: Array.isArray(parsed.deletedDefaultMetrics) ? parsed.deletedDefaultMetrics : [],
+          history: Array.isArray(parsed.history) ? parsed.history : [],
         };
       } else {
         // New day reset for all daily counters while keeping goals & custom categories (starts from 0/100)
@@ -238,6 +337,8 @@ function loadLifeModules() {
           waterGoal: parsed.waterGoal || 8,
           exerciseGoal: parsed.exerciseGoal || 30,
           customMetrics: preservedCustom,
+          deletedDefaultMetrics: Array.isArray(parsed.deletedDefaultMetrics) ? parsed.deletedDefaultMetrics : [],
+          history: [],
         };
       }
     } else {
@@ -246,6 +347,7 @@ function loadLifeModules() {
   } catch (err) {
     healthState.date = today;
   }
+  ensureDefaultHarmfulHealthMetrics();
 
   try {
     const rawF = localStorage.getItem(FINANCE_KEY);
@@ -255,14 +357,24 @@ function loadLifeModules() {
         ...financeState,
         ...parsedF,
         customCategories: Array.isArray(parsedF.customCategories) ? parsedF.customCategories : [],
+        categoryOverrides:
+          parsedF.categoryOverrides && typeof parsedF.categoryOverrides === 'object' ? parsedF.categoryOverrides : {},
+        deletedDefaultCategories: Array.isArray(parsedF.deletedDefaultCategories) ? parsedF.deletedDefaultCategories : [],
+        chartHiddenTxIds: Array.isArray(parsedF.chartHiddenTxIds) ? parsedF.chartHiddenTxIds : [],
       };
     } else {
       financeState.transactions = getDefaultFinanceTransactions();
       financeState.customCategories = [];
+      financeState.categoryOverrides = {};
+      financeState.deletedDefaultCategories = [];
+      financeState.chartHiddenTxIds = [];
     }
   } catch (err) {
     financeState.transactions = getDefaultFinanceTransactions();
     financeState.customCategories = [];
+    financeState.categoryOverrides = {};
+    financeState.deletedDefaultCategories = [];
+    financeState.chartHiddenTxIds = [];
   }
 
   try {
@@ -1308,11 +1420,11 @@ function renderTimetableView() {
               <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
               <span>Đồng bộ QR</span>
             </button>
-            <button type="button" onclick="openHutechTimetablePortal()"
-              title="Mở Học vụ điện tử HUTECH để đồng bộ TKB qua Extension"
+            <button type="button" onclick="openSchoolPortalSyncModal('timetable')"
+              title="Chọn trường để đồng bộ Thời khóa biểu trực tiếp từ cổng sinh viên"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-              <span>Đồng bộ HUTECH</span>
+              <span>Đồng bộ tại web trường</span>
             </button>
             <button type="button" onclick="openTimetableAddModal()"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition">
@@ -1398,11 +1510,374 @@ function renderTimetableView() {
 const TIMETABLE_SYNC_META_KEY = 'kano_sv_timetable_sync_v1';
 let timetableSyncListenerBound = false;
 
-function openHutechTimetablePortal() {
-  window.open('https://hocvudientu.hutech.edu.vn/sinh-vien/thoi-khoa-bieu', '_blank', 'noopener');
-  if (typeof showToast === 'function') {
-    showToast('Mở trang TKB HUTECH — bấm nút "Đồng bộ TKB → Kano" ở góc phải (cài Extension trong thư mục hutech-extension).');
+const SCHOOL_PORTAL_PREF_KEY = 'kano_sv_school_portal_v1';
+let schoolPortalSyncMode = 'timetable'; // 'timetable' | 'grades' | 'exams'
+
+const SOUTHERN_VIETNAM_SCHOOLS = [
+  {
+    province: 'TP. Hồ Chí Minh',
+    schools: [
+      {
+        id: 'hutech',
+        name: 'ĐH Công nghệ TP.HCM (HUTECH)',
+        shortName: 'HUTECH',
+        supported: true,
+        urls: {
+          timetable: 'https://hocvudientu.hutech.edu.vn/sinh-vien/thoi-khoa-bieu',
+          grades: 'https://hocvudientu.hutech.edu.vn/sinh-vien/bang-diem',
+          exams: 'https://hocvudientu.hutech.edu.vn/sinh-vien/lich-thi',
+        },
+        note: 'Hỗ trợ đồng bộ trực tiếp Thời khóa biểu, Bảng điểm và Lịch thi qua Extension Kano.',
+      },
+      { id: 'hcmut', name: 'ĐH Bách khoa TP.HCM (HCMUT)', shortName: 'HCMUT', supported: false },
+      { id: 'hcmus', name: 'ĐH Khoa học Tự nhiên TP.HCM (HCMUS)', shortName: 'HCMUS', supported: false },
+      { id: 'uit', name: 'ĐH Công nghệ Thông tin (UIT)', shortName: 'UIT', supported: false },
+      { id: 'ueh', name: 'ĐH Kinh tế TP.HCM (UEH)', shortName: 'UEH', supported: false },
+      { id: 'hcmute', name: 'ĐH Sư phạm Kỹ thuật TP.HCM (HCMUTE)', shortName: 'HCMUTE', supported: false },
+      { id: 'iuh', name: 'ĐH Công nghiệp TP.HCM (IUH)', shortName: 'IUH', supported: false },
+      { id: 'tdtu', name: 'ĐH Tôn Đức Thắng (TDTU)', shortName: 'TDTU', supported: false },
+      { id: 'sgu', name: 'ĐH Sài Gòn (SGU)', shortName: 'SGU', supported: false },
+      { id: 'ou', name: 'ĐH Mở TP.HCM (OU)', shortName: 'OU', supported: false },
+      { id: 'vlu', name: 'ĐH Văn Lang (VLU)', shortName: 'VLU', supported: false },
+      { id: 'uef', name: 'ĐH Kinh tế – Tài chính TP.HCM (UEF)', shortName: 'UEF', supported: false },
+      { id: 'fpt_hcm', name: 'ĐH FPT TP.HCM', shortName: 'FPT HCM', supported: false },
+      { id: 'uth', name: 'ĐH Giao thông Vận tải TP.HCM (UTH)', shortName: 'UTH', supported: false },
+      { id: 'nlu', name: 'ĐH Nông Lâm TP.HCM (NLU)', shortName: 'NLU', supported: false },
+    ],
+  },
+  {
+    province: 'Bình Dương',
+    schools: [
+      { id: 'tdmu', name: 'ĐH Thủ Dầu Một (TDMU)', shortName: 'TDMU', supported: false },
+      { id: 'vgu', name: 'ĐH Việt Đức (VGU)', shortName: 'VGU', supported: false },
+      { id: 'eiu', name: 'ĐH Quốc tế Miền Đông (EIU)', shortName: 'EIU', supported: false },
+      { id: 'bdu', name: 'ĐH Bình Dương (BDU)', shortName: 'BDU', supported: false },
+    ],
+  },
+  {
+    province: 'Đồng Nai',
+    schools: [
+      { id: 'lhu', name: 'ĐH Lạc Hồng (LHU)', shortName: 'LHU', supported: false },
+      { id: 'dnu', name: 'ĐH Đồng Nai (DNU)', shortName: 'DNU', supported: false },
+      { id: 'dntu', name: 'ĐH Công nghệ Đồng Nai (DNTU)', shortName: 'DNTU', supported: false },
+    ],
+  },
+  {
+    province: 'Bà Rịa – Vũng Tàu',
+    schools: [
+      { id: 'bvu', name: 'ĐH Bà Rịa – Vũng Tàu (BVU)', shortName: 'BVU', supported: false },
+      { id: 'pvu', name: 'ĐH Dầu khí Việt Nam (PVU)', shortName: 'PVU', supported: false },
+    ],
+  },
+  {
+    province: 'Tây Ninh',
+    schools: [
+      { id: 'cdsp_tn', name: 'CĐ Sư phạm Tây Ninh', shortName: 'CĐSP Tây Ninh', supported: false },
+      { id: 'nlu_tn', name: 'Phân hiệu ĐH Nông Lâm tại Tây Ninh', shortName: 'NLU Tây Ninh', supported: false },
+    ],
+  },
+  {
+    province: 'Bình Phước',
+    schools: [
+      { id: 'cdbp', name: 'CĐ Bình Phước', shortName: 'CĐ Bình Phước', supported: false },
+      { id: 'cdcs', name: 'CĐ Công nghiệp Cao su', shortName: 'CĐ CN Cao su', supported: false },
+    ],
+  },
+  {
+    province: 'Long An',
+    schools: [
+      { id: 'dla', name: 'ĐH Kinh tế Công nghiệp Long An (DLA)', shortName: 'DLA', supported: false },
+      { id: 'ttu', name: 'ĐH Tân Tạo (TTU)', shortName: 'TTU', supported: false },
+    ],
+  },
+  {
+    province: 'Tiền Giang',
+    schools: [
+      { id: 'tgu', name: 'ĐH Tiền Giang (TGU)', shortName: 'TGU', supported: false },
+    ],
+  },
+  {
+    province: 'Bến Tre',
+    schools: [
+      { id: 'cdbt', name: 'CĐ Bến Tre', shortName: 'CĐ Bến Tre', supported: false },
+      { id: 'cddk', name: 'CĐ Đồng Khởi', shortName: 'CĐ Đồng Khởi', supported: false },
+    ],
+  },
+  {
+    province: 'Vĩnh Long',
+    schools: [
+      { id: 'vlute', name: 'ĐH Sư phạm Kỹ thuật Vĩnh Long (VLUTE)', shortName: 'VLUTE', supported: false },
+      { id: 'mtu', name: 'ĐH Xây dựng Miền Tây (MTU)', shortName: 'MTU', supported: false },
+      { id: 'mku', name: 'ĐH Cửu Long (MKU)', shortName: 'MKU', supported: false },
+    ],
+  },
+  {
+    province: 'Trà Vinh',
+    schools: [
+      { id: 'tvu', name: 'ĐH Trà Vinh (TVU)', shortName: 'TVU', supported: false },
+    ],
+  },
+  {
+    province: 'Đồng Tháp',
+    schools: [
+      { id: 'dthu', name: 'ĐH Đồng Tháp (DThU)', shortName: 'DThU', supported: false },
+    ],
+  },
+  {
+    province: 'An Giang',
+    schools: [
+      { id: 'agu', name: 'ĐH An Giang (AGU – ĐHQG TP.HCM)', shortName: 'AGU', supported: false },
+    ],
+  },
+  {
+    province: 'Kiên Giang',
+    schools: [
+      { id: 'kgu', name: 'ĐH Kiên Giang (KGU)', shortName: 'KGU', supported: false },
+    ],
+  },
+  {
+    province: 'TP. Cần Thơ',
+    schools: [
+      { id: 'ctu', name: 'ĐH Cần Thơ (CTU)', shortName: 'CTU', supported: false },
+      { id: 'ctump', name: 'ĐH Y Dược Cần Thơ (CTUMP)', shortName: 'CTUMP', supported: false },
+      { id: 'ctut', name: 'ĐH Kỹ thuật – Công nghệ Cần Thơ (CTUT)', shortName: 'CTUT', supported: false },
+      { id: 'dnc', name: 'ĐH Nam Cần Thơ (DNC)', shortName: 'DNC', supported: false },
+      { id: 'tdu', name: 'ĐH Tây Đô (TDU)', shortName: 'TDU', supported: false },
+      { id: 'fpt_ct', name: 'ĐH FPT Cần Thơ', shortName: 'FPT Cần Thơ', supported: false },
+    ],
+  },
+  {
+    province: 'Hậu Giang',
+    schools: [
+      { id: 'cdhg', name: 'CĐ Cộng đồng Hậu Giang', shortName: 'CĐ Hậu Giang', supported: false },
+      { id: 'ctu_hg', name: 'Khu Hòa An – ĐH Cần Thơ', shortName: 'CTU Hòa An', supported: false },
+    ],
+  },
+  {
+    province: 'Sóc Trăng',
+    schools: [
+      { id: 'cdst', name: 'CĐ Cộng đồng Sóc Trăng', shortName: 'CĐ Sóc Trăng', supported: false },
+    ],
+  },
+  {
+    province: 'Bạc Liêu',
+    schools: [
+      { id: 'blu', name: 'ĐH Bạc Liêu (BLU)', shortName: 'BLU', supported: false },
+    ],
+  },
+  {
+    province: 'Cà Mau',
+    schools: [
+      { id: 'bdu_cm', name: 'Phân hiệu ĐH Bình Dương tại Cà Mau', shortName: 'BDU Cà Mau', supported: false },
+      { id: 'cdcm', name: 'CĐ Cộng đồng Cà Mau', shortName: 'CĐ Cà Mau', supported: false },
+    ],
+  },
+];
+
+function getSchoolPortalPref() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SCHOOL_PORTAL_PREF_KEY) || '{}');
+    const prov = SOUTHERN_VIETNAM_SCHOOLS.find((p) => p.province === parsed.province) || SOUTHERN_VIETNAM_SCHOOLS[0];
+    const sch = prov.schools.find((s) => s.id === parsed.schoolId) || prov.schools[0];
+    return { province: prov.province, schoolId: sch.id };
+  } catch (e) {
+    return { province: SOUTHERN_VIETNAM_SCHOOLS[0].province, schoolId: SOUTHERN_VIETNAM_SCHOOLS[0].schools[0].id };
   }
+}
+
+function saveSchoolPortalPref(province, schoolId) {
+  try {
+    localStorage.setItem(SCHOOL_PORTAL_PREF_KEY, JSON.stringify({ province, schoolId }));
+  } catch (e) {}
+}
+
+function getSchoolPortalModeMeta(mode) {
+  if (mode === 'grades') return { label: 'Bảng điểm', btnHint: '📊 Đồng bộ Bảng điểm → Kano' };
+  if (mode === 'exams') return { label: 'Lịch thi', btnHint: '📝 Đồng bộ Lịch thi → Kano' };
+  return { label: 'Thời khóa biểu', btnHint: 'Đồng bộ TKB → Kano' };
+}
+
+function renderSchoolPortalSyncModal() {
+  const pref = getSchoolPortalPref();
+  const provSel = document.getElementById('schoolPortalProvinceSelect');
+  const schSel = document.getElementById('schoolPortalSchoolSelect');
+  const statusBox = document.getElementById('schoolPortalStatusBox');
+  const supList = document.getElementById('schoolPortalSupportedList');
+  const unsupList = document.getElementById('schoolPortalUnsupportedList');
+  const unsupTitle = document.getElementById('schoolPortalUnsupportedTitle');
+  const subEl = document.getElementById('schoolPortalModalSub');
+  if (!provSel || !schSel || !statusBox) return;
+
+  const modeMeta = getSchoolPortalModeMeta(schoolPortalSyncMode);
+  if (subEl) subEl.textContent = `Đồng bộ ${modeMeta.label} · Khu vực Miền Nam (${SOUTHERN_VIETNAM_SCHOOLS.length} tỉnh/thành)`;
+
+  provSel.innerHTML = SOUTHERN_VIETNAM_SCHOOLS
+    .map((p) => `<option value="${escapeHtml(p.province)}">${escapeHtml(p.province)} (${p.schools.length})</option>`)
+    .join('');
+  provSel.value = pref.province;
+
+  const currentProv = SOUTHERN_VIETNAM_SCHOOLS.find((p) => p.province === pref.province) || SOUTHERN_VIETNAM_SCHOOLS[0];
+  schSel.innerHTML = currentProv.schools
+    .map(
+      (s) =>
+        `<option value="${escapeHtml(s.id)}">${s.supported ? '✅ ' : '⏳ '}${escapeHtml(s.name)}</option>`
+    )
+    .join('');
+  schSel.value = pref.schoolId;
+
+  const school = currentProv.schools.find((s) => s.id === pref.schoolId) || currentProv.schools[0];
+
+  if (school.supported) {
+    statusBox.innerHTML = `
+      <div class="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-3">
+        <div>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold mb-1">
+            ✓ Đã hỗ trợ thực hiện
+          </span>
+          <h4 class="text-sm font-extrabold text-slate-900">${escapeHtml(school.name)}</h4>
+          <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">${escapeHtml(school.note || '')}</p>
+        </div>
+        <button type="button" onclick="launchSelectedSchoolPortal()"
+          class="w-full min-h-[42px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm transition">
+          <i data-lucide="external-link" class="w-4 h-4"></i>
+          <span>Mở trang ${escapeHtml(modeMeta.label)} ${escapeHtml(school.shortName)}</span>
+        </button>
+      </div>
+    `;
+  } else {
+    statusBox.innerHTML = `
+      <div class="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-3">
+        <div>
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-extrabold mb-1">
+            ⏳ Chưa hỗ trợ đồng bộ tự động
+          </span>
+          <h4 class="text-sm font-extrabold text-slate-900">${escapeHtml(school.name)}</h4>
+          <p class="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+            Cổng sinh viên của trường tại <strong>${escapeHtml(currentProv.province)}</strong> hiện chưa được tích hợp đồng bộ tự động. Bạn vẫn có thể thêm ${escapeHtml(modeMeta.label.toLowerCase())} thủ công hoặc gửi đề xuất để Kano ưu tiên hỗ trợ trường bạn.
+          </p>
+        </div>
+        <button type="button" onclick="requestSchoolPortalSupport('${escapeHtml(currentProv.province)}', '${escapeHtml(school.name)}')"
+          class="w-full min-h-[40px] px-4 py-2 rounded-xl bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+          <i data-lucide="message-square-plus" class="w-4 h-4"></i>
+          <span>Đề xuất hỗ trợ đồng bộ cho trường này</span>
+        </button>
+      </div>
+    `;
+  }
+
+  if (supList) {
+    const allSupported = [];
+    SOUTHERN_VIETNAM_SCHOOLS.forEach((p) => {
+      p.schools.forEach((s) => {
+        if (s.supported) allSupported.push({ province: p.province, school: s });
+      });
+    });
+    supList.innerHTML = allSupported
+      .map(
+        ({ province, school: s }) => `
+        <button type="button" onclick="selectSchoolPortalQuick('${escapeHtml(province)}', '${escapeHtml(s.id)}')"
+          class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+            s.id === school.id
+              ? 'bg-emerald-600 text-white border-emerald-600'
+              : 'bg-white hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+          }">
+          ✓ ${escapeHtml(s.shortName)} · ${escapeHtml(province)}
+        </button>`
+      )
+      .join('');
+  }
+
+  if (unsupList) {
+    const unsupInProv = currentProv.schools.filter((s) => !s.supported);
+    if (unsupTitle) {
+      unsupTitle.textContent = `Chưa hỗ trợ tại ${currentProv.province} (${unsupInProv.length})`;
+    }
+    unsupList.innerHTML =
+      unsupInProv.length === 0
+        ? `<span class="text-[11px] text-slate-400">Không có trường chờ hỗ trợ trong tỉnh này.</span>`
+        : unsupInProv
+            .map(
+              (s) => `
+              <button type="button" onclick="selectSchoolPortalQuick('${escapeHtml(currentProv.province)}', '${escapeHtml(s.id)}')"
+                class="px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition ${
+                  s.id === school.id
+                    ? 'bg-amber-500 text-white border-amber-500'
+                    : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'
+                }">
+                ${escapeHtml(s.shortName)}
+              </button>`
+            )
+            .join('');
+  }
+
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+function openSchoolPortalSyncModal(mode = 'timetable') {
+  schoolPortalSyncMode = mode === 'grades' || mode === 'exams' ? mode : 'timetable';
+  const modal = document.getElementById('schoolPortalSyncModal');
+  if (!modal) return;
+  renderSchoolPortalSyncModal();
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+}
+
+function closeSchoolPortalSyncModal() {
+  const modal = document.getElementById('schoolPortalSyncModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function onSchoolPortalProvinceChange(province) {
+  const prov = SOUTHERN_VIETNAM_SCHOOLS.find((p) => p.province === province) || SOUTHERN_VIETNAM_SCHOOLS[0];
+  saveSchoolPortalPref(prov.province, prov.schools[0].id);
+  renderSchoolPortalSyncModal();
+}
+
+function onSchoolPortalSchoolChange(schoolId) {
+  const pref = getSchoolPortalPref();
+  saveSchoolPortalPref(pref.province, schoolId);
+  renderSchoolPortalSyncModal();
+}
+
+function selectSchoolPortalQuick(province, schoolId) {
+  saveSchoolPortalPref(province, schoolId);
+  renderSchoolPortalSyncModal();
+}
+
+function launchSelectedSchoolPortal() {
+  const pref = getSchoolPortalPref();
+  const prov = SOUTHERN_VIETNAM_SCHOOLS.find((p) => p.province === pref.province) || SOUTHERN_VIETNAM_SCHOOLS[0];
+  const school = prov.schools.find((s) => s.id === pref.schoolId) || prov.schools[0];
+  if (!school || !school.supported || !school.urls) return;
+  const url = school.urls[schoolPortalSyncMode] || school.urls.timetable;
+  const modeMeta = getSchoolPortalModeMeta(schoolPortalSyncMode);
+  window.open(url, '_blank', 'noopener');
+  closeSchoolPortalSyncModal();
+  if (typeof showToast === 'function') {
+    showToast(`Mở trang ${modeMeta.label} ${school.shortName} — bấm nút "${modeMeta.btnHint}" ở góc phải.`);
+  }
+}
+
+function requestSchoolPortalSupport(province, schoolName) {
+  closeSchoolPortalSyncModal();
+  if (typeof switchTab === 'function') switchTab('feedback');
+  setTimeout(() => {
+    const msgEl = document.getElementById('feedbackMessageInput');
+    if (msgEl) {
+      msgEl.value = `Đề xuất hỗ trợ đồng bộ tại web trường: ${schoolName} (${province}).`;
+      msgEl.focus();
+    }
+  }, 120);
+  if (typeof showToast === 'function') {
+    showToast('Đã điền sẵn đề xuất trường của bạn ở mục Phản hồi — bấm Gửi để tụi mình ưu tiên hỗ trợ!');
+  }
+}
+
+function openHutechTimetablePortal() {
+  openSchoolPortalSyncModal('timetable');
 }
 
 function decodeTimetableBase64Url(b64url) {
@@ -2449,22 +2924,203 @@ function saveMindset() {
 // ============================================================================
 // MODULE 3: QUẢN LÝ SỨC KHỎE (Thể chất & Năng lượng phục hồi)
 // ============================================================================
+function getLiveHealthNetScore() {
+  const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
+  const sleepH = Math.max(0, Number(healthState.sleepHours) || 0);
+  const sleepIsHarmful = sleepH > 0 && sleepH < 7;
+  const ratios = [
+    sleepIsHarmful ? 0 : Math.min(1, sleepH / 7),
+    Math.min(1, Math.max(0, Number(healthState.waterCups) || 0) / Math.max(1, Number(healthState.waterGoal) || 8)),
+    Math.min(1, Math.max(0, Number(healthState.exerciseMins) || 0) / Math.max(1, Number(healthState.exerciseGoal) || 30)),
+  ];
+  let penalty = sleepIsHarmful ? Math.min(20, Math.round((7 - sleepH) * 4)) : 0;
+  let healthyBonus = 0;
+  customList.forEach((m) => {
+    const goal = Math.max(1, Number(m && m.goal) || 1);
+    const step = Math.max(1, Number(m && m.step) || 1);
+    const val = Math.max(0, Number(m && m.value) || 0);
+    if (m && m.impact === 'harmful') {
+      const unitPen = Math.max(1, Math.min(50, Number(m.penalty) || 12));
+      if (val > 0) penalty += Math.min(60, Math.round((val / step) * unitPen));
+    } else if (m && Number(m.points) > 0) {
+      const unitPts = Math.max(1, Math.min(50, Number(m.points) || 10));
+      if (val > 0) healthyBonus += Math.min(60, Math.round((val / step) * unitPts));
+    } else {
+      ratios.push(Math.min(1, val / goal));
+    }
+  });
+  const base = Math.min(100, Math.round((ratios.reduce((a, b) => a + b, 0) / (ratios.length || 1)) * 100)) + healthyBonus;
+  return Math.max(-100, Math.min(100, base - penalty));
+}
+
+function getLiveHealthScore() {
+  if (typeof computeHealthModuleScore === 'function') return computeHealthModuleScore();
+  return Math.max(0, getLiveHealthNetScore());
+}
+
+function recordHealthHistoryEvent(label, detail, impactHint, prevScore, metricKey = '', currentVal = null) {
+  if (!Array.isArray(healthState.history)) healthState.history = [];
+  const now = new Date();
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const score = getLiveHealthNetScore();
+  const scoreDiff = score - prevScore;
+
+  // Update the existing point for this metric in place instead of appending duplicate points
+  if (metricKey) {
+    const existingIdx = healthState.history.findIndex((h) => h && h.metricKey === metricKey);
+    if (existingIdx >= 0) {
+      if (currentVal === 0 && existingIdx === healthState.history.length - 1) {
+        healthState.history.pop();
+        return;
+      }
+      const prevEntry = healthState.history[existingIdx];
+      const nextDelta = (Number(prevEntry.delta) || 0) + scoreDiff;
+      const prevPointScore = existingIdx > 0 ? Number(healthState.history[existingIdx - 1].score) || 0 : 0;
+      const updatedScore =
+        existingIdx === healthState.history.length - 1
+          ? score
+          : Math.max(-100, Math.min(100, prevPointScore + nextDelta));
+      healthState.history[existingIdx] = {
+        ...prevEntry,
+        metricKey,
+        time,
+        label,
+        detail,
+        delta: nextDelta,
+        score: updatedScore,
+        impact: impactHint === 'harmful' && nextDelta <= 0 ? 'harmful' : nextDelta < 0 ? 'harmful' : nextDelta > 0 ? 'healthy' : impactHint || 'healthy',
+      };
+      // Shift subsequent points so the final point always matches the exact live net score
+      if (existingIdx < healthState.history.length - 1) {
+        for (let i = existingIdx + 1; i < healthState.history.length; i++) {
+          const prevS = Number(healthState.history[i - 1].score) || 0;
+          const d = Number(healthState.history[i].delta) || 0;
+          healthState.history[i].score = i === healthState.history.length - 1 ? score : Math.max(-100, Math.min(100, prevS + d));
+        }
+      }
+      return;
+    }
+  }
+
+  healthState.history.push({
+    ...(metricKey ? { metricKey } : {}),
+    time,
+    label,
+    detail,
+    delta: scoreDiff,
+    score,
+    impact: impactHint === 'harmful' && scoreDiff <= 0 ? 'harmful' : scoreDiff < 0 ? 'harmful' : scoreDiff > 0 ? 'healthy' : impactHint || 'healthy',
+  });
+  if (healthState.history.length > 40) {
+    healthState.history = healthState.history.slice(-40);
+  }
+}
+
+function hasAnyHealthDataToday() {
+  const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
+  return Boolean(
+    (Array.isArray(healthState.history) && healthState.history.length > 0) ||
+    Number(healthState.sleepHours) > 0 ||
+    Number(healthState.waterCups) > 0 ||
+    Number(healthState.exerciseMins) > 0 ||
+    Number(healthState.energyLevel) > 0 ||
+    customList.some((m) => Number(m && m.value) > 0)
+  );
+}
+
+function clearHealthTrendHistory() {
+  if (!hasAnyHealthDataToday()) {
+    showToast('Dữ liệu & biểu đồ sức khỏe hôm nay đang trống.');
+    return;
+  }
+  const snapshot = {
+    sleepHours: healthState.sleepHours,
+    waterCups: healthState.waterCups,
+    exerciseMins: healthState.exerciseMins,
+    energyLevel: healthState.energyLevel,
+    rewardedToday: healthState.rewardedToday,
+    history: Array.isArray(healthState.history) ? healthState.history.map((h) => ({ ...h })) : [],
+    customValues: (Array.isArray(healthState.customMetrics) ? healthState.customMetrics : []).map((m) => ({ id: m.id, value: m.value })),
+  };
+
+  healthState.sleepHours = 0;
+  healthState.waterCups = 0;
+  healthState.exerciseMins = 0;
+  healthState.energyLevel = 0;
+  healthState.rewardedToday = false;
+  healthState.history = [];
+  if (Array.isArray(healthState.customMetrics)) {
+    healthState.customMetrics.forEach((m) => { m.value = 0; });
+  }
+
+  saveHealth();
+  renderHealthTab();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+  if (typeof triggerHaptic === 'function') triggerHaptic(12);
+  if (typeof pushUndoAction === 'function') {
+    pushUndoAction('Đã xóa toàn bộ biểu đồ & dữ liệu sức khỏe hôm nay', () => {
+      healthState.sleepHours = snapshot.sleepHours;
+      healthState.waterCups = snapshot.waterCups;
+      healthState.exerciseMins = snapshot.exerciseMins;
+      healthState.energyLevel = snapshot.energyLevel;
+      healthState.rewardedToday = snapshot.rewardedToday;
+      healthState.history = snapshot.history;
+      if (Array.isArray(healthState.customMetrics)) {
+        const valMap = new Map(snapshot.customValues.map((x) => [x.id, x.value]));
+        healthState.customMetrics.forEach((m) => {
+          if (valMap.has(m.id)) m.value = valMap.get(m.id);
+        });
+      }
+      saveHealth();
+      renderHealthTab();
+      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+    });
+  } else {
+    showToast('Đã xóa toàn bộ biểu đồ & dữ liệu sức khỏe hôm nay');
+  }
+}
+
 function updateHealthMetric(key, val) {
   const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
   if (today && healthState.date !== today) {
     healthState.date = today;
+    healthState.history = [];
   }
+  const prevScore = getLiveHealthNetScore();
+  const prevVal = healthState[key];
   const num = Number(val);
   if (key === 'sleepHours') healthState.sleepHours = Math.max(0, Math.min(14, num));
   if (key === 'waterCups') healthState.waterCups = Math.max(0, Math.min(20, num));
   if (key === 'exerciseMins') healthState.exerciseMins = Math.max(0, Math.min(240, num));
   if (key === 'energyLevel') healthState.energyLevel = Math.max(1, Math.min(5, num));
 
+  if (key !== 'energyLevel' && healthState[key] !== prevVal) {
+    if (key === 'sleepHours') {
+      const sleepHarmful = healthState.sleepHours > 0 && healthState.sleepHours < 7;
+      recordHealthHistoryEvent(
+        `Giấc ngủ (${healthState.sleepHours}h)`,
+        sleepHarmful ? 'Gây hại (< 7h)' : 'Khỏe mạnh',
+        sleepHarmful ? 'harmful' : 'healthy',
+        prevScore,
+        'sleepHours',
+        healthState.sleepHours
+      );
+    } else {
+      const labelMap = {
+        waterCups: `Nước uống (${healthState.waterCups} ly)`,
+        exerciseMins: `Vận động (${healthState.exerciseMins}p)`,
+      };
+      recordHealthHistoryEvent(labelMap[key] || 'Cập nhật sức khỏe', 'Khỏe mạnh', 'healthy', prevScore, key, healthState[key]);
+    }
+  }
+
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
 
-  // Reward once per day when ALL current health categories (3 core + custom) hit 100%
+  // Reward once per day when ALL healthy categories hit 100% and ALL harmful categories are 0
   const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
-  const allCustomMet = customList.every((m) => (Number(m.value) || 0) >= Math.max(1, Number(m.goal) || 1));
+  const allCustomMet = customList.every((m) =>
+    m.impact === 'harmful' ? (Number(m.value) || 0) === 0 : (Number(m.value) || 0) >= Math.max(1, Number(m.goal) || 1)
+  );
   const allMet =
     healthState.sleepHours >= 7 &&
     healthState.waterCups >= healthState.waterGoal &&
@@ -2496,6 +3152,8 @@ function openHealthCategoryModal(editId = '') {
     ? healthState.customMetrics.find((m) => m.id === editId)
     : null;
 
+  const impactEl = document.getElementById('healthCatImpactSelect');
+  const penaltyEl = document.getElementById('healthCatPenaltyInput');
   if (existing) {
     if (editEl) editEl.value = existing.id;
     if (titleEl) titleEl.textContent = 'Chỉnh sửa danh mục Sức khỏe';
@@ -2505,6 +3163,12 @@ function openHealthCategoryModal(editId = '') {
     document.getElementById('healthCatGoalInput').value = existing.goal || 15;
     document.getElementById('healthCatStepInput').value = existing.step || 5;
     document.getElementById('healthCatColorSelect').value = existing.color || 'emerald';
+    if (impactEl) impactEl.value = existing.impact === 'harmful' ? 'harmful' : 'healthy';
+    if (penaltyEl) {
+      penaltyEl.value = existing.impact === 'harmful'
+        ? Math.max(1, Math.min(50, Number(existing.penalty) || 12))
+        : Math.max(1, Math.min(50, Number(existing.points) || 10));
+    }
   } else {
     if (editEl) editEl.value = '';
     if (titleEl) titleEl.textContent = 'Thêm danh mục Sức khỏe';
@@ -2513,7 +3177,10 @@ function openHealthCategoryModal(editId = '') {
     document.getElementById('healthCatGoalInput').value = 15;
     document.getElementById('healthCatStepInput').value = 5;
     document.getElementById('healthCatColorSelect').value = 'emerald';
+    if (impactEl) impactEl.value = 'healthy';
+    if (penaltyEl) penaltyEl.value = 10;
   }
+  syncHealthCatImpactFields();
 
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -2528,17 +3195,63 @@ function closeHealthCategoryModal() {
   modal.classList.remove('flex');
 }
 
-function fillHealthCatPreset(name, unit, goal, step, color) {
+function syncHealthCatImpactFields() {
+  const isHarmful = (document.getElementById('healthCatImpactSelect')?.value || 'healthy') === 'harmful';
+  const wrap = document.getElementById('healthCatPenaltyWrap');
+  const label = document.getElementById('healthCatPointsLabel');
+  const input = document.getElementById('healthCatPenaltyInput');
+  const unit = document.getElementById('healthCatPointsUnit');
+  if (wrap) {
+    wrap.classList.remove('hidden');
+    wrap.className = `p-3 rounded-xl border space-y-2 transition-colors ${
+      isHarmful ? 'bg-rose-50/70 border-rose-200' : 'bg-emerald-50/70 border-emerald-200'
+    }`;
+  }
+  if (label) {
+    label.textContent = isHarmful ? 'Số điểm trừ mỗi lần bấm' : 'Số điểm cộng mỗi lần bấm';
+    label.className = `text-xs font-bold ${isHarmful ? 'text-rose-800' : 'text-emerald-800'}`;
+  }
+  if (input) {
+    input.className = `w-20 min-h-[36px] px-2.5 py-1 rounded-lg border bg-white text-xs font-extrabold text-center ${
+      isHarmful ? 'border-rose-200 text-rose-700' : 'border-emerald-200 text-emerald-700'
+    }`;
+  }
+  if (unit) {
+    unit.className = `text-xs font-bold ${isHarmful ? 'text-rose-700' : 'text-emerald-700'}`;
+  }
+  document.querySelectorAll('[data-health-pts-btn]').forEach((btn) => {
+    const v = btn.getAttribute('data-health-pts-btn');
+    btn.textContent = `${isHarmful ? '-' : '+'}${v}đ`;
+    btn.className = `px-2 py-0.5 rounded-lg bg-white border text-[11px] font-bold transition ${
+      isHarmful
+        ? 'hover:bg-rose-100 text-rose-700 border-rose-200'
+        : 'hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+    }`;
+  });
+}
+
+function setHealthCatPenaltyPreset(pts) {
+  const el = document.getElementById('healthCatPenaltyInput');
+  if (el) el.value = Math.max(1, Math.min(50, Number(pts) || 10));
+  if (typeof triggerHaptic === 'function') triggerHaptic(6);
+}
+
+function fillHealthCatPreset(name, unit, goal, step, color, impact = 'healthy', pts = 10) {
   const nEl = document.getElementById('healthCatNameInput');
   const uEl = document.getElementById('healthCatUnitInput');
   const gEl = document.getElementById('healthCatGoalInput');
   const sEl = document.getElementById('healthCatStepInput');
   const cEl = document.getElementById('healthCatColorSelect');
+  const iEl = document.getElementById('healthCatImpactSelect');
+  const pEl = document.getElementById('healthCatPenaltyInput');
   if (nEl) nEl.value = name;
   if (uEl) uEl.value = unit;
   if (gEl) gEl.value = goal;
   if (sEl) sEl.value = step;
   if (cEl) cEl.value = color;
+  if (iEl) iEl.value = impact === 'harmful' ? 'harmful' : 'healthy';
+  if (pEl) pEl.value = Math.max(1, Math.min(50, Number(pts) || 10));
+  syncHealthCatImpactFields();
 }
 
 function saveHealthCategory(e) {
@@ -2549,6 +3262,9 @@ function saveHealthCategory(e) {
   const goal = Math.max(1, parseInt(document.getElementById('healthCatGoalInput')?.value, 10) || 1);
   const step = Math.max(1, parseInt(document.getElementById('healthCatStepInput')?.value, 10) || 1);
   const color = document.getElementById('healthCatColorSelect')?.value || 'emerald';
+  const impact = document.getElementById('healthCatImpactSelect')?.value === 'harmful' ? 'harmful' : 'healthy';
+  const rawPts = parseInt(document.getElementById('healthCatPenaltyInput')?.value, 10);
+  const ptsValue = Math.max(1, Math.min(50, rawPts || (impact === 'harmful' ? 12 : 10)));
   if (!name) return;
 
   if (!Array.isArray(healthState.customMetrics)) healthState.customMetrics = [];
@@ -2560,8 +3276,16 @@ function saveHealthCategory(e) {
       item.goal = goal;
       item.step = step;
       item.color = color;
+      item.impact = impact;
+      if (impact === 'harmful') {
+        item.penalty = ptsValue;
+        delete item.points;
+      } else {
+        item.points = ptsValue;
+        delete item.penalty;
+      }
     }
-    showToast(`Đã cập nhật danh mục "${name}"`);
+    showToast(`Đã cập nhật danh mục "${name}" (${impact === 'harmful' ? `-${ptsValue}đ` : `+${ptsValue}đ`})`);
   } else {
     healthState.customMetrics.push({
       id: 'hm_' + Date.now(),
@@ -2571,8 +3295,14 @@ function saveHealthCategory(e) {
       step,
       value: 0,
       color,
+      impact,
+      ...(impact === 'harmful' ? { penalty: ptsValue } : { points: ptsValue }),
     });
-    showToast(`Đã thêm danh mục sức khỏe "${name}"`);
+    showToast(
+      impact === 'harmful'
+        ? `Đã thêm danh mục sức khỏe "${name}" (Gây hại · -${ptsValue}đ)`
+        : `Đã thêm danh mục sức khỏe "${name}" (Khỏe mạnh · +${ptsValue}đ)`
+    );
   }
 
   saveHealth();
@@ -2586,16 +3316,32 @@ function updateCustomHealthMetric(id, delta) {
   const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
   if (today && healthState.date !== today) {
     healthState.date = today;
+    healthState.history = [];
   }
   if (!Array.isArray(healthState.customMetrics)) return;
   const item = healthState.customMetrics.find((m) => m.id === id);
   if (!item) return;
+  const prevScore = getLiveHealthNetScore();
+  const prevVal = Number(item.value) || 0;
   const maxVal = Math.max(item.goal * 5, item.step * 20, 100);
-  item.value = Math.max(0, Math.min(maxVal, (Number(item.value) || 0) + Number(delta)));
+  item.value = Math.max(0, Math.min(maxVal, prevVal + Number(delta)));
+  if (item.value !== prevVal) {
+    const isHarmful = item.impact === 'harmful';
+    recordHealthHistoryEvent(
+      `${item.name} (${item.value} ${item.unit})`,
+      isHarmful ? 'Gây hại' : 'Khỏe mạnh',
+      isHarmful ? 'harmful' : 'healthy',
+      prevScore,
+      item.id,
+      item.value
+    );
+  }
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
 
   const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
-  const allCustomMet = customList.every((m) => (Number(m.value) || 0) >= Math.max(1, Number(m.goal) || 1));
+  const allCustomMet = customList.every((m) =>
+    m.impact === 'harmful' ? (Number(m.value) || 0) === 0 : (Number(m.value) || 0) >= Math.max(1, Number(m.goal) || 1)
+  );
   const allMet =
     healthState.sleepHours >= 7 &&
     healthState.waterCups >= healthState.waterGoal &&
@@ -2616,6 +3362,10 @@ function updateCustomHealthMetric(id, delta) {
 function deleteHealthCategory(id) {
   if (!Array.isArray(healthState.customMetrics)) return;
   const item = healthState.customMetrics.find((m) => m.id === id);
+  if (DEFAULT_HARMFUL_HEALTH_METRICS.some((d) => d.id === id)) {
+    if (!Array.isArray(healthState.deletedDefaultMetrics)) healthState.deletedDefaultMetrics = [];
+    if (!healthState.deletedDefaultMetrics.includes(id)) healthState.deletedDefaultMetrics.push(id);
+  }
   if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
   healthState.customMetrics = healthState.customMetrics.filter((m) => m.id !== id);
   saveHealth();
@@ -2643,24 +3393,18 @@ function renderHealthTab() {
   const container = document.getElementById('healthModuleContainer');
   if (!container) return;
 
+  ensureDefaultHarmfulHealthMetrics();
   const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
-  const totalHealthCats = 3 + customList.length;
+  const healthyCustomCount = customList.filter((m) => m.impact !== 'harmful').length;
+  const harmfulList = customList.filter((m) => m.impact === 'harmful');
+  const sleepIsHarmful = healthState.sleepHours > 0 && healthState.sleepHours < 7;
+  const sleepPenalty = sleepIsHarmful ? Math.min(20, Math.round((7 - healthState.sleepHours) * 4)) : 0;
+  const harmfulCount = harmfulList.reduce((sum, m) => sum + (Number(m.value) || 0), 0) + (sleepIsHarmful ? 1 : 0);
+  const totalHealthCats = 3 + healthyCustomCount;
   const waterPct = Math.min(100, Math.round((healthState.waterCups / healthState.waterGoal) * 100));
   const exPct = Math.min(100, Math.round((healthState.exerciseMins / healthState.exerciseGoal) * 100));
-  const score =
-    typeof computeHealthModuleScore === 'function'
-      ? computeHealthModuleScore()
-      : Math.min(
-          100,
-          Math.round(
-            (([
-              Math.min(1, Math.max(0, healthState.sleepHours) / 7),
-              waterPct / 100,
-              exPct / 100,
-              ...customList.map((m) => Math.min(1, (Number(m.value) || 0) / Math.max(1, Number(m.goal) || 1))),
-            ].reduce((a, b) => a + b, 0)) / totalHealthCats) * 100
-          )
-        );
+  const score = getLiveHealthScore();
+  const netScore = getLiveHealthNetScore();
 
   const energyLabels = ['', 'Kiệt sức', 'Hơi mệt', 'Ổn định', 'Khá tốt', 'Sung mãn'];
   const energyBtns = [1, 2, 3, 4, 5]
@@ -2679,11 +3423,11 @@ function renderHealthTab() {
     .join('');
 
   let alertHtml = '';
-  if (healthState.sleepHours < 6) {
+  if (healthState.sleepHours > 0 && healthState.sleepHours < 7) {
     alertHtml = `
       <div class="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs sm:text-sm">
         <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
-        <div><strong>Cảnh báo Phản tác dụng:</strong> Bạn ngủ dưới 6 giờ hôm nay. Khả năng ghi nhớ Active Recall giảm mạnh — hãy ưu tiên ngủ bù sớm 30–60 phút tối nay thay vì cố thức khuya!</div>
+        <div><strong>Cảnh báo Phản tác dụng:</strong> Bạn ngủ dưới 7 giờ hôm nay. Khả năng ghi nhớ Active Recall giảm mạnh — hãy ưu tiên ngủ bù sớm 30–60 phút tối nay thay vì cố thức khuya!</div>
       </div>
     `;
   } else if (score >= 85) {
@@ -2734,14 +3478,66 @@ function renderHealthTab() {
 
       ${alertHtml}
 
+      <!-- Health Variation Chart (Healthy increases, Harmful decreases) -->
+      <div class="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="${score >= 50 ? 'trending-up' : 'trending-down'}" class="w-4 h-4 ${score >= 50 ? 'text-emerald-600' : 'text-rose-600'}"></i>
+              Biểu đồ biến động sức khỏe hôm nay
+            </h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">Tự động đi lên khi bạn thực hiện mục <strong>Khỏe mạnh (+)</strong> và đi xuống khi phát sinh mục <strong>Gây hại (-)</strong>.</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>Khỏe mạnh (+)
+            </span>
+            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700">
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span>Gây hại (-)
+            </span>
+            <span id="healthChartCurrentScoreBadge" class="px-2.5 py-1 rounded-xl text-xs font-extrabold tabular-nums border ${
+              netScore >= 60
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : netScore >= 0
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-rose-50 text-rose-800 border-rose-200'
+            }">
+              Điểm: ${netScore}/100${harmfulCount > 0 ? ` · ${harmfulCount} cảnh báo` : ''}
+            </span>
+            ${
+              hasAnyHealthDataToday()
+                ? `<button type="button" onclick="clearHealthTrendHistory()" title="Xóa toàn bộ biểu đồ, lịch sử và dữ liệu sức khỏe hôm nay"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[11px] font-bold transition">
+                    <i data-lucide="trash-2" class="w-3 h-3"></i>
+                    <span>Xóa biểu đồ</span>
+                  </button>`
+                : ''
+            }
+          </div>
+        </div>
+        <div class="relative w-full" style="height: clamp(220px, 30vh, 280px);">
+          <canvas id="healthTrendCanvas"></canvas>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <!-- Sleep Card -->
-        <div class="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200/80 space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-indigo-800 flex items-center gap-1.5">
-              <i data-lucide="moon" class="w-4 h-4"></i> Giấc ngủ hôm qua
+        <div class="p-4 rounded-2xl ${sleepIsHarmful ? 'bg-rose-50/70 border-rose-200' : 'bg-indigo-50/50 border-indigo-200/80'} border space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 space-y-1">
+              <div class="text-xs font-extrabold ${sleepIsHarmful ? 'text-rose-800' : 'text-indigo-800'} flex items-center gap-1.5">
+                <i data-lucide="moon" class="w-4 h-4 shrink-0"></i>
+                <span class="truncate">Giấc ngủ hôm qua</span>
+              </div>
+              <div>
+                <span class="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                  sleepIsHarmful ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
+                }">${sleepIsHarmful ? 'Gây hại (< 7h)' : 'Khỏe mạnh'}</span>
+              </div>
+            </div>
+            <span class="text-sm font-extrabold ${sleepIsHarmful ? 'text-rose-700' : 'text-slate-900'} shrink-0 tabular-nums">
+              ${healthState.sleepHours} giờ${sleepIsHarmful ? ` (-${sleepPenalty}đ)` : ''}
             </span>
-            <span class="text-sm font-extrabold text-slate-900">${healthState.sleepHours} giờ</span>
           </div>
           <input type="range" min="3" max="11" step="0.5" value="${healthState.sleepHours}"
             onchange="updateHealthMetric('sleepHours', this.value)" class="w-full" />
@@ -2754,11 +3550,17 @@ function renderHealthTab() {
 
         <!-- Water Card -->
         <div class="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-blue-800 flex items-center gap-1.5">
-              <i data-lucide="droplets" class="w-4 h-4"></i> Nước uống
-            </span>
-            <span class="text-sm font-extrabold text-slate-900">${healthState.waterCups} / ${healthState.waterGoal} ly</span>
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 space-y-1">
+              <div class="text-xs font-extrabold text-blue-800 flex items-center gap-1.5">
+                <i data-lucide="droplets" class="w-4 h-4 shrink-0"></i>
+                <span class="truncate">Nước uống</span>
+              </div>
+              <div>
+                <span class="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">Khỏe mạnh</span>
+              </div>
+            </div>
+            <span class="text-sm font-extrabold text-slate-900 shrink-0 tabular-nums">${healthState.waterCups} / ${healthState.waterGoal} ly</span>
           </div>
           <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
             <div class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width:${waterPct}%"></div>
@@ -2773,11 +3575,17 @@ function renderHealthTab() {
 
         <!-- Exercise Card -->
         <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-emerald-800 flex items-center gap-1.5">
-              <i data-lucide="dumbbell" class="w-4 h-4"></i> Vận động
-            </span>
-            <span class="text-sm font-extrabold text-slate-900">${healthState.exerciseMins} / ${healthState.exerciseGoal} phút</span>
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 space-y-1">
+              <div class="text-xs font-extrabold text-emerald-800 flex items-center gap-1.5">
+                <i data-lucide="dumbbell" class="w-4 h-4 shrink-0"></i>
+                <span class="truncate">Vận động</span>
+              </div>
+              <div>
+                <span class="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">Khỏe mạnh</span>
+              </div>
+            </div>
+            <span class="text-sm font-extrabold text-slate-900 shrink-0 tabular-nums">${healthState.exerciseMins} / ${healthState.exerciseGoal} phút</span>
           </div>
           <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
             <div class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width:${exPct}%"></div>
@@ -2790,22 +3598,39 @@ function renderHealthTab() {
           </div>
         </div>
 
-        ${(Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [])
+        ${customList
           .map((m) => {
-            const pal = CUSTOM_MODULE_COLOR_PALETTE[m.color] || CUSTOM_MODULE_COLOR_PALETTE.emerald;
+            const isHarmful = m.impact === 'harmful';
+            const pal = CUSTOM_MODULE_COLOR_PALETTE[m.color] || (isHarmful ? CUSTOM_MODULE_COLOR_PALETTE.rose : CUSTOM_MODULE_COLOR_PALETTE.emerald);
             const curVal = Number(m.value) || 0;
             const goalVal = Math.max(1, Number(m.goal) || 1);
             const stepVal = Math.max(1, Number(m.step) || 1);
             const pct = Math.min(100, Math.round((curVal / goalVal) * 100));
+            const unitPen = Math.max(1, Math.min(50, Number(m.penalty) || 12));
+            const unitPts = !isHarmful && Number(m.points) > 0 ? Math.max(1, Math.min(50, Number(m.points))) : 0;
+            const penaltyPts = isHarmful && curVal > 0 ? Math.min(60, Math.round((curVal / stepVal) * unitPen)) : 0;
+            const bonusPts = !isHarmful && unitPts > 0 && curVal > 0 ? Math.min(60, Math.round((curVal / stepVal) * unitPts)) : 0;
+            const iconName = m.icon || (isHarmful ? 'alert-triangle' : 'sparkles');
             return `
               <div class="hover-card p-4 rounded-2xl ${pal.bgSoft} border ${pal.borderSoft} space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-extrabold ${pal.textDark} flex items-center gap-1.5 min-w-0 truncate">
-                    <i data-lucide="sparkles" class="w-4 h-4 shrink-0"></i>
-                    <span class="truncate">${escapeHtml(m.name)}</span>
-                  </span>
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-xs font-extrabold ${pal.textDark} flex items-center gap-1.5">
+                      <i data-lucide="${iconName}" class="w-4 h-4 shrink-0"></i>
+                      <span class="truncate">${escapeHtml(m.name)}</span>
+                    </div>
+                    <div>
+                      <span class="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${
+                        isHarmful ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
+                      }">${isHarmful ? `Gây hại · -${unitPen}đ` : unitPts > 0 ? `Khỏe mạnh · +${unitPts}đ` : 'Khỏe mạnh'}</span>
+                    </div>
+                  </div>
                   <div class="flex items-center gap-1 shrink-0">
-                    <span class="text-sm font-extrabold text-slate-900 mr-0.5">${curVal} / ${goalVal} ${escapeHtml(m.unit)}</span>
+                    <span class="text-sm font-extrabold ${isHarmful && curVal > 0 ? 'text-rose-700' : bonusPts > 0 ? 'text-emerald-700' : 'text-slate-900'} mr-0.5 tabular-nums">
+                      ${isHarmful
+                        ? (curVal > 0 ? `${curVal} ${escapeHtml(m.unit)} (-${penaltyPts}đ)` : `0 ${escapeHtml(m.unit)}`)
+                        : `${curVal} / ${goalVal} ${escapeHtml(m.unit)}${bonusPts > 0 ? ` (+${bonusPts}đ)` : ''}`}
+                    </span>
                     <button type="button" onclick="openHealthCategoryModal('${m.id}')" title="Sửa danh mục"
                       class="hover-reveal-inline p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white/80 transition">
                       <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
@@ -2817,7 +3642,7 @@ function renderHealthTab() {
                   </div>
                 </div>
                 <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
-                  <div class="h-full ${pal.barBg} rounded-full transition-all duration-300" style="width:${pct}%"></div>
+                  <div class="h-full ${isHarmful ? 'bg-rose-500' : pal.barBg} rounded-full transition-all duration-300" style="width:${pct}%"></div>
                 </div>
                 <div class="flex items-center gap-2">
                   <button type="button" onclick="updateCustomHealthMetric('${m.id}', ${-stepVal})"
@@ -2858,6 +3683,156 @@ function renderHealthTab() {
     </div>
   `;
   lucide.createIcons();
+  requestAnimationFrame(() => renderHealthTrendChart(netScore));
+}
+
+function renderHealthTrendChart(currentScore) {
+  if (healthTrendChart) {
+    healthTrendChart.destroy();
+    healthTrendChart = null;
+  }
+  const canvas = document.getElementById('healthTrendCanvas');
+  if (!canvas || typeof Chart === 'undefined') return;
+
+  const hist = Array.isArray(healthState.history) ? healthState.history : [];
+  const points = [
+    {
+      label: 'Đầu ngày',
+      score: 0,
+      delta: 0,
+      title: 'Mốc đầu ngày',
+      detail: '',
+      impact: 'start',
+      time: '',
+    },
+  ];
+  if (hist.length > 0) {
+    hist.forEach((h) => {
+      points.push({
+        label: h.time || `#${points.length}`,
+        score: Math.max(-100, Math.min(100, Number(h.score) || 0)),
+        delta: Number(h.delta) || 0,
+        title: h.label || 'Cập nhật sức khỏe',
+        detail: h.detail || '',
+        impact: h.impact === 'harmful' ? 'harmful' : 'healthy',
+        time: h.time || '',
+      });
+    });
+  } else {
+    points.push({
+      label: 'Hiện tại',
+      score: Math.max(-100, Math.min(100, Number(currentScore) || 0)),
+      delta: Number(currentScore) || 0,
+      title: 'Trạng thái hiện tại',
+      detail: currentScore > 0 ? 'Khỏe mạnh' : currentScore < 0 ? 'Gây hại' : '',
+      impact: currentScore > 0 ? 'healthy' : currentScore < 0 ? 'harmful' : 'start',
+      time: '',
+    });
+  }
+
+  const minVal = Math.min(...points.map((p) => p.score), 0);
+  const maxVal = Math.max(...points.map((p) => p.score), 0);
+  const dark = typeof isDarkMode === 'function' ? isDarkMode() : false;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.parentElement?.clientHeight || 250);
+  if (currentScore >= 0) {
+    grad.addColorStop(0, dark ? 'rgba(16, 185, 129, 0.28)' : 'rgba(16, 185, 129, 0.22)');
+    grad.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
+  } else {
+    grad.addColorStop(0, dark ? 'rgba(244, 63, 94, 0.26)' : 'rgba(244, 63, 94, 0.18)');
+    grad.addColorStop(1, 'rgba(244, 63, 94, 0.01)');
+  }
+
+  const lastIdx = points.length - 1;
+  healthTrendChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: points.map((p) => p.label),
+      datasets: [
+        {
+          label: 'Điểm sức khỏe',
+          data: points.map((p) => p.score),
+          fill: true,
+          backgroundColor: grad,
+          borderColor: currentScore >= 0 ? '#10b981' : '#f43f5e',
+          borderWidth: 2.5,
+          tension: 0.28,
+          segment: {
+            borderColor: (segCtx) => {
+              const y0 = segCtx.p0?.parsed?.y ?? 0;
+              const y1 = segCtx.p1?.parsed?.y ?? 0;
+              return y1 >= y0 ? '#10b981' : '#f43f5e';
+            },
+          },
+          pointBackgroundColor: points.map((p) =>
+            p.impact === 'harmful' ? '#f43f5e' : p.impact === 'healthy' ? '#10b981' : '#94a3b8'
+          ),
+          pointBorderColor: dark ? '#0f172a' : '#ffffff',
+          pointBorderWidth: points.map((_, i) => (i === lastIdx ? 2.5 : 1.5)),
+          pointRadius: points.map((_, i) => (i === lastIdx ? 5.5 : points.length > 20 ? 2.5 : 4)),
+          pointHoverRadius: 6.5,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(15, 23, 42, 0.94)',
+          padding: 10,
+          cornerRadius: 10,
+          callbacks: {
+            title: (items) => {
+              const p = points[items[0]?.dataIndex ?? 0];
+              if (!p) return '';
+              return p.impact === 'start' ? p.title : `${p.title}${p.time ? ` (${p.time})` : ''}`;
+            },
+            label: (item) => {
+              const p = points[item.dataIndex];
+              if (!p) return '';
+              const lines = [];
+              if (p.impact !== 'start') {
+                const sign = p.delta >= 0 ? '+' : '';
+                lines.push(` Biến động: ${sign}${p.delta}đ${p.detail ? ` · ${p.detail}` : ''}`);
+              }
+              lines.push(` Điểm sức khỏe: ${p.score}/100`);
+              return lines;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: dark ? '#94a3b8' : '#64748b',
+            font: { size: 10, weight: '600' },
+            maxTicksLimit: 7,
+            autoSkip: true,
+          },
+        },
+        y: {
+          suggestedMin: minVal < 0 ? Math.max(-100, Math.floor(minVal / 10) * 10 - 10) : 0,
+          suggestedMax: Math.min(100, Math.max(maxVal + 10, minVal < 0 ? 25 : 100)),
+          grid: {
+            color: (gridCtx) =>
+              gridCtx.tick?.value === 0
+                ? dark ? 'rgba(148, 163, 184, 0.5)' : 'rgba(100, 116, 139, 0.4)'
+                : dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.18)',
+          },
+          ticks: {
+            color: dark ? '#94a3b8' : '#64748b',
+            font: { size: 10, weight: '600' },
+            maxTicksLimit: 6,
+            callback: (val) => `${val}đ`,
+          },
+        },
+      },
+    },
+  });
 }
 
 // ============================================================================
@@ -2872,12 +3847,11 @@ function openFinanceCategoryModal(editId = '') {
   const editEl = document.getElementById('finCatEditId');
   const titleEl = document.getElementById('finCatModalTitle');
   const submitEl = document.getElementById('finCatSubmitBtn');
-  const existing = editId && Array.isArray(financeState.customCategories)
-    ? financeState.customCategories.find((c) => c.id === editId)
-    : null;
+  const allCats = getAllFinanceCategories();
+  const existing = editId && allCats[editId] ? allCats[editId] : null;
 
   if (existing) {
-    if (editEl) editEl.value = existing.id;
+    if (editEl) editEl.value = editId;
     if (titleEl) titleEl.textContent = 'Chỉnh sửa danh mục Tài chính';
     if (submitEl) submitEl.textContent = 'Lưu thay đổi';
     document.getElementById('finCatNameInput').value = existing.name || '';
@@ -2922,12 +3896,27 @@ function saveFinanceCategory(e) {
   if (!name) return;
 
   if (!Array.isArray(financeState.customCategories)) financeState.customCategories = [];
-  if (editId) {
+  if (!financeState.categoryOverrides || typeof financeState.categoryOverrides !== 'object') {
+    financeState.categoryOverrides = {};
+  }
+  if (!Array.isArray(financeState.deletedDefaultCategories)) financeState.deletedDefaultCategories = [];
+
+  if (editId && Object.prototype.hasOwnProperty.call(FINANCE_CATEGORIES, editId)) {
+    financeState.categoryOverrides[editId] = {
+      name,
+      target,
+      color,
+      updatedAt: Date.now(),
+    };
+    financeState.deletedDefaultCategories = financeState.deletedDefaultCategories.filter((x) => x !== editId);
+    showToast(`Đã cập nhật danh mục "${name}"`);
+  } else if (editId) {
     const item = financeState.customCategories.find((c) => c.id === editId);
     if (item) {
       item.name = name;
       item.target = target;
       item.color = color;
+      item.updatedAt = Date.now();
     }
     showToast(`Đã cập nhật danh mục "${name}"`);
   } else {
@@ -2936,6 +3925,7 @@ function saveFinanceCategory(e) {
       name,
       target,
       color,
+      updatedAt: Date.now(),
     });
     showToast(`Đã thêm danh mục tài chính "${name}"`);
   }
@@ -2944,22 +3934,93 @@ function saveFinanceCategory(e) {
   populateFinanceCategorySelect();
   closeFinanceCategoryModal();
   renderFinanceTab();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
 }
 
 function deleteFinanceCategory(id) {
-  if (!Array.isArray(financeState.customCategories)) return;
-  const item = financeState.customCategories.find((c) => c.id === id);
-  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
-  financeState.customCategories = financeState.customCategories.filter((c) => c.id !== id);
-  // Safely fallback any transactions using this deleted category to 'essential'
+  const allCats = getAllFinanceCategories();
+  const targetCat = allCats[id];
+  if (!targetCat) return;
+  const remainingIds = Object.keys(allCats).filter((k) => k !== id);
+  if (remainingIds.length === 0) {
+    showToast('Cần giữ lại ít nhất 1 danh mục tài chính!');
+    return;
+  }
+
+  const fallbackId = getFallbackFinanceCategoryId(allCats, id);
+  const isDefault = Object.prototype.hasOwnProperty.call(FINANCE_CATEGORIES, id);
+  const prevOverride = isDefault && financeState.categoryOverrides ? financeState.categoryOverrides[id] : null;
+  const prevCustomIdx = !isDefault && Array.isArray(financeState.customCategories)
+    ? financeState.customCategories.findIndex((c) => c.id === id)
+    : -1;
+  const prevCustomItem = prevCustomIdx >= 0 ? financeState.customCategories[prevCustomIdx] : null;
+  const movedTxIds = [];
+
+  if (isDefault) {
+    if (!Array.isArray(financeState.deletedDefaultCategories)) financeState.deletedDefaultCategories = [];
+    if (!financeState.deletedDefaultCategories.includes(id)) {
+      financeState.deletedDefaultCategories.push(id);
+    }
+    if (financeState.categoryOverrides && financeState.categoryOverrides[id]) {
+      delete financeState.categoryOverrides[id];
+    }
+  } else {
+    if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
+    financeState.customCategories = (financeState.customCategories || []).filter((c) => c.id !== id);
+  }
+
   financeState.transactions.forEach((tx) => {
-    if (tx.category === id) tx.category = 'essential';
+    if (tx.category === id) {
+      movedTxIds.push(tx.id);
+      tx.category = fallbackId;
+    }
   });
+
   saveFinance();
   populateFinanceCategorySelect();
   renderFinanceTab();
-  showToast(`Đã xóa danh mục "${item ? item.name : 'tài chính'}"`);
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+
+  if (typeof pushUndoAction === 'function') {
+    pushUndoAction(`Đã xóa danh mục "${targetCat.name}"`, () => {
+      if (isDefault) {
+        financeState.deletedDefaultCategories = (financeState.deletedDefaultCategories || []).filter((x) => x !== id);
+        if (prevOverride) {
+          if (!financeState.categoryOverrides) financeState.categoryOverrides = {};
+          financeState.categoryOverrides[id] = prevOverride;
+        }
+      } else if (prevCustomItem) {
+        if (typeof clearSyncDeletion === 'function') clearSyncDeletion(id);
+        prevCustomItem.updatedAt = Date.now();
+        if (!Array.isArray(financeState.customCategories)) financeState.customCategories = [];
+        financeState.customCategories.splice(Math.min(prevCustomIdx, financeState.customCategories.length), 0, prevCustomItem);
+      }
+      if (movedTxIds.length > 0) {
+        const movedSet = new Set(movedTxIds);
+        financeState.transactions.forEach((tx) => {
+          if (movedSet.has(tx.id)) tx.category = id;
+        });
+      }
+      saveFinance();
+      populateFinanceCategorySelect();
+      renderFinanceTab();
+      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+    });
+  } else {
+    showToast(`Đã xóa danh mục "${targetCat.name}"`);
+  }
+}
+
+function restoreDefaultFinanceCategories() {
+  financeState.categoryOverrides = {};
+  financeState.deletedDefaultCategories = [];
+  saveFinance();
+  populateFinanceCategorySelect();
+  renderFinanceTab();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  showToast('Đã khôi phục 4 danh mục tài chính gốc!');
 }
 
 function openEditFinanceModal(id) {
@@ -3030,7 +4091,12 @@ function addFinanceTransaction(e) {
   renderFinanceTab();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof triggerHaptic === 'function') triggerHaptic(12);
-  showToast(type === 'income' ? `Đã ghi nhận khoản thu ${formatVnd(amount)}` : `Đã ghi nhận khoản chi ${formatVnd(amount)}`);
+  const catLabel = getAllFinanceCategories()[category]?.name || '';
+  showToast(
+    type === 'income'
+      ? `Đã ghi nhận khoản thu ${formatVnd(amount)}${catLabel ? ` (${catLabel})` : ''}`
+      : `Đã ghi nhận khoản chi ${formatVnd(amount)}${catLabel ? ` (${catLabel})` : ''}`
+  );
 }
 
 function deleteFinanceTransaction(id) {
@@ -3056,6 +4122,47 @@ function deleteFinanceTransaction(id) {
   }
 }
 
+function getVisibleFinanceChartTransactions() {
+  const hidden = new Set(Array.isArray(financeState.chartHiddenTxIds) ? financeState.chartHiddenTxIds : []);
+  return (Array.isArray(financeState.transactions) ? financeState.transactions : []).filter((tx) => tx && !hidden.has(tx.id));
+}
+
+function clearFinanceBalanceChart() {
+  const prevTxs = Array.isArray(financeState.transactions) ? financeState.transactions.map((tx) => ({ ...tx })) : [];
+  if (prevTxs.length === 0) {
+    showToast('Biểu đồ & dữ liệu dòng tiền đang trống.');
+    return;
+  }
+  const prevHidden = Array.isArray(financeState.chartHiddenTxIds) ? [...financeState.chartHiddenTxIds] : [];
+  if (typeof recordSyncDeletion === 'function') {
+    prevTxs.forEach((tx) => {
+      if (tx && tx.id) recordSyncDeletion(tx.id);
+    });
+  }
+  financeState.transactions = [];
+  financeState.chartHiddenTxIds = [];
+  saveFinance();
+  renderFinanceTab();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+  if (typeof triggerHaptic === 'function') triggerHaptic(12);
+  if (typeof pushUndoAction === 'function') {
+    pushUndoAction(`Đã xóa toàn bộ biểu đồ & ${prevTxs.length} giao dịch tài chính`, () => {
+      if (typeof clearSyncDeletion === 'function') {
+        prevTxs.forEach((tx) => {
+          if (tx && tx.id) clearSyncDeletion(tx.id);
+        });
+      }
+      financeState.transactions = prevTxs;
+      financeState.chartHiddenTxIds = prevHidden;
+      saveFinance();
+      renderFinanceTab();
+      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+    });
+  } else {
+    showToast('Đã xóa toàn bộ biểu đồ & dữ liệu tài chính');
+  }
+}
+
 function updateFinanceBudget() {
   const input = document.getElementById('finBudgetInput');
   const val = parseInt(input.value, 10);
@@ -3076,22 +4183,28 @@ function renderFinanceTab() {
   let totalIncome = 0;
   let totalExpense = 0;
   const byCat = {};
-  Object.keys(allCats).forEach((cid) => { byCat[cid] = 0; });
+  const incomeByCat = {};
+  Object.keys(allCats).forEach((cid) => {
+    byCat[cid] = 0;
+    incomeByCat[cid] = 0;
+  });
 
+  const fallbackCatId = getFallbackFinanceCategoryId(allCats);
   financeState.transactions.forEach((tx) => {
     const amt = Number(tx.amount) || 0;
+    const resolvedCat = allCats[tx.category] ? tx.category : fallbackCatId;
     if (tx.type === 'income') {
       totalIncome += amt;
+      if (resolvedCat) incomeByCat[resolvedCat] = (incomeByCat[resolvedCat] || 0) + amt;
     } else {
       totalExpense += amt;
-      if (byCat[tx.category] !== undefined) byCat[tx.category] += amt;
-      else byCat.essential = (byCat.essential || 0) + amt;
+      if (resolvedCat) byCat[resolvedCat] = (byCat[resolvedCat] || 0) + amt;
     }
   });
 
   const balance = totalIncome - totalExpense;
   const budgetLeft = financeState.monthlyBudget - totalExpense;
-  const impulsePct = totalExpense > 0 ? Math.round(((byCat.impulse || 0) / totalExpense) * 100) : 0;
+  const impulsePct = allCats.impulse && totalExpense > 0 ? Math.round(((byCat.impulse || 0) / totalExpense) * 100) : 0;
 
   const barSegs = Object.keys(allCats)
     .map((cid) => {
@@ -3110,21 +4223,22 @@ function renderFinanceTab() {
             <span class="truncate">${escapeHtml(c.name)}</span>
             <div class="flex items-center gap-1 shrink-0">
               <span class="text-slate-500">MT ${c.target}%</span>
-              ${c.isCustom ? `
-                <button type="button" onclick="openFinanceCategoryModal('${cid}')" title="Sửa danh mục"
-                  class="hover-reveal-inline p-0.5 rounded text-slate-400 hover:text-blue-600 transition">
-                  <i data-lucide="pencil" class="w-3 h-3"></i>
-                </button>
-                <button type="button" onclick="deleteFinanceCategory('${cid}')" title="Xóa danh mục"
-                  class="hover-reveal-inline p-0.5 rounded text-slate-400 hover:text-rose-600 transition">
-                  <i data-lucide="trash-2" class="w-3 h-3"></i>
-                </button>
-              ` : ''}
+              <button type="button" onclick="openFinanceCategoryModal('${cid}')" title="Sửa danh mục"
+                class="hover-reveal-inline p-0.5 rounded text-slate-400 hover:text-blue-600 transition">
+                <i data-lucide="pencil" class="w-3 h-3"></i>
+              </button>
+              <button type="button" onclick="deleteFinanceCategory('${cid}')" title="Xóa danh mục"
+                class="hover-reveal-inline p-0.5 rounded text-slate-400 hover:text-rose-600 transition">
+                <i data-lucide="trash-2" class="w-3 h-3"></i>
+              </button>
             </div>
           </div>
           <div class="mt-1 flex items-baseline justify-between gap-1">
             <span class="text-base font-extrabold text-slate-900">${pct}%</span>
-            <span class="text-xs font-semibold text-slate-600">${formatVnd(byCat[cid] || 0)}</span>
+            <div class="text-right">
+              <span class="text-xs font-semibold text-slate-600">${formatVnd(byCat[cid] || 0)}</span>
+              ${incomeByCat[cid] > 0 ? `<div class="text-[10px] font-bold text-emerald-600 tabular-nums">+${formatVnd(incomeByCat[cid])}</div>` : ''}
+            </div>
           </div>
         </div>
       `;
@@ -3135,6 +4249,13 @@ function renderFinanceTab() {
         <span class="text-xs font-bold flex items-center gap-1"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Thêm danh mục</span>
         <span class="text-[10px] text-slate-400">Tùy chọn phân bổ %</span>
       </button>
+      ${hasModifiedDefaultFinanceCategories() ? `
+        <button type="button" onclick="restoreDefaultFinanceCategories()"
+          class="p-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/50 hover:bg-amber-100/60 text-amber-800 flex flex-col items-center justify-center gap-0.5 min-h-[68px] transition">
+          <span class="text-xs font-bold flex items-center gap-1"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Khôi phục mục gốc</span>
+          <span class="text-[10px] text-amber-700/80">Đặt lại 4 nhóm mặc định</span>
+        </button>
+      ` : ''}
     `;
 
   const txRows =
@@ -3143,14 +4264,14 @@ function renderFinanceTab() {
       : financeState.transactions
           .slice(0, 12)
           .map((tx) => {
-            const c = allCats[tx.category] || allCats.essential;
+            const c = allCats[tx.category] || (fallbackCatId ? allCats[fallbackCatId] : null) || FINANCE_CATEGORIES.essential;
             const isInc = tx.type === 'income';
             return `
               <div class="hover-card p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2.5">
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${isInc ? 'bg-emerald-100 text-emerald-800' : c.badgeBg}">
-                      ${isInc ? 'Thu nhập' : escapeHtml(c.name)}
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${c.badgeBg}">
+                      ${escapeHtml(c.name)}
                     </span>
                     <span class="text-[11px] text-slate-400">${formatShortDate(tx.date)}</span>
                   </div>
@@ -3182,6 +4303,7 @@ function renderFinanceTab() {
   }
 
   const finScore = typeof getModuleScore === 'function' ? getModuleScore('finance') : 60;
+  const chartTxs = getVisibleFinanceChartTransactions();
 
   container.innerHTML = `
     <div class="space-y-5">
@@ -3214,6 +4336,52 @@ function renderFinanceTab() {
           </div>
         </div>
 
+        ${finAlert}
+
+        <!-- Running Balance Chart (First, synced with Health tab layout) -->
+        <div class="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="${balance >= 0 ? 'trending-up' : 'trending-down'}" class="w-4 h-4 ${balance >= 0 ? 'text-emerald-600' : 'text-rose-600'}"></i>
+                Biểu đồ biến động số dư
+              </h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">Tự động tăng khi thêm khoản thu và giảm khi thêm khoản chi theo trình tự giao dịch.</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>Thu (+)
+              </span>
+              <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span>Chi (-)
+              </span>
+              <span id="financeChartCurrentBalanceBadge" class="px-2.5 py-1 rounded-xl text-xs font-extrabold tabular-nums border ${
+                balance >= 0
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-rose-50 text-rose-800 border-rose-200'
+              }">
+                Số dư: ${formatVnd(balance)}
+              </span>
+              ${
+                financeState.transactions.length > 0
+                  ? `<button type="button" onclick="clearFinanceBalanceChart()" title="Xóa toàn bộ biểu đồ, dòng tiền gần đây và số liệu thu chi"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[11px] font-bold transition">
+                      <i data-lucide="trash-2" class="w-3 h-3"></i>
+                      <span>Xóa biểu đồ</span>
+                    </button>`
+                  : ''
+              }
+            </div>
+          </div>
+          ${
+            chartTxs.length === 0
+              ? `<div class="py-16 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">Thêm giao dịch Thu hoặc Chi mới để xem biểu đồ biến động số dư.</div>`
+              : `<div class="relative w-full" style="height: clamp(300px, 42vh, 380px);">
+                  <canvas id="financeBalanceCanvas"></canvas>
+                </div>`
+          }
+        </div>
+
         <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
           <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
             <div class="text-[11px] font-semibold text-emerald-700">Tổng thu</div>
@@ -3231,27 +4399,205 @@ function renderFinanceTab() {
 
         <div class="w-full h-4 rounded-full bg-slate-100 overflow-hidden flex shadow-inner">${barSegs}</div>
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">${catCards}</div>
-        ${finAlert}
       </div>
 
-      <!-- Recent Transactions History (Full Width, Add via Modal Button) -->
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3.5">
-          <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-            <i data-lucide="receipt" class="w-4 h-4 text-emerald-600"></i>
-            Dòng tiền gần đây (${financeState.transactions.length})
-          </h3>
+      <!-- Recent Transactions History (Collapsible; click header to expand) -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <button type="button" id="financeTxToggleBtn" onclick="toggleFinanceTxList()"
+            aria-expanded="${financeTxListExpanded ? 'true' : 'false'}"
+            class="flex items-center justify-between sm:justify-start gap-2.5 text-left group min-w-0 flex-1 py-0.5 rounded-xl focus:outline-none">
+            <span class="flex items-center gap-2 min-w-0">
+              <i data-lucide="receipt" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+              <span class="text-sm sm:text-base font-bold text-slate-900 group-hover:text-blue-700 transition truncate">
+                Dòng tiền gần đây (${financeState.transactions.length})
+              </span>
+            </span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 group-hover:bg-blue-50 text-[11px] font-bold text-slate-600 group-hover:text-blue-700 shrink-0 transition">
+              <span id="financeTxToggleHint">${financeTxListExpanded ? 'Thu gọn' : 'Bấm để xem'}</span>
+              <i id="financeTxToggleChevron" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform duration-200 ${financeTxListExpanded ? 'rotate-180' : ''}"></i>
+            </span>
+          </button>
           <button type="button" onclick="openFinanceAddModal()"
             class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 self-start sm:self-auto shrink-0 transition">
             <i data-lucide="plus" class="w-4 h-4"></i>
             <span>Ghi Thu / Chi</span>
           </button>
         </div>
-        <div data-smart-scroll class="study-scroll space-y-2.5 max-h-[324px] overflow-y-auto pr-1">${txRows}</div>
+        <div id="financeTxListBody" class="${financeTxListExpanded ? '' : 'hidden'} mt-3.5 pt-3 border-t border-slate-100">
+          <div data-smart-scroll class="study-scroll space-y-2.5 max-h-[324px] overflow-y-auto pr-1">${txRows}</div>
+        </div>
       </div>
     </div>
   `;
   lucide.createIcons();
+  requestAnimationFrame(() => renderFinanceBalanceChart(allCats, balance));
+}
+
+function formatCompactVndAxis(value) {
+  const n = Number(value) || 0;
+  const abs = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  if (abs >= 1_000_000) {
+    const m = abs / 1_000_000;
+    return `${sign}${Number.isInteger(m) ? m : m.toFixed(1).replace(/\.0$/, '')}tr`;
+  }
+  if (abs >= 1_000) {
+    const k = Math.round(abs / 1_000);
+    return `${sign}${k}k`;
+  }
+  return `${sign}${abs}đ`;
+}
+
+function renderFinanceBalanceChart(allCats, currentBalance) {
+  if (financeBalanceChart) {
+    financeBalanceChart.destroy();
+    financeBalanceChart = null;
+  }
+  const canvas = document.getElementById('financeBalanceCanvas');
+  const visibleTxs = getVisibleFinanceChartTransactions();
+  if (!canvas || typeof Chart === 'undefined' || visibleTxs.length === 0) {
+    return;
+  }
+
+  const fallbackCatId = getFallbackFinanceCategoryId(allCats);
+  const chrono = visibleTxs
+    .map((tx, idx) => ({ tx, idx }))
+    .sort((a, b) => {
+      const da = String(a.tx.date || '');
+      const db = String(b.tx.date || '');
+      if (da !== db) return da.localeCompare(db);
+      return b.idx - a.idx;
+    });
+
+  const points = [
+    {
+      label: 'Khởi đầu',
+      balance: 0,
+      delta: 0,
+      title: 'Mốc khởi đầu',
+      categoryName: '',
+      type: 'start',
+      date: '',
+    },
+  ];
+  let running = 0;
+  chrono.forEach(({ tx }) => {
+    const amt = Math.max(0, Number(tx.amount) || 0);
+    const isInc = tx.type === 'income';
+    const delta = isInc ? amt : -amt;
+    running += delta;
+    const cat = allCats[tx.category] || (fallbackCatId ? allCats[fallbackCatId] : null);
+    points.push({
+      label: tx.date ? formatShortDate(tx.date) : `#${points.length}`,
+      balance: running,
+      delta,
+      title: tx.title || (isInc ? 'Khoản thu' : 'Khoản chi'),
+      categoryName: cat ? cat.name : '',
+      type: isInc ? 'income' : 'expense',
+      date: tx.date || '',
+    });
+  });
+
+  const dark = typeof isDarkMode === 'function' ? isDarkMode() : false;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.parentElement?.clientHeight || 380);
+  if (currentBalance >= 0) {
+    grad.addColorStop(0, dark ? 'rgba(16, 185, 129, 0.28)' : 'rgba(16, 185, 129, 0.22)');
+    grad.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
+  } else {
+    grad.addColorStop(0, dark ? 'rgba(244, 63, 94, 0.26)' : 'rgba(244, 63, 94, 0.20)');
+    grad.addColorStop(1, 'rgba(244, 63, 94, 0.01)');
+  }
+
+  const lastIdx = points.length - 1;
+  financeBalanceChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: points.map((p) => p.label),
+      datasets: [
+        {
+          label: 'Số dư',
+          data: points.map((p) => p.balance),
+          fill: true,
+          backgroundColor: grad,
+          borderColor: currentBalance >= 0 ? '#10b981' : '#f43f5e',
+          borderWidth: 2.5,
+          tension: 0.28,
+          segment: {
+            borderColor: (segCtx) => {
+              const y0 = segCtx.p0?.parsed?.y ?? 0;
+              const y1 = segCtx.p1?.parsed?.y ?? 0;
+              return y1 >= y0 ? '#10b981' : '#f43f5e';
+            },
+          },
+          pointBackgroundColor: points.map((p) =>
+            p.type === 'income' ? '#10b981' : p.type === 'expense' ? '#f43f5e' : '#94a3b8'
+          ),
+          pointBorderColor: dark ? '#0f172a' : '#ffffff',
+          pointBorderWidth: points.map((_, i) => (i === lastIdx ? 2.5 : 1.5)),
+          pointRadius: points.map((_, i) => (i === lastIdx ? 5.5 : points.length > 20 ? 2.5 : 4)),
+          pointHoverRadius: 6.5,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(15, 23, 42, 0.94)',
+          padding: 10,
+          cornerRadius: 10,
+          callbacks: {
+            title: (items) => {
+              const p = points[items[0]?.dataIndex ?? 0];
+              if (!p) return '';
+              return p.type === 'start' ? 'Mốc khởi đầu' : `${p.title}${p.date ? ` (${formatShortDate(p.date)})` : ''}`;
+            },
+            label: (item) => {
+              const p = points[item.dataIndex];
+              if (!p) return '';
+              const lines = [];
+              if (p.type !== 'start') {
+                const sign = p.delta >= 0 ? '+' : '-';
+                lines.push(` Biến động: ${sign}${formatVnd(Math.abs(p.delta))}${p.categoryName ? ` · ${p.categoryName}` : ''}`);
+              }
+              lines.push(` Số dư: ${formatVnd(p.balance)}`);
+              return lines;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: dark ? '#94a3b8' : '#64748b',
+            font: { size: 10, weight: '600' },
+            maxTicksLimit: 7,
+            autoSkip: true,
+          },
+        },
+        y: {
+          grid: {
+            color: (gridCtx) =>
+              gridCtx.tick?.value === 0
+                ? dark ? 'rgba(148, 163, 184, 0.45)' : 'rgba(100, 116, 139, 0.35)'
+                : dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.18)',
+          },
+          ticks: {
+            color: dark ? '#94a3b8' : '#64748b',
+            font: { size: 10, weight: '600' },
+            maxTicksLimit: 5,
+            callback: (val) => formatCompactVndAxis(val),
+          },
+        },
+      },
+    },
+  });
 }
 
 // ============================================================================

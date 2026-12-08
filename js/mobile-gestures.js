@@ -119,8 +119,8 @@
   const GROUP_SELECTOR = '[data-smart-scroll]';
   const INTENT_DISTANCE = 8;
   const SAMPLE_TIME = 80;
-  const PARENT_LOCK_SPEED = 1.5; // CSS pixels per millisecond
-  const PARENT_REST_TIME = 125;
+  const PARENT_LOCK_SPEED = 0.15; // CSS pixels per millisecond (catches gentle wheel & touch scrolling)
+  const PARENT_REST_TIME = 320; // ms pause required before a child group can claim scroll
   const EDGE_RELEASE_DISTANCE = 64;
   const WHEEL_IDLE_TIME = 300;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -135,9 +135,11 @@
     const top = element.scrollTop;
     const previous = scrollSamples.get(element);
     if (previous && Math.abs(top - previous.top) < 1) return;
+    const delta = previous ? Math.abs(top - previous.top) : 0;
     const elapsed = previous ? time - previous.time : Infinity;
-    const moving = momentumChain.includes(element) || (elapsed <= PARENT_REST_TIME &&
-      (previous.moving || Math.abs(top - previous.top) / Math.max(elapsed, 8) > PARENT_LOCK_SPEED));
+    const moving = momentumChain.includes(element) ||
+      delta >= 8 ||
+      (elapsed <= PARENT_REST_TIME && (previous.moving || delta / Math.max(elapsed, 8) > PARENT_LOCK_SPEED));
     scrollSamples.set(element, { top, time, moving });
   }
 
@@ -262,6 +264,7 @@
       scrollable,
       edgeDirection: 0,
       edgeDistance: 0,
+      escapedToParent: false,
       stoppedMomentum,
     };
   }, { capture: true, passive: true });
@@ -299,14 +302,19 @@
       const speed = distance / Math.max(8, elapsed);
       gesture.velocity = elapsed >= SAMPLE_TIME ? speed : gesture.velocity * 0.25 + speed * 0.75;
     }
-    if (gesture.parentLocked || !gesture.scrollable) {
+    if (gesture.parentLocked || !gesture.scrollable || gesture.escapedToParent) {
       scrollByDistance(gesture.parents, distance);
     } else {
       const leftover = scrollByDistance([gesture.group], distance);
-      if (Math.abs(leftover) < 1) gesture.edgeDistance = 0;
-      else {
+      if (Math.abs(leftover) < 1) {
+        gesture.edgeDistance = 0;
+        gesture.edgeDirection = 0;
+      } else {
         const release = beyondEdge(gesture, leftover);
-        if (release) scrollByDistance(gesture.parents, release);
+        if (release) {
+          gesture.escapedToParent = true;
+          scrollByDistance(gesture.parents, release);
+        }
       }
     }
     gesture.lastY = y;
@@ -319,7 +327,7 @@
     gesture = null;
     if (ended.scrolling || ended.stoppedMomentum) event.preventDefault();
     if (ended.scrolling && event.timeStamp - ended.lastTime < SAMPLE_TIME) {
-      const handoff = ended.edgeDistance > EDGE_RELEASE_DISTANCE && Math.sign(ended.velocity) === ended.edgeDirection;
+      const handoff = ended.escapedToParent || (ended.edgeDistance > EDGE_RELEASE_DISTANCE && Math.sign(ended.velocity) === ended.edgeDirection);
       const chain = handoff || ended.parentLocked || !ended.scrollable ? ended.parents : [ended.group];
       startMomentum({ ...ended, chain });
     }
@@ -334,31 +342,67 @@
     if (!group || (textarea && canScroll(textarea))) return;
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? group.clientHeight : 1;
     const distance = event.deltaY * unit;
+    const parents = scrollChain(group).slice(1);
     if (!canScroll(group)) {
       wheelGesture = null;
-      if (getComputedStyle(group).overflowY === 'visible') return;
-      const parents = scrollChain(group).slice(1);
-      if (!parents.length) return;
+      if (getComputedStyle(group).overflowY === 'visible' || !parents.length) return;
       event.preventDefault();
       scrollByDistance(parents, distance);
       return;
     }
+    if (!parents.length) return;
+
+    const isContinuingChildWheel =
+      wheelGesture &&
+      wheelGesture.group === group &&
+      !wheelGesture.escapedToParent &&
+      event.timeStamp - wheelGesture.time <= WHEEL_IDLE_TIME;
+
+    // Prevent child scroll hijacking when the parent page is already moving under the cursor
+    if (!isContinuingChildWheel && parents.some((parent) => parentIsMoving(parent, event.timeStamp))) {
+      wheelGesture = {
+        group,
+        edgeDirection: Math.sign(distance),
+        edgeDistance: 0,
+        escapedToParent: true,
+        time: event.timeStamp,
+      };
+      event.preventDefault();
+      scrollByDistance(parents, distance);
+      return;
+    }
+
+    if (wheelGesture?.group !== group || event.timeStamp - wheelGesture.time > WHEEL_IDLE_TIME) {
+      wheelGesture = {
+        group,
+        edgeDirection: Math.sign(distance),
+        edgeDistance: 0,
+        escapedToParent: false,
+        time: event.timeStamp,
+      };
+    }
+    wheelGesture.time = event.timeStamp;
+
+    if (wheelGesture.escapedToParent) {
+      event.preventDefault();
+      scrollByDistance(parents, distance);
+      return;
+    }
+
     const atEdge = distance > 0
       ? group.scrollTop + group.clientHeight >= group.scrollHeight - 1
       : group.scrollTop <= 1;
     if (!atEdge) {
-      wheelGesture = null;
+      wheelGesture.edgeDistance = 0;
+      wheelGesture.edgeDirection = 0;
       return;
     }
-    if (wheelGesture?.group !== group || event.timeStamp - wheelGesture.time > WHEEL_IDLE_TIME) {
-      wheelGesture = { group, edgeDirection: Math.sign(distance), edgeDistance: Math.min(Math.abs(distance), EDGE_RELEASE_DISTANCE), time: event.timeStamp };
-      event.preventDefault();
-      return;
-    }
-    wheelGesture.time = event.timeStamp;
     event.preventDefault();
     const release = beyondEdge(wheelGesture, distance);
-    if (release) scrollByDistance(scrollChain(group).slice(1), release);
+    if (release) {
+      wheelGesture.escapedToParent = true;
+      scrollByDistance(parents, release);
+    }
   }, { passive: false });
 
   window.addEventListener('blur', () => {

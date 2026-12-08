@@ -248,10 +248,10 @@ function runSmartReminderCheck() {
   const nowMins = now.getHours() * 60 + now.getMinutes();
   const status = getSmartReminderStatusSummary();
 
-  // 1. 15 minutes before Timetable class
+  // 1. 45 minutes before Timetable class
   if (smartReminderCfg.classBefore15 && status.nextClass) {
     const nc = status.nextClass;
-    if (nc.minsLeft >= 0 && nc.minsLeft <= 15) {
+    if (nc.minsLeft >= 0 && nc.minsLeft <= 45) {
       const key = `class_${nc.subject}_${nc.startStr}`;
       if (!wasRemindedToday(key)) {
         markRemindedToday(key);
@@ -300,14 +300,14 @@ function runSmartReminderCheck() {
     }
   }
 
-  // 4. Sleep reminder at 22:45
-  if (smartReminderCfg.sleepReminder && nowMins >= 22 * 60 + 45 && nowMins <= 23 * 60 + 30) {
-    const key = 'sleep_2245';
+  // 4. Sleep reminder at 22:15
+  if (smartReminderCfg.sleepReminder && nowMins >= 22 * 60 + 15 && nowMins <= 23 * 60 + 30) {
+    const key = 'sleep_2215';
     if (!wasRemindedToday(key)) {
       markRemindedToday(key);
       dispatchSmartReminder(
         'Nhắc đi ngủ sớm 🌙',
-        'Đã gần 23h — tắt màn hình và ngủ đủ 7–8 tiếng để giữ phong độ học tập ngày mai nhé!',
+        'Đã 22:15 — chuẩn bị tắt màn hình và ngủ đủ 7–8 tiếng để giữ phong độ học tập ngày mai nhé!',
         'health'
       );
     }
@@ -422,10 +422,10 @@ function renderSmartReminderModal() {
       <!-- Master & Per-Rule Toggles -->
       <div class="space-y-2">
         ${rowToggle('enabled', 'bell-ring', 'Bật Nhắc việc thông minh', 'Hiển thị nhắc tự động trong ứng dụng (và thông báo trình duyệt nếu cấp quyền)')}
-        ${rowToggle('classBefore15', 'calendar-clock', 'Nhắc trước ca học TKB 15 phút', 'Tự đọc Thời khóa biểu hôm nay và báo tên môn + phòng học')}
+        ${rowToggle('classBefore15', 'calendar-clock', 'Nhắc trước ca học TKB 45 phút', 'Tự đọc Thời khóa biểu hôm nay và báo tên môn + phòng học')}
         ${rowToggle('examCountdown', 'clipboard-list', 'Nhắc lịch thi (trước 3 ngày / 1 ngày / Hôm nay)', 'Nhắc sớm để ôn bài và chuẩn bị phòng thi, giờ thi')}
         ${rowToggle('waterInterval', 'droplet', 'Nhắc uống nước định kỳ (mỗi 90 phút)', 'Chỉ nhắc khung 08:00–21:00 khi chưa đạt mục tiêu ly nước')}
-        ${rowToggle('sleepReminder', 'moon', 'Nhắc đi ngủ sớm (22:45)', 'Giữ nhịp sinh học ngủ đủ 7–8 tiếng mỗi ngày')}
+        ${rowToggle('sleepReminder', 'moon', 'Nhắc đi ngủ sớm (22:15)', 'Giữ nhịp sinh học ngủ đủ 7–8 tiếng mỗi ngày')}
       </div>
 
       <!-- Browser Notification Permission -->

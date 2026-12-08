@@ -352,10 +352,11 @@ function getLetterGradeBadgeHtml(tkCh) {
 }
 
 function openHutechGradesPortal() {
-  window.open('https://hocvudientu.hutech.edu.vn/sinh-vien/bang-diem', '_blank', 'noopener');
-  if (typeof showToast === 'function') {
-    showToast('Mở trang Bảng điểm HUTECH — chọn học kỳ (hoặc "Tất cả") rồi bấm "📊 Đồng bộ Bảng điểm → Kano" ở góc phải.');
+  if (typeof openSchoolPortalSyncModal === 'function') {
+    openSchoolPortalSyncModal('grades');
+    return;
   }
+  window.open('https://hocvudientu.hutech.edu.vn/sinh-vien/bang-diem', '_blank', 'noopener');
 }
 
 function selectGradesSemester(val) {
@@ -458,14 +459,14 @@ function renderGradesView() {
           <div class="space-y-1">
             <h4 class="text-sm font-extrabold text-slate-900">Chưa có dữ liệu Bảng điểm</h4>
             <p class="text-xs text-slate-500 max-w-md mx-auto">
-              Bấm <strong>Đồng bộ HUTECH</strong> để mở trang Bảng điểm Học vụ điện tử rồi nhấn nút nổi <strong>📊 Đồng bộ Bảng điểm → Kano</strong> (hỗ trợ cả từng học kỳ lẫn chế độ <em>Tất cả</em>), hoặc tự thêm môn học thủ công.
+              Bấm <strong>Đồng bộ tại web trường</strong> để chọn trường khu vực Miền Nam và mở cổng sinh viên (hiện đã hỗ trợ HUTECH với nút nổi <strong>📊 Đồng bộ Bảng điểm → Kano</strong>), hoặc tự thêm môn học thủ công.
             </p>
           </div>
           <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-            <button type="button" onclick="openHutechGradesPortal()"
+            <button type="button" onclick="openSchoolPortalSyncModal('grades')"
               class="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-              <span>Mở Bảng điểm HUTECH</span>
+              <span>Đồng bộ tại web trường</span>
             </button>
             <button type="button" onclick="openGradeAddModal()"
               class="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
@@ -642,11 +643,11 @@ function renderGradesView() {
                   </button>`
                 : ''
             }
-            <button type="button" onclick="openHutechGradesPortal()"
-              title="Mở trang Bảng điểm Học vụ điện tử HUTECH để đồng bộ qua Extension"
+            <button type="button" onclick="openSchoolPortalSyncModal('grades')"
+              title="Chọn trường để đồng bộ Bảng điểm trực tiếp từ cổng sinh viên"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-              <span>Đồng bộ HUTECH</span>
+              <span>Đồng bộ tại web trường</span>
             </button>
             <button type="button" onclick="openGradeAddModal()"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition">

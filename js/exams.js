@@ -118,10 +118,11 @@ function getExamCountdownInfo(dateStr, timeStr = '') {
 }
 
 function openHutechExamsPortal() {
-  window.open('https://hocvudientu.hutech.edu.vn/sinh-vien/lich-thi', '_blank', 'noopener');
-  if (typeof showToast === 'function') {
-    showToast('Mở trang Lịch thi HUTECH — chọn học kỳ rồi bấm nút "📝 Đồng bộ Lịch thi → Kano" ở góc phải.');
+  if (typeof openSchoolPortalSyncModal === 'function') {
+    openSchoolPortalSyncModal('exams');
+    return;
   }
+  window.open('https://hocvudientu.hutech.edu.vn/sinh-vien/lich-thi', '_blank', 'noopener');
 }
 
 function selectExamsSemester(val) {
@@ -247,14 +248,14 @@ function renderExamsView() {
           <div class="space-y-1">
             <h4 class="text-sm font-extrabold text-slate-900">Chưa có dữ liệu Lịch thi</h4>
             <p class="text-xs text-slate-500 max-w-md mx-auto">
-              Bấm <strong>Đồng bộ HUTECH</strong> để mở trang Lịch thi Học vụ điện tử rồi nhấn nút nổi <strong>📝 Đồng bộ Lịch thi → Kano</strong>, hoặc tự thêm môn thi thủ công.
+              Bấm <strong>Đồng bộ tại web trường</strong> để chọn trường khu vực Miền Nam và mở cổng sinh viên (hiện đã hỗ trợ HUTECH với nút nổi <strong>📝 Đồng bộ Lịch thi → Kano</strong>), hoặc tự thêm môn thi thủ công.
             </p>
           </div>
           <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
-            <button type="button" onclick="openHutechExamsPortal()"
+            <button type="button" onclick="openSchoolPortalSyncModal('exams')"
               class="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-              <span>Mở Lịch thi HUTECH</span>
+              <span>Đồng bộ tại web trường</span>
             </button>
             <button type="button" onclick="openExamAddModal()"
               class="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
@@ -475,11 +476,11 @@ function renderExamsView() {
                   </button>`
                 : ''
             }
-            <button type="button" onclick="openHutechExamsPortal()"
-              title="Mở trang Lịch thi Học vụ điện tử HUTECH để đồng bộ qua Extension"
+            <button type="button" onclick="openSchoolPortalSyncModal('exams')"
+              title="Chọn trường để đồng bộ Lịch thi trực tiếp từ cổng sinh viên"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-              <span>Đồng bộ HUTECH</span>
+              <span>Đồng bộ tại web trường</span>
             </button>
             <button type="button" onclick="openExamAddModal()"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition">

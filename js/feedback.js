@@ -4,6 +4,7 @@
 // ============================================================================
 
 const FEEDBACK_STORAGE_KEY = 'kano_sv_user_feedback_v1';
+const FEEDBACK_VOTES_KEY = 'kano_sv_feedback_votes_v1';
 
 const FEEDBACK_RATING_META = {
   1: { emoji: '😞', label: 'Rất chưa hài lòng', sub: 'Hãy cho biết điều khiến bạn khó chịu để mình sửa sớm nhé!' },
@@ -32,6 +33,9 @@ const FEEDBACK_QUICK_TAGS = [
 ];
 
 let feedbackEntries = [];
+let feedbackVotes = {}; // { [fbId]: 'up' | 'down' }
+let feedbackOpenComments = new Set();
+let feedbackSortFilter = 'newest'; // 'newest' | 'helpful' | '5star' | 'low'
 let feedbackCloudRef = null;
 let feedbackCloudListener = null;
 let feedbackCloudPath = 'app_feedback';
@@ -56,6 +60,22 @@ function normalizeFeedbackEntry(raw, fallbackId = '') {
   if (rating < 1 || rating > 5) return null;
   const id = String(raw.id || fallbackId || '').trim();
   if (!id) return null;
+  const rawComments = Array.isArray(raw.comments)
+    ? raw.comments
+    : raw.comments && typeof raw.comments === 'object'
+      ? Object.entries(raw.comments).map(([ck, cv]) => ({ ...(cv || {}), id: (cv && cv.id) || ck }))
+      : [];
+  const comments = rawComments
+    .filter((c) => c && typeof c === 'object' && String(c.text || '').trim())
+    .map((c, idx) => ({
+      id: String(c.id || `cmt_${idx}`),
+      author: String(c.author || 'Sinh viên ẩn danh').trim().slice(0, 60) || 'Sinh viên ẩn danh',
+      text: String(c.text || '').trim().slice(0, 400),
+      isAdmin: Boolean(c.isAdmin),
+      createdAt: Number(c.createdAt) || 0,
+    }))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
   return {
     id,
     rating,
@@ -64,6 +84,9 @@ function normalizeFeedbackEntry(raw, fallbackId = '') {
     message: String(raw.message || '').trim().slice(0, 600),
     author: String(raw.author || 'Sinh viên ẩn danh').trim().slice(0, 60) || 'Sinh viên ẩn danh',
     createdAt: Number(raw.createdAt) || 0,
+    likes: Math.max(0, Number(raw.likes) || 0),
+    dislikes: Math.max(0, Number(raw.dislikes) || 0),
+    comments,
     syncedToCloud: Boolean(raw.syncedToCloud),
   };
 }
@@ -178,10 +201,136 @@ function loadFeedbackEntries() {
   try {
     const raw = localStorage.getItem(FEEDBACK_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    feedbackEntries = Array.isArray(parsed) ? parsed : [];
+    feedbackEntries = Array.isArray(parsed)
+      ? parsed.map((x) => normalizeFeedbackEntry(x, x?.id)).filter(Boolean)
+      : [];
   } catch (e) {
     feedbackEntries = [];
   }
+  try {
+    const rawV = localStorage.getItem(FEEDBACK_VOTES_KEY);
+    const parsedV = rawV ? JSON.parse(rawV) : {};
+    feedbackVotes = parsedV && typeof parsedV === 'object' ? parsedV : {};
+  } catch (e) {
+    feedbackVotes = {};
+  }
+}
+
+function saveFeedbackVotes() {
+  try {
+    localStorage.setItem(FEEDBACK_VOTES_KEY, JSON.stringify(feedbackVotes));
+  } catch (e) {}
+}
+
+function getFeedbackDbSafe() {
+  return (
+    (typeof window.getKanoFirebaseDb === 'function' ? window.getKanoFirebaseDb() : null) ||
+    (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && typeof firebase.database === 'function'
+      ? firebase.database()
+      : null)
+  );
+}
+
+function setFeedbackSortFilter(mode) {
+  feedbackSortFilter = mode || 'newest';
+  renderFeedbackView();
+}
+
+function voteFeedbackEntry(id, voteType) {
+  const item = feedbackEntries.find((x) => x.id === id);
+  if (!item) return;
+  const prev = feedbackVotes[id] || '';
+  item.likes = Math.max(0, Number(item.likes) || 0);
+  item.dislikes = Math.max(0, Number(item.dislikes) || 0);
+
+  if (prev === voteType) {
+    // Toggle off
+    delete feedbackVotes[id];
+    if (voteType === 'up') item.likes = Math.max(0, item.likes - 1);
+    else item.dislikes = Math.max(0, item.dislikes - 1);
+  } else {
+    if (prev === 'up') item.likes = Math.max(0, item.likes - 1);
+    if (prev === 'down') item.dislikes = Math.max(0, item.dislikes - 1);
+    feedbackVotes[id] = voteType;
+    if (voteType === 'up') item.likes += 1;
+    else item.dislikes += 1;
+  }
+
+  saveFeedbackVotes();
+  saveFeedbackEntries();
+  try {
+    const db = getFeedbackDbSafe();
+    if (db) {
+      db.ref(`${feedbackCloudPath}/${id}`).update({ likes: item.likes, dislikes: item.dislikes }).catch(() => {});
+    }
+  } catch (_) {}
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+  renderFeedbackView();
+}
+
+function toggleFeedbackComments(id) {
+  if (feedbackOpenComments.has(id)) feedbackOpenComments.delete(id);
+  else feedbackOpenComments.add(id);
+  renderFeedbackView();
+  if (feedbackOpenComments.has(id)) {
+    setTimeout(() => {
+      document.getElementById(`feedbackCommentInput_${id}`)?.focus();
+    }, 30);
+  }
+}
+
+function submitFeedbackComment(event, id) {
+  event.preventDefault();
+  const item = feedbackEntries.find((x) => x.id === id);
+  if (!item) return;
+  const inputEl = document.getElementById(`feedbackCommentInput_${id}`);
+  const text = String(inputEl?.value || '').trim().slice(0, 400);
+  if (!text) return;
+
+  const isAdmin = canDeleteFeedback();
+  const authorName =
+    (isAdmin ? 'Quản trị viên Kano' : '') ||
+    (feedbackDraft.author && feedbackDraft.author.trim()) ||
+    (typeof userProfile !== 'undefined' && userProfile?.name) ||
+    'Sinh viên ẩn danh';
+
+  const comment = {
+    id: `cmt_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    author: authorName.slice(0, 60),
+    text,
+    isAdmin,
+    createdAt: Date.now(),
+  };
+
+  if (!Array.isArray(item.comments)) item.comments = [];
+  item.comments.push(comment);
+  feedbackOpenComments.add(id);
+  saveFeedbackEntries();
+  try {
+    const db = getFeedbackDbSafe();
+    if (db) {
+      db.ref(`${feedbackCloudPath}/${id}/comments/${comment.id}`).set(comment).catch(() => {});
+    }
+  } catch (_) {}
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  if (typeof showToast === 'function') showToast('Đã gửi bình luận!');
+  renderFeedbackView();
+}
+
+function deleteFeedbackComment(fbId, cmtId) {
+  if (!canDeleteFeedback()) return;
+  const item = feedbackEntries.find((x) => x.id === fbId);
+  if (!item || !Array.isArray(item.comments)) return;
+  item.comments = item.comments.filter((c) => c.id !== cmtId);
+  saveFeedbackEntries();
+  try {
+    const db = getFeedbackDbSafe();
+    if (db) {
+      db.ref(`${feedbackCloudPath}/${fbId}/comments/${cmtId}`).remove().catch(() => {});
+    }
+  } catch (_) {}
+  renderFeedbackView();
+  if (typeof showToast === 'function') showToast('Đã xóa bình luận.');
 }
 
 function saveFeedbackEntries() {
@@ -303,6 +452,9 @@ async function trySyncFeedbackToCloud(entry) {
       message: entry.message,
       author: entry.author,
       createdAt: entry.createdAt,
+      likes: Number(entry.likes) || 0,
+      dislikes: Number(entry.dislikes) || 0,
+      comments: Array.isArray(entry.comments) ? entry.comments : [],
       uid,
     };
 
@@ -351,6 +503,9 @@ async function submitUserFeedback(event) {
     message,
     author,
     createdAt: Date.now(),
+    likes: 0,
+    dislikes: 0,
+    comments: [],
     syncedToCloud: false,
   };
 
@@ -491,16 +646,49 @@ function renderFeedbackView() {
     .join('');
 
   const isAdmin = canDeleteFeedback();
+  let visibleEntries = [...feedbackEntries];
+  if (feedbackSortFilter === '5star') {
+    visibleEntries = visibleEntries.filter((e) => Number(e.rating) === 5);
+  } else if (feedbackSortFilter === 'low') {
+    visibleEntries = visibleEntries.filter((e) => Number(e.rating) <= 3);
+  }
+  if (feedbackSortFilter === 'helpful') {
+    visibleEntries.sort((a, b) => (Number(b.likes) || 0) - (Number(a.likes) || 0) || (b.createdAt || 0) - (a.createdAt || 0));
+  } else {
+    visibleEntries.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
+
+  const filterBtnsHtml = [
+    ['newest', 'Mới nhất'],
+    ['helpful', 'Hữu ích nhất'],
+    ['5star', '5 ★'],
+    ['low', '1–3 ★'],
+  ]
+    .map(
+      ([key, lbl]) => `
+      <button type="button" onclick="setFeedbackSortFilter('${key}')"
+        class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+          feedbackSortFilter === key
+            ? 'bg-blue-600 text-white border-blue-600'
+            : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
+        }">${lbl}</button>`
+    )
+    .join('');
+
   const historyHtml =
-    total === 0
+    visibleEntries.length === 0
       ? `<div class="py-8 px-4 text-center rounded-xl border border-dashed border-slate-300/80 text-xs text-slate-400 space-y-1">
            <div class="text-lg">💬</div>
-           <p class="font-semibold text-slate-500">Bạn chưa gửi phản hồi nào</p>
-           <p>Hãy chọn số sao và chia sẻ trải nghiệm đầu tiên của bạn về Kano Sinh Viên nhé!</p>
+           <p class="font-semibold text-slate-500">${total === 0 ? 'Chưa có phản hồi nào' : 'Không có phản hồi phù hợp bộ lọc này'}</p>
+           <p>${total === 0 ? 'Hãy chọn số sao và chia sẻ trải nghiệm đầu tiên của bạn về Kano Sinh Viên nhé!' : 'Thử chọn lại bộ lọc "Mới nhất" để xem tất cả đánh giá.'}</p>
          </div>`
-      : feedbackEntries
+      : visibleEntries
           .map((item) => {
             const cat = FEEDBACK_CATEGORIES.find((c) => c.id === item.category) || FEEDBACK_CATEGORIES[0];
+            const myVote = feedbackVotes[item.id] || '';
+            const likesCount = Math.max(0, Number(item.likes) || 0);
+            const comments = Array.isArray(item.comments) ? item.comments : [];
+            const isCommentsOpen = feedbackOpenComments.has(item.id);
             const tagsHtml = Array.isArray(item.tags) && item.tags.length
               ? `<div class="flex flex-wrap gap-1 mt-2">${item.tags
                   .map(
@@ -514,6 +702,46 @@ function renderFeedbackView() {
                     class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0">
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                   </button>`
+              : '';
+            const commentsBlockHtml = isCommentsOpen
+              ? `<div class="mt-2.5 pt-2.5 border-t border-slate-200/70 space-y-2">
+                   ${
+                     comments.length > 0
+                       ? `<div class="space-y-1.5">${comments
+                           .map(
+                             (c) => `
+                             <div class="p-2.5 rounded-lg ${c.isAdmin ? 'bg-blue-50/80 border border-blue-200/70' : 'bg-white border border-slate-200/80'} text-xs space-y-0.5">
+                               <div class="flex items-center justify-between gap-2">
+                                 <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
+                                   <strong class="${c.isAdmin ? 'text-blue-800' : 'text-slate-800'}">${escapeHtml(c.author)}</strong>
+                                   ${c.isAdmin ? '<span class="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-extrabold">Nhà phát triển</span>' : ''}
+                                   <span class="text-slate-400 tabular-nums">${formatFeedbackDate(c.createdAt)}</span>
+                                 </div>
+                                 ${
+                                   isAdmin
+                                     ? `<button type="button" onclick="deleteFeedbackComment('${item.id}', '${c.id}')" title="Xóa bình luận"
+                                         class="p-0.5 rounded text-slate-400 hover:text-rose-600 transition">
+                                         <i data-lucide="x" class="w-3 h-3"></i>
+                                       </button>`
+                                     : ''
+                                 }
+                               </div>
+                               <p class="text-slate-700 leading-relaxed break-words">${escapeHtml(c.text)}</p>
+                             </div>`
+                           )
+                           .join('')}</div>`
+                       : `<p class="text-[11px] text-slate-400">Chưa có bình luận nào. Hãy là người đầu tiên phản hồi!</p>`
+                   }
+                   <form onsubmit="submitFeedbackComment(event, '${item.id}')" class="flex items-center gap-1.5">
+                     <input id="feedbackCommentInput_${item.id}" type="text" maxlength="400" autocomplete="off"
+                       placeholder="Viết bình luận phản hồi..."
+                       class="flex-1 min-w-0 min-h-[34px] px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500" />
+                     <button type="submit"
+                       class="min-h-[34px] px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0 transition">
+                       Gửi
+                     </button>
+                   </form>
+                 </div>`
               : '';
             return `
               <article class="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 space-y-1.5">
@@ -534,6 +762,40 @@ function renderFeedbackView() {
                 </div>
                 ${item.message ? `<p class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words pt-1">${escapeHtml(item.message)}</p>` : ''}
                 ${tagsHtml}
+                ${likesCount > 0 ? `<div class="text-[11px] text-slate-500 pt-1">${likesCount} người thấy bài đánh giá này hữu ích</div>` : ''}
+                <div class="flex items-center justify-between gap-2 flex-wrap pt-2 mt-1 border-t border-slate-200/60">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[11px] text-slate-400 hidden sm:inline">Hữu ích?</span>
+                    <button type="button" onclick="voteFeedbackEntry('${item.id}', 'up')" aria-pressed="${myVote === 'up' ? 'true' : 'false'}"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold transition ${
+                        myVote === 'up'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200'
+                      }">
+                      <i data-lucide="thumbs-up" class="w-3 h-3"></i>
+                      <span>Thích${likesCount > 0 ? ` (${likesCount})` : ''}</span>
+                    </button>
+                    <button type="button" onclick="voteFeedbackEntry('${item.id}', 'down')" aria-pressed="${myVote === 'down' ? 'true' : 'false'}"
+                      title="Không hữu ích"
+                      class="inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[11px] font-bold transition ${
+                        myVote === 'down'
+                          ? 'bg-slate-700 text-white border-slate-700'
+                          : 'bg-white hover:bg-slate-100 text-slate-500 border-slate-200'
+                      }">
+                      <i data-lucide="thumbs-down" class="w-3 h-3"></i>
+                    </button>
+                  </div>
+                  <button type="button" onclick="toggleFeedbackComments('${item.id}')" aria-expanded="${isCommentsOpen ? 'true' : 'false'}"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold transition ${
+                      isCommentsOpen
+                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                        : 'bg-white hover:bg-blue-50 text-slate-600 hover:text-blue-700 border-slate-200'
+                    }">
+                    <i data-lucide="message-circle" class="w-3 h-3"></i>
+                    <span>Bình luận${comments.length > 0 ? ` (${comments.length})` : ''}</span>
+                  </button>
+                </div>
+                ${commentsBlockHtml}
               </article>`;
           })
           .join('');
@@ -636,6 +898,7 @@ function renderFeedbackView() {
             </h3>
             <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 tabular-nums">${total}</span>
           </div>
+          ${total > 0 ? `<div class="flex flex-wrap gap-1.5">${filterBtnsHtml}</div>` : ''}
           ${
             feedbackCloudError === 'PERMISSION_DENIED' && isAdmin
               ? `<div class="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900 space-y-2">

@@ -461,20 +461,34 @@ const SCORE_GUIDE_DEFS = {
 function computeHealthModuleScore() {
   const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
   if (typeof healthState === 'undefined' || !healthState || healthState.date !== today) return 0;
+  const sleepH = Math.max(0, Number(healthState.sleepHours) || 0);
+  const sleepIsHarmful = sleepH > 0 && sleepH < 7;
   const ratios = [
-    Math.min(1, Math.max(0, Number(healthState.sleepHours) || 0) / 7),
+    sleepIsHarmful ? 0 : Math.min(1, sleepH / 7),
     Math.min(1, Math.max(0, Number(healthState.waterCups) || 0) / Math.max(1, Number(healthState.waterGoal) || 8)),
     Math.min(1, Math.max(0, Number(healthState.exerciseMins) || 0) / Math.max(1, Number(healthState.exerciseGoal) || 30)),
   ];
   const customs = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
+  let harmfulPenalty = sleepIsHarmful ? Math.min(20, Math.round((7 - sleepH) * 4)) : 0;
+  let healthyBonus = 0;
   customs.forEach((m) => {
     const goal = Math.max(1, Number(m && m.goal) || 1);
+    const step = Math.max(1, Number(m && m.step) || 1);
     const val = Math.max(0, Number(m && m.value) || 0);
-    ratios.push(Math.min(1, val / goal));
+    if (m && m.impact === 'harmful') {
+      const unitPen = Math.max(1, Math.min(50, Number(m.penalty) || 12));
+      if (val > 0) harmfulPenalty += Math.min(60, Math.round((val / step) * unitPen));
+    } else if (m && Number(m.points) > 0) {
+      const unitPts = Math.max(1, Math.min(50, Number(m.points) || 10));
+      if (val > 0) healthyBonus += Math.min(60, Math.round((val / step) * unitPts));
+    } else {
+      ratios.push(Math.min(1, val / goal));
+    }
   });
   const totalCats = ratios.length || 1;
   const sum = ratios.reduce((acc, r) => acc + r, 0);
-  return Math.min(100, Math.round((sum / totalCats) * 100));
+  const rawScore = Math.min(100, Math.round((sum / totalCats) * 100)) + healthyBonus;
+  return Math.max(0, Math.min(100, rawScore - harmfulPenalty));
 }
 
 function computeHexagonStats() {
@@ -548,8 +562,9 @@ function computeHexagonStats() {
         todayIncome += amt;
       } else {
         todayExpense += amt;
-        const cid = todayExpByCat[tx.category] !== undefined ? tx.category : 'essential';
-        todayExpByCat[cid] += amt;
+        const fallbackCid = allFinCats.essential ? 'essential' : Object.keys(allFinCats)[0];
+        const cid = todayExpByCat[tx.category] !== undefined ? tx.category : fallbackCid;
+        if (cid) todayExpByCat[cid] += amt;
       }
     });
   }

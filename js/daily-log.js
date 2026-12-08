@@ -187,8 +187,14 @@ function dedupeDailyPlans(list, recordTombstones = false) {
       byKey.set(key, p);
       return;
     }
-    const prevDet = String(prev.id || '').startsWith('dp_tpl_') || String(prev.id || '').startsWith('dp_tkb_');
-    const curDet = String(p.id || '').startsWith('dp_tpl_') || String(p.id || '').startsWith('dp_tkb_');
+    const prevDet =
+      String(prev.id || '').startsWith('dp_tpl_') ||
+      String(prev.id || '').startsWith('dp_tkb_') ||
+      String(prev.id || '').startsWith('dp_exam_');
+    const curDet =
+      String(p.id || '').startsWith('dp_tpl_') ||
+      String(p.id || '').startsWith('dp_tkb_') ||
+      String(p.id || '').startsWith('dp_exam_');
     const prevTs = Number(prev.updatedAt || prev.createdAt || 0);
     const curTs = Number(p.updatedAt || p.createdAt || 0);
     const keepCur = (curDet && !prevDet) || (curDet === prevDet && curTs > prevTs);
@@ -321,9 +327,95 @@ function isPlanAutoTrackEnabled(plan) {
   if (typeof plan.autoTrack === 'boolean') return plan.autoTrack;
   return Boolean(
     plan.fromTimetable ||
+    plan.fromExam ||
     String(plan.id || '').startsWith('dp_tkb_') ||
-    String(plan.name || '').startsWith('[TKB] ')
+    String(plan.id || '').startsWith('dp_exam_') ||
+    String(plan.name || '').startsWith('[TKB] ') ||
+    String(plan.name || '').startsWith('[Thi] ')
   );
+}
+
+function getExamsForDailyLogDate(dateStr) {
+  if (!dateStr || typeof examsState === 'undefined' || !examsState || !examsState.semesters) return [];
+  const results = [];
+  const seen = new Set();
+  Object.values(examsState.semesters).forEach((sem) => {
+    const rows = Array.isArray(sem?.rows) ? sem.rows : [];
+    rows.forEach((r) => {
+      if (!r || !r.examDate) return;
+      let dt = null;
+      if (typeof parseVnExamDate === 'function') {
+        dt = parseVnExamDate(r.examDate, r.startTime || '');
+      } else {
+        const s = String(r.examDate).trim();
+        const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (m) dt = new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10));
+        else {
+          const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+          if (iso) dt = new Date(parseInt(iso[1], 10), parseInt(iso[2], 10) - 1, parseInt(iso[3], 10));
+        }
+      }
+      if (!dt || Number.isNaN(dt.getTime())) return;
+      const isoDate = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      if (isoDate !== dateStr) return;
+      const dedupeKey = `${r.code || ''}__${r.name || ''}__${r.startTime || ''}__${r.room || ''}`;
+      if (seen.has(dedupeKey)) return;
+      seen.add(dedupeKey);
+      results.push(r);
+    });
+  });
+  return results.sort((a, b) => String(a.startTime || '').localeCompare(String(b.startTime || '')));
+}
+
+function autoSyncExamsForDate(dateStr) {
+  if (!dateStr) return 0;
+  const exams = getExamsForDailyLogDate(dateStr);
+  if (exams.length === 0) return 0;
+
+  const dismissed = getDismissedTkbKeys();
+  const dayEndLimit = getDayStartTimestamp(dateStr) + 86340000;
+  let added = 0;
+
+  exams.forEach((ex, idx) => {
+    const tm = String(ex.startTime || '').trim().match(/^(\d{1,2}):(\d{2})/);
+    const startVal = tm ? `${String(parseInt(tm[1], 10)).padStart(2, '0')}:${tm[2]}` : '07:30';
+    const durMins = Math.max(15, parseInt(ex.duration, 10) || 90);
+    const startMs = hhmmToMsOnDate(dateStr, startVal);
+    const endMs = Math.min(dayEndLimit, startMs + durMins * 60000);
+    if (!startMs || !endMs || endMs <= startMs) return;
+    const endVal = formatDateToHHMM(new Date(endMs));
+
+    const titleBase = ex.name || ex.code || 'Ca thi';
+    const name = `[Thi] ${titleBase}${ex.room ? ` · ${ex.room}` : ''}`;
+    const sig = buildTkbPlanSignature(dateStr, startVal, endVal, name);
+    if (dismissed.has(sig)) return;
+
+    const exists = dailyLogPlans.some(
+      (p) => p.date === dateStr && p.startTime === startVal && p.endTime === endVal && p.name === name
+    );
+    if (exists) return;
+
+    const examPlanId = `dp_exam_${dateStr}_${startVal.replace(':', '')}_${endVal.replace(':', '')}_${idx}`;
+    dailyLogPlans.push({
+      id: examPlanId,
+      date: dateStr,
+      name,
+      category: 'axis-study',
+      startTime: startVal,
+      endTime: endVal,
+      startMs,
+      endMs,
+      seconds: Math.max(60, Math.round((endMs - startMs) / 1000)),
+      fromExam: true,
+      autoTrack: true,
+    });
+    added++;
+  });
+
+  if (added > 0) {
+    saveDailyPlans();
+  }
+  return added;
 }
 
 function syncAutoTrackedDailyActivities(nowMs = Date.now(), options = {}) {
@@ -332,6 +424,7 @@ function syncAutoTrackedDailyActivities(nowMs = Date.now(), options = {}) {
   if (!todayStr) return false;
 
   autoSyncTimetableForDate(todayStr);
+  autoSyncExamsForDate(todayStr);
 
   const dismissed = getDismissedAutoPlanIds();
   const todayAutoPlans = dailyLogPlans
@@ -1307,7 +1400,11 @@ function deleteDailyLogEntry(id, type = 'actual') {
     if (idx < 0) return;
     const removed = dailyLogPlans[idx];
     const tkbSig =
-      removed && (removed.fromTimetable || String(removed.name || '').startsWith('[TKB] '))
+      removed &&
+      (removed.fromTimetable ||
+        removed.fromExam ||
+        String(removed.name || '').startsWith('[TKB] ') ||
+        String(removed.name || '').startsWith('[Thi] '))
         ? buildTkbPlanSignature(removed.date, removed.startTime, removed.endTime, removed.name)
         : '';
     if (tkbSig) setDismissedTkbKey(tkbSig, true);
@@ -1830,9 +1927,10 @@ function renderDailyLogView() {
   const previousList = wrap.querySelector('#dailyLogItemsList');
   const extraItemsOpen = previousList?.dataset.view === listView &&
     previousList.querySelector('#dailyLogExtraItems')?.open;
-  // Automatically sync that day's Timetable classes into the 24h plan (skips duplicates & user-deleted items)
+  // Automatically sync that day's Timetable classes & Exams into the 24h plan (skips duplicates & user-deleted items)
   autoSyncTimetableForDate(dailyLogSelectedDate);
-  // Auto-start/end default scheduled activities (e.g. Timetable classes) for today
+  autoSyncExamsForDate(dailyLogSelectedDate);
+  // Auto-start/end default scheduled activities (Timetable classes & Exams) for today
   syncAutoTrackedDailyActivities(Date.now(), { skipRender: true, silent: true });
   ensureDailyLogAutoTrackScheduler();
 
@@ -2132,14 +2230,14 @@ function renderDailyLogView() {
           </span>
           <div class="flex items-center gap-1.5 flex-wrap">
             <button type="button" onclick="toggleDailyAutoTrackGlobal()"
-              title="Tự động bắt đầu và kết thúc thực tế cho lịch TKB & các kế hoạch đánh dấu tự ghi"
+              title="Tự động bắt đầu và kết thúc thực tế cho lịch TKB, lịch Thi & các kế hoạch đánh dấu tự ghi"
               class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition shrink-0 ${
                 isDailyAutoTrackGlobalEnabled()
                   ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200/90'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-500 border-slate-200'
               }">
               <i data-lucide="zap" class="w-3 h-3"></i>
-              <span>Tự ghi TKB: ${isDailyAutoTrackGlobalEnabled() ? 'Bật' : 'Tắt'}</span>
+              <span>Tự ghi TKB &amp; Thi: ${isDailyAutoTrackGlobalEnabled() ? 'Bật' : 'Tắt'}</span>
             </button>
             ${
               dailyLogListTab === 'plan' && dayPlans.length > 0 && !isDayPlanMatchingTemplate(dayPlans)
