@@ -253,6 +253,9 @@
         }
         renderFirebaseCloudPanel();
         renderGlobalAnnouncementBanner();
+        if (typeof window.onKanoAuthChangedForFeedback === 'function') {
+          window.onKanoAuthChangedForFeedback();
+        }
       });
     }
 

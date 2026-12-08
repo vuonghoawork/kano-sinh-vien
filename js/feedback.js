@@ -4,7 +4,6 @@
 // ============================================================================
 
 const FEEDBACK_STORAGE_KEY = 'kano_sv_user_feedback_v1';
-const FEEDBACK_VOTES_KEY = 'kano_sv_feedback_votes_v1';
 
 const FEEDBACK_RATING_META = {
   1: { emoji: '😞', label: 'Rất chưa hài lòng', sub: 'Hãy cho biết điều khiến bạn khó chịu để mình sửa sớm nhé!' },
@@ -33,7 +32,6 @@ const FEEDBACK_QUICK_TAGS = [
 ];
 
 let feedbackEntries = [];
-let feedbackVotes = {}; // { [fbId]: 'up' | 'down', ['cmt:' + cmtId]: 'up' | 'down' }
 let feedbackOpenComments = new Set();
 let feedbackActiveReplyTarget = ''; // `${fbId}::${cmtId}`
 let feedbackSortFilter = 'newest'; // 'newest' | 'helpful' | '5star' | 'low'
@@ -51,7 +49,47 @@ let feedbackDraft = {
   tags: [],
   message: '',
   author: '',
+  anonymous: false,
+  anonymousName: '',
 };
+
+const FEEDBACK_ANON_PREFIXES = [
+  'Sinh viên Ẩn danh',
+  'Bạn học Bí ẩn',
+  'Cú đêm Chăm chỉ',
+  'Chiến thần Deadline',
+  'Học bá Thầm lặng',
+  'Mèo Chăm Ôn Thi',
+  'Ngôi sao Ẩn danh',
+  'Tân binh Kano',
+  'Thánh Săn A+',
+  'Ong Chăm Thư Viện',
+  'Kỵ sĩ Giảng Đường',
+  'Cao thủ Chạy Bài',
+  'Cáo Nhỏ Thông Thái',
+  'Người Bạn Cùng Bàn',
+  'Tín đồ Cà Phê Sữa',
+];
+
+function generateRandomAnonymousName() {
+  const used = new Set();
+  (Array.isArray(feedbackEntries) ? feedbackEntries : []).forEach((e) => {
+    if (e?.author) used.add(String(e.author).trim().toLowerCase());
+    if (Array.isArray(e?.comments)) {
+      e.comments.forEach((c) => {
+        if (c?.author) used.add(String(c.author).trim().toLowerCase());
+      });
+    }
+  });
+  for (let i = 0; i < 20; i++) {
+    const prefix = FEEDBACK_ANON_PREFIXES[Math.floor(Math.random() * FEEDBACK_ANON_PREFIXES.length)];
+    const num = Math.floor(100 + Math.random() * 900);
+    const candidate = `${prefix} #${num}`;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+  const fallbackPrefix = FEEDBACK_ANON_PREFIXES[Math.floor(Math.random() * FEEDBACK_ANON_PREFIXES.length)];
+  return `${fallbackPrefix} #${Math.floor(1000 + Math.random() * 9000)}`;
+}
 
 const FEEDBACK_CLOUD_PATHS = ['app_feedback', 'announcements/feedback'];
 const FEEDBACK_PUBLIC_RTDB_BASE = 'https://kano-sinh-vien-sync-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -88,6 +126,16 @@ async function fetchPublicFeedbackRestFallback() {
   }
 }
 
+function normalizeVotersMap(rawVoters) {
+  const out = {};
+  if (rawVoters && typeof rawVoters === 'object') {
+    Object.entries(rawVoters).forEach(([uid, v]) => {
+      if (uid && (v === 'up' || v === 'down')) out[String(uid)] = v;
+    });
+  }
+  return out;
+}
+
 function normalizeFeedbackEntry(raw, fallbackId = '') {
   if (!raw || typeof raw !== 'object') return null;
   const rating = Math.max(1, Math.min(5, Number(raw.rating) || 0));
@@ -101,18 +149,29 @@ function normalizeFeedbackEntry(raw, fallbackId = '') {
       : [];
   const comments = rawComments
     .filter((c) => c && typeof c === 'object' && String(c.text || '').trim())
-    .map((c, idx) => ({
-      id: String(c.id || `cmt_${idx}`),
-      parentId: String(c.parentId || '').trim(),
-      replyToAuthor: String(c.replyToAuthor || '').trim().slice(0, 60),
-      author: String(c.author || 'Sinh viên ẩn danh').trim().slice(0, 60) || 'Sinh viên ẩn danh',
-      text: String(c.text || '').trim().slice(0, 400),
-      isAdmin: Boolean(c.isAdmin),
-      likes: Math.max(0, Number(c.likes) || 0),
-      dislikes: Math.max(0, Number(c.dislikes) || 0),
-      createdAt: Number(c.createdAt) || 0,
-    }))
+    .map((c, idx) => {
+      const cVoters = normalizeVotersMap(c.voters);
+      const cVoterUps = Object.values(cVoters).filter((v) => v === 'up').length;
+      const cVoterDowns = Object.values(cVoters).filter((v) => v === 'down').length;
+      return {
+        id: String(c.id || `cmt_${idx}`),
+        parentId: String(c.parentId || '').trim(),
+        replyToAuthor: String(c.replyToAuthor || '').trim().slice(0, 60),
+        author: String(c.author || 'Sinh viên ẩn danh').trim().slice(0, 60) || 'Sinh viên ẩn danh',
+        text: String(c.text || '').trim().slice(0, 400),
+        isAdmin: Boolean(c.isAdmin),
+        uid: String(c.uid || '').trim(),
+        likes: Math.max(cVoterUps, Number(c.likes) || 0),
+        dislikes: Math.max(cVoterDowns, Number(c.dislikes) || 0),
+        voters: cVoters,
+        createdAt: Number(c.createdAt) || 0,
+      };
+    })
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+  const voters = normalizeVotersMap(raw.voters);
+  const voterUps = Object.values(voters).filter((v) => v === 'up').length;
+  const voterDowns = Object.values(voters).filter((v) => v === 'down').length;
 
   return {
     id,
@@ -121,9 +180,12 @@ function normalizeFeedbackEntry(raw, fallbackId = '') {
     tags: Array.isArray(raw.tags) ? raw.tags.map((t) => String(t).slice(0, 40)).slice(0, 10) : [],
     message: String(raw.message || '').trim().slice(0, 600),
     author: String(raw.author || 'Sinh viên ẩn danh').trim().slice(0, 60) || 'Sinh viên ẩn danh',
+    isAdmin: Boolean(raw.isAdmin),
+    uid: String(raw.uid || '').trim(),
     createdAt: Number(raw.createdAt) || 0,
-    likes: Math.max(0, Number(raw.likes) || 0),
-    dislikes: Math.max(0, Number(raw.dislikes) || 0),
+    likes: Math.max(voterUps, Number(raw.likes) || 0),
+    dislikes: Math.max(voterDowns, Number(raw.dislikes) || 0),
+    voters,
     comments,
     syncedToCloud: Boolean(raw.syncedToCloud),
   };
@@ -197,8 +259,8 @@ function initGlobalFeedbackSync(dbInstance, pathIdx = 0) {
     isFirstSnapshot = false;
     saveFeedbackEntries();
 
-    // Auto-push any locally saved unsynced feedback so other users & guests can see them too
-    if (!feedbackAutoPushDone && localUnsynced.length > 0) {
+    // Auto-push any locally saved unsynced feedback when signed in
+    if (!feedbackAutoPushDone && localUnsynced.length > 0 && getFeedbackSignedInUser()) {
       feedbackAutoPushDone = true;
       localUnsynced.forEach((draftItem) => {
         trySyncFeedbackToCloud(draftItem).then((ok) => {
@@ -235,7 +297,7 @@ function initGlobalFeedbackSync(dbInstance, pathIdx = 0) {
 window.initGlobalFeedbackSync = initGlobalFeedbackSync;
 
 function copyFeedbackFirebaseRules(btnEl) {
-  const snippet = `"app_feedback": {\n  ".read": true,\n  "$fbId": {\n    ".write": "(!data.exists() && newData.exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)",\n    "likes": { ".write": true },\n    "dislikes": { ".write": true },\n    "comments": {\n      "$cmtId": {\n        ".write": "(!data.exists() && newData.exists()) || (auth != null && root.child('admins').child(auth.uid).val() === true)"\n      }\n    }\n  }\n}`;
+  const snippet = `"app_feedback": {\n  ".read": true,\n  "$fbId": {\n    ".write": "auth != null && ((!data.exists() && newData.exists()) || root.child('admins').child(auth.uid).val() === true)",\n    ".validate": "newData.hasChildren(['id', 'rating', 'createdAt']) && newData.child('rating').isNumber() && newData.child('rating').val() >= 1 && newData.child('rating').val() <= 5",\n    "likes": { ".write": "auth != null", ".validate": "newData.isNumber() && newData.val() >= 0" },\n    "dislikes": { ".write": "auth != null", ".validate": "newData.isNumber() && newData.val() >= 0" },\n    "voters": {\n      "$uid": {\n        ".write": "auth != null && auth.uid == $uid",\n        ".validate": "newData.val() === 'up' || newData.val() === 'down'"\n      }\n    },\n    "comments": {\n      "$cmtId": {\n        ".write": "auth != null && ((!data.exists() && newData.exists()) || root.child('admins').child(auth.uid).val() === true)",\n        ".validate": "newData.hasChildren(['id', 'author', 'text', 'createdAt'])",\n        "likes": { ".write": "auth != null", ".validate": "newData.isNumber() && newData.val() >= 0" },\n        "dislikes": { ".write": "auth != null", ".validate": "newData.isNumber() && newData.val() >= 0" },\n        "voters": {\n          "$uid": {\n            ".write": "auth != null && auth.uid == $uid",\n            ".validate": "newData.val() === 'up' || newData.val() === 'down'"\n          }\n        }\n      }\n    }\n  }\n}`;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(snippet).then(() => {
       if (btnEl) {
@@ -258,20 +320,39 @@ function loadFeedbackEntries() {
   } catch (e) {
     feedbackEntries = [];
   }
-  try {
-    const rawV = localStorage.getItem(FEEDBACK_VOTES_KEY);
-    const parsedV = rawV ? JSON.parse(rawV) : {};
-    feedbackVotes = parsedV && typeof parsedV === 'object' ? parsedV : {};
-  } catch (e) {
-    feedbackVotes = {};
-  }
 }
 
-function saveFeedbackVotes() {
-  try {
-    localStorage.setItem(FEEDBACK_VOTES_KEY, JSON.stringify(feedbackVotes));
-  } catch (e) {}
+function requireSignedInForFeedbackAction(actionLabel = 'tương tác') {
+  const user = getFeedbackSignedInUser();
+  if (user && user.uid) return user;
+  if (typeof showToast === 'function') {
+    showToast(`Vui lòng đăng nhập Google để ${actionLabel} (chỉ mất 1 chạm)!`);
+  }
+  if (typeof window.openAccountSyncModal === 'function') {
+    window.openAccountSyncModal();
+  }
+  return null;
 }
+
+function applyFirebaseCounterDelta(ref, delta, fallbackVal) {
+  if (!ref || !delta) return Promise.resolve();
+  if (typeof ref.transaction === 'function') {
+    return ref.transaction((curr) => Math.max(0, (Number(curr) || 0) + delta)).catch(() => {
+      return ref.set(Math.max(0, Number(fallbackVal) || 0)).catch(() => {});
+    });
+  }
+  return ref.set(Math.max(0, Number(fallbackVal) || 0)).catch(() => {});
+}
+
+function onKanoAuthChangedForFeedback() {
+  if (!feedbackDraft.anonymous) {
+    feedbackDraft.author = resolveFeedbackDefaultAuthor();
+  }
+  if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'feedback') {
+    renderFeedbackView();
+  }
+}
+window.onKanoAuthChangedForFeedback = onKanoAuthChangedForFeedback;
 
 function getFeedbackDbSafe() {
   return (
@@ -287,27 +368,58 @@ function setFeedbackSortFilter(mode) {
   renderFeedbackView();
 }
 
+function getEffectiveFeedbackVote(targetObj) {
+  const user = getFeedbackSignedInUser();
+  if (!user || !user.uid) return '';
+  // Cloud voters/$uid is the cross-device source of truth for signed-in accounts
+  return (targetObj && targetObj.voters && targetObj.voters[user.uid]) || '';
+}
+
 async function voteFeedbackEntry(id, voteType) {
+  const user = requireSignedInForFeedbackAction('bình chọn Hữu ích / Không');
+  if (!user) return;
   const item = feedbackEntries.find((x) => x.id === id);
   if (!item) return;
-  const prev = feedbackVotes[id] || '';
+  const uid = user.uid;
+  if (!item.voters || typeof item.voters !== 'object') item.voters = {};
+
+  const prev = item.voters[uid] || '';
   item.likes = Math.max(0, Number(item.likes) || 0);
   item.dislikes = Math.max(0, Number(item.dislikes) || 0);
+  let likesDelta = 0;
+  let dislikesDelta = 0;
+  let nextVote = null;
 
   if (prev === voteType) {
     // Toggle off
-    delete feedbackVotes[id];
-    if (voteType === 'up') item.likes = Math.max(0, item.likes - 1);
-    else item.dislikes = Math.max(0, item.dislikes - 1);
+    delete item.voters[uid];
+    if (voteType === 'up') {
+      item.likes = Math.max(0, item.likes - 1);
+      likesDelta = -1;
+    } else {
+      item.dislikes = Math.max(0, item.dislikes - 1);
+      dislikesDelta = -1;
+    }
   } else {
-    if (prev === 'up') item.likes = Math.max(0, item.likes - 1);
-    if (prev === 'down') item.dislikes = Math.max(0, item.dislikes - 1);
-    feedbackVotes[id] = voteType;
-    if (voteType === 'up') item.likes += 1;
-    else item.dislikes += 1;
+    if (prev === 'up') {
+      item.likes = Math.max(0, item.likes - 1);
+      likesDelta -= 1;
+    }
+    if (prev === 'down') {
+      item.dislikes = Math.max(0, item.dislikes - 1);
+      dislikesDelta -= 1;
+    }
+    nextVote = voteType;
+    item.voters[uid] = voteType;
+    if (voteType === 'up') {
+      item.likes += 1;
+      likesDelta += 1;
+    } else {
+      item.dislikes += 1;
+      dislikesDelta += 1;
+    }
   }
 
-  saveFeedbackVotes();
   saveFeedbackEntries();
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
   renderFeedbackView();
@@ -315,7 +427,6 @@ async function voteFeedbackEntry(id, voteType) {
   try {
     const db = getFeedbackDbSafe();
     if (!db) return;
-    // If parent review isn't on Firebase yet, create the full review record first (includes likes/dislikes)
     if (!item.syncedToCloud) {
       const ok = await trySyncFeedbackToCloud(item);
       if (ok) {
@@ -324,10 +435,10 @@ async function voteFeedbackEntry(id, voteType) {
       }
       return;
     }
-    // Write directly to child leaf paths (/likes & /dislikes) so parent $fbId .write rule isn't violated
     await Promise.all([
-      db.ref(`${feedbackCloudPath}/${id}/likes`).set(item.likes),
-      db.ref(`${feedbackCloudPath}/${id}/dislikes`).set(item.dislikes),
+      applyFirebaseCounterDelta(db.ref(`${feedbackCloudPath}/${id}/likes`), likesDelta, item.likes),
+      applyFirebaseCounterDelta(db.ref(`${feedbackCloudPath}/${id}/dislikes`), dislikesDelta, item.dislikes),
+      db.ref(`${feedbackCloudPath}/${id}/voters/${uid}`).set(nextVote).catch(() => {}),
     ]);
   } catch (_) {}
 }
@@ -359,18 +470,39 @@ function getFeedbackSignedInUser() {
 
 function resolveFeedbackDefaultAuthor() {
   const user = getFeedbackSignedInUser();
-  const isAdmin = canDeleteFeedback();
   if (user) {
-    if (isAdmin) {
-      return String(user.displayName || user.email || 'Quản trị viên Kano').trim().slice(0, 60);
-    }
-    return String(user.email || user.displayName || 'Sinh viên Kano').trim().slice(0, 60);
+    const displayName = String(user.displayName || '').trim();
+    if (displayName) return displayName.slice(0, 60);
+    const emailPrefix = String(user.email || '').split('@')[0].trim();
+    if (emailPrefix) return emailPrefix.slice(0, 60);
   }
   const localName = typeof userProfile !== 'undefined' && userProfile?.name ? String(userProfile.name).trim() : '';
   return (localName || 'Sinh viên Kano').slice(0, 60);
 }
 
+function toggleFeedbackAnonymousMode() {
+  feedbackDraft.anonymous = !feedbackDraft.anonymous;
+  if (feedbackDraft.anonymous) {
+    feedbackDraft.anonymousName = generateRandomAnonymousName();
+    feedbackDraft.author = feedbackDraft.anonymousName;
+  } else {
+    feedbackDraft.anonymousName = '';
+    feedbackDraft.author = resolveFeedbackDefaultAuthor();
+  }
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+  renderFeedbackView();
+}
+
+function shuffleFeedbackAnonymousName() {
+  feedbackDraft.anonymous = true;
+  feedbackDraft.anonymousName = generateRandomAnonymousName();
+  feedbackDraft.author = feedbackDraft.anonymousName;
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+  renderFeedbackView();
+}
+
 function toggleCommentReplyBox(fbId, cmtId) {
+  if (!requireSignedInForFeedbackAction('trả lời bình luận')) return;
   const key = `${fbId}::${cmtId}`;
   feedbackActiveReplyTarget = feedbackActiveReplyTarget === key ? '' : key;
   feedbackOpenComments.add(fbId);
@@ -383,29 +515,52 @@ function toggleCommentReplyBox(fbId, cmtId) {
 }
 
 async function voteFeedbackComment(fbId, cmtId, voteType) {
+  const user = requireSignedInForFeedbackAction('bình chọn bình luận');
+  if (!user) return;
   const item = feedbackEntries.find((x) => x.id === fbId);
   if (!item || !Array.isArray(item.comments)) return;
   const cmt = item.comments.find((c) => c.id === cmtId);
   if (!cmt) return;
 
-  const voteKey = `cmt:${cmtId}`;
-  const prev = feedbackVotes[voteKey] || '';
+  const uid = user.uid;
+  if (!cmt.voters || typeof cmt.voters !== 'object') cmt.voters = {};
+
+  const prev = cmt.voters[uid] || '';
   cmt.likes = Math.max(0, Number(cmt.likes) || 0);
   cmt.dislikes = Math.max(0, Number(cmt.dislikes) || 0);
+  let likesDelta = 0;
+  let dislikesDelta = 0;
+  let nextVote = null;
 
   if (prev === voteType) {
-    delete feedbackVotes[voteKey];
-    if (voteType === 'up') cmt.likes = Math.max(0, cmt.likes - 1);
-    else cmt.dislikes = Math.max(0, cmt.dislikes - 1);
+    delete cmt.voters[uid];
+    if (voteType === 'up') {
+      cmt.likes = Math.max(0, cmt.likes - 1);
+      likesDelta = -1;
+    } else {
+      cmt.dislikes = Math.max(0, cmt.dislikes - 1);
+      dislikesDelta = -1;
+    }
   } else {
-    if (prev === 'up') cmt.likes = Math.max(0, cmt.likes - 1);
-    if (prev === 'down') cmt.dislikes = Math.max(0, cmt.dislikes - 1);
-    feedbackVotes[voteKey] = voteType;
-    if (voteType === 'up') cmt.likes += 1;
-    else cmt.dislikes += 1;
+    if (prev === 'up') {
+      cmt.likes = Math.max(0, cmt.likes - 1);
+      likesDelta -= 1;
+    }
+    if (prev === 'down') {
+      cmt.dislikes = Math.max(0, cmt.dislikes - 1);
+      dislikesDelta -= 1;
+    }
+    nextVote = voteType;
+    cmt.voters[uid] = voteType;
+    if (voteType === 'up') {
+      cmt.likes += 1;
+      likesDelta += 1;
+    } else {
+      cmt.dislikes += 1;
+      dislikesDelta += 1;
+    }
   }
 
-  saveFeedbackVotes();
   saveFeedbackEntries();
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
   renderFeedbackView();
@@ -422,14 +577,17 @@ async function voteFeedbackComment(fbId, cmtId, voteType) {
       return;
     }
     await Promise.all([
-      db.ref(`${feedbackCloudPath}/${fbId}/comments/${cmtId}/likes`).set(cmt.likes),
-      db.ref(`${feedbackCloudPath}/${fbId}/comments/${cmtId}/dislikes`).set(cmt.dislikes),
+      applyFirebaseCounterDelta(db.ref(`${feedbackCloudPath}/${fbId}/comments/${cmtId}/likes`), likesDelta, cmt.likes),
+      applyFirebaseCounterDelta(db.ref(`${feedbackCloudPath}/${fbId}/comments/${cmtId}/dislikes`), dislikesDelta, cmt.dislikes),
+      db.ref(`${feedbackCloudPath}/${fbId}/comments/${cmtId}/voters/${uid}`).set(nextVote).catch(() => {}),
     ]);
   } catch (_) {}
 }
 
 async function submitFeedbackComment(event, id, parentCmtId = '') {
   event.preventDefault();
+  const user = requireSignedInForFeedbackAction('gửi bình luận');
+  if (!user) return;
   const item = feedbackEntries.find((x) => x.id === id);
   if (!item) return;
   const inputId = parentCmtId ? `feedbackReplyInput_${id}_${parentCmtId}` : `feedbackCommentInput_${id}`;
@@ -440,11 +598,14 @@ async function submitFeedbackComment(event, id, parentCmtId = '') {
   const parentCmt = parentCmtId && Array.isArray(item.comments)
     ? item.comments.find((c) => c.id === parentCmtId)
     : null;
-  const isAdmin = canDeleteFeedback();
+  const isAdmin = canDeleteFeedback() && !feedbackDraft.anonymous;
   const authorEl = document.getElementById('feedbackAuthorInput');
-  const signedInUser = getFeedbackSignedInUser();
   const manualAuthor = String(authorEl?.value || feedbackDraft.author || '').trim();
-  const authorName = (signedInUser ? resolveFeedbackDefaultAuthor() : (manualAuthor || resolveFeedbackDefaultAuthor())).slice(0, 60);
+  const authorName = (
+    feedbackDraft.anonymous
+      ? (feedbackDraft.anonymousName || generateRandomAnonymousName())
+      : (manualAuthor || resolveFeedbackDefaultAuthor())
+  ).slice(0, 60);
 
   const comment = {
     id: `cmt_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
@@ -453,6 +614,7 @@ async function submitFeedbackComment(event, id, parentCmtId = '') {
     author: authorName.slice(0, 60),
     text,
     isAdmin,
+    uid: user.uid,
     likes: 0,
     dislikes: 0,
     createdAt: Date.now(),
@@ -564,7 +726,8 @@ function syncFeedbackStarVisuals() {
 
   const submitBtn = document.getElementById('feedbackSubmitBtn');
   if (submitBtn) {
-    submitBtn.disabled = feedbackDraft.rating < 1;
+    const isSignedIn = Boolean(getFeedbackSignedInUser()?.uid);
+    submitBtn.disabled = isSignedIn ? feedbackDraft.rating < 1 : false;
   }
 }
 
@@ -620,16 +783,15 @@ async function trySyncFeedbackToCloud(entry) {
       if (res && res.db) db = res.db;
     }
     if (!db) return false;
-    const uid =
-      typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser
-        ? firebase.auth().currentUser.uid
-        : 'guest';
+    const signedIn = getFeedbackSignedInUser();
+    const uid = signedIn && signedIn.uid ? signedIn.uid : 'guest';
     const commentsMap = {};
     if (Array.isArray(entry.comments)) {
       entry.comments.forEach((c) => {
         if (c && c.id && c.text) commentsMap[c.id] = c;
       });
     }
+    const votersMap = normalizeVotersMap(entry.voters);
     const payload = {
       id: entry.id,
       rating: entry.rating,
@@ -637,9 +799,11 @@ async function trySyncFeedbackToCloud(entry) {
       tags: entry.tags,
       message: entry.message,
       author: entry.author,
+      isAdmin: Boolean(entry.isAdmin),
       createdAt: entry.createdAt,
       likes: Number(entry.likes) || 0,
       dislikes: Number(entry.dislikes) || 0,
+      ...(Object.keys(votersMap).length > 0 ? { voters: votersMap } : {}),
       ...(Object.keys(commentsMap).length > 0 ? { comments: commentsMap } : {}),
       uid,
     };
@@ -669,6 +833,8 @@ async function trySyncFeedbackToCloud(entry) {
 
 async function submitUserFeedback(event) {
   event.preventDefault();
+  const user = requireSignedInForFeedbackAction('gửi đánh giá & phản hồi');
+  if (!user) return;
   if (feedbackDraft.rating < 1 || feedbackDraft.rating > 5) {
     if (typeof showToast === 'function') showToast('Hãy chọn số sao (1 – 5 sao) trước khi gửi nhé!');
     return;
@@ -679,10 +845,14 @@ async function submitUserFeedback(event) {
   const submitBtn = document.getElementById('feedbackSubmitBtn');
 
   const message = String(msgEl?.value || '').trim().slice(0, 600);
-  const signedInUser = getFeedbackSignedInUser();
   const manualAuthor = String(authorEl?.value || '').trim().slice(0, 60);
-  const author = (signedInUser ? resolveFeedbackDefaultAuthor() : (manualAuthor || resolveFeedbackDefaultAuthor())).slice(0, 60);
+  const author = (
+    feedbackDraft.anonymous
+      ? (feedbackDraft.anonymousName || generateRandomAnonymousName())
+      : (manualAuthor || resolveFeedbackDefaultAuthor())
+  ).slice(0, 60);
 
+  const isAdminAuthor = canDeleteFeedback() && !feedbackDraft.anonymous;
   const entry = {
     id: `fb_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
     rating: feedbackDraft.rating,
@@ -690,6 +860,8 @@ async function submitUserFeedback(event) {
     tags: [...feedbackDraft.tags],
     message,
     author,
+    isAdmin: isAdminAuthor,
+    uid: user.uid,
     createdAt: Date.now(),
     likes: 0,
     dislikes: 0,
@@ -709,14 +881,16 @@ async function submitUserFeedback(event) {
     saveFeedbackEntries();
   }
 
-  // Reset draft cleanly
+  // Reset draft cleanly (preserve anonymous toggle preference with a fresh or current name)
   feedbackDraft = {
     rating: 0,
     hoverRating: 0,
     category: 'feature',
     tags: [],
     message: '',
-    author: author === 'Sinh viên ẩn danh' ? '' : author,
+    author: feedbackDraft.anonymous ? feedbackDraft.anonymousName : resolveFeedbackDefaultAuthor(),
+    anonymous: feedbackDraft.anonymous,
+    anonymousName: feedbackDraft.anonymousName,
   };
 
   if (typeof triggerHaptic === 'function') triggerHaptic(14);
@@ -779,6 +953,12 @@ function getFeedbackAvatarColors(name) {
   return palette[h % palette.length];
 }
 
+function renderFeedbackAdminBadge(compact = false) {
+  const sizePx = compact ? 15 : 18;
+  const pillCls = compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[10px]';
+  return `<span title="Quản trị viên chính thức đã xác thực" class="inline-flex items-center gap-1 shrink-0"><svg viewBox="0 0 24 24" class="shrink-0" width="${sizePx}" height="${sizePx}" aria-hidden="true" style="width:${sizePx}px;height:${sizePx}px;filter:drop-shadow(0 1px 1.5px rgba(180,83,9,0.32));"><path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34z" fill="#F59E0B" stroke="#B45309" stroke-width="0.9"></path><path d="M8.6 12.3l2.2 2.2 4.7-4.9" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg><span class="${pillCls} rounded-md font-extrabold tracking-wide whitespace-nowrap" style="background:linear-gradient(135deg,#1e293b 0%,#0f172a 100%);color:#fde68a;border:1px solid rgba(245,158,11,0.6);box-shadow:0 1px 2px rgba(15,23,42,0.18);">Quản trị viên</span></span>`;
+}
+
 function renderFacebookCommentTree(fbId, comments, isAdmin) {
   if (!Array.isArray(comments) || comments.length === 0) {
     return `<p class="text-[11px] text-slate-400">Chưa có bình luận nào. Hãy là người đầu tiên phản hồi!</p>`;
@@ -796,7 +976,7 @@ function renderFacebookCommentTree(fbId, comments, isAdmin) {
   });
 
   function renderNode(c, depth) {
-    const cVote = feedbackVotes[`cmt:${c.id}`] || '';
+    const cVote = getEffectiveFeedbackVote(c, `cmt:${c.id}`);
     const cLikes = Math.max(0, Number(c.likes) || 0);
     const kids = childrenMap.get(c.id) || [];
     const isReplying = feedbackActiveReplyTarget === `${fbId}::${c.id}`;
@@ -833,7 +1013,7 @@ function renderFacebookCommentTree(fbId, comments, isAdmin) {
             <div class="fb-comment-bubble ${c.isAdmin ? 'is-admin' : ''} inline-block max-w-full rounded-2xl px-3 py-2 text-xs">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <strong class="${c.isAdmin ? 'text-blue-700' : 'text-slate-900'} font-bold">${escapeHtml(c.author)}</strong>
-                ${c.isAdmin ? '<span class="px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[9px] font-extrabold">Nhà phát triển</span>' : ''}
+                ${c.isAdmin ? renderFeedbackAdminBadge(true) : ''}
               </div>
               <p class="text-slate-700 leading-relaxed break-words mt-0.5">${
                 showMention ? `<span class="font-bold text-blue-600 mr-1">@${escapeHtml(c.replyToAuthor)}</span>` : ''
@@ -897,10 +1077,10 @@ function renderFeedbackView() {
     initGlobalFeedbackSync();
   }
 
-  const signedInUser = getFeedbackSignedInUser();
   const resolvedDefaultAuthor = resolveFeedbackDefaultAuthor();
-  if (signedInUser) {
-    feedbackDraft.author = resolvedDefaultAuthor;
+  if (feedbackDraft.anonymous) {
+    if (!feedbackDraft.anonymousName) feedbackDraft.anonymousName = generateRandomAnonymousName();
+    feedbackDraft.author = feedbackDraft.anonymousName;
   } else if (!feedbackDraft.author) {
     feedbackDraft.author = resolvedDefaultAuthor;
   }
@@ -966,6 +1146,9 @@ function renderFeedbackView() {
     .join('');
 
   const isAdmin = canDeleteFeedback();
+  const signedInUser = getFeedbackSignedInUser();
+  const signedInUid = signedInUser?.uid || '';
+  const isSignedIn = Boolean(signedInUid);
   let visibleEntries = [...feedbackEntries];
   if (feedbackSortFilter === '5star') {
     visibleEntries = visibleEntries.filter((e) => Number(e.rating) === 5);
@@ -1005,7 +1188,7 @@ function renderFeedbackView() {
       : visibleEntries
           .map((item) => {
             const cat = FEEDBACK_CATEGORIES.find((c) => c.id === item.category) || FEEDBACK_CATEGORIES[0];
-            const myVote = feedbackVotes[item.id] || '';
+            const myVote = getEffectiveFeedbackVote(item, item.id);
             const likesCount = Math.max(0, Number(item.likes) || 0);
             const comments = Array.isArray(item.comments) ? item.comments : [];
             const isCommentsOpen = feedbackOpenComments.has(item.id);
@@ -1025,21 +1208,34 @@ function renderFeedbackView() {
               : '';
             const commentsBlockHtml = isCommentsOpen
               ? `<div class="mt-3 pt-3 border-t border-slate-200/70 space-y-2.5">
-                   <form onsubmit="submitFeedbackComment(event, '${item.id}')" class="flex items-center gap-2">
-                     <input id="feedbackCommentInput_${item.id}" type="text" maxlength="400" autocomplete="off"
-                       placeholder="Viết bình luận công khai..."
-                       class="theme-field flex-1 min-w-0 min-h-[36px] px-3 py-1.5 rounded-full border text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500" />
-                     <button type="submit"
-                       class="feedback-mini-btn min-h-[36px] px-3.5 py-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0 transition">
-                       Gửi
-                     </button>
-                   </form>
+                   ${
+                     isSignedIn
+                       ? `<form onsubmit="submitFeedbackComment(event, '${item.id}')" class="flex items-center gap-2">
+                            <input id="feedbackCommentInput_${item.id}" type="text" maxlength="400" autocomplete="off"
+                              placeholder="Viết bình luận công khai..."
+                              class="theme-field flex-1 min-w-0 min-h-[36px] px-3 py-1.5 rounded-full border text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-500" />
+                            <button type="submit"
+                              class="feedback-mini-btn min-h-[36px] px-3.5 py-1.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0 transition">
+                              Gửi
+                            </button>
+                          </form>`
+                       : `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600">
+                            <span class="min-w-0">Đăng nhập Google để bình luận hoặc phản hồi.</span>
+                            <button type="button" onclick="window.openAccountSyncModal && window.openAccountSyncModal()"
+                              class="feedback-mini-btn px-2.5 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0 transition">
+                              Đăng nhập
+                            </button>
+                          </div>`
+                   }
                    ${renderFacebookCommentTree(item.id, comments, isAdmin)}
                  </div>`
               : '';
             const authorName = item.author || 'Sinh viên ẩn danh';
             const avatarLetter = authorName.trim().charAt(0).toUpperCase() || 'K';
             const avatarCls = getFeedbackAvatarColors(authorName);
+            const isEntryAdmin =
+              Boolean(item.isAdmin) ||
+              (isAdmin && Boolean(item.uid && signedInUid && item.uid === signedInUid) && !/#\d{3,4}$/.test(authorName));
             return `
               <article class="feedback-review-card rounded-2xl border p-4 flex flex-col justify-between gap-2.5">
                 <div class="space-y-2">
@@ -1051,6 +1247,7 @@ function renderFeedbackView() {
                       <div class="min-w-0">
                         <div class="flex items-center gap-1.5 flex-wrap">
                           <strong class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(authorName)}</strong>
+                          ${isEntryAdmin ? renderFeedbackAdminBadge(false) : ''}
                           <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200/70 whitespace-nowrap">${cat.icon} ${escapeHtml(cat.label)}</span>
                         </div>
                         <div class="flex items-center gap-2 mt-0.5 flex-wrap">
@@ -1070,23 +1267,23 @@ function renderFeedbackView() {
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-[11px] text-slate-400">Hữu ích?</span>
                       <button type="button" onclick="voteFeedbackEntry('${item.id}', 'up')" aria-pressed="${myVote === 'up' ? 'true' : 'false'}"
+                        title="Hữu ích" aria-label="Hữu ích"
                         class="feedback-mini-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold transition ${
                           myVote === 'up'
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : 'bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200'
                         }">
-                        <i data-lucide="thumbs-up" class="w-3 h-3"></i>
-                        <span>Có${likesCount > 0 ? ` (${likesCount})` : ''}</span>
+                        <i data-lucide="thumbs-up" class="w-3.5 h-3.5"></i>
+                        ${likesCount > 0 ? `<span class="tabular-nums">${likesCount}</span>` : ''}
                       </button>
                       <button type="button" onclick="voteFeedbackEntry('${item.id}', 'down')" aria-pressed="${myVote === 'down' ? 'true' : 'false'}"
-                        title="Không hữu ích"
-                        class="feedback-mini-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold transition ${
+                        title="Không hữu ích" aria-label="Không hữu ích"
+                        class="feedback-mini-btn inline-flex items-center justify-center px-2.5 py-1 rounded-full border text-[11px] font-bold transition ${
                           myVote === 'down'
                             ? 'bg-slate-700 text-white border-slate-700'
                             : 'bg-white hover:bg-slate-100 text-slate-500 border-slate-200'
                         }">
-                        <i data-lucide="thumbs-down" class="w-3 h-3"></i>
-                        <span>Không</span>
+                        <i data-lucide="thumbs-down" class="w-3.5 h-3.5"></i>
                       </button>
                     </div>
                     <button type="button" onclick="toggleFeedbackComments('${item.id}')" aria-expanded="${isCommentsOpen ? 'true' : 'false'}"
@@ -1145,10 +1342,31 @@ function renderFeedbackView() {
 
         <!-- Submit Feedback Form -->
         <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-4">
-          <div class="flex items-center gap-2.5">
-            <i data-lucide="message-square-plus" class="w-5 h-5 text-blue-600 shrink-0"></i>
-            <h3 class="text-base font-extrabold text-slate-900">Viết đánh giá của bạn</h3>
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2.5">
+              <i data-lucide="message-square-plus" class="w-5 h-5 text-blue-600 shrink-0"></i>
+              <h3 class="text-base font-extrabold text-slate-900">Viết đánh giá của bạn</h3>
+            </div>
+            ${
+              !isSignedIn
+                ? `<button type="button" onclick="window.openAccountSyncModal && window.openAccountSyncModal()"
+                    class="feedback-mini-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-bold transition">
+                    <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+                    <span>Đăng nhập Google</span>
+                  </button>`
+                : ''
+            }
           </div>
+          ${
+            !isSignedIn
+              ? `<div class="rounded-xl border border-blue-200/70 bg-blue-50/70 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-slate-700">
+                   <div class="flex items-center gap-2 min-w-0">
+                     <i data-lucide="shield-check" class="w-4 h-4 text-blue-600 shrink-0"></i>
+                     <span>Bạn đang ở chế độ <strong>Dùng ngay</strong> — có thể xem tất cả đánh giá. Đăng nhập Google để gửi đánh giá, thích &amp; bình luận.</span>
+                   </div>
+                 </div>`
+              : ''
+          }
 
           <form onsubmit="submitUserFeedback(event)" class="space-y-4">
             <!-- 5-Star Rating Block -->
@@ -1188,18 +1406,46 @@ function renderFeedbackView() {
                 class="theme-field w-full px-3.5 py-2.5 rounded-xl border text-sm leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition">${escapeHtml(feedbackDraft.message)}</textarea>
             </div>
 
-            <!-- Author Name + Submit -->
-            <div class="flex flex-col sm:flex-row sm:items-end gap-3">
+            <!-- Author Name + Facebook-style Anonymous Toggle + Submit -->
+            <div class="flex flex-col sm:flex-row sm:items-end gap-2.5">
               <div class="flex-1 min-w-0">
-                <label for="feedbackAuthorInput" class="block text-xs font-bold text-slate-700 mb-1">Tên hiển thị <span class="font-normal text-slate-400">(tuỳ chọn)</span></label>
-                <input id="feedbackAuthorInput" type="text" maxlength="60" value="${escapeHtml(feedbackDraft.author)}"
-                  placeholder="VD: Minh Anh (để trống nếu ẩn danh)"
-                  class="theme-field w-full min-h-[42px] px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition" />
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <label for="feedbackAuthorInput" class="text-xs font-bold text-slate-700">
+                    Tên hiển thị ${feedbackDraft.anonymous ? '<span class="text-indigo-600 font-bold">(Đang ẩn danh)</span>' : '<span class="font-normal text-slate-400">(tuỳ chọn)</span>'}
+                  </label>
+                  ${
+                    feedbackDraft.anonymous
+                      ? `<button type="button" onclick="shuffleFeedbackAnonymousName()" title="Đổi tên ẩn danh ngẫu nhiên khác"
+                          class="feedback-mini-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10.5px] font-bold transition">
+                          <i data-lucide="shuffle" class="w-3 h-3"></i>
+                          <span>Đổi tên khác</span>
+                        </button>`
+                      : ''
+                  }
+                </div>
+                <div class="flex items-center gap-2">
+                  <input id="feedbackAuthorInput" type="text" maxlength="60" value="${escapeHtml(feedbackDraft.author)}"
+                    ${feedbackDraft.anonymous ? 'readonly' : ''}
+                    oninput="feedbackDraft.author = this.value"
+                    placeholder="VD: Hòa Vương (để trống dùng tên mặc định)"
+                    class="theme-field flex-1 min-w-0 min-h-[42px] px-3 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition ${feedbackDraft.anonymous ? 'opacity-85 cursor-default font-semibold' : ''}" />
+                  <button type="button" onclick="toggleFeedbackAnonymousMode()"
+                    aria-pressed="${feedbackDraft.anonymous ? 'true' : 'false'}"
+                    title="Bật chế độ ẩn danh kiểu Facebook để gán tên ngẫu nhiên"
+                    class="feedback-mini-btn min-h-[42px] px-3 py-2 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition ${
+                      feedbackDraft.anonymous
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }">
+                    <i data-lucide="venetian-mask" class="w-4 h-4"></i>
+                    <span>Ẩn danh</span>
+                  </button>
+                </div>
               </div>
-              <button type="submit" id="feedbackSubmitBtn" ${feedbackDraft.rating < 1 ? 'disabled' : ''}
+              <button type="submit" id="feedbackSubmitBtn" ${isSignedIn && feedbackDraft.rating < 1 ? 'disabled' : ''}
                 class="theme-accent-gradient min-h-[42px] px-5 py-2.5 rounded-xl text-white text-xs sm:text-sm font-extrabold shadow-sm hover:brightness-105 active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 transition shrink-0">
-                <i data-lucide="send" class="w-4 h-4"></i>
-                <span>Gửi phản hồi</span>
+                <i data-lucide="${isSignedIn ? 'send' : 'log-in'}" class="w-4 h-4"></i>
+                <span>${isSignedIn ? 'Gửi phản hồi' : 'Đăng nhập để gửi'}</span>
               </button>
             </div>
           </form>
