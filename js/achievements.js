@@ -552,6 +552,15 @@ function closeThemeStudioModal() {
 }
 
 function selectThemeFromStudio(themeId) {
+  if (typeof window.isKanoProTheme === 'function' && window.isKanoProTheme(themeId)) {
+    const proOk = typeof window.isKanoProActive === 'function' && window.isKanoProActive();
+    if (!proOk) {
+      if (typeof window.openProUpgradeModal === 'function') {
+        window.openProUpgradeModal({ reason: themeId });
+      }
+      return;
+    }
+  }
   if (!isThemeUnlocked(themeId)) {
     const pack = THEME_PACKS[themeId];
     if (typeof showToast === 'function') {
@@ -583,6 +592,8 @@ function renderThemeStudioModal() {
           ${
             active
               ? '<span class="theme-studio-active-label px-2 py-0.5 rounded-full text-[10px] font-extrabold">Đang dùng</span>'
+              : !unlocked && typeof window.isKanoProTheme === 'function' && window.isKanoProTheme(tid)
+              ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold flex items-center gap-1 shadow-xs" style="background:linear-gradient(135deg,#fde68a 0%,#f59e0b 100%);color:#451a03;"><i data-lucide="crown" class="w-2.5 h-2.5"></i>PRO</span>`
               : !unlocked
               ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-900/80 text-white flex items-center gap-1"><i data-lucide="lock" class="w-2.5 h-2.5"></i>${pack.unlockXp} điểm</span>`
               : ''

@@ -988,6 +988,9 @@ function getTabDisplayTitle(tabId) {
 
 function isThemeUnlocked(themeId) {
   if (!Object.hasOwn(THEME_PACKS, themeId)) return false;
+  if (typeof window.isKanoProTheme === 'function' && window.isKanoProTheme(themeId)) {
+    return typeof window.isKanoProActive === 'function' && window.isKanoProActive();
+  }
   const pack = THEME_PACKS[themeId];
   if (pack.unlockXp === 0 || themePrefs.unlockAllFree) return true;
   if (typeof gamificationState !== 'undefined') {

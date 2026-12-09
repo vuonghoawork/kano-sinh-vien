@@ -345,6 +345,8 @@ async function requestSmartNotificationPermission() {
 function openSmartReminderModal() {
   const modal = document.getElementById('smartReminderModal');
   if (!modal) return;
+  attachTelegramLinkWatcher();
+  fetchTelegramBotUsernameOnce();
   renderSmartReminderModal();
   modal.classList.remove('hidden');
   modal.classList.add('flex');
@@ -356,6 +358,185 @@ function closeSmartReminderModal() {
   if (!modal) return;
   modal.classList.add('hidden');
   modal.classList.remove('flex');
+}
+
+// ============================================================================
+// PERSONAL TELEGRAM REMINDER BOT CONNECTION (1-Click Deep-Link)
+// ============================================================================
+const KANO_WEBHOOK_BASE = 'https://kano-sinh-vien-webhook.kanosinhvien.workers.dev';
+let tgBotUsernameCache = '';
+let tgBotInfoFetching = false;
+let tgLinkState = null; // null | { chatId, username, firstName, enabled, nightlyTkb, exam1h }
+let tgLinkRef = null;
+let tgLinkListener = null;
+let tgLinkWatchedUid = '';
+
+function getReminderSignedInUser() {
+  if (typeof window.getKanoCurrentUser === 'function') {
+    const u = window.getKanoCurrentUser();
+    if (u && u.uid) return u;
+  }
+  return null;
+}
+
+function fetchTelegramBotUsernameOnce() {
+  if (tgBotUsernameCache || tgBotInfoFetching) return;
+  tgBotInfoFetching = true;
+  fetch(`${KANO_WEBHOOK_BASE}/bot-info`, { cache: 'no-store' })
+    .then((r) => r.json())
+    .then((data) => {
+      if (data && data.botUsername) {
+        tgBotUsernameCache = String(data.botUsername).replace(/^@/, '').trim();
+        const modal = document.getElementById('smartReminderModal');
+        if (modal && !modal.classList.contains('hidden')) renderSmartReminderModal();
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      tgBotInfoFetching = false;
+    });
+}
+
+function attachTelegramLinkWatcher() {
+  const user = getReminderSignedInUser();
+  const uid = user?.uid || '';
+  if (!uid) {
+    if (tgLinkRef && tgLinkListener) {
+      try { tgLinkRef.off('value', tgLinkListener); } catch (_) {}
+    }
+    tgLinkRef = null;
+    tgLinkListener = null;
+    tgLinkWatchedUid = '';
+    tgLinkState = null;
+    return;
+  }
+  if (tgLinkWatchedUid === uid && tgLinkRef) return;
+  if (tgLinkRef && tgLinkListener) {
+    try { tgLinkRef.off('value', tgLinkListener); } catch (_) {}
+  }
+  tgLinkRef = null;
+  tgLinkListener = null;
+  tgLinkWatchedUid = uid;
+
+  const db = typeof window.getKanoFirebaseDb === 'function' ? window.getKanoFirebaseDb() : null;
+  if (!db) return;
+  const ref = db.ref(`telegram_links/${uid}`);
+  const listener = (snap) => {
+    if (tgLinkRef !== ref) return;
+    const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+    tgLinkState = val && val.chatId ? val : null;
+    const modal = document.getElementById('smartReminderModal');
+    if (modal && !modal.classList.contains('hidden')) renderSmartReminderModal();
+  };
+  tgLinkRef = ref;
+  tgLinkListener = listener;
+  ref.on('value', listener, () => {});
+}
+
+function toggleTelegramReminderPref(field) {
+  const user = getReminderSignedInUser();
+  const db = typeof window.getKanoFirebaseDb === 'function' ? window.getKanoFirebaseDb() : null;
+  if (!user || !user.uid || !db || !tgLinkState) return;
+  const nextVal = tgLinkState[field] === false ? true : false;
+  tgLinkState[field] = nextVal;
+  db.ref(`telegram_links/${user.uid}/${field}`).set(nextVal).catch(() => {});
+  renderSmartReminderModal();
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
+}
+
+function disconnectTelegramBot() {
+  const user = getReminderSignedInUser();
+  const db = typeof window.getKanoFirebaseDb === 'function' ? window.getKanoFirebaseDb() : null;
+  if (!user || !user.uid || !db) return;
+  db.ref(`telegram_links/${user.uid}`).remove().catch(() => {});
+  tgLinkState = null;
+  renderSmartReminderModal();
+  if (typeof showToast === 'function') showToast('Đã ngắt kết nối Bot Telegram.');
+}
+
+function renderTelegramReminderSectionHtml() {
+  const user = getReminderSignedInUser();
+  if (!user || !user.uid) {
+    return `
+      <div class="ds-subtle p-3.5 rounded-2xl border space-y-2 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <div class="font-extrabold flex items-center gap-1.5">
+            <i data-lucide="send" class="w-4 h-4 text-sky-500"></i>
+            <span>Bot Nhắc lịch Telegram (Miễn phí)</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200/80">20:00 &amp; Thi 1h</span>
+        </div>
+        <p class="smart-reminder-secondary text-[11px] leading-relaxed">
+          Nhận tin nhắn nhắc TKB ngày mai lúc <strong>20:00 mỗi tối</strong> và cảnh báo <strong>trước giờ thi 1 tiếng</strong> trực tiếp trên Telegram.
+        </p>
+        <button type="button" onclick="closeSmartReminderModal(); window.openAccountSyncModal && window.openAccountSyncModal();"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
+          <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+          <span>Đăng nhập Google để kết nối Telegram</span>
+        </button>
+      </div>`;
+  }
+
+  if (tgLinkState && tgLinkState.chatId) {
+    const tgDisplay = tgLinkState.username ? `@${tgLinkState.username}` : (tgLinkState.firstName || 'Telegram');
+    const nightlyOn = tgLinkState.nightlyTkb !== false && tgLinkState.enabled !== false;
+    const exam1hOn = tgLinkState.exam1h !== false && tgLinkState.enabled !== false;
+    return `
+      <div class="ds-subtle p-3.5 rounded-2xl border space-y-2.5 text-xs">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="font-extrabold flex items-center gap-1.5">
+            <i data-lucide="send" class="w-4 h-4 text-sky-500"></i>
+            <span>Bot Nhắc lịch Telegram</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200/80">✓ Đã kết nối (${escapeHtml(tgDisplay)})</span>
+          </div>
+          <button type="button" onclick="disconnectTelegramBot()"
+            class="text-[11px] font-bold text-rose-500 hover:underline">Ngắt kết nối</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="toggleTelegramReminderPref('nightlyTkb')"
+            class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition ${
+              nightlyOn ? 'bg-sky-50 text-sky-800 border-sky-200' : 'bg-slate-100 text-slate-500 border-slate-200'
+            }">
+            📅 Nhắc TKB 20:00: ${nightlyOn ? 'BẬT' : 'TẮT'}
+          </button>
+          <button type="button" onclick="toggleTelegramReminderPref('exam1h')"
+            class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition ${
+              exam1hOn ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-slate-100 text-slate-500 border-slate-200'
+            }">
+            ⏰ Nhắc thi trước 1 tiếng: ${exam1hOn ? 'BẬT' : 'TẮT'}
+          </button>
+        </div>
+        <p class="smart-reminder-secondary text-[10.5px]">Mẹo: Nhắn <code>/today</code> hoặc <code>/tomorrow</code> cho Bot bất cứ lúc nào để xem nhanh lịch.</p>
+      </div>`;
+  }
+
+  const deepLink = tgBotUsernameCache
+    ? `https://t.me/${encodeURIComponent(tgBotUsernameCache)}?start=link_${encodeURIComponent(user.uid)}`
+    : '';
+  return `
+    <div class="ds-subtle p-3.5 rounded-2xl border space-y-2.5 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <div class="font-extrabold flex items-center gap-1.5">
+          <i data-lucide="send" class="w-4 h-4 text-sky-500"></i>
+          <span>Bot Nhắc lịch Telegram (Miễn phí)</span>
+        </div>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200/80">1 chạm</span>
+      </div>
+      <p class="smart-reminder-secondary text-[11px] leading-relaxed">
+        Bấm nút dưới rồi chọn <strong>Start (Bắt đầu)</strong> trên Telegram để tự động nhận lịch học ngày mai lúc <strong>20:00 mỗi tối</strong> &amp; nhắc <strong>trước giờ thi 1 tiếng</strong>.
+      </p>
+      ${
+        deepLink
+          ? `<a href="${deepLink}" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-xs font-extrabold shadow-xs hover:brightness-105 transition"
+               style="background:linear-gradient(135deg,#0ea5e9 0%,#0284c7 100%);">
+               <i data-lucide="send" class="w-3.5 h-3.5"></i>
+               <span>Kết nối Telegram ngay</span>
+               <i data-lucide="external-link" class="w-3 h-3 opacity-80"></i>
+             </a>`
+          : `<span class="smart-reminder-secondary text-[11px] italic">Đang lấy liên kết Bot Telegram...</span>`
+      }
+    </div>`;
 }
 
 function renderSmartReminderModal() {
@@ -427,6 +608,9 @@ function renderSmartReminderModal() {
         ${rowToggle('waterInterval', 'droplet', 'Nhắc uống nước định kỳ (mỗi 90 phút)', 'Chỉ nhắc khung 08:00–21:00 khi chưa đạt mục tiêu ly nước')}
         ${rowToggle('sleepReminder', 'moon', 'Nhắc đi ngủ sớm (22:15)', 'Giữ nhịp sinh học ngủ đủ 7–8 tiếng mỗi ngày')}
       </div>
+
+      <!-- Personal Telegram Reminder Bot -->
+      ${renderTelegramReminderSectionHtml()}
 
       <!-- Browser Notification Permission -->
       <div class="smart-reminder-section-divider pt-2 flex items-center justify-between gap-2 flex-wrap border-t">

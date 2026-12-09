@@ -187,7 +187,7 @@ function buildGpaSimulatorAndAlertsHtml(semKeys, latestCumGpaRaw, latestCumCredi
             Bộ mô phỏng GPA tích lũy (Hệ 4)
           </h4>
           <p class="text-[11px] text-indigo-800/80 mt-0.5">
-            Hiện tại: <strong>${currGpa.toFixed(2)} / 4.00</strong> (${currCredits} TC tích lũy) · Đang chờ điểm: <strong>${pendingCourses.length} môn (${pendingCredits} TC)</strong>
+            Hiện tại: <strong class="privacy-sensitive">${currGpa.toFixed(2)} / 4.00</strong> (${currCredits} TC tích lũy) · Đang chờ điểm: <strong>${pendingCourses.length} môn (${pendingCredits} TC)</strong>
           </p>
         </div>
         <div class="flex items-center gap-1.5 flex-wrap">
@@ -214,7 +214,7 @@ function buildGpaSimulatorAndAlertsHtml(semKeys, latestCumGpaRaw, latestCumCredi
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div class="p-3 rounded-xl bg-white border border-indigo-200/80">
           <div class="text-[11px] font-semibold text-slate-500">Để đạt mục tiêu GPA <strong>${gpaSimTarget.toFixed(2)}</strong></div>
-          <div class="text-sm sm:text-base font-extrabold ${neededAvg4 !== null && neededAvg4 > 4.0 ? 'text-rose-600' : 'text-indigo-700'} mt-0.5">
+          <div class="privacy-sensitive text-sm sm:text-base font-extrabold ${neededAvg4 !== null && neededAvg4 > 4.0 ? 'text-rose-600' : 'text-indigo-700'} mt-0.5">
             ${
               neededAvg4 === null
                 ? 'Không có môn đang chờ điểm'
@@ -228,7 +228,7 @@ function buildGpaSimulatorAndAlertsHtml(semKeys, latestCumGpaRaw, latestCumCredi
         </div>
         <div class="p-3 rounded-xl bg-white border border-emerald-200/80">
           <div class="text-[11px] font-semibold text-slate-500">GPA dự kiến theo điểm bạn chọn bên dưới</div>
-          <div class="text-sm sm:text-base font-extrabold ${projectedCumGpa >= gpaSimTarget ? 'text-emerald-700' : 'text-amber-700'} mt-0.5">
+          <div class="privacy-sensitive text-sm sm:text-base font-extrabold ${projectedCumGpa >= gpaSimTarget ? 'text-emerald-700' : 'text-amber-700'} mt-0.5">
             ${projectedCumGpa.toFixed(2)} / 4.00
             <span class="text-[11px] font-semibold text-slate-500">(TB các môn chờ: ${projectedPendingAvg.toFixed(2)})</span>
           </div>
@@ -515,12 +515,12 @@ function renderGradesView() {
                           <td class="px-2.5 py-2.5 text-xs font-extrabold text-slate-800 text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(r.credits)}</td>
                           <td class="px-2.5 py-2.5 text-xs font-medium text-slate-600 text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(r.pctKt)}</td>
                           <td class="px-2.5 py-2.5 text-xs font-medium text-slate-600 text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(r.pctThi)}</td>
-                          <td class="px-2.5 py-2.5 text-xs font-semibold text-slate-700 text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(formatGradeDisplayScore(r.kt1))}</td>
-                          <td class="px-2.5 py-2.5 text-xs font-semibold text-slate-700 text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(formatGradeDisplayScore(r.kt2))}</td>
-                          <td class="px-2.5 py-2.5 text-xs font-semibold ${String(r.thi1).toUpperCase() === 'V' ? 'text-rose-600 font-extrabold' : 'text-slate-700'} text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(formatGradeDisplayScore(r.thi1))}</td>
-                          <td class="px-2.5 py-2.5 text-xs font-extrabold text-slate-900 text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(formatGradeDisplayScore(r.tk10))}</td>
-                          <td class="px-2.5 py-2.5 text-center whitespace-nowrap border-r border-slate-100">${getLetterGradeBadgeHtml(r.tkCh)}</td>
-                          <td class="px-2.5 py-2.5 text-xs font-extrabold text-indigo-700 text-center tabular-nums whitespace-nowrap border-r border-slate-100">${escapeHtml(formatGradeDisplayScore(r.tk4))}</td>
+                          <td class="px-2.5 py-2.5 text-xs font-semibold text-slate-700 text-center tabular-nums whitespace-nowrap border-r border-slate-100"><span class="privacy-sensitive inline-block">${escapeHtml(formatGradeDisplayScore(r.kt1))}</span></td>
+                          <td class="px-2.5 py-2.5 text-xs font-semibold text-slate-700 text-center tabular-nums whitespace-nowrap border-r border-slate-100"><span class="privacy-sensitive inline-block">${escapeHtml(formatGradeDisplayScore(r.kt2))}</span></td>
+                          <td class="px-2.5 py-2.5 text-xs font-semibold ${String(r.thi1).toUpperCase() === 'V' ? 'text-rose-600 font-extrabold' : 'text-slate-700'} text-center tabular-nums whitespace-nowrap border-r border-slate-100"><span class="privacy-sensitive inline-block">${escapeHtml(formatGradeDisplayScore(r.thi1))}</span></td>
+                          <td class="px-2.5 py-2.5 text-xs font-extrabold text-slate-900 text-center tabular-nums whitespace-nowrap border-r border-slate-100"><span class="privacy-sensitive inline-block">${escapeHtml(formatGradeDisplayScore(r.tk10))}</span></td>
+                          <td class="px-2.5 py-2.5 text-center whitespace-nowrap border-r border-slate-100"><span class="privacy-sensitive inline-block">${getLetterGradeBadgeHtml(r.tkCh)}</span></td>
+                          <td class="px-2.5 py-2.5 text-xs font-extrabold text-indigo-700 text-center tabular-nums whitespace-nowrap border-r border-slate-100"><span class="privacy-sensitive inline-block">${escapeHtml(formatGradeDisplayScore(r.tk4))}</span></td>
                           <td class="px-3 py-2.5 text-xs whitespace-nowrap border-r border-slate-100">
                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
                               isInProg ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80' : 'bg-slate-100 text-slate-600 border border-slate-200'
@@ -594,11 +594,11 @@ function renderGradesView() {
                 <div class="divide-y divide-slate-200/80 border-t border-slate-200/80 bg-slate-50 text-xs">
                   <div class="px-4 sm:px-5 py-2.5 flex items-center justify-between sm:justify-start sm:gap-8">
                     <span class="font-bold text-blue-700 sm:w-64">Điểm trung bình học kỳ hệ 4:</span>
-                    <span class="font-extrabold text-slate-900 tabular-nums">${escapeHtml(sum.gpaSem4 || derived.gpaSem4)}</span>
+                    <span class="privacy-sensitive font-extrabold text-slate-900 tabular-nums">${escapeHtml(sum.gpaSem4 || derived.gpaSem4)}</span>
                   </div>
                   <div class="px-4 sm:px-5 py-2.5 flex items-center justify-between sm:justify-start sm:gap-8">
                     <span class="font-bold text-blue-700 sm:w-64">Điểm trung bình tích lũy (hệ 4):</span>
-                    <span class="font-extrabold text-emerald-700 tabular-nums">${escapeHtml(sum.gpaCum4 || latestCumGpa || '—')}</span>
+                    <span class="privacy-sensitive font-extrabold text-emerald-700 tabular-nums">${escapeHtml(sum.gpaCum4 || latestCumGpa || '—')}</span>
                   </div>
                   <div class="px-4 sm:px-5 py-2.5 flex items-center justify-between sm:justify-start sm:gap-8">
                     <span class="font-bold text-blue-700 sm:w-64">Số tín chỉ đạt:</span>
@@ -630,6 +630,12 @@ function renderGradesView() {
             <p class="text-xs text-slate-500 mt-0.5">Theo dõi điểm từng học phần (12 cột), GPA hệ 4 &amp; tín chỉ tích lũy — đồng bộ 1 chạm từ HUTECH.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+            <button type="button" onclick="openAiAdvisorModal()"
+              title="Trợ lý AI phân tích bảng điểm, lịch thi & xếp lịch ôn vào khung giờ trống TKB"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Phân tích lộ trình AI</span>
+            </button>
             ${
               semKeys.length > 0
                 ? `<button type="button" onclick="toggleGpaSimulator()"
@@ -661,11 +667,11 @@ function renderGradesView() {
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200/80">
             <div class="text-[11px] font-semibold text-emerald-700">GPA tích lũy (Hệ 4)</div>
-            <div class="text-base sm:text-lg font-extrabold text-emerald-800 mt-0.5 tabular-nums">${escapeHtml(kpiCumGpa)}</div>
+            <div class="privacy-sensitive text-base sm:text-lg font-extrabold text-emerald-800 mt-0.5 tabular-nums">${escapeHtml(kpiCumGpa)}</div>
           </div>
           <div class="p-3 rounded-xl bg-blue-50 border border-blue-200/80">
             <div class="text-[11px] font-semibold text-blue-700">GPA học kỳ (Hệ 4)</div>
-            <div class="text-base sm:text-lg font-extrabold text-blue-800 mt-0.5 tabular-nums">${escapeHtml(kpiSemGpa)}</div>
+            <div class="privacy-sensitive text-base sm:text-lg font-extrabold text-blue-800 mt-0.5 tabular-nums">${escapeHtml(kpiSemGpa)}</div>
           </div>
           <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200/80">
             <div class="text-[11px] font-semibold text-indigo-700">Số tín chỉ đạt (kỳ)</div>

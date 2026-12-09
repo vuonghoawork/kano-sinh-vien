@@ -881,6 +881,21 @@ async function submitUserFeedback(event) {
     saveFeedbackEntries();
   }
 
+  // Non-blocking Telegram notification to Admin when a new review/bug is submitted
+  try {
+    fetch('https://kano-sinh-vien-webhook.kanosinhvien.workers.dev/notify-feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        rating: entry.rating,
+        category: entry.category,
+        author: entry.author,
+        message: entry.message,
+        tags: entry.tags,
+      }),
+    }).catch(() => {});
+  } catch (_) {}
+
   // Reset draft cleanly (preserve anonymous toggle preference with a fresh or current name)
   feedbackDraft = {
     rating: 0,

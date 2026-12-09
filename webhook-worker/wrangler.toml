@@ -1,0 +1,22 @@
+name = "kano-sinh-vien-webhook"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+FIREBASE_RTDB_URL = "https://kano-sinh-vien-sync-default-rtdb.asia-southeast1.firebasedatabase.app"
+
+[ai]
+binding = "AI"
+
+[triggers]
+# 00:00 UTC = 07:00 VN (Nhắc lịch học & lịch thi sáng sớm cho Admin)
+# 13:00 UTC = 20:00 VN (Nhắc TKB ngày mai cho toàn bộ sinh viên đã kết nối Telegram)
+# 14:00 UTC = 21:00 VN (Tổng kết Thu/Chi Tài chính trong ngày cho Admin)
+# */15 * * * *         (Quét mỗi 15 phút: Nhắc trước giờ thi 1 tiếng cho sinh viên)
+crons = ["0 0 * * *", "0 13 * * *", "0 14 * * *", "*/15 * * * *"]
+
+# Secrets (nạp qua CLI, không lưu trong git):
+#   npx wrangler secret put WEBHOOK_SECRET
+#   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON
+#   npx wrangler secret put TELEGRAM_BOT_TOKEN
+#   npx wrangler secret put TELEGRAM_CHAT_ID

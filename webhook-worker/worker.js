@@ -1,0 +1,1777 @@
+// ============================================================================
+// KANO SINH VIÊN — ALL-IN-ONE BANK WEBHOOK + TELEGRAM ADMIN BOT (CF WORKER)
+// Features:
+//   1. SePay / Casso Webhook (POST /):
+//      - Auto-activates Kano Pro (`KANOPROHK...` / `KANOPROTD...`)
+//      - Auto-confirms Developer Donations (`KANODON...`)
+//      - Logs ALL incoming & outgoing bank transfers to `bank_finance_feed`
+//      - Instant Telegram alerts for Pro sales, underpaid/unknown orders,
+//        donations, and large expenses (>= 200.000đ)
+//   2. Telegram Bot Admin Commands (POST /telegram):
+//      - /pro <uid|email> [lifetime|semester] -> Grant Kano Pro instantly
+//      - /revoke <uid|email>                  -> Revoke Kano Pro
+//      - /stats                               -> System & Pro stats
+//      - /summary                             -> Today's finance summary
+//      - /help                                -> Command list
+//   3. Feedback Realtime Alert (POST /notify-feedback):
+//      - Notifies Admin on Telegram when a student posts a new review/bug
+//   4. Scheduled Cron Triggers (wrangler.toml):
+//      - 07:00 VN (00:00 UTC): Morning greeting & today's classes/exams
+//      - 21:00 VN (14:00 UTC): Daily Finance income/expense summary
+// ============================================================================
+
+const PRO_ORDER_REGEX = /\b(KANOPRO(?:HK|TD)[A-Z0-9]{4,10})\b/i;
+const DONATION_ORDER_REGEX = /\b(KANODON[A-Z0-9]{4,10})\b/i;
+const SEMESTER_MS = 120 * 24 * 60 * 60 * 1000; // 4 months (120 days)
+const LARGE_EXPENSE_ALERT_VND = 200000;
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, secure-token',
+    },
+  });
+}
+
+function escapeTgHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function fmtVnd(n) {
+  return `${Math.round(Number(n) || 0).toLocaleString('vi-VN')}đ`;
+}
+
+// ============================================================================
+// TELEGRAM HELPER
+// ============================================================================
+let cachedBotUsername = '';
+
+async function getTelegramBotUsername(env) {
+  if (cachedBotUsername) return cachedBotUsername;
+  const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+  if (!token) return '';
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+    const data = await resp.json();
+    if (data?.ok && data?.result?.username) {
+      cachedBotUsername = String(data.result.username);
+      return cachedBotUsername;
+    }
+  } catch (_) {}
+  return '';
+}
+
+async function sendTelegramMessage(env, htmlText, chatIdOverride = '') {
+  const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+  const chatId = String(chatIdOverride || env.TELEGRAM_CHAT_ID || '').trim();
+  if (!token || !chatId || !htmlText) return false;
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: htmlText,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+      }),
+    });
+    return resp.ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+// ============================================================================
+// FIREBASE AUTH (Cached Service Account OAuth2 JWT OR Legacy DB Secret)
+// ============================================================================
+function base64UrlEncode(input) {
+  const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : new Uint8Array(input);
+  let str = '';
+  for (let i = 0; i < bytes.length; i++) str += String.fromCharCode(bytes[i]);
+  return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function importPemPrivateKey(pem) {
+  const cleaned = pem
+    .replace(/-----BEGIN PRIVATE KEY-----/g, '')
+    .replace(/-----END PRIVATE KEY-----/g, '')
+    .replace(/\s+/g, '');
+  const binary = atob(cleaned);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return crypto.subtle.importKey(
+    'pkcs8',
+    bytes.buffer,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+}
+
+let cachedOAuthToken = '';
+let cachedOAuthExpiresAt = 0;
+
+async function getFirebaseAuthQuery(env) {
+  if (env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    const nowMs = Date.now();
+    if (cachedOAuthToken && nowMs < cachedOAuthExpiresAt - 60000) {
+      return `access_token=${encodeURIComponent(cachedOAuthToken)}`;
+    }
+    const sa = JSON.parse(String(env.FIREBASE_SERVICE_ACCOUNT_JSON).replace(/^\uFEFF/, '').trim());
+    const now = Math.floor(nowMs / 1000);
+    const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+    const claimSet = base64UrlEncode(
+      JSON.stringify({
+        iss: sa.client_email,
+        scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email',
+        aud: 'https://oauth2.googleapis.com/token',
+        exp: now + 3600,
+        iat: now,
+      })
+    );
+    const unsignedJwt = `${header}.${claimSet}`;
+    const key = await importPemPrivateKey(sa.private_key);
+    const sig = await crypto.subtle.sign(
+      'RSASSA-PKCS1-v1_5',
+      key,
+      new TextEncoder().encode(unsignedJwt)
+    );
+    const assertion = `${unsignedJwt}.${base64UrlEncode(sig)}`;
+
+    const tokenResp = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion,
+      }),
+    });
+    const tokenData = await tokenResp.json();
+    if (!tokenResp.ok || !tokenData.access_token) {
+      throw new Error(`Firebase OAuth error: ${JSON.stringify(tokenData)}`);
+    }
+    cachedOAuthToken = tokenData.access_token;
+    cachedOAuthExpiresAt = nowMs + (Number(tokenData.expires_in) || 3600) * 1000;
+    return `access_token=${encodeURIComponent(cachedOAuthToken)}`;
+  }
+
+  if (env.FIREBASE_DB_SECRET) {
+    return `auth=${encodeURIComponent(env.FIREBASE_DB_SECRET)}`;
+  }
+
+  throw new Error('Missing FIREBASE_SERVICE_ACCOUNT_JSON or FIREBASE_DB_SECRET');
+}
+
+async function rtdbRequest(env, authQuery, path, method = 'GET', body = null) {
+  const base = String(env.FIREBASE_RTDB_URL || '').replace(/\/+$/, '');
+  const cleanPath = String(path || '').replace(/^\/+/, '');
+  const url = `${base}/${cleanPath}.json?${authQuery}`;
+  const resp = await fetch(url, {
+    method,
+    headers: body !== null ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== null ? JSON.stringify(body) : undefined,
+  });
+  const text = await resp.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (_) {}
+  if (!resp.ok) {
+    throw new Error(`RTDB ${method} ${cleanPath} failed (${resp.status}): ${text}`);
+  }
+  return data;
+}
+
+// ============================================================================
+// BANK WEBHOOK NORMALIZATION (Supports BOTH SePay and Casso)
+// ============================================================================
+function verifyWebhookSecret(request, env) {
+  const expected = String(env.WEBHOOK_SECRET || '').trim();
+  if (!expected) return false;
+
+  const authHeader = String(request.headers.get('Authorization') || '').trim();
+  if (authHeader.toLowerCase().startsWith('apikey ')) {
+    if (authHeader.slice(7).trim() === expected) return true;
+  }
+
+  const cassoToken = String(request.headers.get('secure-token') || '').trim();
+  if (cassoToken && cassoToken === expected) return true;
+
+  return false;
+}
+
+function extractBankTransactions(payload) {
+  const txs = [];
+  if (!payload || typeof payload !== 'object') return txs;
+
+  if (Array.isArray(payload.data)) {
+    for (const item of payload.data) {
+      const rawAmt = Number(item?.amount) || 0;
+      if (rawAmt === 0) continue;
+      txs.push({
+        direction: rawAmt > 0 ? 'in' : 'out',
+        amount: Math.abs(rawAmt),
+        description: String(item?.description || '').trim(),
+        bankRef: String(item?.tid || item?.id || '').trim(),
+        gateway: String(item?.bankName || item?.bank_sub_acc_id || 'Ngân hàng').trim(),
+        txDateRaw: String(item?.when || '').trim(),
+      });
+    }
+    return txs;
+  }
+
+  const transferType = String(payload.transferType || 'in').toLowerCase();
+  const rawAmt = Number(payload.transferAmount ?? payload.amount) || 0;
+  if (rawAmt !== 0 && (transferType === 'in' || transferType === 'out')) {
+    txs.push({
+      direction: transferType === 'out' || rawAmt < 0 ? 'out' : 'in',
+      amount: Math.abs(rawAmt),
+      description: String(payload.content || payload.description || '').trim(),
+      bankRef: String(payload.referenceCode || payload.id || '').trim(),
+      gateway: String(payload.gateway || 'Ngân hàng').trim(),
+      txDateRaw: String(payload.transactionDate || '').trim(),
+    });
+  }
+  return txs;
+}
+
+function getVietnamDateStr(rawDateStr = '') {
+  const m = String(rawDateStr || '').match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const yyyy = vnNow.getUTCFullYear();
+  const mm = String(vnNow.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(vnNow.getUTCDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function guessFinanceCategory(description, direction) {
+  const text = String(description || '').toLowerCase();
+  if (/hoc phi|hutech|sach|giao trinh|tai lieu|khoa hoc|udemy|coursera|in an|photo|van phong pham|truong/i.test(text)) {
+    return 'study';
+  }
+  if (/tra sua|cafe|ca phe|coffee|shopee|lazada|tiki|tiktok|cgv|lotte|xem phim|game|nap the|karaoke|nhau|lau|nuong|grabfood|shopeefood/i.test(text)) {
+    return 'impulse';
+  }
+  if (/tiet kiem|du phong|kanopro|kanodon|ung ho|gui tiet kiem/i.test(text)) {
+    return 'reserve';
+  }
+  return direction === 'in' ? 'reserve' : 'essential';
+}
+
+function buildSafeBankTxKey(tx, now) {
+  const rawRef = String(tx.bankRef || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  if (rawRef) return `bk_${tx.direction}_${rawRef}`;
+  const descHash = String(tx.description || '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .slice(0, 16)
+    .toLowerCase();
+  return `bk_${tx.direction}_${tx.amount}_${descHash || 'tx'}_${Math.floor(now / 1000)}`;
+}
+
+async function logBankTransactionToFinanceFeed(env, authQuery, tx, now, labelOverride = '') {
+  const txKey = buildSafeBankTxKey(tx, now);
+  const cleanDesc = String(tx.description || '').replace(/\s+/g, ' ').trim();
+  const fallbackTitle =
+    tx.direction === 'in'
+      ? `Nhận chuyển khoản (${tx.gateway || 'Ngân hàng'})`
+      : `Chi chuyển khoản (${tx.gateway || 'Ngân hàng'})`;
+  const title = (labelOverride || cleanDesc || fallbackTitle).slice(0, 72);
+  const category = guessFinanceCategory(cleanDesc, tx.direction);
+  const date = getVietnamDateStr(tx.txDateRaw);
+
+  await rtdbRequest(env, authQuery, `bank_finance_feed/${txKey}`, 'PUT', {
+    id: txKey,
+    type: tx.direction === 'in' ? 'income' : 'expense',
+    amount: tx.amount,
+    title,
+    description: cleanDesc.slice(0, 200),
+    category,
+    date,
+    gateway: String(tx.gateway || 'Ngân hàng').slice(0, 40),
+    bankRef: String(tx.bankRef || '').slice(0, 60),
+    createdAt: now,
+  });
+  return { txKey, title, category, date };
+}
+
+// ============================================================================
+// ORDER MATCHING + AUTO-ACTIVATION + TELEGRAM ALERTS
+// ============================================================================
+async function processTransaction(env, authQuery, tx) {
+  const descUpper = String(tx.description || '').toUpperCase();
+  const now = Date.now();
+
+  // Outgoing transfers -> log to Admin's personal bank_finance_feed + alert if large expense
+  if (tx.direction === 'out') {
+    const logged = await logBankTransactionToFinanceFeed(env, authQuery, tx, now);
+    if (tx.amount >= LARGE_EXPENSE_ALERT_VND) {
+      await sendTelegramMessage(
+        env,
+        `💸 <b>CHI TIÊU LỚN TỰ ĐỘNG GHI</b>\n` +
+          `• Số tiền: <b>-${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
+          `• Nội dung: ${escapeTgHtml(logged.title)}\n` +
+          `• Ngân hàng: ${escapeTgHtml(tx.gateway)}\n` +
+          `• Đã tự động đồng bộ vào tab Tài chính Kano.`
+      );
+    }
+    return { type: 'finance_expense', financeTxId: logged.txKey, amount: tx.amount, status: 'logged' };
+  }
+
+  // 1. Incoming: Kano Pro Order (`KANOPROHK...` or `KANOPROTD...`)
+  const proMatch = descUpper.match(PRO_ORDER_REGEX);
+  if (proMatch) {
+    const orderCode = proMatch[1];
+    const order = await rtdbRequest(env, authQuery, `payment_orders/${orderCode}`, 'GET');
+    if (!order || !order.uid) {
+      const logged = await logBankTransactionToFinanceFeed(env, authQuery, tx, now, `Kano Pro · ${orderCode}`);
+      await sendTelegramMessage(
+        env,
+        `⚠️ <b>NHẬN TIỀN CÓ MÃ KANO PRO NHƯNG KHÔNG THẤY ĐƠN</b>\n` +
+          `• Mã: <code>${escapeTgHtml(orderCode)}</code>\n` +
+          `• Số tiền: <b>+${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
+          `• Nội dung: ${escapeTgHtml(tx.description)}\n` +
+          `👉 Dùng lệnh <code>/pro &lt;email_hoặc_uid&gt; lifetime</code> nếu cần kích hoạt tay.`
+      );
+      return { type: 'pro', orderCode, financeTxId: logged.txKey, status: 'order_not_found' };
+    }
+    if (order.status === 'paid') {
+      return { type: 'pro', orderCode, status: 'already_paid' };
+    }
+    const expectedAmount = Number(order.amount) || 0;
+    if (expectedAmount > 0 && tx.amount < expectedAmount) {
+      await Promise.all([
+        rtdbRequest(env, authQuery, `payment_orders/${orderCode}`, 'PATCH', {
+          status: 'underpaid',
+          paidAmount: tx.amount,
+          bankRef: tx.bankRef,
+          updatedAt: now,
+        }),
+        logBankTransactionToFinanceFeed(env, authQuery, tx, now, `Kano Pro (thiếu) · ${orderCode}`),
+        sendTelegramMessage(
+          env,
+          `⚠️ <b>ĐƠN KANO PRO CHUYỂN THIẾU TIỀN</b>\n` +
+            `• Mã đơn: <code>${escapeTgHtml(orderCode)}</code>\n` +
+            `• Tài khoản: ${escapeTgHtml(order.email || order.uid)}\n` +
+            `• Đã nhận: <b>${escapeTgHtml(fmtVnd(tx.amount))}</b> / Cần: <b>${escapeTgHtml(fmtVnd(expectedAmount))}</b>\n` +
+            `👉 Nếu muốn duyệt luôn: <code>/pro ${escapeTgHtml(order.uid)} ${order.planId || 'lifetime'}</code>`
+        ),
+      ]);
+      return { type: 'pro', orderCode, status: 'underpaid', expectedAmount, paidAmount: tx.amount };
+    }
+
+    const planId = order.planId === 'semester' ? 'semester' : 'lifetime';
+    const planLabel = planId === 'semester' ? 'Học kỳ (4 tháng)' : 'Trọn đời';
+    const expiresAt = planId === 'semester' ? now + SEMESTER_MS : 0;
+
+    await Promise.all([
+      rtdbRequest(env, authQuery, `subscriptions/${order.uid}`, 'PUT', {
+        tier: 'pro',
+        active: true,
+        planId,
+        expiresAt,
+        orderCode,
+        paidAmount: tx.amount,
+        bankRef: tx.bankRef,
+        paidAt: now,
+      }),
+      rtdbRequest(env, authQuery, `payment_orders/${orderCode}`, 'PATCH', {
+        status: 'paid',
+        paidAmount: tx.amount,
+        bankRef: tx.bankRef,
+        paidAt: now,
+      }),
+      logBankTransactionToFinanceFeed(env, authQuery, tx, now, `Kano Pro (${planLabel}) · ${orderCode}`),
+      sendTelegramMessage(
+        env,
+        `🎉 <b>ĐƠN KANO PRO MỚI — ĐÃ KÍCH HOẠT TỰ ĐỘNG!</b>\n` +
+          `• Gói: <b>${escapeTgHtml(planLabel)}</b>\n` +
+          `• Số tiền: <b>+${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
+          `• Tài khoản: ${escapeTgHtml(order.displayName || '')} (${escapeTgHtml(order.email || order.uid)})\n` +
+          `• Mã đơn: <code>${escapeTgHtml(orderCode)}</code>`
+      ),
+    ]);
+
+    return { type: 'pro', orderCode, uid: order.uid, planId, status: 'activated' };
+  }
+
+  // 2. Incoming: Developer Donation (`KANODON...`)
+  const donMatch = descUpper.match(DONATION_ORDER_REGEX);
+  if (donMatch) {
+    const orderCode = donMatch[1];
+    const existing = await rtdbRequest(env, authQuery, `donation_orders/${orderCode}`, 'GET');
+    if (existing && existing.status === 'paid') {
+      return { type: 'donation', orderCode, status: 'already_paid' };
+    }
+    await Promise.all([
+      rtdbRequest(env, authQuery, `donation_orders/${orderCode}`, 'PATCH', {
+        orderCode,
+        status: 'paid',
+        paidAmount: tx.amount,
+        bankRef: tx.bankRef,
+        paidAt: now,
+      }),
+      logBankTransactionToFinanceFeed(env, authQuery, tx, now, `Ủng hộ Kano · ${orderCode}`),
+      sendTelegramMessage(
+        env,
+        `💖 <b>NHẬN ỦNG HỘ NHÀ PHÁT TRIỂN MỚI!</b>\n` +
+          `• Số tiền: <b>+${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
+          `• Mã: <code>${escapeTgHtml(orderCode)}</code>\n` +
+          `• Đã tự động gửi lời cảm ơn trên web Kano.`
+      ),
+    ]);
+    return { type: 'donation', orderCode, paidAmount: tx.amount, status: 'confirmed' };
+  }
+
+  // 3. Other incoming transfer -> log to Admin's personal bank_finance_feed
+  const logged = await logBankTransactionToFinanceFeed(env, authQuery, tx, now);
+  return { type: 'finance_income', financeTxId: logged.txKey, amount: tx.amount, status: 'logged' };
+}
+
+// ============================================================================
+// TELEGRAM BOT ADMIN COMMANDS (POST /telegram)
+// ============================================================================
+async function resolveUidFromQuery(env, authQuery, query) {
+  const q = String(query || '').trim();
+  if (!q) return null;
+  if (!q.includes('@')) return { uid: q, email: '' };
+  const dir = await rtdbRequest(env, authQuery, 'user_directory', 'GET');
+  if (dir && typeof dir === 'object') {
+    const lower = q.toLowerCase();
+    for (const [uid, info] of Object.entries(dir)) {
+      if (String(info?.email || '').toLowerCase() === lower) {
+        return { uid, email: info.email, name: info.displayName || '' };
+      }
+    }
+  }
+  return null;
+}
+
+async function buildDailyFinanceSummaryHtml(env, authQuery, targetDate = getVietnamDateStr()) {
+  const feed = await rtdbRequest(env, authQuery, 'bank_finance_feed', 'GET');
+  let income = 0;
+  let expense = 0;
+  const todayList = [];
+  if (feed && typeof feed === 'object') {
+    for (const item of Object.values(feed)) {
+      if (!item || item.date !== targetDate) continue;
+      const amt = Number(item.amount) || 0;
+      if (item.type === 'income') income += amt;
+      else expense += amt;
+      todayList.push(item);
+    }
+  }
+  todayList.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+  const net = income - expense;
+  const topLines = todayList
+    .slice(0, 6)
+    .map((t) => `  • ${t.type === 'income' ? '+' : '-'}${fmtVnd(t.amount)} — ${escapeTgHtml(t.title)}`)
+    .join('\n');
+
+  return (
+    `📊 <b>TỔNG KẾT TÀI CHÍNH NGÀY ${escapeTgHtml(targetDate)}</b>\n` +
+    `• Tổng thu: <b>+${escapeTgHtml(fmtVnd(income))}</b>\n` +
+    `• Tổng chi: <b>-${escapeTgHtml(fmtVnd(expense))}</b>\n` +
+    `• Chênh lệch: <b>${net >= 0 ? '+' : '-'}${escapeTgHtml(fmtVnd(Math.abs(net)))}</b>\n` +
+    `• Số giao dịch: <b>${todayList.length}</b>` +
+    (topLines ? `\n\n<b>Gần nhất:</b>\n${topLines}` : '\n\nHôm nay chưa có biến động ngân hàng nào.')
+  );
+}
+
+function getVietnamDateParts(offsetDays = 0) {
+  const vnDate = new Date(Date.now() + 7 * 60 * 60 * 1000 + offsetDays * 86400000);
+  const yyyy = vnDate.getUTCFullYear();
+  const mm = String(vnDate.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(vnDate.getUTCDate()).padStart(2, '0');
+  const jsDay = vnDate.getUTCDay(); // 0=Sun..6=Sat
+  const vnDayNum = jsDay === 0 ? 8 : jsDay + 1; // 2=T2..8=CN
+  const vnDayName = vnDayNum === 8 ? 'Chủ nhật' : `Thứ ${vnDayNum}`;
+  // Compute Monday ISO string for week-scoped timetable lookup
+  const diffToMon = jsDay === 0 ? -6 : 1 - jsDay;
+  const monDate = new Date(vnDate.getTime() + diffToMon * 86400000);
+  const monIso = `${monDate.getUTCFullYear()}-${String(monDate.getUTCMonth() + 1).padStart(2, '0')}-${String(monDate.getUTCDate()).padStart(2, '0')}`;
+  return {
+    iso: `${yyyy}-${mm}-${dd}`,
+    ddMm: `${dd}/${mm}`,
+    ddMmYyyy: `${dd}/${mm}/${yyyy}`,
+    vnDayNum,
+    vnDayName,
+    monIso,
+  };
+}
+
+function parseJsonFieldSafe(val) {
+  if (!val) return null;
+  if (typeof val === 'string') {
+    try { return JSON.parse(val); } catch (_) { return null; }
+  }
+  return typeof val === 'object' ? val : null;
+}
+
+function extractUserClassesForDay(storage, dayParts) {
+  const classes = [];
+  const rawWeeks = parseJsonFieldSafe(storage?.kano_sv_timetable_weeks_v1);
+  let list = [];
+  if (rawWeeks && typeof rawWeeks === 'object' && Array.isArray(rawWeeks[dayParts.monIso])) {
+    list = rawWeeks[dayParts.monIso];
+  } else {
+    const rawTkb = parseJsonFieldSafe(storage?.kano_sv_timetable_v1);
+    if (Array.isArray(rawTkb)) list = rawTkb;
+  }
+  for (const c of list) {
+    if (Number(c?.day) === dayParts.vnDayNum && c?.subject) {
+      classes.push({
+        subject: String(c.subject).trim(),
+        start: String(c.start || '').trim(),
+        end: String(c.end || '').trim(),
+        room: String(c.room || '').trim(),
+      });
+    }
+  }
+  classes.sort((a, b) => a.start.localeCompare(b.start));
+  return classes;
+}
+
+function extractUserExamsForDate(storage, dayParts) {
+  const exams = [];
+  const rawExams = parseJsonFieldSafe(storage?.kano_sv_exams_v1);
+  const sems = rawExams?.semesters || {};
+  for (const sem of Object.values(sems)) {
+    for (const row of sem?.rows || []) {
+      const dStr = String(row?.examDate || '');
+      if (dStr.includes(dayParts.ddMmYyyy) || dStr.includes(dayParts.iso)) {
+        exams.push({
+          code: String(row.code || '').trim(),
+          name: String(row.name || row.code || 'Môn thi').trim(),
+          startTime: String(row.startTime || '').trim(),
+          room: String(row.room || '').trim(),
+          format: String(row.format || '').trim(),
+        });
+      }
+    }
+  }
+  exams.sort((a, b) => a.startTime.localeCompare(b.startTime));
+  return exams;
+}
+
+function buildStudentScheduleMessage(storage, offsetDays = 1) {
+  const day = getVietnamDateParts(offsetDays);
+  const labelPrefix = offsetDays === 0 ? 'LỊCH HÔM NAY' : 'LỊCH NGÀY MAI';
+  const classes = extractUserClassesForDay(storage, day);
+  const exams = extractUserExamsForDate(storage, day);
+
+  if (classes.length === 0 && exams.length === 0) {
+    return (
+      `📅 <b>${labelPrefix} (${day.vnDayName} · ${day.ddMm})</b>\n` +
+      `Không có lịch học hay lịch thi cố định trên Kano. Nghỉ ngơi hoặc tự học thoải mái nhé!`
+    );
+  }
+
+  const lines = [];
+  for (const ex of exams) {
+    lines.push(
+      `📝 <b>THI: ${escapeTgHtml(ex.name)}</b> · ${escapeTgHtml(ex.startTime || '?')}${ex.room ? ` · Phòng ${escapeTgHtml(ex.room)}` : ''}`
+    );
+  }
+
+  let hasMorning = false;
+  let hasAfternoon = false;
+  for (const c of classes) {
+    const startHour = Number(String(c.start || '').split(':')[0]) || 0;
+    if (startHour > 0 && startHour < 12) hasMorning = true;
+    if (startHour >= 12) hasAfternoon = true;
+    const timeStr = c.start && c.end ? `${c.start}–${c.end}` : c.start || '';
+    lines.push(
+      `🏫 <b>${escapeTgHtml(c.subject)}</b>${timeStr ? ` (${escapeTgHtml(timeStr)})` : ''}${c.room ? ` · Phòng ${escapeTgHtml(c.room)}` : ''}`
+    );
+  }
+
+  let footer = '';
+  if (classes.length > 0 && hasMorning && !hasAfternoon) footer = '\n✨ <i>Buổi chiều nghỉ.</i>';
+  else if (classes.length > 0 && !hasMorning && hasAfternoon) footer = '\n✨ <i>Buổi sáng nghỉ.</i>';
+
+  return `📅 <b>${labelPrefix} (${day.vnDayName} · ${day.ddMm})</b>\n${lines.slice(0, 12).join('\n')}${footer}`;
+}
+
+async function runNightlyTkbReminders(env, authQuery) {
+  const links = await rtdbRequest(env, authQuery, 'telegram_links', 'GET');
+  if (!links || typeof links !== 'object') return 0;
+  let sentCount = 0;
+  for (const [uid, link] of Object.entries(links)) {
+    if (!link || !link.chatId || link.enabled === false || link.nightlyTkb === false) continue;
+    try {
+      const userData = await rtdbRequest(env, authQuery, `users/${uid}`, 'GET');
+      const storage = userData?.storage || userData || {};
+      const msg = buildStudentScheduleMessage(storage, 1);
+      const ok = await sendTelegramMessage(env, msg, link.chatId);
+      if (ok) sentCount += 1;
+    } catch (_) {}
+  }
+  return sentCount;
+}
+
+function parseTimeToVnMinutes(timeStr) {
+  const m = String(timeStr || '').match(/(\d{1,2})\s*[:hH]\s*(\d{2})/);
+  if (!m) return null;
+  const hh = Number(m[1]);
+  const mm = Number(m[2]);
+  if (Number.isNaN(hh) || Number.isNaN(mm)) return null;
+  return hh * 60 + mm;
+}
+
+async function runExamOneHourReminders(env, authQuery) {
+  const links = await rtdbRequest(env, authQuery, 'telegram_links', 'GET');
+  if (!links || typeof links !== 'object') return 0;
+
+  const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const nowMinutes = vnNow.getUTCHours() * 60 + vnNow.getUTCMinutes();
+  const today = getVietnamDateParts(0);
+  let sentCount = 0;
+
+  for (const [uid, link] of Object.entries(links)) {
+    if (!link || !link.chatId || link.enabled === false || link.exam1h === false) continue;
+    try {
+      const userData = await rtdbRequest(env, authQuery, `users/${uid}`, 'GET');
+      const storage = userData?.storage || userData || {};
+      const todayExams = extractUserExamsForDate(storage, today);
+      if (!todayExams.length) continue;
+
+      const sentKeys = link.sentExamKeys && typeof link.sentExamKeys === 'object' ? link.sentExamKeys : {};
+      for (const ex of todayExams) {
+        const examMins = parseTimeToVnMinutes(ex.startTime);
+        if (examMins === null) continue;
+        const minsLeft = examMins - nowMinutes;
+        // Fire when exam is 45 to 75 minutes away
+        if (minsLeft < 45 || minsLeft > 75) continue;
+        const safeKey = `${today.iso}_${String(ex.code || ex.name).replace(/[^a-zA-Z0-9]/g, '').slice(0, 20)}_${examMins}`;
+        if (sentKeys[safeKey]) continue;
+
+        const alertHtml =
+          `⏰ <b>SẮP ĐẾN GIỜ THI (CÒN ~${minsLeft} PHÚT)!</b>\n` +
+          `• Môn thi: <b>${escapeTgHtml(ex.name)}</b>\n` +
+          `• Giờ thi: <b>${escapeTgHtml(ex.startTime)}</b> (${today.ddMm})\n` +
+          (ex.room ? `• Phòng thi: <b>${escapeTgHtml(ex.room)}</b>\n` : '') +
+          (ex.format ? `• Hình thức: ${escapeTgHtml(ex.format)}\n` : '') +
+          `\nKiểm tra thẻ sinh viên & dụng cụ làm bài ngay nhé. Chúc bạn thi thật tốt! 💪`;
+
+        const ok = await sendTelegramMessage(env, alertHtml, link.chatId);
+        if (ok) {
+          sentCount += 1;
+          await rtdbRequest(env, authQuery, `telegram_links/${uid}/sentExamKeys/${safeKey}`, 'PUT', Date.now());
+        }
+      }
+    } catch (_) {}
+  }
+  return sentCount;
+}
+
+async function findUidByTelegramChatId(env, authQuery, chatId) {
+  const links = await rtdbRequest(env, authQuery, 'telegram_links', 'GET');
+  if (!links || typeof links !== 'object') return '';
+  const target = String(chatId);
+  for (const [uid, link] of Object.entries(links)) {
+    if (link && String(link.chatId) === target) return uid;
+  }
+  return '';
+}
+
+async function buildMorningScheduleHtml(env, authQuery) {
+  let adminUid = String(env.ADMIN_UID || '').trim();
+  if (!adminUid) {
+    const admins = await rtdbRequest(env, authQuery, 'admins', 'GET');
+    if (admins && typeof admins === 'object') {
+      adminUid = Object.keys(admins).find((k) => admins[k] === true) || '';
+    }
+  }
+  if (!adminUid) {
+    const today = getVietnamDateParts(0);
+    return `☀️ <b>Chào buổi sáng (${escapeTgHtml(today.iso)})!</b>\nChúc bạn một ngày học tập & làm việc thật hiệu quả với Kano Sinh Viên!`;
+  }
+  const userData = await rtdbRequest(env, authQuery, `users/${adminUid}`, 'GET');
+  const storage = userData?.storage || userData || {};
+  return `☀️ <b>CHÀO BUỔI SÁNG!</b>\n\n${buildStudentScheduleMessage(storage, 0)}`;
+}
+
+async function resolveTelegramUserUid(env, authQuery, senderChatId, isOwnerAdmin) {
+  const linked = await findUidByTelegramChatId(env, authQuery, senderChatId);
+  if (linked) return linked;
+  if (isOwnerAdmin) {
+    let adminUid = String(env.ADMIN_UID || '').trim();
+    if (!adminUid) {
+      const admins = await rtdbRequest(env, authQuery, 'admins', 'GET').catch(() => null);
+      if (admins && typeof admins === 'object') {
+        adminUid = Object.keys(admins).find((k) => admins[k] === true) || '';
+      }
+    }
+    return adminUid;
+  }
+  return '';
+}
+
+function buildSnapshotFromFirebaseStorage(storage, mode, extraText = '') {
+  const today = getVietnamDateParts(0);
+  const tomorrow = getVietnamDateParts(1);
+
+  if (mode === 'flashcards') {
+    return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
+Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 6, tối đa 10), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
+{
+  "title": "Tiêu đề hấp dẫn, ngắn gọn cho bộ Flashcard đúng chủ đề",
+  "cards": [
+    {
+      "front": "Câu hỏi, thuật ngữ hoặc khái niệm ở mặt trước (ngắn gọn, rõ ràng)",
+      "hint": "Gợi ý ngắn giúp tự nhớ lại trước khi lật thẻ (không lộ đáp án)",
+      "back": "Đáp án chính xác, súc tích ở mặt sau (1-2 câu)",
+      "explanation": "Giải thích ngắn hoặc ví dụ đời thường giúp nhớ sâu (1-2 câu)"
+    }
+  ]
+}
+Quy tắc BẮT BUỘC:
+- 100% thẻ PHẢI bám sát ĐÚNG chủ đề "topic".
+- Mỗi thẻ ngắn gọn, sắc nét, đi thẳng trọng tâm để sinh viên học thuộc nhanh.
+- Viết tiếng Việt tự nhiên (nếu chủ đề tiếng Anh như Four Corners / IELTS / TOEIC thì mặt trước là từ vựng/câu hỏi tiếng Anh, mặt sau là nghĩa + cách dùng tiếng Việt kèm ví dụ).`;
+  }
+
+  if (mode === 'study') {
+    const rawLogs = parseJsonFieldSafe(storage?.kano_sv_study_logs_v1);
+    const typed = String(extraText || '').trim().slice(0, 1000);
+    if (typed) return { today: today.iso, focusTopic: typed };
+    const existing = Array.isArray(rawLogs) ? rawLogs.slice(0, 5).map((s) => `${s.subject || ''}: ${s.topic || ''}`.trim()) : [];
+    return { today: today.iso, existingStudyTopics: existing };
+  }
+
+  if (mode === 'finance') {
+    const fin = parseJsonFieldSafe(storage?.kano_sv_finance_v1) || { monthlyBudget: 3500000, transactions: [] };
+    const txs = Array.isArray(fin.transactions) ? fin.transactions : [];
+    let totalIncome = 0;
+    let totalExpense = 0;
+    const byCategory = {};
+    for (const t of txs) {
+      const amt = Number(t?.amount) || 0;
+      if (t?.type === 'income') totalIncome += amt;
+      else {
+        totalExpense += amt;
+        const c = String(t?.category || 'other');
+        byCategory[c] = (byCategory[c] || 0) + amt;
+      }
+    }
+    const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const daysInMonth = new Date(Date.UTC(vnNow.getUTCFullYear(), vnNow.getUTCMonth() + 1, 0)).getUTCDate();
+    return {
+      today: today.iso,
+      monthlyBudget: Number(fin.monthlyBudget) || 3500000,
+      totalIncome,
+      totalExpense,
+      balance: totalIncome - totalExpense,
+      daysLeftInMonth: Math.max(1, daysInMonth - vnNow.getUTCDate() + 1),
+      byCategory,
+      recentTransactions: txs.slice(0, 12).map((t) => ({ type: t.type, amount: t.amount, title: String(t.title || '').slice(0, 50), date: t.date || '' })),
+    };
+  }
+
+  if (mode === 'kanban') {
+    const list = parseJsonFieldSafe(storage?.kano_sv_tasks_v1) || [];
+    const hoursByCat = { must: 0, perf: 0, attr: 0, indiff: 0, rev: 0 };
+    if (Array.isArray(list)) {
+      for (const t of list) {
+        if (t && hoursByCat[t.category] !== undefined) hoursByCat[t.category] += Number(t.hours) || 0;
+      }
+    }
+    return {
+      today: today.iso,
+      rawBrainDump: extraText.slice(0, 1000),
+      weeklyBudgetHours: 35,
+      totalPlannedHours: Object.values(hoursByCat).reduce((a, b) => a + b, 0),
+      hoursByCat,
+    };
+  }
+
+  if (mode === 'dailylog') {
+    const rawDaily = parseJsonFieldSafe(storage?.kano_sv_daily_logs_v1) || {};
+    const plans = (Array.isArray(rawDaily.plans) ? rawDaily.plans : []).filter((p) => p?.date === today.iso).slice(0, 12);
+    const actuals = (Array.isArray(rawDaily.actuals) ? rawDaily.actuals : []).filter((a) => a?.date === today.iso).slice(0, 12);
+    return {
+      date: today.iso,
+      tomorrowDate: tomorrow.iso,
+      plannedCount: plans.length,
+      actualCount: actuals.length,
+      plans: plans.map((p) => ({ title: String(p.title || '').slice(0, 50), category: p.category || '' })),
+      actuals: actuals.map((a) => ({ title: String(a.title || '').slice(0, 50), category: a.category || '' })),
+    };
+  }
+
+  if (mode === 'health') {
+    const h = parseJsonFieldSafe(storage?.kano_sv_health_v1) || {};
+    const dayLog = (h.logs && h.logs[today.iso]) || {};
+    return { today: today.iso, todayLog: dayLog };
+  }
+
+  // Default: 'academic'
+  const targetGpa = parseFloat(extraText) || 3.2;
+  const rawGrades = parseJsonFieldSafe(storage?.kano_sv_grades_v1) || {};
+  const pendingCourses = [];
+  let currentCumGpa = null;
+  let currentCumCredits = 0;
+  for (const sem of Object.values(rawGrades?.semesters || {})) {
+    if (currentCumGpa === null && sem?.summary?.gpaCum4) currentCumGpa = parseFloat(sem.summary.gpaCum4);
+    if (!currentCumCredits && sem?.summary?.creditsCum) currentCumCredits = parseInt(sem.summary.creditsCum, 10) || 0;
+    for (const r of sem?.rows || []) {
+      const stc = parseInt(r.credits, 10) || 0;
+      if ((r.tk4 === '' || Number.isNaN(parseFloat(r.tk4))) && stc > 0 && r.name) {
+        pendingCourses.push({ name: String(r.name).slice(0, 60), credits: stc, pctKt: r.pctKt || '', pctThi: r.pctThi || '', kt1: r.kt1 || '', kt2: r.kt2 || '' });
+      }
+    }
+  }
+  const upcomingExams = [];
+  for (let d = 0; d <= 14; d++) {
+    const dp = getVietnamDateParts(d);
+    for (const ex of extractUserExamsForDate(storage, dp)) {
+      upcomingExams.push({ name: ex.name, examDate: dp.ddMmYyyy, startTime: ex.startTime, format: ex.format });
+    }
+  }
+  const freeSlots = [];
+  for (let d = 0; d < 5; d++) {
+    const dp = getVietnamDateParts(d);
+    const cls = extractUserClassesForDay(storage, dp);
+    freeSlots.push({ dayLabel: `${dp.vnDayName} (${dp.ddMm})`, date: dp.iso, busyCount: cls.length });
+  }
+  return { today: today.iso, targetGpa, currentCumGpa, currentCumCredits, pendingCourses: pendingCourses.slice(0, 10), upcomingExams: upcomingExams.slice(0, 10), freeSlots };
+}
+
+function formatAiResultForTelegram(mode, r, quota) {
+  const lines = [];
+  if (r?.headline) lines.push(`✨ <b>${escapeTgHtml(r.headline)}</b>`);
+
+  if (mode === 'flashcards') {
+    return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
+Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 6, tối đa 10), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
+{
+  "title": "Tiêu đề hấp dẫn, ngắn gọn cho bộ Flashcard đúng chủ đề",
+  "cards": [
+    {
+      "front": "Câu hỏi, thuật ngữ hoặc khái niệm ở mặt trước (ngắn gọn, rõ ràng)",
+      "hint": "Gợi ý ngắn giúp tự nhớ lại trước khi lật thẻ (không lộ đáp án)",
+      "back": "Đáp án chính xác, súc tích ở mặt sau (1-2 câu)",
+      "explanation": "Giải thích ngắn hoặc ví dụ đời thường giúp nhớ sâu (1-2 câu)"
+    }
+  ]
+}
+Quy tắc BẮT BUỘC:
+- 100% thẻ PHẢI bám sát ĐÚNG chủ đề "topic".
+- Mỗi thẻ ngắn gọn, sắc nét, đi thẳng trọng tâm để sinh viên học thuộc nhanh.
+- Viết tiếng Việt tự nhiên (nếu chủ đề tiếng Anh như Four Corners / IELTS / TOEIC thì mặt trước là từ vựng/câu hỏi tiếng Anh, mặt sau là nghĩa + cách dùng tiếng Việt kèm ví dụ).`;
+  }
+
+  if (mode === 'study') {
+    if (r?.feynmanTip) lines.push(`\n🎯 <b>Mẹo Feynman:</b> ${escapeTgHtml(r.feynmanTip)}`);
+    for (const c of (Array.isArray(r?.flashcards) ? r.flashcards : []).slice(0, 4)) {
+      lines.push(`\n❓ <b>${escapeTgHtml(c.question)}</b>\n👉 ${escapeTgHtml(c.answer)}`);
+    }
+  } else if (mode === 'finance') {
+    if (r?.safeDailySpend) lines.push(`\n💰 <b>Chi an toàn/ngày:</b> <b>${escapeTgHtml(r.safeDailySpend)}</b>`);
+    for (const w of (Array.isArray(r?.warnings) ? r.warnings : []).slice(0, 3)) {
+      lines.push(`\n⚠️ <b>${escapeTgHtml(w.title)}</b>: ${escapeTgHtml(w.detail)}`);
+    }
+    for (const s of (Array.isArray(r?.actionSteps) ? r.actionSteps : []).slice(0, 3)) {
+      lines.push(`• <b>${escapeTgHtml(s.title)}</b>${s.savingEstimate ? ` (${escapeTgHtml(s.savingEstimate)})` : ''}: ${escapeTgHtml(s.advice)}`);
+    }
+  } else if (mode === 'kanban') {
+    if (r?.ratioFeedback) lines.push(`\n📊 ${escapeTgHtml(r.ratioFeedback)}`);
+    const tagMap = { must: '🔴 Sống còn', perf: '🔵 Tích lũy', attr: '🟢 Đột phá' };
+    for (const t of (Array.isArray(r?.generatedTasks) ? r.generatedTasks : []).slice(0, 6)) {
+      lines.push(`• [${tagMap[t.category] || '🔴 Sống còn'} · ${t.hours || 1.5}h] <b>${escapeTgHtml(t.title)}</b>`);
+    }
+  } else if (mode === 'dailylog') {
+    if (r?.peakWindow) lines.push(`\n🔥 <b>Khung giờ vàng:</b> ${escapeTgHtml(r.peakWindow)}`);
+    if (r?.distractionAlert) lines.push(`⚠️ <b>Trôi thời gian:</b> ${escapeTgHtml(r.distractionAlert)}`);
+    for (const s of (Array.isArray(r?.tomorrowSuggestions) ? r.tomorrowSuggestions : []).slice(0, 4)) {
+      lines.push(`• <b>${escapeTgHtml(s.start)}–${escapeTgHtml(s.end)}</b>: ${escapeTgHtml(s.title)}`);
+    }
+  } else if (mode === 'health') {
+    if (r?.statusLevel) lines.push(`\n🩺 <b>Trạng thái:</b> <b>${escapeTgHtml(r.statusLevel)}</b>`);
+    for (const w of (Array.isArray(r?.riskAlerts) ? r.riskAlerts : []).slice(0, 3)) {
+      lines.push(`⚠️ <b>${escapeTgHtml(w.title)}</b>: ${escapeTgHtml(w.detail)}`);
+    }
+    for (const h of (Array.isArray(r?.microHabits) ? r.microHabits : []).slice(0, 3)) {
+      lines.push(`🌱 <b>${escapeTgHtml(h.title)}</b>${h.timing ? ` (${escapeTgHtml(h.timing)})` : ''}: ${escapeTgHtml(h.impact)}`);
+    }
+  } else {
+    for (const w of (Array.isArray(r?.examWarnings) ? r.examWarnings : []).slice(0, 3)) {
+      lines.push(`\n⚠️ <b>${escapeTgHtml(w.title)}</b>: ${escapeTgHtml(w.detail)}`);
+    }
+    for (const g of (Array.isArray(r?.gpaStrategy) ? r.gpaStrategy : []).slice(0, 4)) {
+      lines.push(`• <b>${escapeTgHtml(g.course)}</b>${g.minFinalScore ? ` → cần <b>${escapeTgHtml(g.minFinalScore)}</b>` : ''}: ${escapeTgHtml(g.advice)}`);
+    }
+    for (const p of (Array.isArray(r?.studyPlan) ? r.studyPlan : []).slice(0, 4)) {
+      lines.push(`🗓️ <b>${escapeTgHtml(p.dayLabel)} ${escapeTgHtml(p.start)}–${escapeTgHtml(p.end)}</b>: ${escapeTgHtml(p.taskTitle || p.subject)}`);
+    }
+  }
+
+  if (Array.isArray(r?.quickTips) && r.quickTips.length) {
+    lines.push(`\n💡 ${escapeTgHtml(r.quickTips[0])}`);
+  }
+  if (quota) {
+    lines.push(`\n<i>Còn ${quota.remaining}/${quota.limit} lượt AI tuần này · Mở web Kano để thêm 1 chạm vào Kanban/Lịch ôn!</i>`);
+  }
+  return lines.join('\n').slice(0, 3900);
+}
+
+async function handleTelegramAiCommand(env, authQuery, senderChatId, isOwnerAdmin, mode, extraText) {
+  const uid = await resolveTelegramUserUid(env, authQuery, senderChatId, isOwnerAdmin);
+  if (!uid) {
+    await sendTelegramMessage(env, 'Bạn cần kết nối tài khoản Kano Sinh Viên trước (mở web Kano → 🔔 Nhắc việc thông minh → Kết nối Telegram).', senderChatId);
+    return;
+  }
+
+  const weekKey = getIsoWeekKeyVn();
+  const [isAdminVal, subVal, usedVal, aiConfig, userData] = await Promise.all([
+    rtdbRequest(env, authQuery, `admins/${uid}`, 'GET').catch(() => false),
+    rtdbRequest(env, authQuery, `subscriptions/${uid}`, 'GET').catch(() => null),
+    rtdbRequest(env, authQuery, `ai_usage/${uid}/${weekKey}`, 'GET').catch(() => 0),
+    loadAiRuntimeConfig(env, authQuery),
+    rtdbRequest(env, authQuery, `users/${uid}`, 'GET').catch(() => null),
+  ]);
+
+  const isAdmin = isAdminVal === true || isOwnerAdmin;
+  const isPro = isAdmin || Boolean(subVal && subVal.tier === 'pro' && subVal.active !== false && (!subVal.expiresAt || Number(subVal.expiresAt) > Date.now()));
+  const limit = isAdmin ? 999 : isPro ? aiConfig.proWeeklyLimit : aiConfig.freeWeeklyLimit;
+  const used = Math.max(0, Number(usedVal) || 0);
+
+  if (!isAdmin && used >= limit) {
+    await sendTelegramMessage(
+      env,
+      `⏳ Bạn đã dùng hết <b>${limit}/${limit}</b> lượt AI tuần này. Nâng cấp <b>Kano Pro</b> trên web để mở khóa ${aiConfig.proWeeklyLimit} lượt/tuần nhé!`,
+      senderChatId
+    );
+    return;
+  }
+
+  await sendTelegramMessage(env, '⏳ <i>Trợ lý AI Kano đang phân tích dữ liệu của bạn...</i>', senderChatId);
+
+  try {
+    const storage = userData?.storage || userData || {};
+    const snapshot = buildSnapshotFromFirebaseStorage(storage, mode, extraText);
+    const { result } = await callGeminiAdvisor(env, snapshot, mode, aiConfig);
+    const nextUsed = used + 1;
+    await rtdbRequest(env, authQuery, `ai_usage/${uid}/${weekKey}`, 'PUT', nextUsed).catch(() => {});
+    const reply = formatAiResultForTelegram(mode, result, { used: nextUsed, limit, remaining: Math.max(0, limit - nextUsed) });
+    await sendTelegramMessage(env, reply, senderChatId);
+  } catch (err) {
+    const rawMsg = String(err?.message || err);
+    if (/4006|neurons|daily free allocation|resource_exhausted|quota exceeded/i.test(rawMsg)) {
+      await sendTelegramMessage(env, '⏳ Trợ lý AI hôm nay đã đạt giới hạn miễn phí trong ngày — hệ thống sẽ tự mở lại lúc <b>07:00 sáng mai</b>!', senderChatId);
+    } else {
+      await sendTelegramMessage(env, `❌ Không thể phân tích AI lúc này: <code>${escapeTgHtml(rawMsg.slice(0, 180))}</code>`, senderChatId);
+    }
+  }
+}
+
+async function handleTelegramUpdate(request, env) {
+  let update;
+  try {
+    update = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: true });
+  }
+  const msg = update?.message;
+  if (!msg || !msg.text) return jsonResponse({ ok: true });
+
+  const senderChatId = String(msg.chat?.id || '');
+  const adminChatId = String(env.TELEGRAM_CHAT_ID || '').trim();
+  const isOwnerAdmin = Boolean(adminChatId && senderChatId === adminChatId);
+
+  const parts = String(msg.text || '').trim().split(/\s+/);
+  const cmd = String(parts[0] || '').toLowerCase().split('@')[0];
+  const arg1 = String(parts[1] || '').trim();
+
+  try {
+    const authQuery = await getFirebaseAuthQuery(env);
+
+    // 1. Deep-link student connection: /start link_<uid>
+    if (cmd === '/start' && arg1.startsWith('link_')) {
+      const uid = arg1.slice(5).trim();
+      if (!/^[a-zA-Z0-9_-]{8,64}$/.test(uid)) {
+        await sendTelegramMessage(env, '❌ Liên kết kết nối không hợp lệ. Vui lòng bấm lại nút Kết nối Telegram từ web Kano Sinh Viên.', senderChatId);
+        return jsonResponse({ ok: true });
+      }
+      await rtdbRequest(env, authQuery, `telegram_links/${uid}`, 'PATCH', {
+        chatId: senderChatId,
+        username: String(msg.from?.username || '').slice(0, 60),
+        firstName: String(msg.from?.first_name || '').slice(0, 60),
+        enabled: true,
+        nightlyTkb: true,
+        exam1h: true,
+        linkedAt: Date.now(),
+      });
+      await sendTelegramMessage(
+        env,
+        `✅ <b>Kết nối Kano Sinh Viên thành công!</b>\n\n` +
+          `Từ giờ Bot sẽ tự động nhắc bạn:\n` +
+          `• 📅 <b>20:00 mỗi tối:</b> Lịch học &amp; lịch thi ngày mai\n` +
+          `• ⏰ <b>Trước giờ thi 1 tiếng:</b> Nhắc ca thi &amp; phòng thi\n\n` +
+          `Lệnh nhanh: <code>/today</code> · <code>/tomorrow</code> · <code>/stop</code> · <code>/resume</code>`,
+        senderChatId
+      );
+      return jsonResponse({ ok: true });
+    }
+
+    // 2. Student self-service commands (/today, /tomorrow, /stop, /resume)
+    if (cmd === '/today' || cmd === '/tomorrow') {
+      const linkedUid = await resolveTelegramUserUid(env, authQuery, senderChatId, isOwnerAdmin);
+      if (!linkedUid) {
+        await sendTelegramMessage(env, 'Bạn chưa kết nối tài khoản Kano Sinh Viên. Mở web Kano → mục <b>Nhắc việc thông minh</b> → bấm <b>Kết nối Bot Telegram</b> nhé!', senderChatId);
+        return jsonResponse({ ok: true });
+      }
+      const userData = await rtdbRequest(env, authQuery, `users/${linkedUid}`, 'GET');
+      const storage = userData?.storage || userData || {};
+      const html = buildStudentScheduleMessage(storage, cmd === '/today' ? 0 : 1);
+      await sendTelegramMessage(env, html, senderChatId);
+      return jsonResponse({ ok: true });
+    }
+
+    // 2b. 6-Mode AI Commands on Telegram (/ai, /ai_study, /ai_finance, /ai_kanban, /ai_dailylog, /ai_health)
+    const aiCmdMap = {
+      '/ai': 'academic',
+      '/ai_study': 'study',
+      '/ai_finance': 'finance',
+      '/ai_kanban': 'kanban',
+      '/ai_dailylog': 'dailylog',
+      '/ai_health': 'health',
+    };
+    if (aiCmdMap[cmd]) {
+      const restText = parts.slice(1).join(' ').trim();
+      await handleTelegramAiCommand(env, authQuery, senderChatId, isOwnerAdmin, aiCmdMap[cmd], restText);
+      return jsonResponse({ ok: true });
+    }
+
+    if (cmd === '/stop' || cmd === '/resume') {
+      const linkedUid = await findUidByTelegramChatId(env, authQuery, senderChatId);
+      if (!linkedUid) {
+        await sendTelegramMessage(env, 'Bạn chưa kết nối tài khoản Kano Sinh Viên.', senderChatId);
+        return jsonResponse({ ok: true });
+      }
+      const nextEnabled = cmd === '/resume';
+      await rtdbRequest(env, authQuery, `telegram_links/${linkedUid}/enabled`, 'PUT', nextEnabled);
+      await sendTelegramMessage(
+        env,
+        nextEnabled ? '🔔 Đã bật lại nhắc lịch tự động từ Kano Sinh Viên!' : '🔕 Đã tạm tắt nhắc lịch tự động. Gõ <code>/resume</code> bất cứ lúc nào để bật lại.',
+        senderChatId
+      );
+      return jsonResponse({ ok: true });
+    }
+
+    // Non-admin /help or /start
+    if (!isOwnerAdmin) {
+      if (cmd === '/start' || cmd === '/help') {
+        await sendTelegramMessage(
+          env,
+          `🎓 <b>KANO SINH VIÊN BOT</b>\n\n` +
+            `<b>Lịch học &amp; Nhắc việc:</b>\n` +
+            `• <code>/today</code> · <code>/tomorrow</code> — Lịch học &amp; thi hôm nay / ngày mai\n` +
+            `• <code>/stop</code> · <code>/resume</code> — Tắt / Bật nhắc lịch tự động\n\n` +
+            `<b>Trợ lý AI 6 chế độ:</b>\n` +
+            `• <code>/ai [3.2]</code> — Phân tích GPA &amp; lịch ôn thi\n` +
+            `• <code>/ai_study &lt;chủ đề&gt;</code> — Tạo thẻ câu hỏi Active Recall\n` +
+            `• <code>/ai_finance</code> — Cố vấn chi tiêu an toàn mỗi ngày\n` +
+            `• <code>/ai_kanban &lt;việc cần làm&gt;</code> — Tách việc chuẩn 40–40–20\n` +
+            `• <code>/ai_dailylog</code> — Tổng kết Nhật ký 24h hôm nay\n` +
+            `• <code>/ai_health</code> — Đánh giá sức khỏe &amp; thói quen`,
+          senderChatId
+        );
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    // 3. Admin-only commands
+    if (cmd === '/start' || cmd === '/help') {
+      await sendTelegramMessage(
+        env,
+        `🤖 <b>KANO SINH VIÊN — QUẢN TRỊ &amp; AI TELEGRAM</b>\n\n` +
+          `<b>Quản trị:</b>\n` +
+          `• <code>/pro &lt;uid|email&gt; [lifetime|semester]</code> — Cấp Kano Pro\n` +
+          `• <code>/revoke &lt;uid|email&gt;</code> — Thu hồi Kano Pro\n` +
+          `• <code>/stats</code> · <code>/summary</code> · <code>/morning</code>\n\n` +
+          `<b>Trợ lý AI 6 chế độ:</b>\n` +
+          `• <code>/ai [3.2]</code> — Học vụ &amp; GPA\n` +
+          `• <code>/ai_study &lt;chủ đề&gt;</code> — Tạo thẻ Tự học\n` +
+          `• <code>/ai_finance</code> — Cố vấn Tài chính\n` +
+          `• <code>/ai_kanban &lt;việc&gt;</code> — Xếp Kanban 40–40–20\n` +
+          `• <code>/ai_dailylog</code> — Tổng kết Nhật ký 24h\n` +
+          `• <code>/ai_health</code> — Phân tích Sức khỏe\n\n` +
+          `<b>Lịch cá nhân:</b> <code>/today</code> · <code>/tomorrow</code> · <code>/stop</code> · <code>/resume</code>`,
+        senderChatId
+      );
+      return jsonResponse({ ok: true });
+    }
+
+    if (cmd === '/pro') {
+      const target = parts[1];
+      const planArg = String(parts[2] || 'lifetime').toLowerCase();
+      const planId = planArg === 'semester' || planArg === 'hk' ? 'semester' : 'lifetime';
+      if (!target) {
+        await sendTelegramMessage(env, 'Cú pháp: <code>/pro &lt;uid_hoặc_email&gt; [lifetime|semester]</code>', senderChatId);
+        return jsonResponse({ ok: true });
+      }
+      const resolved = await resolveUidFromQuery(env, authQuery, target);
+      if (!resolved || !resolved.uid) {
+        await sendTelegramMessage(env, `❌ Không tìm thấy tài khoản khớp <code>${escapeTgHtml(target)}</code> trong user_directory.`, senderChatId);
+        return jsonResponse({ ok: true });
+      }
+      const now = Date.now();
+      const expiresAt = planId === 'semester' ? now + SEMESTER_MS : 0;
+      await rtdbRequest(env, authQuery, `subscriptions/${resolved.uid}`, 'PUT', {
+        tier: 'pro',
+        active: true,
+        planId,
+        expiresAt,
+        grantedBy: 'telegram_admin',
+        paidAt: now,
+      });
+      await sendTelegramMessage(
+        env,
+        `✅ <b>ĐÃ CẤP KANO PRO THÀNH CÔNG!</b>\n` +
+          `• UID: <code>${escapeTgHtml(resolved.uid)}</code>\n` +
+          (resolved.email ? `• Email: ${escapeTgHtml(resolved.email)}\n` : '') +
+          `• Gói: <b>${planId === 'semester' ? 'Học kỳ (4 tháng)' : 'Trọn đời'}</b>`,
+        senderChatId
+      );
+      return jsonResponse({ ok: true });
+    }
+
+    if (cmd === '/revoke') {
+      const target = parts[1];
+      if (!target) {
+        await sendTelegramMessage(env, 'Cú pháp: <code>/revoke &lt;uid_hoặc_email&gt;</code>', senderChatId);
+        return jsonResponse({ ok: true });
+      }
+      const resolved = await resolveUidFromQuery(env, authQuery, target);
+      if (!resolved || !resolved.uid) {
+        await sendTelegramMessage(env, `❌ Không tìm thấy tài khoản <code>${escapeTgHtml(target)}</code>.`, senderChatId);
+        return jsonResponse({ ok: true });
+      }
+      await rtdbRequest(env, authQuery, `subscriptions/${resolved.uid}`, 'PUT', {
+        tier: 'free',
+        active: false,
+        revokedAt: Date.now(),
+      });
+      await sendTelegramMessage(env, `🚫 Đã thu hồi gói Kano Pro của <code>${escapeTgHtml(resolved.uid)}</code>.`, senderChatId);
+      return jsonResponse({ ok: true });
+    }
+
+    if (cmd === '/stats') {
+      const [subs, feedbacks, dir] = await Promise.all([
+        rtdbRequest(env, authQuery, 'subscriptions', 'GET'),
+        rtdbRequest(env, authQuery, 'app_feedback', 'GET'),
+        rtdbRequest(env, authQuery, 'user_directory', 'GET'),
+      ]);
+      const proCount = subs && typeof subs === 'object'
+        ? Object.values(subs).filter((s) => s && s.tier === 'pro' && s.active !== false && (!s.expiresAt || s.expiresAt > Date.now())).length
+        : 0;
+      const fbCount = feedbacks && typeof feedbacks === 'object' ? Object.keys(feedbacks).length : 0;
+      const userCount = dir && typeof dir === 'object' ? Object.keys(dir).length : 0;
+      await sendTelegramMessage(
+        env,
+        `📈 <b>THỐNG KÊ NHANH KANO SINH VIÊN</b>\n` +
+          `• Thành viên đã đăng nhập: <b>${userCount}</b>\n` +
+          `• Tài khoản Kano Pro đang hoạt động: <b>${proCount}</b>\n` +
+          `• Tổng bài Phản hồi & Đánh giá: <b>${fbCount}</b>`,
+        senderChatId
+      );
+      return jsonResponse({ ok: true });
+    }
+
+    if (cmd === '/summary') {
+      const html = await buildDailyFinanceSummaryHtml(env, authQuery);
+      await sendTelegramMessage(env, html, senderChatId);
+      return jsonResponse({ ok: true });
+    }
+
+    if (cmd === '/morning') {
+      const html = await buildMorningScheduleHtml(env, authQuery);
+      await sendTelegramMessage(env, html, senderChatId);
+      return jsonResponse({ ok: true });
+    }
+  } catch (err) {
+    await sendTelegramMessage(env, `❌ Lỗi xử lý lệnh: <code>${escapeTgHtml(err?.message || err)}</code>`, senderChatId);
+  }
+
+  return jsonResponse({ ok: true });
+}
+
+// ============================================================================
+// FEEDBACK REALTIME NOTIFICATION (POST /notify-feedback)
+// ============================================================================
+async function handleFeedbackNotification(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: 'Invalid JSON' }, 400);
+  }
+  const rating = Math.max(1, Math.min(5, Number(body?.rating) || 0));
+  if (!rating) return jsonResponse({ ok: false, error: 'Invalid rating' }, 400);
+
+  const author = String(body?.author || 'Sinh viên ẩn danh').trim().slice(0, 60);
+  const category = String(body?.category || 'feature').trim().slice(0, 30);
+  const message = String(body?.message || '').trim().slice(0, 500);
+  const tags = Array.isArray(body?.tags) ? body.tags.map((t) => String(t).slice(0, 30)).slice(0, 6) : [];
+
+  const catLabels = {
+    bug: '🐞 Báo lỗi',
+    feature: '✨ Góp ý tính năng',
+    ui: '🎨 Giao diện & UX',
+    praise: '💖 Khen ngợi',
+  };
+  const stars = '⭐'.repeat(rating);
+  const header =
+    rating <= 3 || category === 'bug'
+      ? `🚨 <b>PHẢN HỒI CẦN CHÚ Ý (${rating}/5 ★)</b>`
+      : `💬 <b>ĐÁNH GIÁ MỚI (${rating}/5 ★)</b>`;
+
+  const text =
+    `${header}\n` +
+    `${stars}\n` +
+    `• Người gửi: <b>${escapeTgHtml(author)}</b>\n` +
+    `• Chủ đề: ${escapeTgHtml(catLabels[category] || category)}\n` +
+    (tags.length ? `• Thẻ: ${escapeTgHtml(tags.join(', '))}\n` : '') +
+    (message ? `• Nội dung: <i>"${escapeTgHtml(message)}"</i>` : '• Nội dung: <i>(Chỉ đánh giá sao)</i>');
+
+  const sent = await sendTelegramMessage(env, text);
+  return jsonResponse({ ok: true, sent }, 200);
+}
+
+// ============================================================================
+// AI ACADEMIC ADVISOR (POST /ai-advisor -> Gemini 2.5 Flash)
+// ============================================================================
+const AI_WEEKLY_LIMIT_FREE = 2;
+const AI_WEEKLY_LIMIT_PRO = 20;
+
+function getIsoWeekKeyVn() {
+  const vn = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const tmp = new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()));
+  const dayNum = tmp.getUTCDay() || 7;
+  tmp.setUTCDate(tmp.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((tmp - yearStart) / 86400000 + 1) / 7);
+  return `${tmp.getUTCFullYear()}_W${String(weekNo).padStart(2, '0')}`;
+}
+
+async function verifyFirebaseUserIdToken(env, uid, idToken) {
+  if (!uid || !idToken) return false;
+  const base = String(env.FIREBASE_RTDB_URL || '').replace(/\/+$/, '');
+  try {
+    const resp = await fetch(`${base}/users/${encodeURIComponent(uid)}/__ai_auth_ping.json?auth=${encodeURIComponent(idToken)}`);
+    return resp.ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+function buildAiSystemPromptForMode(mode) {
+  if (mode === 'flashcards') {
+    return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
+Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 6, tối đa 10), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
+{
+  "title": "Tiêu đề hấp dẫn, ngắn gọn cho bộ Flashcard đúng chủ đề",
+  "cards": [
+    {
+      "front": "Câu hỏi, thuật ngữ hoặc khái niệm ở mặt trước (ngắn gọn, rõ ràng)",
+      "hint": "Gợi ý ngắn giúp tự nhớ lại trước khi lật thẻ (không lộ đáp án)",
+      "back": "Đáp án chính xác, súc tích ở mặt sau (1-2 câu)",
+      "explanation": "Giải thích ngắn hoặc ví dụ đời thường giúp nhớ sâu (1-2 câu)"
+    }
+  ]
+}
+Quy tắc BẮT BUỘC:
+- 100% thẻ PHẢI bám sát ĐÚNG chủ đề "topic".
+- Mỗi thẻ ngắn gọn, sắc nét, đi thẳng trọng tâm để sinh viên học thuộc nhanh.
+- Viết tiếng Việt tự nhiên (nếu chủ đề tiếng Anh như Four Corners / IELTS / TOEIC thì mặt trước là từ vựng/câu hỏi tiếng Anh, mặt sau là nghĩa + cách dùng tiếng Việt kèm ví dụ).`;
+  }
+
+  if (mode === 'study') {
+    return `Bạn là Gia sư Tự học Active Recall & Feynman của ứng dụng Kano Sinh Viên.
+Dựa trên ĐÚNG chủ đề trong "focusTopic" (hoặc "existingStudyTopics" nếu focusTopic trống), hãy tạo bộ thẻ ôn tập chủ động (Active Recall) và trả về DUY NHẤT một JSON hợp lệ (không markdown):
+{
+  "headline": "Tóm tắt trọng tâm ĐÚNG chủ đề người dùng nhập trong 1 câu ngắn (tối đa 160 ký tự)",
+  "flashcards": [
+    {
+      "subject": "Tên môn / sách đúng theo chủ đề người dùng nhập",
+      "question": "Câu hỏi kiểm tra hiểu sâu đúng chủ đề đó",
+      "answer": "Đáp án súc tích, chính xác, dễ nhớ (2-3 câu)",
+      "difficulty": "easy | medium | hard"
+    }
+  ],
+  "feynmanTip": "Gợi ý cách tự giải thích lại ĐÚNG chủ đề này bằng ví dụ đời thường thật dễ hiểu (2-3 câu)",
+  "quickTips": ["Mẹo ghi nhớ đúng môn này 1", "Mẹo học hiệu quả 2"]
+}
+Quy tắc BẮT BUỘC:
+- 100% câu hỏi, đáp án và mẹo Feynman PHẢI thuộc ĐÚNG chủ đề/môn học trong "focusTopic" — TUYỆT ĐỐI không lạc sang môn học khác (như CSDL 1NF/2NF/3NF nếu người dùng đang hỏi môn khác).
+- Nếu chủ đề là môn Tiếng Anh (VD: giáo trình Four Corners 4A, IELTS, TOEIC...), hãy tạo câu hỏi ôn từ vựng, cấu trúc ngữ pháp hoặc mẫu câu giao tiếp thực tế của giáo trình đó kèm giải thích tiếng Việt rõ ràng.
+- Tạo 4-5 flashcards chất lượng cao, chính xác.`;
+  }
+
+  if (mode === 'finance') {
+    return `Bạn là Cố vấn Tài chính Cá nhân cho sinh viên Việt Nam trong ứng dụng Kano Sinh Viên (chuẩn 50% Thiết yếu · 20% Học tập · 20% Dự phòng · <=10% Cảm tính).
+Phân tích dữ liệu thu chi ẩn danh và trả về DUY NHẤT một JSON hợp lệ (không markdown):
+{
+  "headline": "Nhận định tổng quan tình hình tài chính tháng này (tối đa 160 ký tự)",
+  "safeDailySpend": "VD: 95.000đ / ngày (cho 18 ngày còn lại)",
+  "warnings": [
+    { "severity": "high | medium | info", "title": "Tiêu đề cảnh báo ngắn", "detail": "Phân tích cụ thể theo số liệu" }
+  ],
+  "actionSteps": [
+    { "title": "Hành động cắt giảm / tối ưu cụ thể", "savingEstimate": "VD: Tiết kiệm ~150.000đ/tuần", "advice": "Cách làm thực tế cho sinh viên" }
+  ],
+  "quickTips": ["Mẹo quản lý tiền 1", "Mẹo 2", "Mẹo 3"]
+}
+Quy tắc: Dựa đúng số liệu cung cấp, đơn vị VNĐ, lời khuyên thực tế, không phán xét.`;
+  }
+
+  if (mode === 'kanban') {
+    return `Bạn là Chuyên gia Quản lý Thời gian theo Mô hình Kano 40–40–20 (40% Sống còn/must · 40% Tích lũy/perf · 20% Đột phá/attr).
+Dựa trên ghi chú công việc lộn xộn và tỷ lệ 40-40-20 hiện tại của sinh viên, hãy tách việc thành thẻ Kanban gọn gàng và trả về DUY NHẤT một JSON hợp lệ (không markdown):
+{
+  "headline": "Tóm tắt kế hoạch sắp xếp công việc tuần này (tối đa 160 ký tự)",
+  "ratioFeedback": "Nhận xét ngắn về cân bằng 40-40-20 hiện tại và cần ưu tiên nhóm nào",
+  "generatedTasks": [
+    {
+      "title": "Tên công việc cụ thể, ngắn gọn",
+      "category": "must | perf | attr",
+      "hours": 2,
+      "deadline": "YYYY-MM-DD hoặc chuỗi rỗng",
+      "reason": "Lý do xếp vào nhóm này (1 câu ngắn)"
+    }
+  ],
+  "quickTips": ["Mẹo tập trung 1", "Mẹo 2"]
+}
+Quy tắc: Nếu có ghi chú thô (rawBrainDump) thì tách thành 3-7 task rõ ràng; nếu không có ghi chú thô thì đề xuất 3-4 task giúp cân bằng lại tỷ lệ 40-40-20. Tiếng Việt tự nhiên.`;
+  }
+
+  if (mode === 'dailylog') {
+    return `Bạn là Huấn luyện viên Hiệu suất Nhật ký 24h của Kano Sinh Viên.
+So sánh dữ liệu Kế hoạch vs Thực tế hôm nay và trả về DUY NHẤT một JSON hợp lệ (không markdown):
+{
+  "headline": "Tổng kết 1 câu sắc bén về cách dùng 24h hôm nay (tối đa 160 ký tự)",
+  "peakWindow": "Khung giờ tập trung hiệu quả nhất hoặc tiềm năng nhất",
+  "distractionAlert": "Điểm dễ bị trôi thời gian nhất hôm nay & cách khắc phục",
+  "tomorrowSuggestions": [
+    {
+      "start": "08:30",
+      "end": "10:30",
+      "title": "Tên hoạt động kế hoạch đề xuất cho ngày mai",
+      "category": "study | deepwork | health | rest",
+      "reason": "Lý do nên xếp khung giờ này"
+    }
+  ],
+  "quickTips": ["Mẹo tối ưu ngày mai 1", "Mẹo 2"]
+}
+Quy tắc: Đề xuất 3-5 khung giờ hợp lý cho ngày mai, tiếng Việt tự nhiên, tích cực.`;
+  }
+
+  if (mode === 'health') {
+    return `Bạn là Cố vấn Nhịp sinh học & Sức khỏe Sinh viên trong Kano Sinh Viên.
+Phân tích điểm sức khỏe, thói quen tốt/gây hại (ngủ muộn, dậy trễ, bỏ bữa, uống nước, vận động) và lịch học ngày mai, trả về DUY NHẤT một JSON hợp lệ (không markdown):
+{
+  "headline": "Đánh giá tổng quan năng lượng & sức khỏe hôm nay (tối đa 160 ký tự)",
+  "statusLevel": "Tốt | Cần điều chỉnh nhẹ | Cảnh báo mệt mỏi",
+  "riskAlerts": [
+    { "severity": "high | medium | info", "title": "Điểm cần lưu ý", "detail": "Ảnh hưởng tới học tập & cách khắc phục" }
+  ],
+  "microHabits": [
+    { "title": "Thói quen siêu nhỏ dễ làm ngay", "timing": "VD: Tối nay 22:00", "impact": "Lợi ích cụ thể" }
+  ],
+  "quickTips": ["Lời khuyên 1", "Lời khuyên 2", "Lời khuyên 3"]
+}
+Quy tắc: Lời khuyên thực tế với sinh viên ở trọ/KTX, không chẩn đoán y khoa, tiếng Việt thân thiện.`;
+  }
+
+  // Default: 'academic' (Grades + Exams + Free Timetable Slots)
+  return `Bạn là Cố vấn Học tập AI của ứng dụng Kano Sinh Viên (dành cho sinh viên đại học Việt Nam, hệ tín chỉ thang 4.0 và thang 10).
+Hãy phân tích dữ liệu ẩn danh sau (bảng điểm, lịch thi sắp tới, khung giờ trống trong TKB, mục tiêu GPA) và trả về DUY NHẤT một JSON hợp lệ (không markdown, không giải thích ngoài JSON) đúng cấu trúc:
+{
+  "headline": "Câu tóm tắt chiến lược học tập ngắn gọn, thực tế (tối đa 160 ký tự)",
+  "gpaStrategy": [
+    {
+      "course": "Tên môn học",
+      "credits": 3,
+      "minFinalScore": "VD: 7.5/10 hoặc B+",
+      "priority": "high | medium | low",
+      "advice": "Lời khuyên cụ thể ngắn gọn (1-2 câu)"
+    }
+  ],
+  "examWarnings": [
+    {
+      "severity": "high | medium | info",
+      "title": "Tiêu đề cảnh báo ngắn (VD: Dồn 3 môn thi Thứ 4–5)",
+      "detail": "Giải thích & hướng xử lý cụ thể"
+    }
+  ],
+  "studyPlan": [
+    {
+      "dayLabel": "VD: Thứ 3 (10/12)",
+      "date": "YYYY-MM-DD",
+      "start": "14:00",
+      "end": "16:00",
+      "subject": "Tên môn ưu tiên",
+      "method": "Active Recall | Giải đề | Feynman | Ôn sơ đồ",
+      "taskTitle": "Tên việc ngắn gọn để đưa thẳng vào Kanban",
+      "hours": 2,
+      "kanoCategory": "must | perf | attr"
+    }
+  ],
+  "quickTips": ["Mẹo ngắn 1", "Mẹo ngắn 2", "Mẹo ngắn 3"]
+}
+Quy tắc bắt buộc:
+- Chỉ xếp studyPlan vào đúng các khung giờ trống (freeSlots) được cung cấp, tối đa 6 phiên ôn thực tế nhất.
+- Tính điểm thi cuối kỳ tối thiểu dựa vào điểm quá trình (kt1/kt2) và tỷ lệ %KT/%Thi nếu có.
+- Nếu sinh viên chưa đồng bộ bảng điểm hoặc lịch thi, vẫn đưa lời khuyên hữu ích dựa trên dữ liệu đang có và nhắc nhẹ đồng bộ thêm.
+- Viết tiếng Việt tự nhiên, thân thiện, khích lệ, không bịa số liệu.`;
+}
+
+let cachedAiConfig = null;
+let cachedAiConfigAt = 0;
+
+async function loadAiRuntimeConfig(env, authQuery) {
+  const now = Date.now();
+  if (cachedAiConfig && now - cachedAiConfigAt < 60000) {
+    return cachedAiConfig;
+  }
+  const fallback = {
+    primaryModel: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    freeWeeklyLimit: AI_WEEKLY_LIMIT_FREE,
+    proWeeklyLimit: AI_WEEKLY_LIMIT_PRO,
+  };
+  try {
+    const raw = await rtdbRequest(env, authQuery, 'announcements/ai_config', 'GET');
+    if (raw && typeof raw === 'object') {
+      cachedAiConfig = {
+        primaryModel: String(raw.primaryModel || fallback.primaryModel).trim(),
+        freeWeeklyLimit: Math.max(1, Math.min(100, Number(raw.freeWeeklyLimit) || AI_WEEKLY_LIMIT_FREE)),
+        proWeeklyLimit: Math.max(1, Math.min(500, Number(raw.proWeeklyLimit) || AI_WEEKLY_LIMIT_PRO)),
+      };
+      cachedAiConfigAt = now;
+      return cachedAiConfig;
+    }
+  } catch (_) {}
+  cachedAiConfig = fallback;
+  cachedAiConfigAt = now;
+  return fallback;
+}
+
+async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = null) {
+  const apiKey = String(env.GEMINI_API_KEY || '').trim();
+  const systemPrompt = buildAiSystemPromptForMode(mode);
+  const preferred = String(aiConfig?.primaryModel || 'gemini_auto').trim();
+  const geminiModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash'];
+  const allCfModels = [
+    '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    '@cf/google/gemma-3-12b-it',
+    '@cf/meta/llama-3.1-8b-instruct-fast',
+    '@cf/meta/llama-3.1-8b-instruct',
+  ];
+  const errors = [];
+
+  const runGeminiList = async () => {
+    if (!apiKey) return null;
+    for (const model of geminiModels) {
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents: [{ role: 'user', parts: [{ text: JSON.stringify(snapshot) }] }],
+              generationConfig: {
+                temperature: 0.35,
+                maxOutputTokens: mode === 'flashcards' ? 3200 : 2048,
+                responseMimeType: 'application/json',
+              },
+            }),
+          }
+        );
+        const data = await resp.json();
+        if (!resp.ok) {
+          errors.push(`${model}: ${data?.error?.message || `HTTP ${resp.status}`}`);
+          continue;
+        }
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (!rawText) {
+          errors.push(`${model}: Empty response`);
+          continue;
+        }
+        const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+        const parsed = JSON.parse(cleaned);
+        return { model, result: parsed };
+      } catch (err) {
+        errors.push(`${model}: ${String(err?.message || err)}`);
+      }
+    }
+    return null;
+  };
+
+  const runCfList = async (orderedModels) => {
+    if (!env.AI || typeof env.AI.run !== 'function') return null;
+    for (const cfModel of orderedModels) {
+      try {
+        const aiResp = await env.AI.run(cfModel, {
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: JSON.stringify(snapshot) },
+          ],
+          temperature: 0.3,
+          max_tokens: mode === 'flashcards' ? 2800 : 1800,
+        });
+        const rawText =
+          typeof aiResp?.response === 'string'
+            ? aiResp.response
+            : typeof aiResp?.choices?.[0]?.message?.content === 'string'
+            ? aiResp.choices[0].message.content
+            : '';
+        if (!rawText) {
+          errors.push(`${cfModel}: Empty response`);
+          continue;
+        }
+        const startIdx = rawText.indexOf('{');
+        const endIdx = rawText.lastIndexOf('}');
+        const jsonSlice = startIdx >= 0 && endIdx > startIdx ? rawText.slice(startIdx, endIdx + 1) : rawText;
+        const parsed = JSON.parse(jsonSlice);
+        return { model: cfModel, result: parsed };
+      } catch (err) {
+        errors.push(`${cfModel}: ${String(err?.message || err)}`);
+      }
+    }
+    return null;
+  };
+
+  if (preferred.startsWith('@cf/')) {
+    const orderedCf = [preferred, ...allCfModels.filter((m) => m !== preferred)];
+    const cfHit = await runCfList(orderedCf);
+    if (cfHit) return cfHit;
+    const gemHit = await runGeminiList();
+    if (gemHit) return gemHit;
+  } else {
+    const gemHit = await runGeminiList();
+    if (gemHit) return gemHit;
+    const cfHit = await runCfList(allCfModels);
+    if (cfHit) return cfHit;
+  }
+
+  throw new Error(errors.join(' | ') || 'Không gọi được dịch vụ AI');
+}
+
+async function handleAiAdvisorRequest(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: 'Dữ liệu yêu cầu không hợp lệ.' }, 400);
+  }
+
+  const uid = String(body?.uid || '').trim();
+  const authHeader = String(request.headers.get('Authorization') || '').trim();
+  const idToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : String(body?.idToken || '').trim();
+  const snapshot = body?.snapshot;
+  const rawMode = String(body?.mode || 'academic').trim().toLowerCase();
+  const mode = ['academic', 'study', 'flashcards', 'finance', 'kanban', 'dailylog', 'health'].includes(rawMode) ? rawMode : 'academic';
+
+  if (!uid || !idToken) {
+    return jsonResponse({ ok: false, error: 'Vui lòng đăng nhập Google để sử dụng Trợ lý AI.' }, 401);
+  }
+  if (!snapshot || typeof snapshot !== 'object') {
+    return jsonResponse({ ok: false, error: 'Thiếu dữ liệu học tập để phân tích.' }, 400);
+  }
+
+  const verified = await verifyFirebaseUserIdToken(env, uid, idToken);
+  if (!verified) {
+    return jsonResponse({ ok: false, error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng tải lại trang.' }, 401);
+  }
+
+  try {
+    const authQuery = await getFirebaseAuthQuery(env);
+    const weekKey = getIsoWeekKeyVn();
+    const [isAdminVal, subVal, usedVal, aiConfig] = await Promise.all([
+      rtdbRequest(env, authQuery, `admins/${uid}`, 'GET').catch(() => false),
+      rtdbRequest(env, authQuery, `subscriptions/${uid}`, 'GET').catch(() => null),
+      rtdbRequest(env, authQuery, `ai_usage/${uid}/${weekKey}`, 'GET').catch(() => 0),
+      loadAiRuntimeConfig(env, authQuery),
+    ]);
+
+    const isAdmin = isAdminVal === true;
+    const isPro =
+      isAdmin ||
+      Boolean(subVal && subVal.tier === 'pro' && subVal.active !== false && (!subVal.expiresAt || Number(subVal.expiresAt) > Date.now()));
+    const limit = isAdmin ? 999 : isPro ? aiConfig.proWeeklyLimit : aiConfig.freeWeeklyLimit;
+    const used = Math.max(0, Number(usedVal) || 0);
+
+    if (!isAdmin && used >= limit) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'QUOTA_EXCEEDED',
+          error: isPro
+            ? `Bạn đã dùng hết ${limit} lượt phân tích AI trong tuần này.`
+            : `Bản Thường miễn phí ${limit} lượt phân tích AI/tuần. Nâng cấp Kano Pro để mở khóa ${aiConfig.proWeeklyLimit} lượt/tuần!`,
+          quota: { used, limit, remaining: 0, isPro, weekKey },
+        },
+        429
+      );
+    }
+
+    const { model, result } = await callGeminiAdvisor(env, snapshot, mode, aiConfig);
+    const nextUsed = used + 1;
+    await rtdbRequest(env, authQuery, `ai_usage/${uid}/${weekKey}`, 'PUT', nextUsed).catch(() => {});
+
+    return jsonResponse(
+      {
+        ok: true,
+        mode,
+        model,
+        result,
+        quota: {
+          used: nextUsed,
+          limit,
+          remaining: Math.max(0, limit - nextUsed),
+          isPro,
+          weekKey,
+        },
+      },
+      200
+    );
+  } catch (err) {
+    const rawMsg = String(err?.message || err);
+    const isNeuronExhausted = /4006|neurons|daily free allocation|resource_exhausted|quota exceeded/i.test(rawMsg);
+    if (isNeuronExhausted) {
+      // Alert Admin on Telegram once per day (deduped by date)
+      try {
+        const authQuery = await getFirebaseAuthQuery(env);
+        const todayKey = getVietnamDateStr();
+        const alerted = await rtdbRequest(env, authQuery, `ai_daily_limit_alert/${todayKey}`, 'GET').catch(() => null);
+        if (!alerted) {
+          await rtdbRequest(env, authQuery, `ai_daily_limit_alert/${todayKey}`, 'PUT', Date.now()).catch(() => {});
+          await sendTelegramMessage(
+            env,
+            `⚠️ <b>CLOUDFLARE WORKERS AI ĐÃ CHẠM MỐC 10.000 NEURONS HÔM NAY (${escapeTgHtml(todayKey)})</b>\n` +
+              `• Lượng sinh viên dùng Trợ lý AI hôm nay rất cao.\n` +
+              `• Hệ thống sẽ tự reset vào <b>07:00 sáng mai</b> (hoặc bạn có thể chuyển sang model nhẹ <code>llama-3.1-8b-instruct</code> để tăng gấp 6 lần lượt miễn phí).`
+          );
+        }
+      } catch (_) {}
+
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'AI_DAILY_LIMIT',
+          error:
+            'Trợ lý AI hôm nay đã đạt giới hạn lượt phục vụ miễn phí trong ngày — hệ thống sẽ tự động mở lại vào 07:00 sáng mai!',
+        },
+        429
+      );
+    }
+    return jsonResponse({ ok: false, error: `Lỗi AI: ${rawMsg}` }, 500);
+  }
+}
+
+// ============================================================================
+// WORKER ENTRYPOINT (HTTP + CRON)
+// ============================================================================
+export default {
+  async fetch(request, env) {
+    if (request.method === 'OPTIONS') {
+      return jsonResponse({ ok: true }, 200);
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, '') || '/';
+
+    if (request.method === 'GET') {
+      if (path === '/bot-info') {
+        const botUsername = await getTelegramBotUsername(env);
+        return jsonResponse({ ok: Boolean(botUsername), botUsername }, 200);
+      }
+      return jsonResponse({
+        ok: true,
+        service: 'kano-sinh-vien-bank-webhook',
+        telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID),
+      }, 200);
+    }
+
+    if (request.method !== 'POST') {
+      return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
+    }
+
+    // Route 1: Telegram Bot Admin Webhook
+    if (path === '/telegram') {
+      return handleTelegramUpdate(request, env);
+    }
+
+    // Route 2: Student Feedback Realtime Alert
+    if (path === '/notify-feedback') {
+      return handleFeedbackNotification(request, env);
+    }
+
+    // Route 3: AI Academic Advisor (Gemini)
+    if (path === '/ai-advisor') {
+      return handleAiAdvisorRequest(request, env);
+    }
+
+    // Route 3 (Default): SePay / Casso Bank Webhook
+    if (!verifyWebhookSecret(request, env)) {
+      return jsonResponse({ ok: false, error: 'Unauthorized webhook secret' }, 401);
+    }
+
+    let payload;
+    try {
+      payload = await request.json();
+    } catch (_) {
+      return jsonResponse({ ok: false, error: 'Invalid JSON payload' }, 400);
+    }
+
+    const txs = extractBankTransactions(payload);
+    if (txs.length === 0) {
+      return jsonResponse({ ok: true, processed: [] }, 200);
+    }
+
+    try {
+      const authQuery = await getFirebaseAuthQuery(env);
+      const results = [];
+      for (const tx of txs) {
+        results.push(await processTransaction(env, authQuery, tx));
+      }
+      return jsonResponse({ ok: true, processed: results }, 200);
+    } catch (err) {
+      return jsonResponse({ ok: false, error: String(err?.message || err) }, 500);
+    }
+  },
+
+  async scheduled(event, env) {
+    try {
+      const authQuery = await getFirebaseAuthQuery(env);
+      if (event.cron === '0 0 * * *') {
+        // 07:00 VN: Admin morning schedule
+        const html = await buildMorningScheduleHtml(env, authQuery);
+        await sendTelegramMessage(env, html);
+      } else if (event.cron === '0 13 * * *') {
+        // 20:00 VN: Nightly tomorrow-TKB reminder for all connected students
+        await runNightlyTkbReminders(env, authQuery);
+      } else if (event.cron === '0 14 * * *') {
+        // 21:00 VN: Admin daily finance summary
+        const html = await buildDailyFinanceSummaryHtml(env, authQuery);
+        await sendTelegramMessage(env, html);
+      } else if (event.cron === '*/15 * * * *') {
+        // Every 15m: 1-hour pre-exam reminder for all connected students
+        await runExamOneHourReminders(env, authQuery);
+      }
+    } catch (_) {}
+  },
+};

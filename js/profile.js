@@ -641,7 +641,7 @@ function openScoreGuideModal(axisKey) {
   const extraFinanceNote =
     axisKey === 'finance'
       ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900">
-           Thu nhập hôm nay: <strong>${typeof formatVnd === 'function' ? formatVnd(stats.todayIncome || 0) : (stats.todayIncome || 0) + 'đ'}</strong> / <strong>450.000đ</strong> (${score}/100 điểm)
+           Thu nhập hôm nay: <strong class="privacy-sensitive">${typeof formatVnd === 'function' ? formatVnd(stats.todayIncome || 0) : (stats.todayIncome || 0) + 'đ'}</strong> / <strong>450.000đ</strong> (${score}/100 điểm)
          </div>`
       : '';
 

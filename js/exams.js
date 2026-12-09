@@ -252,6 +252,12 @@ function renderExamsView() {
             </p>
           </div>
           <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button type="button" onclick="openAiAdvisorModal()"
+              title="Trợ lý AI cảnh báo dồn lịch thi & xếp khung giờ ôn tập theo TKB"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Lập lịch ôn AI</span>
+            </button>
             <button type="button" onclick="openSchoolPortalSyncModal('exams')"
               class="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">
               <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
@@ -476,6 +482,12 @@ function renderExamsView() {
                   </button>`
                 : ''
             }
+            <button type="button" onclick="openAiAdvisorModal()"
+              title="Trợ lý AI cảnh báo dồn lịch thi & xếp khung giờ ôn tập theo TKB"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Lập lịch ôn AI</span>
+            </button>
             <button type="button" onclick="openSchoolPortalSyncModal('exams')"
               title="Chọn trường để đồng bộ Lịch thi trực tiếp từ cổng sinh viên"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">

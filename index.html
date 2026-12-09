@@ -10,6 +10,11 @@
 
   <!-- PWA & Mobile Web App Meta -->
   <script>
+    try {
+      if (localStorage.getItem('kano_sv_privacy_mode_v1') === '1') {
+        document.documentElement.classList.add('privacy-mode');
+      }
+    } catch (_) {}
     if (location.protocol === 'http:' || location.protocol === 'https:') {
       const manifest = document.createElement('link');
       manifest.rel = 'manifest';
@@ -34,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=346" />
+  <link rel="stylesheet" href="./css/themes.css?v=373" />
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -843,6 +848,15 @@
             <i data-lucide="message-square-plus" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
             <span id="nav-label-feedback" class="truncate">Phản hồi</span>
           </button>
+          <button type="button" id="sidebarProBtn" onclick="openProUpgradeModal()"
+            class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 transition text-left">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="crown" class="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true"></i>
+              <span id="sidebarProLabel" class="truncate">Nâng cấp Kano Pro</span>
+            </span>
+            <span id="sidebarProBadge"
+              class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500 text-slate-950 shrink-0">PRO</span>
+          </button>
           <button type="button" id="sidebarSupportBtn" onclick="openSupportDialog()"
             class="theme-studio-option w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-sm font-semibold text-left transition">
             <i data-lucide="heart" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
@@ -943,6 +957,14 @@
               class="hidden sm:inline-flex items-center justify-center gap-1.5 min-w-[34px] h-9 sm:h-10 px-2 sm:px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 active:scale-[0.97] text-indigo-700 border border-indigo-200/70 text-xs font-bold transition shrink-0">
               <i data-lucide="palette" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
               <span id="headerThemeName" class="hidden md:inline">Mặc định</span>
+            </button>
+
+            <button type="button" id="headerPrivacyBtn" onclick="togglePrivacyMode()"
+              title="Chế độ Riêng tư: Ẩn/làm mờ số dư tài chính & điểm số (Alt + P)"
+              aria-label="Bật hoặc tắt Chế độ Riêng tư"
+              aria-pressed="false"
+              class="inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-transparent transition shrink-0">
+              <i data-lucide="eye" class="w-4 h-4"></i>
             </button>
 
             <button type="button" id="headerColorModeBtn" onclick="toggleTheme()" title="Chuyển chế độ sáng / tối"
@@ -1142,6 +1164,11 @@
                 class="min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
                 <i data-lucide="sparkles" class="w-4 h-4"></i>
                 <span class="hidden sm:inline">Test 2 câu</span>
+              </button>
+              <button type="button" onclick="openAiAdvisorModal('kanban')" title="Gõ nhanh mọi việc để AI tự tách & xếp chuẩn Kanban 40-40-20"
+                class="min-h-[40px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+                <i data-lucide="wand-2" class="w-4 h-4"></i>
+                <span>AI Xếp Kanban</span>
               </button>
               <button type="button" onclick="openWeeklyReviewModal()"
                 title="Chốt tuần, lưu lịch sử 40-40-20 & dọn việc đã xong"
@@ -1398,6 +1425,9 @@
           </div>
         </div>
 
+        <!-- Section 1.5: Interactive AI 3D Flashcard Deck -->
+        <div id="studyAiFlashcardsSection"></div>
+
         <!-- Section 2: Spaced Repetition Tracker (1 - 3 - 7 - 14 Days) -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -1417,6 +1447,11 @@
                   class="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4" />
                 <span>Che đáp án</span>
               </label>
+              <button type="button" onclick="openAiAdvisorModal('study')" title="Nhập chủ đề hoặc dán ghi chép để AI tự tạo thẻ ôn Active Recall 1-3-7-14 ngày"
+                class="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>AI Tạo thẻ ôn</span>
+              </button>
               <button type="button" onclick="openStudyAddModal()"
                 class="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition">
                 <i data-lucide="plus" class="w-4 h-4"></i>
@@ -1900,15 +1935,26 @@
               <dt class="support-dialog-copy">Người nhận</dt>
               <dd id="supportDialogRecipient"></dd>
             </dl>
+            <div class="support-dialog-field">
+              <label class="support-dialog-copy" for="supportDialogMemo">Nội dung chuyển khoản (tự động nhận diện)</label>
+              <div class="flex items-center gap-1.5">
+                <input id="supportDialogMemo" class="theme-field w-full min-w-0 rounded-lg border px-2 py-1.5 text-xs font-extrabold tracking-wide" readonly />
+                <button type="button" class="theme-studio-option rounded-lg border px-2.5 py-1.5 text-xs font-bold shrink-0"
+                  aria-label="Sao chép nội dung chuyển khoản" onclick="copySupportField('supportDialogMemo', 'nội dung chuyển khoản', this)">Sao chép</button>
+              </div>
+            </div>
           </div>
         </div>
         <p id="supportDialogCopyStatus" class="support-dialog-copy text-xs" aria-live="polite"></p>
       </section>
       <div id="supportDialogThanksWrap" class="support-thanks-wrap" hidden>
-        <button type="button" id="supportDialogThankBtn" onclick="confirmSupportThankYou(this)"
-          class="support-thanks-btn theme-studio-option rounded-xl border px-4 py-2 text-xs font-bold">
-          <span>Mình đã ủng hộ 💖</span>
-        </button>
+        <div id="supportDialogAutoStatus" class="w-full rounded-xl border border-indigo-200/80 bg-indigo-50/80 px-3.5 py-2.5 text-xs text-indigo-950 flex items-center gap-2.5">
+          <span class="relative flex h-2.5 w-2.5 shrink-0">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          </span>
+          <span><strong>Đang tự động kiểm tra giao dịch...</strong> Hệ thống sẽ tự xác nhận ngay khi bạn quét QR chuyển khoản.</span>
+        </div>
         <div id="supportDialogThanksMsg" class="support-thanks-msg rounded-xl border px-3.5 py-2.5 text-xs" role="status" aria-live="polite" hidden></div>
       </div>
       <a id="supportDialogLink" class="support-dialog-link theme-studio-option rounded-xl border px-4 py-2 text-xs font-bold"
@@ -3598,9 +3644,9 @@
   <script src="./js/storage-engine.js"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=346"></script>
+  <script src="./js/life-modules.js?v=373"></script>
   <script src="./js/warmup-games.js"></script>
-  <script src="./js/profile.js?v=346"></script>
+  <script src="./js/profile.js?v=373"></script>
 
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
@@ -4974,6 +5020,62 @@
       showToast(nextDark ? 'Đã bật Chế độ tối' : 'Đã bật Chế độ sáng');
     }
 
+    const PRIVACY_MODE_KEY = 'kano_sv_privacy_mode_v1';
+
+    function isPrivacyModeEnabled() {
+      return document.documentElement.classList.contains('privacy-mode');
+    }
+    window.isPrivacyModeEnabled = isPrivacyModeEnabled;
+
+    function applyPrivacyMode(enabled) {
+      const active = Boolean(enabled);
+      document.documentElement.classList.toggle('privacy-mode', active);
+      const btn = document.getElementById('headerPrivacyBtn');
+      if (btn) {
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        btn.setAttribute(
+          'title',
+          active
+            ? 'Chế độ Riêng tư đang BẬT (Đang ẩn số dư & điểm số) · Bấm hoặc Alt + P để hiện lại'
+            : 'Chế độ Riêng tư: Ẩn/làm mờ số dư tài chính & điểm số (Alt + P)'
+        );
+        btn.innerHTML = `<i data-lucide="${active ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+    }
+
+    function initPrivacyMode() {
+      let saved = false;
+      try {
+        saved = localStorage.getItem(PRIVACY_MODE_KEY) === '1';
+      } catch (_) {}
+      applyPrivacyMode(saved);
+    }
+
+    function togglePrivacyMode(forceState) {
+      const next = typeof forceState === 'boolean' ? forceState : !isPrivacyModeEnabled();
+      applyPrivacyMode(next);
+      try {
+        localStorage.setItem(PRIVACY_MODE_KEY, next ? '1' : '0');
+      } catch (_) {}
+      if (typeof triggerHaptic === 'function') triggerHaptic(10);
+      showToast(
+        next
+          ? '🔒 Đã bật Chế độ Riêng tư — Ẩn số dư tài chính & điểm số'
+          : '👁️ Đã tắt Chế độ Riêng tư — Hiển thị lại đầy đủ'
+      );
+    }
+    window.togglePrivacyMode = togglePrivacyMode;
+
+    document.addEventListener('keydown', (e) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && String(e.key || '').toLowerCase() === 'p') {
+        const tag = String(document.activeElement?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || document.activeElement?.isContentEditable) return;
+        e.preventDefault();
+        togglePrivacyMode();
+      }
+    });
+
     function renderExtraItemsSummary(label) {
       const text = escapeHtml(label);
       return `<summary class="extra-items-toggle text-slate-500">
@@ -5684,15 +5786,18 @@
   <script src="./js/tasks.js"></script>
   <script src="./js/floating-ui.js"></script>
   <script src="./js/study.js"></script>
-  <script src="./js/daily-log.js?v=346"></script>
-  <script src="./js/grades.js?v=346"></script>
-  <script src="./js/exams.js?v=346"></script>
-  <script src="./js/smart-reminders.js?v=346"></script>
-  <script src="./js/command-palette.js?v=346"></script>
-  <script src="./js/mobile-gestures.js?v=346"></script>
-  <script src="./js/vietqr-assets.js?v=346"></script>
-  <script src="./js/cloud-sync.js?v=346"></script>
-  <script src="./js/feedback.js?v=346"></script>
+  <script src="./js/daily-log.js?v=373"></script>
+  <script src="./js/grades.js?v=373"></script>
+  <script src="./js/exams.js?v=373"></script>
+  <script src="./js/smart-reminders.js?v=373"></script>
+  <script src="./js/command-palette.js?v=373"></script>
+  <script src="./js/mobile-gestures.js?v=373"></script>
+  <script src="./js/vietqr-assets.js?v=373"></script>
+  <script src="./js/cloud-sync.js?v=373"></script>
+  <script src="./js/pro-plan.js?v=373"></script>
+  <script src="./js/ai-advisor.js?v=373"></script>
+  <script src="./js/study-flashcards.js?v=373"></script>
+  <script src="./js/feedback.js?v=373"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js"></script>
   <script src="./js/name-marquee.js"></script>
@@ -6116,6 +6221,7 @@
         } catch (err) { }
       }
       initTheme();
+    initPrivacyMode();
       initDesktopSidebarState();
       initNavigationActions();
       initNameMarquee();

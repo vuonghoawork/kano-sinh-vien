@@ -256,6 +256,12 @@
         if (typeof window.onKanoAuthChangedForFeedback === 'function') {
           window.onKanoAuthChangedForFeedback();
         }
+        if (typeof window.onKanoAuthChangedForPro === 'function') {
+          window.onKanoAuthChangedForPro();
+        }
+        if (typeof window.onKanoAuthChangedForBankFinance === 'function') {
+          window.onKanoAuthChangedForBankFinance();
+        }
       });
     }
 
@@ -608,9 +614,9 @@
     img.src = svgDataUri;
   }
 
-  function renderLocalVietQrDataUrl(settings, amount) {
+  function renderLocalVietQrDataUrl(settings, amount, customMemo = 'Ung ho Kano Sinh Vien') {
     if (typeof window.qrcode !== 'function') return '';
-    const memo = 'Ung ho Kano Sinh Vien';
+    const memo = String(customMemo || 'Ung ho Kano Sinh Vien').trim().slice(0, 50) || 'Ung ho Kano Sinh Vien';
     const payload = buildVietQrPayload(settings, amount, memo);
     if (!payload) return '';
 
@@ -676,13 +682,115 @@
     ];
   }
 
+  let supportDonationOrderCode = '';
+  let supportDonationOrderRef = null;
+  let supportDonationOrderListener = null;
+  let supportDonationConfirmed = false;
+
+  function generateDonationOrderCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let token = '';
+    for (let i = 0; i < 6; i++) token += chars[Math.floor(Math.random() * chars.length)];
+    return `KANODON${token}`;
+  }
+
+  function detachSupportDonationListener() {
+    if (supportDonationOrderRef && supportDonationOrderListener) {
+      try { supportDonationOrderRef.off('value', supportDonationOrderListener); } catch (_) {}
+    }
+    supportDonationOrderRef = null;
+    supportDonationOrderListener = null;
+  }
+
+  function attachSupportDonationRealtime(db, orderCode, effectiveAmount) {
+    if (!db || !orderCode || supportDonationOrderRef) return;
+    const ref = db.ref(`donation_orders/${orderCode}`);
+    ref
+      .set({
+        orderCode,
+        uid: currentCloudUser?.uid || '',
+        amount: Number(effectiveAmount) || 0,
+        status: 'pending',
+        createdAt: Date.now(),
+      })
+      .catch(() => {});
+
+    const listener = (snap) => {
+      if (supportDonationOrderRef !== ref || supportDonationOrderCode !== orderCode) return;
+      const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+      if (!val || val.status !== 'paid' || supportDonationConfirmed) return;
+      supportDonationConfirmed = true;
+      const paidAmt = Number(val.paidAmount) || Number(effectiveAmount) || 0;
+      showSupportDonationVerifiedUi(paidAmt);
+    };
+    supportDonationOrderRef = ref;
+    supportDonationOrderListener = listener;
+    ref.on('value', listener, () => {});
+  }
+
+  function refreshSupportDonationOrderNow() {
+    if (supportDonationOrderRef && !supportDonationConfirmed) {
+      supportDonationOrderRef.once('value').then((snap) => {
+        if (typeof supportDonationOrderListener === 'function') supportDonationOrderListener(snap);
+      }).catch(() => {});
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshSupportDonationOrderNow();
+    });
+    window.addEventListener('focus', refreshSupportDonationOrderNow);
+  }
+
+  function ensureSupportDonationOrder(effectiveAmount) {
+    if (!supportDonationOrderCode || supportDonationConfirmed) {
+      detachSupportDonationListener();
+      supportDonationOrderCode = generateDonationOrderCode();
+      supportDonationConfirmed = false;
+    }
+    const orderCode = supportDonationOrderCode;
+    const memoEl = document.getElementById('supportDialogMemo');
+    if (memoEl) memoEl.value = orderCode;
+
+    if (fbDb && !supportDonationOrderRef) {
+      attachSupportDonationRealtime(fbDb, orderCode, effectiveAmount);
+    } else if (!fbDb && !supportDonationOrderRef) {
+      ensureFirebaseInitialized()
+        .then((res) => {
+          if (res && res.db && supportDonationOrderCode === orderCode && !supportDonationConfirmed) {
+            attachSupportDonationRealtime(res.db, orderCode, effectiveAmount);
+          }
+        })
+        .catch(() => {});
+    }
+    return orderCode;
+  }
+
+  function showSupportDonationVerifiedUi(paidAmount) {
+    const autoStatus = document.getElementById('supportDialogAutoStatus');
+    const msg = document.getElementById('supportDialogThanksMsg');
+    launchSupportThanksHearts(autoStatus || msg);
+    if (typeof triggerHaptic === 'function') triggerHaptic(16);
+    if (autoStatus) autoStatus.hidden = true;
+    if (msg) {
+      const amountPart = paidAmount > 0 ? ` (${paidAmount.toLocaleString('vi-VN')} ₫)` : '';
+      msg.innerHTML = `<strong>Đã tự động xác nhận khoản ủng hộ${amountPart}! 💖</strong><br>Cảm ơn bạn rất nhiều — sự đồng hành của bạn là động lực lớn để duy trì và cải tiến Kano Sinh Viên mỗi ngày!`;
+      msg.hidden = false;
+    }
+    if (typeof showToast === 'function') {
+      showToast(`💖 Đã nhận được khoản ủng hộ${paidAmount > 0 ? ` ${paidAmount.toLocaleString('vi-VN')}đ` : ''}! Cảm ơn bạn rất nhiều!`);
+    }
+  }
+
   function updateSupportQrDisplay(settings, bankAvailable) {
     const qr = document.getElementById('supportDialogQr');
     const scan = document.getElementById('supportDialogScan');
     if (!qr || !scan) return;
 
     const effectiveAmount = getEffectiveSupportAmount();
-    const targetSrc = bankAvailable ? renderLocalVietQrDataUrl(settings, effectiveAmount) : '';
+    const orderCode = bankAvailable ? ensureSupportDonationOrder(effectiveAmount) : '';
+    const targetSrc = bankAvailable ? renderLocalVietQrDataUrl(settings, effectiveAmount, orderCode) : '';
 
     scan.hidden = !targetSrc;
     if (!targetSrc) {
@@ -1218,11 +1326,11 @@
     updateSupportQrDisplay(settings, bankAvailable);
 
     const thanksWrap = get('supportDialogThanksWrap');
-    const thanksBtn = get('supportDialogThankBtn');
+    const autoStatus = get('supportDialogAutoStatus');
     const thanksMsg = get('supportDialogThanksMsg');
-    if (thanksWrap) thanksWrap.hidden = !showAmounts;
-    if (thanksBtn) thanksBtn.hidden = false;
-    if (thanksMsg) {
+    if (thanksWrap) thanksWrap.hidden = !bankAvailable;
+    if (autoStatus) autoStatus.hidden = supportDonationConfirmed;
+    if (thanksMsg && !supportDonationConfirmed) {
       thanksMsg.hidden = true;
       thanksMsg.textContent = '';
     }
@@ -1274,10 +1382,14 @@
   }
 
   function openSupportDialog() {
+    supportDonationOrderCode = '';
+    supportDonationConfirmed = false;
+    detachSupportDonationListener();
     renderSupportDialog();
     const dialog = document.getElementById('supportDialog');
     if (dialog.open) return;
     dialog.querySelector('.support-progress').open = false;
+    dialog.addEventListener('close', detachSupportDonationListener, { once: true });
     dialog.showModal();
   }
 
@@ -1977,8 +2089,9 @@
     const tabsHtml = [
       { id: 'broadcast', label: '📢 Thông báo chung' },
       { id: 'template', label: '📦 Phát mẫu' },
-      { id: 'members', label: '👥 Thành viên & Config' },
-      { id: 'support', label: 'Ủng hộ' },
+      { id: 'ai', label: '🤖 Cấu hình AI' },
+      { id: 'members', label: '👥 Thành viên' },
+      { id: 'support', label: '💖 Ủng hộ' },
     ]
       .map(
         (t) => `
@@ -2054,6 +2167,72 @@
           <button type="submit"
             class="w-full min-h-[40px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs transition">
             📦 Phát mẫu cho toàn bộ thành viên
+          </button>
+        </form>
+      `;
+    } else if (currentAdminTab === 'ai') {
+      const activeModel = adminAiConfigState.primaryModel || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+      const modelCardsHtml = ADMIN_AI_MODELS.map((m) => {
+        const selected = activeModel === m.id;
+        return `
+          <label class="block p-3 rounded-xl border cursor-pointer transition ${
+            selected ? 'bg-indigo-50/90 border-indigo-400 shadow-xs' : 'bg-white border-slate-200 hover:bg-slate-50'
+          }">
+            <div class="flex items-start gap-2.5">
+              <input type="radio" name="adminAiModel" value="${m.id}" ${selected ? 'checked' : ''}
+                onchange="selectAdminAiModelDraft('${m.id}')"
+                class="mt-1 w-4 h-4 text-indigo-600 focus:ring-indigo-500 shrink-0" />
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <strong class="text-xs font-extrabold text-slate-900">${m.name}</strong>
+                    <span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold ${m.badgeCls}">${m.badge}</span>
+                  </div>
+                  ${selected ? '<span class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-emerald-600 text-white">Đang chọn</span>' : ''}
+                </div>
+                <p class="text-[11px] text-slate-600 leading-snug">${m.desc}</p>
+                <div class="grid grid-cols-3 gap-1.5 pt-1 text-[10.5px]">
+                  <div class="px-2 py-1 rounded-lg bg-slate-100/80 border border-slate-200/70">
+                    <div class="text-slate-500">Neuron / lượt</div>
+                    <div class="font-extrabold text-slate-900 tabular-nums">${m.neuronsPerCall}</div>
+                  </div>
+                  <div class="px-2 py-1 rounded-lg bg-slate-100/80 border border-slate-200/70">
+                    <div class="text-slate-500">Lượt miễn phí / ngày</div>
+                    <div class="font-extrabold text-emerald-700 tabular-nums">${m.estDailyCalls}</div>
+                  </div>
+                  <div class="px-2 py-1 rounded-lg bg-slate-100/80 border border-slate-200/70">
+                    <div class="text-slate-500">Tốc độ · Chất lượng</div>
+                    <div class="font-extrabold text-indigo-700">${m.speedQuality}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </label>`;
+      }).join('');
+
+      panelHtml = `
+        <form onsubmit="saveAdminAiConfig(event)" class="space-y-3">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 leading-relaxed">
+            <strong>Hạn mức miễn phí Cloudflare Workers AI:</strong> <strong>10.000 Neurons / ngày</strong> (tự động reset lúc 07:00 sáng VN). Chọn model phù hợp lượng sinh viên đang dùng — Worker tự cập nhật sau tối đa 60 giây mà không cần deploy lại.
+          </div>
+          <div class="space-y-2 max-h-[42vh] overflow-y-auto study-scroll pr-1">
+            ${modelCardsHtml}
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+            <label class="space-y-1">
+              <span class="block text-[11px] font-bold text-slate-600">Hạn mức Bản Thường (lượt/tuần)</span>
+              <input type="number" id="adminAiFreeLimit" min="1" max="100" value="${Number(adminAiConfigState.freeWeeklyLimit) || 2}"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-extrabold tabular-nums" />
+            </label>
+            <label class="space-y-1">
+              <span class="block text-[11px] font-bold text-slate-600">Hạn mức Kano Pro (lượt/tuần)</span>
+              <input type="number" id="adminAiProLimit" min="1" max="500" value="${Number(adminAiConfigState.proWeeklyLimit) || 20}"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-extrabold tabular-nums" />
+            </label>
+          </div>
+          <button type="submit"
+            class="admin-ai-save-btn theme-studio-option w-full min-h-[40px] px-4 py-2 rounded-xl border text-xs font-extrabold shadow-xs transition">
+            Lưu cấu hình AI ngay
           </button>
         </form>
       `;
@@ -2147,7 +2326,7 @@
 
     body.innerHTML = `
       <div class="space-y-3.5">
-        <div class="ds-subtle grid grid-cols-2 sm:grid-cols-4 p-1 rounded-xl border gap-1">
+        <div class="ds-subtle grid grid-cols-2 sm:grid-cols-5 p-1 rounded-xl border gap-1">
           ${tabsHtml}
         </div>
         ${panelHtml}
@@ -2157,8 +2336,138 @@
 
     if (currentAdminTab === 'members') {
       loadAdminMembersList();
+    } else if (currentAdminTab === 'ai') {
+      loadAdminAiConfigFromFirebase();
     }
     if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  const ADMIN_AI_MODELS = [
+    {
+      id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      name: 'Meta Llama 3.3 70B Fast',
+      badge: 'Thông minh nhất',
+      badgeCls: 'bg-indigo-100 text-indigo-800',
+      neuronsPerCall: '~350 – 500',
+      estDailyCalls: '~20 – 28 lượt',
+      speedQuality: '2–4s · ★★★★★',
+      desc: 'Phân tích GPA, kế hoạch học tập & tiếng Việt sâu sắc nhất. Phù hợp quy mô nhỏ hoặc ưu tiên chất lượng tối đa.',
+    },
+    {
+      id: '@cf/google/gemma-3-12b-it',
+      name: 'Google Gemma 3 12B',
+      badge: 'Cân bằng nhất',
+      badgeCls: 'bg-emerald-100 text-emerald-800',
+      neuronsPerCall: '~120 – 180',
+      estDailyCalls: '~55 – 80 lượt',
+      speedQuality: '1.5–3s · ★★★★☆',
+      desc: 'Tiếng Việt mượt, thông minh tốt và tiết kiệm Neurons gấp ~3 lần bản 70B. Rất hợp khi có 20–50 sinh viên dùng/ngày.',
+    },
+    {
+      id: '@cf/meta/llama-3.1-8b-instruct-fast',
+      name: 'Meta Llama 3.1 8B Fast',
+      badge: 'Siêu tiết kiệm',
+      badgeCls: 'bg-amber-100 text-amber-900',
+      neuronsPerCall: '~50 – 80',
+      estDailyCalls: '~125 – 200 lượt',
+      speedQuality: '1–2s · ★★★★☆',
+      desc: 'Tốc độ phản hồi cực nhanh, tiết kiệm Neurons gấp 6–8 lần. Tối ưu khi đông sinh viên dùng cùng lúc trong gói Free.',
+    },
+    {
+      id: '@cf/meta/llama-3.1-8b-instruct',
+      name: 'Meta Llama 3.1 8B Standard',
+      badge: 'Nhẹ · Ổn định',
+      badgeCls: 'bg-slate-200 text-slate-700',
+      neuronsPerCall: '~65 – 95',
+      estDailyCalls: '~105 – 150 lượt',
+      speedQuality: '1.5–2.5s · ★★★★☆',
+      desc: 'Phiên bản chuẩn ổn định cho dữ liệu JSON cấu trúc, tiêu tốn ít Neurons.',
+    },
+    {
+      id: 'gemini_auto',
+      name: 'Google Gemini 3.5 Flash (Tự dự phòng CF AI)',
+      badge: '0 Neuron*',
+      badgeCls: 'bg-sky-100 text-sky-800',
+      neuronsPerCall: '0* (hoặc fallback)',
+      estDailyCalls: 'Tùy vùng hỗ trợ',
+      speedQuality: '2–5s · ★★★★★',
+      desc: 'Thử gọi Gemini API trước (0 Neuron Cloudflare nếu PoP nằm vùng hỗ trợ), tự chuyển sang Cloudflare AI nếu bị chặn vùng.',
+    },
+  ];
+
+  let adminAiConfigState = {
+    primaryModel: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    freeWeeklyLimit: 2,
+    proWeeklyLimit: 20,
+    loaded: false,
+  };
+
+  function selectAdminAiModelDraft(modelId) {
+    adminAiConfigState.primaryModel = modelId;
+    renderAdminControlModalBody();
+  }
+
+  async function loadAdminAiConfigFromFirebase() {
+    if (!fbDb || adminAiConfigState.loaded) return;
+    try {
+      const snap = await fbDb.ref('announcements/ai_config').once('value');
+      const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+      if (val && typeof val === 'object') {
+        adminAiConfigState = {
+          primaryModel: String(val.primaryModel || adminAiConfigState.primaryModel),
+          freeWeeklyLimit: Math.max(1, Math.min(100, Number(val.freeWeeklyLimit) || 2)),
+          proWeeklyLimit: Math.max(1, Math.min(500, Number(val.proWeeklyLimit) || 20)),
+          loaded: true,
+        };
+      } else {
+        adminAiConfigState.loaded = true;
+      }
+      if (currentAdminTab === 'ai') renderAdminControlModalBody();
+    } catch (_) {
+      adminAiConfigState.loaded = true;
+    }
+  }
+
+  async function saveAdminAiConfig(event) {
+    event.preventDefault();
+    if (!fbDb || !isCurrentUserAdmin()) {
+      setAdminPanelStatus('Chỉ Quản trị viên mới được phép đổi cấu hình AI.', 'error');
+      return;
+    }
+    const submitBtn = event.currentTarget?.querySelector('button[type="submit"]');
+    const origBtnText = submitBtn ? submitBtn.textContent : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Đang lưu...';
+    }
+    const freeLimit = Math.max(1, Math.min(100, parseInt(document.getElementById('adminAiFreeLimit')?.value, 10) || 2));
+    const proLimit = Math.max(1, Math.min(500, parseInt(document.getElementById('adminAiProLimit')?.value, 10) || 20));
+    const payload = {
+      primaryModel: adminAiConfigState.primaryModel || '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      freeWeeklyLimit: freeLimit,
+      proWeeklyLimit: proLimit,
+      updatedAt: Date.now(),
+      updatedBy: currentCloudUser?.email || '',
+    };
+    try {
+      await fbDb.ref('announcements/ai_config').set(payload);
+      adminAiConfigState = { ...payload, loaded: true };
+      const chosen = ADMIN_AI_MODELS.find((m) => m.id === payload.primaryModel);
+      const modelLabel = chosen ? chosen.name : payload.primaryModel;
+      if (typeof showToast === 'function') showToast(`🤖 Đã chuyển model AI sang ${modelLabel}!`);
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origBtnText || 'Lưu cấu hình AI ngay';
+        submitBtn.dataset.origHtml = submitBtn.innerHTML;
+        flashSupportButtonCopied(submitBtn, '✓ Đã lưu thành công!');
+      }
+    } catch (err) {
+      setAdminPanelStatus(`Không lưu được cấu hình AI: ${err?.message || err}`, 'error');
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origBtnText || 'Lưu cấu hình AI ngay';
+      }
+    }
   }
 
   // =========================================================================
@@ -2204,6 +2513,16 @@
     }
   }
 
+  function wrapAvatarWithTierRing(innerAvatarHtml, tier) {
+    const meta = {
+      admin: { cls: 'kano-avatar-ring--admin', title: 'Quản trị viên Kano Sinh Viên' },
+      pro: { cls: 'kano-avatar-ring--pro', title: 'Thành viên Kano Pro' },
+      member: { cls: 'kano-avatar-ring--member', title: 'Tài khoản đã đồng bộ Google' },
+      guest: { cls: 'kano-avatar-ring--guest', title: 'Chế độ Dùng ngay (Khách)' },
+    }[tier] || { cls: 'kano-avatar-ring--guest', title: '' };
+    return `<div class="kano-avatar-ring ${meta.cls}" title="${meta.title}"><div class="kano-avatar-ring-inner">${innerAvatarHtml}</div></div>`;
+  }
+
   function renderSidebarAccountCard() {
     const host = document.getElementById('sidebarAccountCard');
     if (!host) return;
@@ -2214,10 +2533,17 @@
       const displayName = currentCloudUser.displayName || currentCloudUser.email || 'Tài khoản Google';
       const photoUrl = currentCloudUser.photoURL || '';
       const initial = String(displayName).trim().charAt(0).toUpperCase() || 'U';
-      const avatarHtml = photoUrl
-        ? `<img src="${escapeSafe(photoUrl)}" alt="${escapeSafe(displayName)}" referrerpolicy="no-referrer" class="w-8 h-8 rounded-full object-cover border border-slate-200/80 shrink-0" />`
+      const isPro = typeof window.isKanoProActive === 'function' && window.isKanoProActive();
+      const tier = isAdmin ? 'admin' : isPro ? 'pro' : 'member';
+      const rawAvatar = photoUrl
+        ? `<img src="${escapeSafe(photoUrl)}" alt="${escapeSafe(displayName)}" referrerpolicy="no-referrer" class="w-8 h-8 rounded-full object-cover shrink-0" />`
         : `<div class="w-8 h-8 rounded-full theme-accent-gradient text-white text-xs font-extrabold flex items-center justify-center shrink-0">${escapeSafe(initial)}</div>`;
-      const subText = isAdmin ? '👑 Quản trị viên · Đồng bộ 2 chiều' : 'Đã đồng bộ Cloud Realtime';
+      const avatarHtml = wrapAvatarWithTierRing(rawAvatar, tier);
+      const subText = isAdmin
+        ? '👑 Quản trị viên · Đồng bộ 2 chiều'
+        : isPro
+        ? '✨ Kano Pro · Đồng bộ 2 chiều'
+        : 'Đã đồng bộ Cloud Realtime';
 
       host.innerHTML = `
         <button type="button" onclick="openAccountSyncModal()"
@@ -2237,9 +2563,10 @@
       host.innerHTML = `
         <div class="rounded-xl border border-slate-200/80 bg-white/80 p-2 space-y-2">
           <div class="flex items-center gap-2 min-w-0">
-            <div class="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
-              <i data-lucide="user" class="w-3.5 h-3.5"></i>
-            </div>
+            ${wrapAvatarWithTierRing(
+              '<div class="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0"><i data-lucide="user" class="w-3.5 h-3.5"></i></div>',
+              'guest'
+            )}
             <div class="min-w-0 flex-1">
               <div class="text-[11px] font-extrabold text-slate-800 truncate leading-tight">Chế độ dùng ngay</div>
               <div class="text-[10px] text-slate-500 truncate">Lưu cục bộ · Chưa đồng bộ</div>
@@ -2297,11 +2624,16 @@
       const email = currentCloudUser.email || '';
       const photoUrl = currentCloudUser.photoURL || '';
       const initial = String(displayName).trim().charAt(0).toUpperCase() || 'U';
-      const avatarHtml = photoUrl
-        ? `<img src="${escapeSafe(photoUrl)}" alt="${escapeSafe(displayName)}" referrerpolicy="no-referrer" class="w-10 h-10 rounded-full object-cover border border-emerald-200 shrink-0" />`
+      const isPro = typeof window.isKanoProActive === 'function' && window.isKanoProActive();
+      const tier = isAdmin ? 'admin' : isPro ? 'pro' : 'member';
+      const rawAvatar = photoUrl
+        ? `<img src="${escapeSafe(photoUrl)}" alt="${escapeSafe(displayName)}" referrerpolicy="no-referrer" class="w-10 h-10 rounded-full object-cover shrink-0" />`
         : `<div class="w-10 h-10 rounded-full theme-accent-gradient text-white text-sm font-extrabold flex items-center justify-center shrink-0">${escapeSafe(initial)}</div>`;
+      const avatarHtml = wrapAvatarWithTierRing(rawAvatar, tier);
       const roleBadge = isAdmin
         ? `<span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold shrink-0">👑 Quản trị viên</span>`
+        : isPro
+        ? `<span class="pro-badge-pro inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold shrink-0">👑 Kano Pro</span>`
         : `<span class="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold shrink-0">Thành viên</span>`;
 
       container.innerHTML = `
@@ -2423,6 +2755,8 @@
   window.getKanoCurrentUser = () => currentCloudUser;
   window.ensureKanoFirebaseReady = ensureFirebaseInitialized;
   window.isCurrentUserAdmin = isCurrentUserAdmin;
+  window.getKanoSupportBankSettings = () => ({ ...supportSettings });
+  window.renderKanoVietQrDataUrl = (amount, memo) => renderLocalVietQrDataUrl(supportSettings, amount, memo);
   window.openSupportDialog = openSupportDialog;
   window.copySupportField = copySupportField;
   window.downloadSupportQr = downloadSupportQr;
@@ -2440,6 +2774,8 @@
   window.publishSharedTemplate = publishSharedTemplate;
   window.importFeaturedSharedTemplate = importFeaturedSharedTemplate;
   window.toggleMemberAdminRole = toggleMemberAdminRole;
+  window.selectAdminAiModelDraft = selectAdminAiModelDraft;
+  window.saveAdminAiConfig = saveAdminAiConfig;
 
   if (document.readyState === 'complete') {
     setTimeout(bootFirebaseCloudSyncIfConfigured, 600);

@@ -275,6 +275,9 @@ const DAILY_AUTO_TRACK_ENABLED_KEY = 'kano_sv_daily_auto_track_v1';
 const DAILY_AUTO_DISMISSED_KEY = 'kano_sv_daily_auto_dismissed_v1';
 
 function isDailyAutoTrackGlobalEnabled() {
+  if (typeof window.isKanoProActive === 'function' && !window.isKanoProActive()) {
+    return false;
+  }
   try {
     const raw = localStorage.getItem(DAILY_AUTO_TRACK_ENABLED_KEY);
     return raw === null ? true : raw !== '0';
@@ -284,6 +287,12 @@ function isDailyAutoTrackGlobalEnabled() {
 }
 
 function toggleDailyAutoTrackGlobal() {
+  if (typeof window.isKanoProActive === 'function' && !window.isKanoProActive()) {
+    if (typeof window.openProUpgradeModal === 'function') {
+      window.openProUpgradeModal({ reason: 'autotrack' });
+    }
+    return;
+  }
   const next = !isDailyAutoTrackGlobalEnabled();
   try {
     localStorage.setItem(DAILY_AUTO_TRACK_ENABLED_KEY, next ? '1' : '0');
@@ -2229,15 +2238,26 @@ function renderDailyLogView() {
             ${dailyLogListTab === 'plan' ? 'Bấm "Bắt đầu" trên mục kế hoạch để chuyển sang thực tế ngay' : 'Hoạt động cũ tự kết thúc khi bắt đầu hoạt động mới'}
           </span>
           <div class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" onclick="openAiAdvisorModal('dailylog')"
+              title="Trợ lý AI so sánh Kế hoạch vs Thực tế hôm nay & gợi ý lịch ngày mai"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-[11px] font-bold transition shrink-0">
+              <i data-lucide="sparkles" class="w-3 h-3"></i>
+              <span>Tổng kết AI</span>
+            </button>
             <button type="button" onclick="toggleDailyAutoTrackGlobal()"
-              title="Tự động bắt đầu và kết thúc thực tế cho lịch TKB, lịch Thi & các kế hoạch đánh dấu tự ghi"
+              title="${typeof window.isKanoProActive === 'function' && !window.isKanoProActive() ? 'Tính năng Kano Pro — Tự động bắt đầu & kết thúc thực tế khi tới ca học/giờ thi' : 'Tự động bắt đầu và kết thúc thực tế cho lịch TKB, lịch Thi & các kế hoạch đánh dấu tự ghi'}"
               class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition shrink-0 ${
                 isDailyAutoTrackGlobalEnabled()
                   ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200/90'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-500 border-slate-200'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-200'
               }">
               <i data-lucide="zap" class="w-3 h-3"></i>
               <span>Tự ghi TKB &amp; Thi: ${isDailyAutoTrackGlobalEnabled() ? 'Bật' : 'Tắt'}</span>
+              ${
+                typeof window.isKanoProActive === 'function' && !window.isKanoProActive()
+                  ? '<span class="ml-0.5 px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-amber-400 text-slate-950">PRO</span>'
+                  : ''
+              }
             </button>
             ${
               dailyLogListTab === 'plan' && dayPlans.length > 0 && !isDayPlanMatchingTemplate(dayPlans)

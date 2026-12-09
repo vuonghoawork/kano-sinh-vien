@@ -3460,6 +3460,11 @@ function renderHealthTab() {
           </p>
         </div>
         <div class="flex items-center gap-2.5 flex-wrap self-start sm:self-auto shrink-0">
+          <button type="button" onclick="openAiAdvisorModal('health')" title="Trợ lý AI phân tích nhịp sinh học & gợi ý thói quen sức khỏe"
+            class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold shrink-0 transition">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>Phân tích AI</span>
+          </button>
           <button type="button" onclick="openHealthCategoryModal()"
             class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 shrink-0 transition">
             <i data-lucide="plus" class="w-4 h-4"></i>
@@ -3791,6 +3796,9 @@ function renderHealthTrendChart(currentScore) {
               return p.impact === 'start' ? p.title : `${p.title}${p.time ? ` (${p.time})` : ''}`;
             },
             label: (item) => {
+              if (typeof isPrivacyModeEnabled === 'function' && isPrivacyModeEnabled()) {
+                return ' 🔒 Đang ẩn (Chế độ Riêng tư)';
+              }
               const p = points[item.dataIndex];
               if (!p) return '';
               const lines = [];
@@ -4236,8 +4244,8 @@ function renderFinanceTab() {
           <div class="mt-1 flex items-baseline justify-between gap-1">
             <span class="text-base font-extrabold text-slate-900">${pct}%</span>
             <div class="text-right">
-              <span class="text-xs font-semibold text-slate-600">${formatVnd(byCat[cid] || 0)}</span>
-              ${incomeByCat[cid] > 0 ? `<div class="text-[10px] font-bold text-emerald-600 tabular-nums">+${formatVnd(incomeByCat[cid])}</div>` : ''}
+              <span class="privacy-sensitive text-xs font-semibold text-slate-600">${formatVnd(byCat[cid] || 0)}</span>
+              ${incomeByCat[cid] > 0 ? `<div class="privacy-sensitive text-[10px] font-bold text-emerald-600 tabular-nums">+${formatVnd(incomeByCat[cid])}</div>` : ''}
             </div>
           </div>
         </div>
@@ -4273,12 +4281,17 @@ function renderFinanceTab() {
                     <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${c.badgeBg}">
                       ${escapeHtml(c.name)}
                     </span>
+                    ${
+                      tx.source === 'bank_webhook'
+                        ? `<span title="Tự động ghi từ biến động ngân hàng (SePay)" class="px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200/80">🏦 Bank</span>`
+                        : ''
+                    }
                     <span class="text-[11px] text-slate-400">${formatShortDate(tx.date)}</span>
                   </div>
                   <p class="text-xs sm:text-sm font-bold text-slate-800 truncate mt-1">${escapeHtml(tx.title)}</p>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <span class="text-xs sm:text-sm font-extrabold ${isInc ? 'text-emerald-600' : 'text-rose-600'} mr-0.5">
+                  <span class="privacy-sensitive text-xs sm:text-sm font-extrabold ${isInc ? 'text-emerald-600' : 'text-rose-600'} mr-0.5">
                     ${isInc ? '+' : '-'}${formatVnd(tx.amount)}
                   </span>
                   <button type="button" onclick="openEditFinanceModal('${tx.id}')" title="Chỉnh sửa giao dịch"
@@ -4297,7 +4310,7 @@ function renderFinanceTab() {
 
   let finAlert = '';
   if (budgetLeft < 0) {
-    finAlert = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs sm:text-sm"><strong>Vượt ngân sách tháng:</strong> Bạn đã chi vượt <strong>${formatVnd(Math.abs(budgetLeft))}</strong> so với hạn mức ${formatVnd(financeState.monthlyBudget)}.</div>`;
+    finAlert = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs sm:text-sm"><strong>Vượt ngân sách tháng:</strong> Bạn đã chi vượt <strong class="privacy-sensitive">${formatVnd(Math.abs(budgetLeft))}</strong> so với hạn mức <span class="privacy-sensitive">${formatVnd(financeState.monthlyBudget)}</span>.</div>`;
   } else if (impulsePct > 15) {
     finAlert = `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm"><strong>Cảnh báo chi tiêu cảm tính (${impulsePct}%):</strong> Nên giữ nhóm cảm tính dưới 10% để ưu tiên nguồn lực cho học tập &amp; dự phòng.</div>`;
   }
@@ -4319,6 +4332,11 @@ function renderFinanceTab() {
             <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Kiểm soát dòng tiền theo chuẩn <strong>50% Thiết yếu · 20% Học tập · 20% Dự phòng · ≤10% Cảm tính</strong>.</p>
           </div>
           <div class="flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
+            <button type="button" onclick="openAiAdvisorModal('finance')" title="Trợ lý AI tính hạn mức chi an toàn mỗi ngày & phát hiện chi tiêu cảm tính"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold shrink-0 transition">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Cố vấn AI</span>
+            </button>
             <button type="button" onclick="openScoreGuideModal('finance')" title="Ấn để xem các hành động giúp tăng điểm Tài chính"
               class="px-3.5 py-2 rounded-2xl bg-slate-50 hover:bg-amber-50 border border-slate-200/80 hover:border-amber-300 text-center shrink-0 transition">
               <div class="text-[10px] font-semibold text-slate-500 flex items-center justify-center gap-1">
@@ -4330,7 +4348,7 @@ function renderFinanceTab() {
             <div class="flex items-center gap-2 bg-slate-50 border border-slate-200/80 p-2 rounded-xl">
               <span class="text-[11px] font-semibold text-slate-500 pl-1">Hạn mức:</span>
               <input type="number" id="finBudgetInput" value="${financeState.monthlyBudget}" step="100000" min="100000"
-                class="w-28 px-2 py-1 rounded-lg border border-slate-200 text-xs font-bold" />
+                class="privacy-sensitive-input w-28 px-2 py-1 rounded-lg border border-slate-200 text-xs font-bold" />
               <button type="button" onclick="updateFinanceBudget()" class="px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold">Lưu</button>
             </div>
           </div>
@@ -4360,8 +4378,21 @@ function renderFinanceTab() {
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                   : 'bg-rose-50 text-rose-800 border-rose-200'
               }">
-                Số dư: ${formatVnd(balance)}
+                Số dư: <span class="privacy-sensitive">${formatVnd(balance)}</span>
               </span>
+              ${
+                typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()
+                  ? `<button type="button" onclick="toggleBankFinanceAutoSync()" title="Tự động ghi giao dịch Tiền vào & Tiền ra từ SePay vào Tài chính"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition ${
+                        isBankFinanceAutoSyncEnabled()
+                          ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200/90'
+                          : 'bg-white hover:bg-slate-100 text-slate-500 border-slate-200'
+                      }">
+                      <i data-lucide="landmark" class="w-3 h-3"></i>
+                      <span>Tự ghi NH: ${isBankFinanceAutoSyncEnabled() ? 'Bật' : 'Tắt'}</span>
+                    </button>`
+                  : ''
+              }
               ${
                 financeState.transactions.length > 0
                   ? `<button type="button" onclick="clearFinanceBalanceChart()" title="Xóa toàn bộ biểu đồ, dòng tiền gần đây và số liệu thu chi"
@@ -4377,7 +4408,7 @@ function renderFinanceTab() {
             chartTxs.length === 0
               ? `<div class="py-16 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">Thêm giao dịch Thu hoặc Chi mới để xem biểu đồ biến động số dư.</div>`
               : `<div class="relative w-full" style="height: clamp(300px, 42vh, 380px);">
-                  <canvas id="financeBalanceCanvas"></canvas>
+                  <canvas id="financeBalanceCanvas" class="privacy-sensitive-chart"></canvas>
                 </div>`
           }
         </div>
@@ -4385,15 +4416,15 @@ function renderFinanceTab() {
         <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
           <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
             <div class="text-[11px] font-semibold text-emerald-700">Tổng thu</div>
-            <div class="text-sm sm:text-lg font-extrabold text-emerald-800 mt-0.5 truncate">${formatVnd(totalIncome)}</div>
+            <div class="privacy-sensitive text-sm sm:text-lg font-extrabold text-emerald-800 mt-0.5 truncate">${formatVnd(totalIncome)}</div>
           </div>
           <div class="p-3 rounded-xl bg-rose-50 border border-rose-200">
             <div class="text-[11px] font-semibold text-rose-700">Tổng chi</div>
-            <div class="text-sm sm:text-lg font-extrabold text-rose-800 mt-0.5 truncate">${formatVnd(totalExpense)}</div>
+            <div class="privacy-sensitive text-sm sm:text-lg font-extrabold text-rose-800 mt-0.5 truncate">${formatVnd(totalExpense)}</div>
           </div>
           <div class="p-3 rounded-xl bg-blue-50 border border-blue-200">
             <div class="text-[11px] font-semibold text-blue-700">Số dư hiện có</div>
-            <div class="text-sm sm:text-lg font-extrabold ${balance >= 0 ? 'text-blue-900' : 'text-rose-700'} mt-0.5 truncate">${formatVnd(balance)}</div>
+            <div class="privacy-sensitive text-sm sm:text-lg font-extrabold ${balance >= 0 ? 'text-blue-900' : 'text-rose-700'} mt-0.5 truncate">${formatVnd(balance)}</div>
           </div>
         </div>
 
@@ -4433,6 +4464,169 @@ function renderFinanceTab() {
   lucide.createIcons();
   requestAnimationFrame(() => renderFinanceBalanceChart(allCats, balance));
 }
+
+// ============================================================================
+// AUTO BANK FINANCE SYNC (SePay / Casso Webhook -> bank_finance_feed -> Finance)
+// Admin-only private feed so owner's bank transactions auto-log to Finance tab
+// ============================================================================
+const BANK_FINANCE_AUTO_KEY = 'kano_sv_bank_auto_finance_v1';
+const BANK_FINANCE_SEEN_KEY = 'kano_sv_bank_finance_seen_v1';
+let bankFinanceFeedRef = null;
+let bankFinanceFeedListener = null;
+
+function isBankFinanceAutoSyncEnabled() {
+  try {
+    const raw = localStorage.getItem(BANK_FINANCE_AUTO_KEY);
+    return raw === null ? true : raw !== '0';
+  } catch (_) {
+    return true;
+  }
+}
+
+function loadSeenBankFinanceIds() {
+  try {
+    const raw = localStorage.getItem(BANK_FINANCE_SEEN_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function saveSeenBankFinanceIds(seenSet) {
+  try {
+    const arr = Array.from(seenSet).slice(-500);
+    localStorage.setItem(BANK_FINANCE_SEEN_KEY, JSON.stringify(arr));
+  } catch (_) {}
+}
+
+function detachBankFinanceAutoSync() {
+  if (bankFinanceFeedRef && bankFinanceFeedListener) {
+    try { bankFinanceFeedRef.off('value', bankFinanceFeedListener); } catch (_) {}
+  }
+  bankFinanceFeedRef = null;
+  bankFinanceFeedListener = null;
+}
+
+function toggleBankFinanceAutoSync() {
+  const next = !isBankFinanceAutoSyncEnabled();
+  try {
+    localStorage.setItem(BANK_FINANCE_AUTO_KEY, next ? '1' : '0');
+  } catch (_) {}
+  if (next) initBankFinanceAutoSync();
+  else detachBankFinanceAutoSync();
+  renderFinanceTab();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  if (typeof showToast === 'function') {
+    showToast(
+      next
+        ? '🏦 Đã bật tự động ghi giao dịch ngân hàng (Tiền vào & Tiền ra) vào Tài chính'
+        : 'Đã tạm tắt tự động ghi giao dịch ngân hàng'
+    );
+  }
+}
+
+function initBankFinanceAutoSync() {
+  if (!isBankFinanceAutoSyncEnabled()) {
+    detachBankFinanceAutoSync();
+    return;
+  }
+  const isAdmin = typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin();
+  if (!isAdmin) {
+    detachBankFinanceAutoSync();
+    return;
+  }
+  const db =
+    (typeof window.getKanoFirebaseDb === 'function' ? window.getKanoFirebaseDb() : null) ||
+    (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && typeof firebase.database === 'function'
+      ? firebase.database()
+      : null);
+  if (!db) return;
+  if (bankFinanceFeedRef) return;
+
+  const ref = db.ref('bank_finance_feed');
+  let isInitialBatch = true;
+  const listener = (snap) => {
+    if (bankFinanceFeedRef !== ref) return;
+    if (!isBankFinanceAutoSyncEnabled()) return;
+    const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+    if (!val || typeof val !== 'object') {
+      isInitialBatch = false;
+      return;
+    }
+
+    const seen = loadSeenBankFinanceIds();
+    const existingBankIds = new Set(
+      (Array.isArray(financeState.transactions) ? financeState.transactions : [])
+        .map((t) => t && t.bankTxId)
+        .filter(Boolean)
+    );
+    const allCats = typeof getAllFinanceCategories === 'function' ? getAllFinanceCategories() : FINANCE_CATEGORIES;
+    const fallbackCat = Object.keys(allCats)[0] || 'essential';
+
+    const items = Object.entries(val)
+      .map(([k, v]) => ({ ...(v || {}), id: String(v?.id || k) }))
+      .filter((x) => x.id && Number(x.amount) > 0)
+      .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+
+    let addedCount = 0;
+    let lastAdded = null;
+
+    items.forEach((entry) => {
+      if (seen.has(entry.id) || existingBankIds.has(entry.id)) {
+        seen.add(entry.id);
+        return;
+      }
+      const type = entry.type === 'income' ? 'income' : 'expense';
+      const catId = allCats[entry.category] ? entry.category : fallbackCat;
+      const txObj = {
+        id: `fin_bk_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+        bankTxId: entry.id,
+        source: 'bank_webhook',
+        type,
+        category: catId,
+        title: String(entry.title || (type === 'income' ? 'Nhận chuyển khoản' : 'Chi chuyển khoản')).slice(0, 80),
+        amount: Math.round(Number(entry.amount) || 0),
+        date: String(entry.date || getTodayDateStr()),
+      };
+      financeState.transactions.unshift(txObj);
+      seen.add(entry.id);
+      existingBankIds.add(entry.id);
+      addedCount += 1;
+      lastAdded = txObj;
+    });
+
+    if (addedCount > 0) {
+      saveSeenBankFinanceIds(seen);
+      saveLifeModules();
+      renderFinanceTab();
+      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+      if (!isInitialBatch && lastAdded && typeof showToast === 'function') {
+        const sign = lastAdded.type === 'income' ? '+' : '-';
+        const label = lastAdded.type === 'income' ? 'thu nhập' : 'chi tiêu';
+        showToast(
+          addedCount === 1
+            ? `🏦 Tự ghi ${label}: ${sign}${formatVnd(lastAdded.amount)} · ${lastAdded.title}`
+            : `🏦 Đã tự động ghi ${addedCount} giao dịch ngân hàng vào Tài chính!`
+        );
+      }
+    }
+    isInitialBatch = false;
+  };
+
+  bankFinanceFeedRef = ref;
+  bankFinanceFeedListener = listener;
+  ref.on('value', listener, () => {});
+}
+
+window.toggleBankFinanceAutoSync = toggleBankFinanceAutoSync;
+window.onKanoAuthChangedForBankFinance = function () {
+  detachBankFinanceAutoSync();
+  initBankFinanceAutoSync();
+  if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'finance') {
+    renderFinanceTab();
+  }
+};
 
 function formatCompactVndAxis(value) {
   const n = Number(value) || 0;
@@ -4558,6 +4752,9 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
               return p.type === 'start' ? 'Mốc khởi đầu' : `${p.title}${p.date ? ` (${formatShortDate(p.date)})` : ''}`;
             },
             label: (item) => {
+              if (typeof isPrivacyModeEnabled === 'function' && isPrivacyModeEnabled()) {
+                return ' 🔒 Đang ẩn (Chế độ Riêng tư)';
+              }
               const p = points[item.dataIndex];
               if (!p) return '';
               const lines = [];

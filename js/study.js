@@ -379,9 +379,16 @@ function renderStudyLogs() {
 
   hintEl.classList.toggle('hidden', studyLogs.length <= 3);
 
+  studyLogs.forEach((log) => {
+    if (!log) return;
+    if (!log.nextReviewDate) log.nextReviewDate = log.nextReview || todayStr;
+    if (log.summary === undefined) log.summary = log.notes || '';
+    if (typeof log.mastered !== 'boolean') log.mastered = false;
+  });
+
   const sorted = [...studyLogs].sort((a, b) => {
     if (a.mastered !== b.mastered) return a.mastered ? 1 : -1;
-    const cmp = a.nextReviewDate.localeCompare(b.nextReviewDate);
+    const cmp = String(a.nextReviewDate || '').localeCompare(String(b.nextReviewDate || ''));
     if (cmp !== 0) return cmp;
     return getItemTimestamp(b) - getItemTimestamp(a);
   });

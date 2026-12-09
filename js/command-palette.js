@@ -117,9 +117,12 @@ function buildCommandPaletteCatalog() {
     { group: 'Thao tác nhanh', icon: '➕', title: 'Thêm công việc mới', sub: 'Mở popup tạo công việc Kanban', run: () => { switchTab('dashboard'); if (typeof openQuickAddModal === 'function') openQuickAddModal(); } },
     { group: 'Thao tác nhanh', icon: '💸', title: 'Ghi Thu / Chi nhanh', sub: 'Thêm giao dịch tài chính mới', run: () => { switchTab('finance'); if (typeof openFinanceAddModal === 'function') openFinanceAddModal(); } },
     { group: 'Thao tác nhanh', icon: '🎯', title: 'Mở Bộ mô phỏng GPA', sub: 'Tính điểm cần đạt để lên Khá / Giỏi / Xuất sắc', run: () => { switchTab('grades'); if (typeof toggleGpaSimulator === 'function' && !gpaSimOpen) toggleGpaSimulator(); } },
+    { group: 'Thao tác nhanh', icon: '✨', title: 'Mở Trợ lý AI Kano (6 chế độ)', sub: 'Học vụ · Tạo thẻ Tự học · Tài chính · Xếp Kanban · Nhật ký 24h · Sức khỏe', run: () => { if (typeof openAiAdvisorModal === 'function') openAiAdvisorModal(); } },
     { group: 'Thao tác nhanh', icon: '🔔', title: 'Cài đặt Nhắc việc thông minh', sub: 'Ca học 15p · Lịch thi · Uống nước · Ngủ sớm', run: () => { if (typeof openSmartReminderModal === 'function') openSmartReminderModal(); } },
     { group: 'Thao tác nhanh', icon: '🎨', title: 'Mở Studio giao diện', sub: 'Đổi phong cách & hiệu ứng 4 mùa', run: () => { if (typeof openThemeStudioModal === 'function') openThemeStudioModal(); } },
     { group: 'Thao tác nhanh', icon: '🌗', title: 'Chuyển chế độ Sáng / Tối', sub: 'Bật hoặc tắt Dark Mode ngay lập tức', run: () => { if (typeof toggleTheme === 'function') toggleTheme(); } },
+    { group: 'Thao tác nhanh', icon: (typeof isPrivacyModeEnabled === 'function' && isPrivacyModeEnabled()) ? '👁️' : '🔒', title: (typeof isPrivacyModeEnabled === 'function' && isPrivacyModeEnabled()) ? 'Tắt Chế độ Riêng tư (Hiện số dư & điểm)' : 'Bật Chế độ Riêng tư (Ẩn số dư & điểm)', sub: 'Ẩn/làm mờ nhanh số dư tài chính và điểm số khi ở nơi công cộng (Alt + P)', run: () => { if (typeof togglePrivacyMode === 'function') togglePrivacyMode(); } },
+    { group: 'Thao tác nhanh', icon: '👑', title: 'Nâng cấp Kano Pro (So sánh gói)', sub: 'Tự ghi TKB & Thi + 2 giao diện Kiếm hiệp & Hoài cổ 90s', run: () => { if (typeof openProUpgradeModal === 'function') openProUpgradeModal(); } },
     { group: 'Thao tác nhanh', icon: '🎓', title: 'Mở Hồ sơ cá nhân & Sơ đồ Lục giác', sub: 'Xem 6 chỉ số năng lực hôm nay', run: () => { if (typeof openProfileModal === 'function') openProfileModal('view', 'profileRadarSection'); } },
   ];
   actions.forEach((a) => catalog.push(a));
@@ -163,11 +166,14 @@ function buildCommandPaletteCatalog() {
   if (typeof gradesState !== 'undefined' && gradesState && gradesState.semesters) {
     Object.entries(gradesState.semesters).forEach(([semKey, sem]) => {
       (sem.rows || []).forEach((gr) => {
+        const isPrivacy = typeof isPrivacyModeEnabled === 'function' && isPrivacyModeEnabled();
         catalog.push({
           group: 'Bảng điểm',
           icon: '📊',
           title: `${gr.code || ''} · ${gr.name || ''}`.trim(),
-          sub: `${gr.credits || '?'} TC · TK(10): ${gr.tk10 || '—'} · Chữ: ${gr.tkCh || '—'} · TK(4): ${gr.tk4 || '—'}`,
+          sub: isPrivacy
+            ? `${gr.credits || '?'} TC · Điểm đang ẩn (Chế độ Riêng tư)`
+            : `${gr.credits || '?'} TC · TK(10): ${gr.tk10 || '—'} · Chữ: ${gr.tkCh || '—'} · TK(4): ${gr.tk4 || '—'}`,
           run: () => {
             if (typeof selectGradesSemester === 'function') selectGradesSemester(semKey);
             if (typeof setGradesSearchQuery === 'function') setGradesSearchQuery(gr.code || gr.name || '');
@@ -206,11 +212,12 @@ function buildCommandPaletteCatalog() {
     const finCats = typeof getAllFinanceCategories === 'function' ? getAllFinanceCategories() : {};
     financeState.transactions.slice(0, 20).forEach((tx) => {
       const catName = finCats[tx.category]?.name || '';
+      const isPrivacy = typeof isPrivacyModeEnabled === 'function' && isPrivacyModeEnabled();
       catalog.push({
         group: 'Tài chính',
         icon: tx.type === 'income' ? '💵' : '🧾',
         title: tx.title || 'Giao dịch',
-        sub: `${tx.type === 'income' ? '+' : '-'}${typeof formatVnd === 'function' ? formatVnd(tx.amount) : tx.amount + 'đ'}${catName ? ` · ${catName}` : ''} · ${tx.date || ''}`,
+        sub: `${isPrivacy ? '•••đ' : `${tx.type === 'income' ? '+' : '-'}${typeof formatVnd === 'function' ? formatVnd(tx.amount) : tx.amount + 'đ'}`}${catName ? ` · ${catName}` : ''} · ${tx.date || ''}`,
         run: () => {
           switchTab('finance');
           if (typeof openEditFinanceModal === 'function') openEditFinanceModal(tx.id);
