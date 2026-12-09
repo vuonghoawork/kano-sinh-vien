@@ -22,8 +22,17 @@
 
 const PRO_ORDER_REGEX = /\b(KANOPRO(?:HK|TD)[A-Z0-9]{4,10})\b/i;
 const DONATION_ORDER_REGEX = /\b(KANODON[A-Z0-9]{4,10})\b/i;
+const DONATION_FRIENDLY_CODE_REGEX = /\bUNG\s*HO\s+KANO(?:\s+SINH\s+VIEN)?\s+([A-Z0-9]{6})\b/i;
+const DONATION_MANUAL_TEXT_REGEX = /\bUNG\s*HO\s+KANO(?:\s+SINH\s+VIEN)?\b/i;
 const SEMESTER_MS = 120 * 24 * 60 * 60 * 1000; // 4 months (120 days)
 const LARGE_EXPENSE_ALERT_VND = 200000;
+
+function stripViDiacritics(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, (ch) => (ch === 'đ' ? 'd' : 'D'));
+}
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -401,32 +410,72 @@ async function processTransaction(env, authQuery, tx) {
     return { type: 'pro', orderCode, uid: order.uid, planId, status: 'activated' };
   }
 
-  // 2. Incoming: Developer Donation (`KANODON...`)
-  const donMatch = descUpper.match(DONATION_ORDER_REGEX);
-  if (donMatch) {
-    const orderCode = donMatch[1];
-    const existing = await rtdbRequest(env, authQuery, `donation_orders/${orderCode}`, 'GET');
-    if (existing && existing.status === 'paid') {
-      return { type: 'donation', orderCode, status: 'already_paid' };
+  // 2. Incoming: Developer Donation (`Ung ho Kano Sinh Vien <6-char>` or legacy `KANODON...`)
+  const descNormalized = stripViDiacritics(tx.description || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  let matchedDonationCode = '';
+  let existingDonation = null;
+
+  const legacyDonMatch = descUpper.match(DONATION_ORDER_REGEX);
+  if (legacyDonMatch) {
+    matchedDonationCode = legacyDonMatch[1];
+    existingDonation = await rtdbRequest(env, authQuery, `donation_orders/${matchedDonationCode}`, 'GET');
+  } else {
+    const friendlyMatch = descNormalized.match(DONATION_FRIENDLY_CODE_REGEX);
+    if (friendlyMatch) {
+      const candidateCode = `KANODON${friendlyMatch[1]}`;
+      const candidateOrder = await rtdbRequest(env, authQuery, `donation_orders/${candidateCode}`, 'GET');
+      if (candidateOrder) {
+        matchedDonationCode = candidateCode;
+        existingDonation = candidateOrder;
+      }
     }
+  }
+
+  if (matchedDonationCode) {
+    if (existingDonation && existingDonation.status === 'paid') {
+      return { type: 'donation', orderCode: matchedDonationCode, status: 'already_paid' };
+    }
+    const shortToken = matchedDonationCode.replace(/^KANODON/i, '');
     await Promise.all([
-      rtdbRequest(env, authQuery, `donation_orders/${orderCode}`, 'PATCH', {
-        orderCode,
+      rtdbRequest(env, authQuery, `donation_orders/${matchedDonationCode}`, 'PATCH', {
+        orderCode: matchedDonationCode,
         status: 'paid',
         paidAmount: tx.amount,
         bankRef: tx.bankRef,
         paidAt: now,
       }),
-      logBankTransactionToFinanceFeed(env, authQuery, tx, now, `Ủng hộ Kano · ${orderCode}`),
+      logBankTransactionToFinanceFeed(env, authQuery, tx, now, `Ủng hộ Kano · ${shortToken}`),
       sendTelegramMessage(
         env,
-        `💖 <b>NHẬN ỦNG HỘ NHÀ PHÁT TRIỂN MỚI!</b>\n` +
+        `💖 <b>ỦNG HỘ KANO SINH VIÊN MỚI!</b>\n` +
           `• Số tiền: <b>+${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
-          `• Mã: <code>${escapeTgHtml(orderCode)}</code>\n` +
+          `• Nội dung: <code>${escapeTgHtml(tx.description || `Ung ho Kano Sinh Vien ${shortToken}`)}</code>\n` +
+          `• Ngân hàng: ${escapeTgHtml(tx.gateway || 'Ngân hàng')}\n` +
           `• Đã tự động gửi lời cảm ơn trên web Kano.`
       ),
     ]);
-    return { type: 'donation', orderCode, paidAmount: tx.amount, status: 'confirmed' };
+    return { type: 'donation', orderCode: matchedDonationCode, paidAmount: tx.amount, status: 'confirmed' };
+  }
+
+  // 2b. Incoming: Manual Developer Donation (`Ung ho kano sinh vien` / `Ung ho kano` without QR code)
+  if (DONATION_MANUAL_TEXT_REGEX.test(descNormalized)) {
+    const cleanDesc = String(tx.description || '').replace(/\s+/g, ' ').trim();
+    const logged = await logBankTransactionToFinanceFeed(
+      env,
+      authQuery,
+      tx,
+      now,
+      cleanDesc ? `Ủng hộ Kano · ${cleanDesc}` : 'Ủng hộ Kano Sinh Viên'
+    );
+    await sendTelegramMessage(
+      env,
+      `💖 <b>ỦNG HỘ KANO SINH VIÊN MỚI!</b>\n` +
+        `• Số tiền: <b>+${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
+        `• Nội dung: <code>${escapeTgHtml(cleanDesc || 'Ung ho Kano Sinh Vien')}</code>\n` +
+        `• Ngân hàng: ${escapeTgHtml(tx.gateway || 'Ngân hàng')}\n` +
+        `• <i>Chuyển khoản tự ghi nội dung — đã tự động lưu vào tab Tài chính Kano.</i>`
+    );
+    return { type: 'donation_manual', financeTxId: logged.txKey, paidAmount: tx.amount, status: 'notified' };
   }
 
   // 3. Other incoming transfer -> log to Admin's personal bank_finance_feed
@@ -718,6 +767,35 @@ function buildSnapshotFromFirebaseStorage(storage, mode, extraText = '') {
   const today = getVietnamDateParts(0);
   const tomorrow = getVietnamDateParts(1);
 
+  if (mode === 'dayplan') {
+    return `Bạn là Chuyên gia lập lịch sinh hoạt 24 giờ cho sinh viên đại học Việt Nam trong ứng dụng Kano Sinh Viên.
+Dựa trên dữ liệu đầu vào ("date", "classes" = lịch học TKB, "exams" = lịch thi, "tasks" = công việc Kanban), hãy lập kế hoạch trọn vẹn 24 giờ từ "00:00" đến "23:59".
+
+CHỈ TRẢ VỀ DUY NHẤT 1 OBJECT JSON HỢP LỆ (KHÔNG markdown \`\`\`, KHÔNG giải thích ngoài JSON) theo ĐÚNG cấu trúc sau:
+{
+  "summary": "Tóm tắt ngắn 1 câu mục tiêu ngày này",
+  "slots": [
+    { "start": "00:00", "end": "06:30", "name": "Ngủ & phục hồi năng lượng", "category": "sleep" },
+    { "start": "06:30", "end": "07:30", "name": "Vệ sinh cá nhân & ăn sáng", "category": "meal" },
+    { "start": "07:30", "end": "11:30", "name": "Học trên lớp / Tự học trọng tâm", "category": "study" },
+    { "start": "11:30", "end": "13:30", "name": "Ăn trưa & nghỉ trưa", "category": "meal" },
+    { "start": "13:30", "end": "17:00", "name": "Làm bài tập & công việc ưu tiên", "category": "work" },
+    { "start": "17:00", "end": "18:00", "name": "Thể dục / đi bộ thư giãn", "category": "exercise" },
+    { "start": "18:00", "end": "19:30", "name": "Ăn tối & sinh hoạt cá nhân", "category": "meal" },
+    { "start": "19:30", "end": "22:00", "name": "Ôn tập kiến thức buổi tối", "category": "study" },
+    { "start": "22:00", "end": "23:00", "name": "Thư giãn & chuẩn bị ngày mai", "category": "relax" },
+    { "start": "23:00", "end": "23:59", "name": "Đi ngủ đúng giờ", "category": "sleep" }
+  ]
+}
+
+QUY TẮC BẮT BUỘC (VI PHẠM SẼ BỊ TỪ CHỐI):
+1. Mảng "slots" BẮT BUỘC có từ 8 đến 12 phần tử, mỗi phần tử BẮT BUỘC có đủ 4 khóa: "start", "end", "name", "category".
+2. Định dạng giờ BẮT BUỘC là "HH:MM" (24 giờ). Phần tử đầu bắt đầu từ "00:00", phần tử cuối BẮT BUỘC kết thúc ở "23:59" (TUYỆT ĐỐI KHÔNG ghi "00:00" hay "24:00" ở "end").
+3. Các khung giờ nối tiếp nhau (end của mục trước <= start của mục sau), luôn có start < end.
+4. Nếu có lịch học trong "classes" hoặc lịch thi trong "exams", PHẢI giữ nguyên đúng khung giờ đó và xếp các khung tự học/Kanban/ăn ngủ xung quanh.
+5. "category" CHỈ chọn 1 trong: "sleep", "study", "class", "work", "exercise", "meal", "relax", "personal", "other".`;
+  }
+
   if (mode === 'flashcards') {
     return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
 Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 6, tối đa 10), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
@@ -847,6 +925,35 @@ Quy tắc BẮT BUỘC:
 function formatAiResultForTelegram(mode, r, quota) {
   const lines = [];
   if (r?.headline) lines.push(`✨ <b>${escapeTgHtml(r.headline)}</b>`);
+
+  if (mode === 'dayplan') {
+    return `Bạn là Chuyên gia lập lịch sinh hoạt 24 giờ cho sinh viên đại học Việt Nam trong ứng dụng Kano Sinh Viên.
+Dựa trên dữ liệu đầu vào ("date", "classes" = lịch học TKB, "exams" = lịch thi, "tasks" = công việc Kanban), hãy lập kế hoạch trọn vẹn 24 giờ từ "00:00" đến "23:59".
+
+CHỈ TRẢ VỀ DUY NHẤT 1 OBJECT JSON HỢP LỆ (KHÔNG markdown \`\`\`, KHÔNG giải thích ngoài JSON) theo ĐÚNG cấu trúc sau:
+{
+  "summary": "Tóm tắt ngắn 1 câu mục tiêu ngày này",
+  "slots": [
+    { "start": "00:00", "end": "06:30", "name": "Ngủ & phục hồi năng lượng", "category": "sleep" },
+    { "start": "06:30", "end": "07:30", "name": "Vệ sinh cá nhân & ăn sáng", "category": "meal" },
+    { "start": "07:30", "end": "11:30", "name": "Học trên lớp / Tự học trọng tâm", "category": "study" },
+    { "start": "11:30", "end": "13:30", "name": "Ăn trưa & nghỉ trưa", "category": "meal" },
+    { "start": "13:30", "end": "17:00", "name": "Làm bài tập & công việc ưu tiên", "category": "work" },
+    { "start": "17:00", "end": "18:00", "name": "Thể dục / đi bộ thư giãn", "category": "exercise" },
+    { "start": "18:00", "end": "19:30", "name": "Ăn tối & sinh hoạt cá nhân", "category": "meal" },
+    { "start": "19:30", "end": "22:00", "name": "Ôn tập kiến thức buổi tối", "category": "study" },
+    { "start": "22:00", "end": "23:00", "name": "Thư giãn & chuẩn bị ngày mai", "category": "relax" },
+    { "start": "23:00", "end": "23:59", "name": "Đi ngủ đúng giờ", "category": "sleep" }
+  ]
+}
+
+QUY TẮC BẮT BUỘC (VI PHẠM SẼ BỊ TỪ CHỐI):
+1. Mảng "slots" BẮT BUỘC có từ 8 đến 12 phần tử, mỗi phần tử BẮT BUỘC có đủ 4 khóa: "start", "end", "name", "category".
+2. Định dạng giờ BẮT BUỘC là "HH:MM" (24 giờ). Phần tử đầu bắt đầu từ "00:00", phần tử cuối BẮT BUỘC kết thúc ở "23:59" (TUYỆT ĐỐI KHÔNG ghi "00:00" hay "24:00" ở "end").
+3. Các khung giờ nối tiếp nhau (end của mục trước <= start của mục sau), luôn có start < end.
+4. Nếu có lịch học trong "classes" hoặc lịch thi trong "exams", PHẢI giữ nguyên đúng khung giờ đó và xếp các khung tự học/Kanban/ăn ngủ xung quanh.
+5. "category" CHỈ chọn 1 trong: "sleep", "study", "class", "work", "exercise", "meal", "relax", "personal", "other".`;
+  }
 
   if (mode === 'flashcards') {
     return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
@@ -1274,6 +1381,35 @@ async function verifyFirebaseUserIdToken(env, uid, idToken) {
 }
 
 function buildAiSystemPromptForMode(mode) {
+  if (mode === 'dayplan') {
+    return `Bạn là Chuyên gia lập lịch sinh hoạt 24 giờ cho sinh viên đại học Việt Nam trong ứng dụng Kano Sinh Viên.
+Dựa trên dữ liệu đầu vào ("date", "classes" = lịch học TKB, "exams" = lịch thi, "tasks" = công việc Kanban), hãy lập kế hoạch trọn vẹn 24 giờ từ "00:00" đến "23:59".
+
+CHỈ TRẢ VỀ DUY NHẤT 1 OBJECT JSON HỢP LỆ (KHÔNG markdown \`\`\`, KHÔNG giải thích ngoài JSON) theo ĐÚNG cấu trúc sau:
+{
+  "summary": "Tóm tắt ngắn 1 câu mục tiêu ngày này",
+  "slots": [
+    { "start": "00:00", "end": "06:30", "name": "Ngủ & phục hồi năng lượng", "category": "sleep" },
+    { "start": "06:30", "end": "07:30", "name": "Vệ sinh cá nhân & ăn sáng", "category": "meal" },
+    { "start": "07:30", "end": "11:30", "name": "Học trên lớp / Tự học trọng tâm", "category": "study" },
+    { "start": "11:30", "end": "13:30", "name": "Ăn trưa & nghỉ trưa", "category": "meal" },
+    { "start": "13:30", "end": "17:00", "name": "Làm bài tập & công việc ưu tiên", "category": "work" },
+    { "start": "17:00", "end": "18:00", "name": "Thể dục / đi bộ thư giãn", "category": "exercise" },
+    { "start": "18:00", "end": "19:30", "name": "Ăn tối & sinh hoạt cá nhân", "category": "meal" },
+    { "start": "19:30", "end": "22:00", "name": "Ôn tập kiến thức buổi tối", "category": "study" },
+    { "start": "22:00", "end": "23:00", "name": "Thư giãn & chuẩn bị ngày mai", "category": "relax" },
+    { "start": "23:00", "end": "23:59", "name": "Đi ngủ đúng giờ", "category": "sleep" }
+  ]
+}
+
+QUY TẮC BẮT BUỘC (VI PHẠM SẼ BỊ TỪ CHỐI):
+1. Mảng "slots" BẮT BUỘC có từ 8 đến 12 phần tử, mỗi phần tử BẮT BUỘC có đủ 4 khóa: "start", "end", "name", "category".
+2. Định dạng giờ BẮT BUỘC là "HH:MM" (24 giờ). Phần tử đầu bắt đầu từ "00:00", phần tử cuối BẮT BUỘC kết thúc ở "23:59" (TUYỆT ĐỐI KHÔNG ghi "00:00" hay "24:00" ở "end").
+3. Các khung giờ nối tiếp nhau (end của mục trước <= start của mục sau), luôn có start < end.
+4. Nếu có lịch học trong "classes" hoặc lịch thi trong "exams", PHẢI giữ nguyên đúng khung giờ đó và xếp các khung tự học/Kanban/ăn ngủ xung quanh.
+5. "category" CHỈ chọn 1 trong: "sleep", "study", "class", "work", "exercise", "meal", "relax", "personal", "other".`;
+  }
+
   if (mode === 'flashcards') {
     return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
 Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 6, tối đa 10), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
@@ -1464,6 +1600,103 @@ async function loadAiRuntimeConfig(env, authQuery) {
   return fallback;
 }
 
+function normalizeAiDayPlanResult(parsed) {
+  if (!parsed || typeof parsed !== 'object') return null;
+  const rawList = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed.slots)
+    ? parsed.slots
+    : Array.isArray(parsed.schedule)
+    ? parsed.schedule
+    : Array.isArray(parsed.plan)
+    ? parsed.plan
+    : Array.isArray(parsed.timeline)
+    ? parsed.timeline
+    : Array.isArray(parsed.items)
+    ? parsed.items
+    : null;
+  if (!rawList || rawList.length === 0) return null;
+
+  const parseHHMM = (val, isEnd = false) => {
+    const s = String(val || '').trim().replace(/[hH]/g, ':');
+    if (s === '24:00' || s === '24:0') return '23:59';
+    const m = s.match(/(\d{1,2}):(\d{1,2})/);
+    if (!m) return '';
+    let h = parseInt(m[1], 10);
+    let min = parseInt(m[2], 10);
+    if (Number.isNaN(h) || Number.isNaN(min)) return '';
+    if (h >= 24) return '23:59';
+    h = Math.max(0, Math.min(23, h));
+    min = Math.max(0, Math.min(59, min));
+    return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  };
+
+  const toMin = (hhmm) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    return h * 60 + m;
+  };
+  const fromMin = (mins) => {
+    const c = Math.max(0, Math.min(23 * 60 + 59, mins));
+    return `${String(Math.floor(c / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}`;
+  };
+
+  const cleaned = [];
+  rawList.forEach((item) => {
+    if (!item || typeof item !== 'object') return;
+    const name = String(item.name || item.title || item.activity || item.task || item.label || '').trim();
+    if (!name) return;
+    let start = parseHHMM(item.start || item.startTime || item.from || '', false);
+    let end = parseHHMM(item.end || item.endTime || item.to || '', true);
+    if ((!start || !end) && typeof item.time === 'string') {
+      const parts = item.time.split(/[-–—→to]+/i);
+      if (parts.length >= 2) {
+        if (!start) start = parseHHMM(parts[0], false);
+        if (!end) end = parseHHMM(parts[1], true);
+      }
+    }
+    if (!start || !end) return;
+    let sMin = toMin(start);
+    let eMin = toMin(end);
+    if (eMin === 0 && sMin >= 18 * 60) {
+      eMin = 23 * 60 + 59;
+      end = '23:59';
+    }
+    if (eMin <= sMin) return;
+    cleaned.push({
+      start,
+      end,
+      sMin,
+      eMin,
+      name: name.slice(0, 120),
+      category: String(item.category || 'other').trim().toLowerCase(),
+    });
+  });
+
+  if (cleaned.length < 3) return null;
+  cleaned.sort((a, b) => a.sMin - b.sMin);
+
+  // Resolve minor overlaps cleanly
+  const deduped = [];
+  let cursor = 0;
+  cleaned.forEach((slot) => {
+    const s = Math.max(cursor, slot.sMin);
+    if (slot.eMin <= s + 4) return;
+    deduped.push({
+      start: fromMin(s),
+      end: fromMin(slot.eMin),
+      name: slot.name,
+      category: slot.category,
+    });
+    cursor = slot.eMin;
+  });
+
+  if (deduped.length < 3) return null;
+  return {
+    summary: String(parsed.summary || '').trim(),
+    slots: deduped,
+  };
+}
+
 async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = null) {
   const apiKey = String(env.GEMINI_API_KEY || '').trim();
   const systemPrompt = buildAiSystemPromptForMode(mode);
@@ -1511,7 +1744,14 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
           continue;
         }
         const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-        const parsed = JSON.parse(cleaned);
+        let parsed = JSON.parse(cleaned);
+        if (mode === 'dayplan') {
+          parsed = normalizeAiDayPlanResult(parsed);
+          if (!parsed) {
+            errors.push(`${model}: Incomplete dayplan slots`);
+            continue;
+          }
+        }
         return { model, result: parsed };
       } catch (err) {
         errors.push(`${model}: ${String(err?.message || err)}`);
@@ -1529,7 +1769,7 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
             { role: 'system', content: systemPrompt },
             { role: 'user', content: JSON.stringify(snapshot) },
           ],
-          temperature: 0.3,
+          temperature: mode === 'dayplan' ? 0.15 : 0.3,
           max_tokens: mode === 'flashcards' ? 2800 : 1800,
         });
         const rawText =
@@ -1545,7 +1785,14 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
         const startIdx = rawText.indexOf('{');
         const endIdx = rawText.lastIndexOf('}');
         const jsonSlice = startIdx >= 0 && endIdx > startIdx ? rawText.slice(startIdx, endIdx + 1) : rawText;
-        const parsed = JSON.parse(jsonSlice);
+        let parsed = JSON.parse(jsonSlice);
+        if (mode === 'dayplan') {
+          parsed = normalizeAiDayPlanResult(parsed);
+          if (!parsed) {
+            errors.push(`${cfModel}: Incomplete dayplan slots`);
+            continue;
+          }
+        }
         return { model: cfModel, result: parsed };
       } catch (err) {
         errors.push(`${cfModel}: ${String(err?.message || err)}`);
@@ -1583,7 +1830,7 @@ async function handleAiAdvisorRequest(request, env) {
   const idToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : String(body?.idToken || '').trim();
   const snapshot = body?.snapshot;
   const rawMode = String(body?.mode || 'academic').trim().toLowerCase();
-  const mode = ['academic', 'study', 'flashcards', 'finance', 'kanban', 'dailylog', 'health'].includes(rawMode) ? rawMode : 'academic';
+  const mode = ['academic', 'study', 'flashcards', 'dayplan', 'finance', 'kanban', 'dailylog', 'health'].includes(rawMode) ? rawMode : 'academic';
 
   if (!uid || !idToken) {
     return jsonResponse({ ok: false, error: 'Vui lòng đăng nhập Google để sử dụng Trợ lý AI.' }, 401);

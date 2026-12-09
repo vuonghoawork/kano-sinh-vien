@@ -397,14 +397,16 @@ html.dark {
 }
 
 .support-dialog-copy-row button.is-copied,
-.support-dialog-save-qr.is-copied {
+.support-dialog-save-qr.is-copied,
+.pro-copy-btn.is-copied {
   background: color-mix(in srgb, #10b981 16%, var(--bg-surface)) !important;
   border-color: color-mix(in srgb, #10b981 55%, var(--border-default)) !important;
   color: #059669 !important;
 }
 
 html.dark .support-dialog-copy-row button.is-copied,
-html.dark .support-dialog-save-qr.is-copied {
+html.dark .support-dialog-save-qr.is-copied,
+html.dark .pro-copy-btn.is-copied {
   color: #34d399 !important;
 }
 
@@ -3458,10 +3460,8 @@ html:not(.dark) .ai-fc-loading-inner {
   justify-content: space-between;
   gap: 0.9rem;
   overflow: hidden;
-  background-image:
-    radial-gradient(240px circle at var(--fc-mx) var(--fc-my), rgba(99, 102, 241, 0.11), transparent 68%),
-    radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
-  background-size: 100% 100%, 18px 18px;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+  background-size: 18px 18px;
   border: 1px solid rgba(99, 102, 241, 0.24) !important;
   box-shadow:
     0 10px 30px rgba(15, 23, 42, 0.08),
@@ -3470,10 +3470,8 @@ html:not(.dark) .ai-fc-loading-inner {
 }
 html.dark .ai-fc-face {
   background-color: rgba(15, 23, 42, 0.86) !important;
-  background-image:
-    radial-gradient(260px circle at var(--fc-mx) var(--fc-my), rgba(56, 189, 248, 0.14), transparent 68%),
-    radial-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 1px);
-  background-size: 100% 100%, 18px 18px;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+  background-size: 18px 18px;
   border-color: rgba(129, 140, 248, 0.28) !important;
   box-shadow:
     0 14px 36px rgba(0, 0, 0, 0.42),
@@ -3513,10 +3511,8 @@ html.dark .ai-fc-face {
   transform: rotateY(180deg);
   overflow-y: auto;
   border-color: rgba(16, 185, 129, 0.38) !important;
-  background-image:
-    radial-gradient(260px circle at var(--fc-mx) var(--fc-my), rgba(16, 185, 129, 0.14), transparent 68%),
-    radial-gradient(rgba(52, 211, 153, 0.14) 1px, transparent 1px);
-  background-size: 100% 100%, 18px 18px;
+  background-image: radial-gradient(rgba(52, 211, 153, 0.14) 1px, transparent 1px);
+  background-size: 18px 18px;
 }
 html.dark .ai-fc-face--back {
   background-color: rgba(6, 28, 28, 0.9) !important;

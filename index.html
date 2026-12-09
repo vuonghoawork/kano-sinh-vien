@@ -39,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=373" />
+  <link rel="stylesheet" href="./css/themes.css?v=381" />
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -1936,11 +1936,11 @@
               <dd id="supportDialogRecipient"></dd>
             </dl>
             <div class="support-dialog-field">
-              <label class="support-dialog-copy" for="supportDialogMemo">Nội dung chuyển khoản (tự động nhận diện)</label>
-              <div class="flex items-center gap-1.5">
+              <label class="support-dialog-copy" for="supportDialogMemo">Lời nhắn gợi ý (có thể viết thêm sau mã)</label>
+              <div class="support-dialog-copy-row">
                 <input id="supportDialogMemo" class="theme-field w-full min-w-0 rounded-lg border px-2 py-1.5 text-xs font-extrabold tracking-wide" readonly />
-                <button type="button" class="theme-studio-option rounded-lg border px-2.5 py-1.5 text-xs font-bold shrink-0"
-                  aria-label="Sao chép nội dung chuyển khoản" onclick="copySupportField('supportDialogMemo', 'nội dung chuyển khoản', this)">Sao chép</button>
+                <button type="button" class="theme-studio-option rounded-lg border px-3 text-xs font-bold"
+                  aria-label="Sao chép lời nhắn gợi ý" onclick="copySupportField('supportDialogMemo', 'lời nhắn chuyển khoản', this)">Sao chép</button>
               </div>
             </div>
           </div>
@@ -1948,12 +1948,12 @@
         <p id="supportDialogCopyStatus" class="support-dialog-copy text-xs" aria-live="polite"></p>
       </section>
       <div id="supportDialogThanksWrap" class="support-thanks-wrap" hidden>
-        <div id="supportDialogAutoStatus" class="w-full rounded-xl border border-indigo-200/80 bg-indigo-50/80 px-3.5 py-2.5 text-xs text-indigo-950 flex items-center gap-2.5">
-          <span class="relative flex h-2.5 w-2.5 shrink-0">
-            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+        <div id="supportDialogAutoStatus" class="w-full px-3 py-1.5 text-[11px] text-slate-500 flex items-center justify-center gap-2 text-center">
+          <span class="relative flex h-2 w-2 shrink-0">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-rose-400"></span>
           </span>
-          <span><strong>Đang tự động kiểm tra giao dịch...</strong> Hệ thống sẽ tự xác nhận ngay khi bạn quét QR chuyển khoản.</span>
+          <span>Mọi sự ủng hộ đều là tự nguyện — lời cảm ơn sẽ tự hiện ngay khi nhận được 💖</span>
         </div>
         <div id="supportDialogThanksMsg" class="support-thanks-msg rounded-xl border px-3.5 py-2.5 text-xs" role="status" aria-live="polite" hidden></div>
       </div>
@@ -3167,10 +3167,10 @@
                 class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold transition">Cả
                 ngày (24h)</button>
             </div>
-            <button type="button" id="dailyLogFullDayTemplateBtn" onclick="applyFullDayPlanTemplate()"
+            <button type="button" id="dailyLogFullDayTemplateBtn" onclick="generateFullDayPlanWithAi(this)"
               class="w-full py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold flex items-center justify-center gap-1.5 transition">
-              <i data-lucide="calendar-range" class="w-3.5 h-3.5"></i>
-              <span>Tạo nhanh khung kế hoạch cả ngày (00:00 → 24:00)</span>
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Tạo kế hoạch cả ngày bằng AI (00:00 → 24:00)</span>
             </button>
           </div>
           <label id="dailyLogAutoTrackWrap"
@@ -3644,9 +3644,9 @@
   <script src="./js/storage-engine.js"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=373"></script>
+  <script src="./js/life-modules.js?v=381"></script>
   <script src="./js/warmup-games.js"></script>
-  <script src="./js/profile.js?v=373"></script>
+  <script src="./js/profile.js?v=381"></script>
 
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
@@ -5786,18 +5786,18 @@
   <script src="./js/tasks.js"></script>
   <script src="./js/floating-ui.js"></script>
   <script src="./js/study.js"></script>
-  <script src="./js/daily-log.js?v=373"></script>
-  <script src="./js/grades.js?v=373"></script>
-  <script src="./js/exams.js?v=373"></script>
-  <script src="./js/smart-reminders.js?v=373"></script>
-  <script src="./js/command-palette.js?v=373"></script>
-  <script src="./js/mobile-gestures.js?v=373"></script>
-  <script src="./js/vietqr-assets.js?v=373"></script>
-  <script src="./js/cloud-sync.js?v=373"></script>
-  <script src="./js/pro-plan.js?v=373"></script>
-  <script src="./js/ai-advisor.js?v=373"></script>
-  <script src="./js/study-flashcards.js?v=373"></script>
-  <script src="./js/feedback.js?v=373"></script>
+  <script src="./js/daily-log.js?v=381"></script>
+  <script src="./js/grades.js?v=381"></script>
+  <script src="./js/exams.js?v=381"></script>
+  <script src="./js/smart-reminders.js?v=381"></script>
+  <script src="./js/command-palette.js?v=381"></script>
+  <script src="./js/mobile-gestures.js?v=381"></script>
+  <script src="./js/vietqr-assets.js?v=381"></script>
+  <script src="./js/cloud-sync.js?v=381"></script>
+  <script src="./js/pro-plan.js?v=381"></script>
+  <script src="./js/ai-advisor.js?v=381"></script>
+  <script src="./js/study-flashcards.js?v=381"></script>
+  <script src="./js/feedback.js?v=381"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js"></script>
   <script src="./js/name-marquee.js"></script>

@@ -694,6 +694,11 @@
     return `KANODON${token}`;
   }
 
+  function formatSupportDonationMemo(orderCode) {
+    const token = String(orderCode || '').replace(/^KANODON/i, '').trim();
+    return token ? `Ung ho Kano Sinh Vien ${token}` : 'Ung ho Kano Sinh Vien';
+  }
+
   function detachSupportDonationListener() {
     if (supportDonationOrderRef && supportDonationOrderListener) {
       try { supportDonationOrderRef.off('value', supportDonationOrderListener); } catch (_) {}
@@ -750,8 +755,9 @@
       supportDonationConfirmed = false;
     }
     const orderCode = supportDonationOrderCode;
+    const transferMemo = formatSupportDonationMemo(orderCode);
     const memoEl = document.getElementById('supportDialogMemo');
-    if (memoEl) memoEl.value = orderCode;
+    if (memoEl) memoEl.value = transferMemo;
 
     if (fbDb && !supportDonationOrderRef) {
       attachSupportDonationRealtime(fbDb, orderCode, effectiveAmount);
@@ -764,7 +770,7 @@
         })
         .catch(() => {});
     }
-    return orderCode;
+    return transferMemo;
   }
 
   function showSupportDonationVerifiedUi(paidAmount) {
@@ -772,14 +778,18 @@
     const msg = document.getElementById('supportDialogThanksMsg');
     launchSupportThanksHearts(autoStatus || msg);
     if (typeof triggerHaptic === 'function') triggerHaptic(16);
-    if (autoStatus) autoStatus.hidden = true;
+    if (autoStatus) {
+      autoStatus.hidden = true;
+      autoStatus.classList.add('hidden');
+    }
     if (msg) {
       const amountPart = paidAmount > 0 ? ` (${paidAmount.toLocaleString('vi-VN')} ₫)` : '';
-      msg.innerHTML = `<strong>Đã tự động xác nhận khoản ủng hộ${amountPart}! 💖</strong><br>Cảm ơn bạn rất nhiều — sự đồng hành của bạn là động lực lớn để duy trì và cải tiến Kano Sinh Viên mỗi ngày!`;
+      msg.innerHTML = `<strong>Cảm ơn tấm lòng của bạn rất nhiều${amountPart}! 💖</strong><br>Sự đồng hành của bạn là động lực lớn để mình tiếp tục duy trì và cải tiến Kano Sinh Viên mỗi ngày!`;
       msg.hidden = false;
+      msg.classList.remove('hidden');
     }
     if (typeof showToast === 'function') {
-      showToast(`💖 Đã nhận được khoản ủng hộ${paidAmount > 0 ? ` ${paidAmount.toLocaleString('vi-VN')}đ` : ''}! Cảm ơn bạn rất nhiều!`);
+      showToast(`💖 Cảm ơn bạn đã ủng hộ${paidAmount > 0 ? ` ${paidAmount.toLocaleString('vi-VN')}đ` : ''} cho Kano Sinh Viên!`);
     }
   }
 
@@ -1329,9 +1339,13 @@
     const autoStatus = get('supportDialogAutoStatus');
     const thanksMsg = get('supportDialogThanksMsg');
     if (thanksWrap) thanksWrap.hidden = !bankAvailable;
-    if (autoStatus) autoStatus.hidden = supportDonationConfirmed;
+    if (autoStatus) {
+      autoStatus.hidden = supportDonationConfirmed;
+      autoStatus.classList.toggle('hidden', supportDonationConfirmed);
+    }
     if (thanksMsg && !supportDonationConfirmed) {
       thanksMsg.hidden = true;
+      thanksMsg.classList.add('hidden');
       thanksMsg.textContent = '';
     }
 

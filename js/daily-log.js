@@ -8,6 +8,9 @@
 const DAILY_LOG_KEY = 'kano_sv_daily_log_v1';
 const DAILY_PLAN_KEY = 'kano_sv_daily_plan_v1';
 const DAILY_LOG_GROUPS_KEY = 'kano_sv_daily_log_groups_v1';
+const DAILY_LOG_AI_DAY_PLAN_KEY = 'kano_sv_ai_day_plan_template_v1';
+const DAILY_LOG_AI_ENDPOINT = 'https://kano-sinh-vien-webhook.kanosinhvien.workers.dev/ai-advisor';
+let dailyLogAiPlanLoading = false;
 
 const DAILY_LOG_CATEGORIES = {
   study: {
@@ -934,8 +937,136 @@ function getFullDayPlanTemplate() {
     : [{ ...slot, key: slotIndex }]);
 }
 
+function normalizeAiDayPlanCategory(cat) {
+  const raw = String(cat || '').trim().toLowerCase();
+  if (raw.startsWith('axis-')) return getDailyLogHexCategory(raw);
+  const map = {
+    sleep: 'axis-health',
+    health: 'axis-health',
+    exercise: 'axis-health',
+    meal: 'axis-health',
+    life: 'axis-health',
+    study: 'axis-study',
+    class: 'axis-study',
+    work: 'axis-focus',
+    focus: 'axis-focus',
+    finance: 'axis-finance',
+    relax: 'axis-discipline',
+    leisure: 'axis-discipline',
+    personal: 'axis-discipline',
+    discipline: 'axis-discipline',
+    other: 'axis-time',
+  };
+  return getDailyLogHexCategory(map[raw] || raw || 'axis-time');
+}
+
+function normalizeAiDayPlanTime(hhmm, isEnd = false) {
+  const str = String(hhmm || '').trim().replace(/[hH]/g, ':');
+  if (str === '24:00' || str === '24:0') return '23:59';
+  const m = str.match(/(\d{1,2}):(\d{1,2})/);
+  if (!m) return '';
+  let h = parseInt(m[1], 10);
+  let min = parseInt(m[2], 10);
+  if (Number.isNaN(h) || Number.isNaN(min)) return '';
+  if (h >= 24) return '23:59';
+  h = Math.max(0, Math.min(23, h));
+  min = Math.max(0, Math.min(59, min));
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+}
+
+function normalizeAiDayPlanSlots(rawSlots) {
+  if (!Array.isArray(rawSlots) || rawSlots.length === 0) return null;
+  const cleaned = [];
+  rawSlots.forEach((slot) => {
+    if (!slot || typeof slot !== 'object') return;
+    const name = String(slot.name || slot.title || slot.activity || slot.task || '').trim();
+    if (!name) return;
+    let start = normalizeAiDayPlanTime(slot.start || slot.startTime || slot.from || '', false);
+    let end = normalizeAiDayPlanTime(slot.end || slot.endTime || slot.to || '', true);
+    if ((!start || !end) && typeof slot.time === 'string') {
+      const parts = slot.time.split(/[-–—→to]+/i);
+      if (parts.length >= 2) {
+        if (!start) start = normalizeAiDayPlanTime(parts[0], false);
+        if (!end) end = normalizeAiDayPlanTime(parts[1], true);
+      }
+    }
+    if (!start || !end) return;
+    const [sh, sm] = start.split(':').map(Number);
+    let [eh, em] = end.split(':').map(Number);
+    if (eh === 0 && em === 0 && sh >= 18) {
+      eh = 23;
+      em = 59;
+      end = '23:59';
+    }
+    const sMin = sh * 60 + sm;
+    const eMin = eh * 60 + em;
+    if (eMin <= sMin) return;
+    cleaned.push({
+      start,
+      end,
+      sMin,
+      eMin,
+      name,
+      category: normalizeAiDayPlanCategory(slot.category),
+    });
+  });
+  cleaned.sort((a, b) => a.sMin - b.sMin);
+  const toHHMM = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+  const deduped = [];
+  let cursor = 0;
+  cleaned.forEach((slot) => {
+    const s = Math.max(cursor, slot.sMin);
+    if (slot.eMin <= s + 4) return;
+    deduped.push({
+      key: `ai_${deduped.length}`,
+      start: toHHMM(s),
+      end: toHHMM(slot.eMin),
+      name: slot.name,
+      category: slot.category,
+    });
+    cursor = slot.eMin;
+  });
+  return deduped.length >= 3 ? deduped : null;
+}
+
+function loadSavedAiDayPlanTemplate() {
+  try {
+    const raw = localStorage.getItem(DAILY_LOG_AI_DAY_PLAN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const slots = Array.isArray(parsed) ? parsed : parsed?.slots;
+    return normalizeAiDayPlanSlots(slots);
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveAiDayPlanTemplate(slots, summary = '') {
+  const normalized = normalizeAiDayPlanSlots(slots);
+  if (!normalized) return null;
+  try {
+    localStorage.setItem(
+      DAILY_LOG_AI_DAY_PLAN_KEY,
+      JSON.stringify({
+        updatedAt: Date.now(),
+        summary: String(summary || '').trim(),
+        slots: normalized,
+      })
+    );
+  } catch (_) {}
+  return normalized;
+}
+
+function getEffectiveFullDayPlanTemplate() {
+  const aiTpl = loadSavedAiDayPlanTemplate();
+  if (aiTpl && aiTpl.length > 0) {
+    return { source: 'ai', slots: aiTpl };
+  }
+  return { source: 'default', slots: getFullDayPlanTemplate() };
+}
+
 function isDayPlanMatchingTemplate(dayPlans) {
-  const template = getFullDayPlanTemplate();
+  const { slots: template } = getEffectiveFullDayPlanTemplate();
   if (!template || !Array.isArray(dayPlans) || dayPlans.length !== template.length) return false;
   const sorted = [...dayPlans].sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
   return template.every((tpl, idx) => {
@@ -966,8 +1097,12 @@ function syncFullDayTemplateBtnVisibility() {
   btn.classList.toggle('hidden', hasFullDayPlanCreated(dateStr));
 }
 
-function applyFullDayPlanTemplate(isRestore = false) {
-  const template = getFullDayPlanTemplate();
+function applyFullDayPlanTemplate(isRestore = false, explicitSlots = null, customSummary = '') {
+  const resolved = explicitSlots
+    ? { source: 'ai', slots: explicitSlots }
+    : getEffectiveFullDayPlanTemplate();
+  const template = resolved.slots;
+  const isAiTemplate = resolved.source === 'ai';
   if (!template) {
     showToast('Khung giờ mẫu không đủ để xếp mỗi chỉ số ít nhất một phút.');
     return;
@@ -1005,6 +1140,7 @@ function applyFullDayPlanTemplate(isRestore = false) {
       seconds: sec,
       minutes: Math.max(1, Math.round(sec / 60)),
       fromTemplate: true,
+      fromAiPlan: isAiTemplate,
       updatedAt: nowTs,
     });
   });
@@ -1015,21 +1151,141 @@ function applyFullDayPlanTemplate(isRestore = false) {
   renderDailyLogView();
   if (typeof triggerHaptic === 'function') triggerHaptic(14);
   if (typeof showToast === 'function') {
-    showToast(
-      isRestore
-        ? 'Đã khôi phục kế hoạch cả ngày (24h) về mẫu chuẩn!'
-        : 'Đã tạo khung kế hoạch cả ngày (24h) — bạn có thể chỉnh sửa từng khung giờ!'
-    );
+    if (isRestore) {
+      showToast(
+        isAiTemplate
+          ? 'Đã khôi phục kế hoạch cả ngày (24h) theo lịch AI đã lưu!'
+          : 'Đã khôi phục kế hoạch cả ngày (24h) về mẫu chuẩn mặc định!'
+      );
+    } else if (isAiTemplate) {
+      showToast(
+        customSummary
+          ? `AI đã tạo kế hoạch 24h: ${customSummary}`
+          : 'AI đã tạo kế hoạch cả ngày (24h) — bạn có thể chỉnh sửa từng khung giờ!'
+      );
+    } else {
+      showToast('Đã tạo khung kế hoạch cả ngày (24h) — bạn có thể chỉnh sửa từng khung giờ!');
+    }
   }
 }
 
+function buildAiDayPlanSnapshot(dateStr) {
+  const dayPlans = dailyLogPlans.filter((p) => p.date === dateStr);
+  const classes = dayPlans
+    .filter((p) => p.fromTimetable || String(p.name || '').startsWith('[TKB]'))
+    .map((p) => ({ start: p.startTime, end: p.endTime, name: p.name }));
+  const exams = dayPlans
+    .filter((p) => p.fromExam || String(p.name || '').startsWith('[Thi]'))
+    .map((p) => ({ start: p.startTime, end: p.endTime, name: p.name }));
+  const activeTasks = Array.isArray(window.tasks)
+    ? window.tasks
+        .filter((t) => t && !t.completed)
+        .slice(0, 8)
+        .map((t) => ({
+          title: String(t.title || t.name || '').slice(0, 80),
+          category: t.category || 'must',
+          dueDate: t.dueDate || '',
+        }))
+    : [];
+  return {
+    date: dateStr,
+    classes,
+    exams,
+    tasks: activeTasks,
+  };
+}
+
+function getDailyLogSignedInUser() {
+  try {
+    if (typeof window.getKanoCurrentUser === 'function') {
+      const u = window.getKanoCurrentUser();
+      if (u && u.uid) return u;
+    }
+    if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) {
+      const app = firebase.apps.find((a) => a.name === 'kano-cloud') || firebase.apps[0];
+      if (app && typeof app.auth === 'function') return app.auth().currentUser || null;
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function generateFullDayPlanWithAi(btnEl = null) {
+  if (dailyLogAiPlanLoading) return;
+  const user = getDailyLogSignedInUser();
+  if (!user || !user.uid) {
+    if (typeof showToast === 'function') {
+      showToast('Vui lòng đăng nhập Google để tạo kế hoạch cả ngày bằng AI.');
+    }
+    if (typeof openAccountSyncModal === 'function') openAccountSyncModal();
+    return;
+  }
+
+  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  dailyLogAiPlanLoading = true;
+  const originalHtml = btnEl ? btnEl.innerHTML : '';
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.classList.add('opacity-75', 'cursor-wait');
+    btnEl.innerHTML = `<span class="inline-block w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent" style="animation:kanoAiRingSpin 0.85s linear infinite;"></span><span>AI đang lập kế hoạch 24h...</span>`;
+  }
+
+  try {
+    const idToken = await user.getIdToken();
+    const snapshot = buildAiDayPlanSnapshot(dateStr);
+    const resp = await fetch(DAILY_LOG_AI_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        uid: user.uid,
+        mode: 'dayplan',
+        snapshot,
+      }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.ok) {
+      throw new Error(data?.error || 'Không thể tạo kế hoạch AI lúc này. Vui lòng thử lại sau.');
+    }
+    const payload = data?.result || data?.analysis || data || {};
+    const rawSlots =
+      payload?.slots ||
+      payload?.schedule ||
+      payload?.plan ||
+      payload?.timeline ||
+      payload?.items;
+    const summary = String(payload?.summary || '').trim();
+    const saved = saveAiDayPlanTemplate(rawSlots, summary);
+    if (!saved) {
+      throw new Error('AI trả về khung giờ chưa đầy đủ. Vui lòng thử bấm tạo lại.');
+    }
+    applyFullDayPlanTemplate(false, saved, summary);
+  } catch (err) {
+    if (typeof showToast === 'function') {
+      showToast(String(err?.message || err || 'Lỗi khi tạo kế hoạch AI.'));
+    }
+  } finally {
+    dailyLogAiPlanLoading = false;
+    if (btnEl && btnEl.isConnected) {
+      btnEl.disabled = false;
+      btnEl.classList.remove('opacity-75', 'cursor-wait');
+      btnEl.innerHTML = originalHtml;
+      if (window.lucide?.createIcons) lucide.createIcons();
+    }
+  }
+}
+
+window.generateFullDayPlanWithAi = generateFullDayPlanWithAi;
+
 function confirmRestoreFullDayPlanTemplate() {
+  const hasAiPlan = Boolean(loadSavedAiDayPlanTemplate());
+  const title = hasAiPlan ? 'Khôi phục kế hoạch 24h của AI?' : 'Áp dụng lại mẫu kế hoạch 24h?';
+  const desc = hasAiPlan
+    ? 'Kế hoạch của ngày này sẽ được khôi phục lại đúng theo lịch 24h gần nhất do AI đã tạo.'
+    : 'Kế hoạch của ngày này sẽ được thay bằng các khung giờ mẫu mặc định theo bộ chỉ số hiện tại.';
   if (typeof openConfirmModal === 'function') {
-    openConfirmModal(
-      'Áp dụng lại mẫu kế hoạch 24h?',
-      'Kế hoạch của ngày này sẽ được thay bằng các khung giờ mẫu theo bộ chỉ số hiện tại.',
-      () => applyFullDayPlanTemplate(true)
-    );
+    openConfirmModal(title, desc, () => applyFullDayPlanTemplate(true));
   } else {
     applyFullDayPlanTemplate(true);
   }
@@ -2047,19 +2303,30 @@ function renderDailyLogView() {
 
   const isViewingToday = dailyLogSelectedDate === todayStr;
 
+  const hasSavedAiDayPlan = Boolean(loadSavedAiDayPlanTemplate());
+
   // Planned list HTML
   const planRows =
     dayPlans.length === 0
       ? [`<div class="py-7 px-4 text-center rounded-xl border border-dashed border-slate-300 bg-slate-50 space-y-3">
           <p class="text-xs text-slate-500">
-            Chưa có kế hoạch khung giờ cho ngày này. Tạo nhanh khung mẫu 24h hoặc tự thêm mục kế hoạch để theo dõi % hoàn thành!
+            Chưa có kế hoạch khung giờ cho ngày này. Hãy để AI lập kế hoạch cả ngày 24h theo TKB &amp; công việc của bạn, hoặc tự thêm mục kế hoạch!
           </p>
           <div class="flex flex-wrap items-center justify-center gap-2">
-            <button type="button" onclick="applyFullDayPlanTemplate(false)"
+            <button type="button" onclick="generateFullDayPlanWithAi(this)"
               class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-xs transition">
               <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-              <span>Tạo nhanh khung kế hoạch cả ngày (24h)</span>
+              <span>Tạo kế hoạch cả ngày bằng AI (24h)</span>
             </button>
+            ${
+              hasSavedAiDayPlan
+                ? `<button type="button" onclick="applyFullDayPlanTemplate(true)"
+                    class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs font-bold transition">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span>Khôi phục kế hoạch AI</span>
+                  </button>`
+                : ''
+            }
             <button type="button" onclick="openDailyLogAddModal('plan')"
               class="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
@@ -2262,10 +2529,10 @@ function renderDailyLogView() {
             ${
               dailyLogListTab === 'plan' && dayPlans.length > 0 && !isDayPlanMatchingTemplate(dayPlans)
                 ? `<button type="button" onclick="confirmRestoreFullDayPlanTemplate()"
-                    title="Khôi phục lại khung kế hoạch mẫu 24h ban đầu"
+                    title="${hasSavedAiDayPlan ? 'Khôi phục lại kế hoạch 24h do AI đã lập gần nhất' : 'Khôi phục lại khung kế hoạch mẫu 24h mặc định'}"
                     class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-[11px] font-bold transition shrink-0">
                     <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
-                    <span>Khôi phục mẫu 24h</span>
+                    <span>${hasSavedAiDayPlan ? 'Khôi phục kế hoạch AI' : 'Khôi phục mẫu 24h'}</span>
                   </button>`
                 : ''
             }

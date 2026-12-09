@@ -163,8 +163,6 @@
     cardEl.classList.add('is-tilting');
     cardEl.style.setProperty('--fc-rx', `${rx.toFixed(2)}deg`);
     cardEl.style.setProperty('--fc-ry', `${ry.toFixed(2)}deg`);
-    cardEl.style.setProperty('--fc-mx', `${Math.round(px * 100)}%`);
-    cardEl.style.setProperty('--fc-my', `${Math.round(py * 100)}%`);
   }
 
   function handleStudyFcPointerLeave(e) {
@@ -173,8 +171,6 @@
     cardEl.classList.remove('is-tilting');
     cardEl.style.setProperty('--fc-rx', '0deg');
     cardEl.style.setProperty('--fc-ry', '0deg');
-    cardEl.style.setProperty('--fc-mx', '50%');
-    cardEl.style.setProperty('--fc-my', '50%');
   }
 
   function flipStudyFlashcard() {

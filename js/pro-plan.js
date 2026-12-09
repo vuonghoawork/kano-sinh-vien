@@ -575,8 +575,8 @@
                     <strong class="text-slate-900 tabular-nums">${escapeHtml(bank.account || '—')}</strong>
                     ${
                       bank.account
-                        ? `<button type="button" onclick="copyProPaymentText('${escapeHtml(bank.account)}', 'Đã sao chép số tài khoản!')"
-                            class="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition">Chép</button>`
+                        ? `<button type="button" onclick="copyProPaymentText('${escapeHtml(bank.account)}', 'Đã sao chép số tài khoản!', this)"
+                            class="pro-copy-btn px-2 py-0.5 rounded-md border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition">Sao chép</button>`
                         : ''
                     }
                   </div>
@@ -589,8 +589,8 @@
                   <span class="text-slate-500 shrink-0">Nội dung CK</span>
                   <div class="flex items-center gap-1.5 min-w-0">
                     <code class="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-900 font-extrabold truncate">${escapeHtml(memo)}</code>
-                    <button type="button" onclick="copyProPaymentText('${escapeHtml(memo)}', 'Đã sao chép nội dung chuyển khoản!')"
-                      class="px-2 py-0.5 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold shrink-0 transition">Chép</button>
+                    <button type="button" onclick="copyProPaymentText('${escapeHtml(memo)}', 'Đã sao chép nội dung chuyển khoản!', this)"
+                      class="pro-copy-btn px-2 py-0.5 rounded-md border border-amber-200 bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold shrink-0 transition">Sao chép</button>
                   </div>
                 </div>
               </div>
@@ -804,12 +804,23 @@
     renderProUpgradeModalContent();
   }
 
-  function copyProPaymentText(text, successMsg) {
+  function copyProPaymentText(text, successMsg, btnEl = null) {
     if (!text) return;
+    const onCopied = () => {
+      if (btnEl) {
+        if (btnEl._copyResetTimer) clearTimeout(btnEl._copyResetTimer);
+        if (!btnEl.dataset.origLabel) btnEl.dataset.origLabel = btnEl.textContent;
+        btnEl.textContent = '✓ Đã sao chép';
+        btnEl.classList.add('is-copied');
+        btnEl._copyResetTimer = setTimeout(() => {
+          btnEl.textContent = btnEl.dataset.origLabel || 'Sao chép';
+          btnEl.classList.remove('is-copied');
+        }, 1600);
+      }
+      if (typeof showToast === 'function') showToast(successMsg || 'Đã sao chép!');
+    };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => {
-        if (typeof showToast === 'function') showToast(successMsg || 'Đã sao chép!');
-      }).catch(() => {});
+      navigator.clipboard.writeText(text).then(onCopied).catch(() => {});
     }
   }
 

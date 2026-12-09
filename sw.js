@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kano-sv-pwa-v373';
+const CACHE_NAME = 'kano-sv-pwa-v381';
 const APP_SHELL = [
   './',
   './index.html',
