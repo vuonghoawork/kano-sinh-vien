@@ -311,6 +311,20 @@ async function logBankTransactionToFinanceFeed(env, authQuery, tx, now, labelOve
   return { txKey, title, category, date };
 }
 
+async function pushPublicActivityEvent(env, authQuery, eventObj) {
+  try {
+    const now = Number(eventObj?.createdAt) || Date.now();
+    const key = `act_${now}_${Math.random().toString(36).slice(2, 7)}`;
+    await rtdbRequest(env, authQuery, `public_activity_feed/${key}`, 'PUT', {
+      id: key,
+      type: String(eventObj?.type || 'info'),
+      icon: String(eventObj?.icon || '✨'),
+      text: String(eventObj?.text || '').slice(0, 180),
+      createdAt: now,
+    });
+  } catch (_) {}
+}
+
 // ============================================================================
 // ORDER MATCHING + AUTO-ACTIVATION + TELEGRAM ALERTS
 // ============================================================================
@@ -413,6 +427,12 @@ async function processTransaction(env, authQuery, tx) {
         paidAt: now,
       }),
       logBankTransactionToFinanceFeed(env, authQuery, tx, now, `Kano Pro (${planLabel}) · ${orderCode}`),
+      pushPublicActivityEvent(env, authQuery, {
+        type: 'pro',
+        icon: '👑',
+        text: `Một sinh viên vừa kích hoạt Kano Pro (${planLabel}) — Chào mừng thành viên Pro mới!`,
+        createdAt: now,
+      }),
       sendTelegramMessage(
         env,
         `🎉 <b>ĐƠN KANO PRO MỚI — ĐÃ KÍCH HOẠT TỰ ĐỘNG!</b>\n` +
@@ -474,6 +494,12 @@ async function processTransaction(env, authQuery, tx) {
         paidAt: now,
       }),
       logBankTransactionToFinanceFeed(env, authQuery, tx, now, `Ủng hộ Kano · ${shortToken}`),
+      pushPublicActivityEvent(env, authQuery, {
+        type: 'donate',
+        icon: '💖',
+        text: `Một nhà hảo tâm vừa ủng hộ +${fmtVnd(tx.amount)} cho Kano Sinh Viên — Cảm ơn rất nhiều!`,
+        createdAt: now,
+      }),
       sendTelegramMessage(
         env,
         `💖 <b>ỦNG HỘ KANO SINH VIÊN MỚI${paymentCount > 1 ? ` (LẦN #${paymentCount})` : ''}!</b>\n` +
@@ -496,6 +522,12 @@ async function processTransaction(env, authQuery, tx) {
       now,
       cleanDesc ? `Ủng hộ Kano · ${cleanDesc}` : 'Ủng hộ Kano Sinh Viên'
     );
+    await pushPublicActivityEvent(env, authQuery, {
+      type: 'donate',
+      icon: '💖',
+      text: `Một nhà hảo tâm vừa ủng hộ +${fmtVnd(tx.amount)} cho Kano Sinh Viên — Cảm ơn rất nhiều!`,
+      createdAt: now,
+    });
     await sendTelegramMessage(
       env,
       `💖 <b>ỦNG HỘ KANO SINH VIÊN MỚI!</b>\n` +

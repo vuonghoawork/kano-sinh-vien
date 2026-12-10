@@ -34,11 +34,12 @@
 
   function getSkyPhaseInfo(decHour) {
     const h = ((decHour % 24) + 24) % 24;
-    // Semicircle arc: t in [0, 1] -> theta from PI (00:00 bottom-left) to 0 (24:00 bottom-right)
+    // Semicircle arc inside the workspace below the header:
+    // t in [0, 1] -> theta from PI (12AM/00:00 bottom-left) to 0 (12AM/24:00 bottom-right)
     const t = h / 24;
     const theta = Math.PI * (1 - t);
-    const xPct = 50 + 44 * Math.cos(theta); // 6% at 00:00 -> 18.9% at 06:00 -> 50% at 12:00 -> 81.1% at 18:00 -> 94% at 24:00
-    const yPct = 88 - 76 * Math.sin(theta); // 88% at 00:00 -> 34.3% at 06:00 -> 12% at 12:00 -> 34.3% at 18:00 -> 88% at 24:00
+    const xPct = 50 + 46 * Math.cos(theta); // 4% at 00:00 -> 17.5% at 06:00 -> 50% at 12:00 -> 82.5% at 18:00 -> 96% at 24:00
+    const yPct = 94 - 86 * Math.sin(theta); // 94% at 00:00 -> 33.2% at 06:00 -> 8% at 12:00 -> 33.2% at 18:00 -> 94% at 24:00
 
     const isDay = h >= 6 && h < 18;
     let phase = 'midnight';
@@ -114,7 +115,16 @@
         <span style="left:82%;top:36%;animation-delay:0.6s"></span>
       </div>
       <svg class="kano-celestial-arc-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <path d="M 6 88 A 44 76 0 0 1 94 88" fill="none" class="kano-celestial-arc-path" />
+        <defs>
+          <linearGradient id="kanoArcFade" x1="0%" y1="100%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="currentColor" stop-opacity="0.12" />
+            <stop offset="25%" stop-color="currentColor" stop-opacity="0.55" />
+            <stop offset="50%" stop-color="currentColor" stop-opacity="0.7" />
+            <stop offset="75%" stop-color="currentColor" stop-opacity="0.55" />
+            <stop offset="100%" stop-color="currentColor" stop-opacity="0.12" />
+          </linearGradient>
+        </defs>
+        <path d="M 4 94 A 46 86 0 0 1 96 94" fill="none" stroke="url(#kanoArcFade)" class="kano-celestial-arc-path" />
       </svg>
       <div id="kanoCelestialOrb" class="kano-celestial-orb"></div>
     `;
@@ -123,10 +133,10 @@
 
   function buildOrbMarkup(info) {
     if (info.isDay) {
-      const rayClass = info.phase === 'noon' ? 'kano-sun-rays is-noon' : 'kano-sun-rays';
+      const isNoon = info.phase === 'noon';
       return `
-        <div class="${rayClass}"></div>
-        <div class="kano-sun-core" style="background:radial-gradient(circle at 35% 35%, #fef9c3 0%, ${info.orbColor} 65%, #ea580c 100%); box-shadow:0 0 28px 8px ${info.orbHalo};"></div>
+        <div class="kano-sun-rays ${isNoon ? 'is-noon' : ''}"></div>
+        <div class="kano-sun-core" style="background:radial-gradient(circle at 35% 32%, #fef9c3 0%, ${info.orbColor} 68%, #d97706 100%); box-shadow:0 0 10px 2px ${info.orbHalo};"></div>
       `;
     }
     return `

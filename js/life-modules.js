@@ -4547,11 +4547,19 @@ function initBankFinanceAutoSync() {
     detachBankFinanceAutoSync();
     return;
   }
-  const db =
-    (typeof window.getKanoFirebaseDb === 'function' ? window.getKanoFirebaseDb() : null) ||
-    (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && typeof firebase.database === 'function'
-      ? firebase.database()
-      : null);
+  const db = (() => {
+    if (typeof window.getKanoFirebaseDb === 'function') {
+      const d = window.getKanoFirebaseDb();
+      if (d) return d;
+    }
+    try {
+      if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) {
+        const app = firebase.apps.find((a) => a.name === 'kano-cloud') || firebase.apps[0];
+        if (app && typeof app.database === 'function') return app.database();
+      }
+    } catch (_) {}
+    return null;
+  })();
   if (!db) return;
   if (bankFinanceFeedRef) return;
 
@@ -4566,12 +4574,9 @@ function initBankFinanceAutoSync() {
       return;
     }
 
-    const seen = loadSeenBankFinanceIds();
-    const existingBankIds = new Set(
-      (Array.isArray(financeState.transactions) ? financeState.transactions : [])
-        .map((t) => t && t.bankTxId)
-        .filter(Boolean)
-    );
+    const txList = Array.isArray(financeState.transactions) ? financeState.transactions : [];
+    const existingIds = new Set(txList.map((t) => t && t.id).filter(Boolean));
+    const existingBankIds = new Set(txList.map((t) => t && t.bankTxId).filter(Boolean));
     const allCats = typeof getAllFinanceCategories === 'function' ? getAllFinanceCategories() : FINANCE_CATEGORIES;
     const fallbackCat = Object.keys(allCats)[0] || 'essential';
 
@@ -4584,14 +4589,18 @@ function initBankFinanceAutoSync() {
     let lastAdded = null;
 
     items.forEach((entry) => {
-      if (seen.has(entry.id) || existingBankIds.has(entry.id)) {
-        seen.add(entry.id);
+      const detId = `fin_bk_${entry.id}`;
+      if (
+        existingIds.has(detId) ||
+        existingBankIds.has(entry.id) ||
+        (typeof isSyncDeleted === 'function' && (isSyncDeleted(detId) || isSyncDeleted(entry.id)))
+      ) {
         return;
       }
       const type = entry.type === 'income' ? 'income' : 'expense';
       const catId = allCats[entry.category] ? entry.category : fallbackCat;
       const txObj = {
-        id: `fin_bk_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+        id: detId,
         bankTxId: entry.id,
         source: 'bank_webhook',
         type,
@@ -4599,19 +4608,20 @@ function initBankFinanceAutoSync() {
         title: String(entry.title || (type === 'income' ? 'Nhận chuyển khoản' : 'Chi chuyển khoản')).slice(0, 80),
         amount: Math.round(Number(entry.amount) || 0),
         date: String(entry.date || getTodayDateStr()),
+        createdAt: Number(entry.createdAt) || Date.now(),
       };
       financeState.transactions.unshift(txObj);
-      seen.add(entry.id);
+      existingIds.add(detId);
       existingBankIds.add(entry.id);
       addedCount += 1;
       lastAdded = txObj;
     });
 
     if (addedCount > 0) {
-      saveSeenBankFinanceIds(seen);
-      saveLifeModules();
+      saveFinance();
       renderFinanceTab();
       if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+      if (typeof window.refreshKanoActivityTicker === 'function') window.refreshKanoActivityTicker();
       if (!isInitialBatch && lastAdded && typeof showToast === 'function') {
         const sign = lastAdded.type === 'income' ? '+' : '-';
         const label = lastAdded.type === 'income' ? 'thu nhập' : 'chi tiêu';

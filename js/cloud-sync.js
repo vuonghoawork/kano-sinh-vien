@@ -311,6 +311,9 @@
         if (typeof window.onKanoAuthChangedForBankFinance === 'function') {
           window.onKanoAuthChangedForBankFinance();
         }
+        if (typeof window.refreshKanoActivityTicker === 'function') {
+          window.refreshKanoActivityTicker();
+        }
       });
     }
 

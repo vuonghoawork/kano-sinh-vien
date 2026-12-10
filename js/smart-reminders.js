@@ -464,7 +464,7 @@ function renderTelegramReminderSectionHtml() {
             <i data-lucide="send" class="w-4 h-4 text-sky-500"></i>
             <span>Bot Nhắc lịch Telegram (Miễn phí)</span>
           </div>
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200/80">20:00 &amp; Thi 1h</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200/80">20:00 &amp; Thi 1h</span>
         </div>
         <p class="smart-reminder-secondary text-[11px] leading-relaxed">
           Nhận tin nhắn nhắc TKB ngày mai lúc <strong>20:00 mỗi tối</strong> và cảnh báo <strong>trước giờ thi 1 tiếng</strong> trực tiếp trên Telegram.
@@ -520,7 +520,7 @@ function renderTelegramReminderSectionHtml() {
           <i data-lucide="send" class="w-4 h-4 text-sky-500"></i>
           <span>Bot Nhắc lịch Telegram (Miễn phí)</span>
         </div>
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200/80">1 chạm</span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200/80">1 chạm</span>
       </div>
       <p class="smart-reminder-secondary text-[11px] leading-relaxed">
         Bấm nút dưới rồi chọn <strong>Start (Bắt đầu)</strong> trên Telegram để tự động nhận lịch học ngày mai lúc <strong>20:00 mỗi tối</strong> &amp; nhắc <strong>trước giờ thi 1 tiếng</strong>.

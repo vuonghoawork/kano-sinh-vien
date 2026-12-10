@@ -3921,11 +3921,11 @@ html.dark .header-auto-sky-btn.is-active {
 
 .kano-celestial-layer {
   position: fixed;
-  top: 0;
+  top: 62px;
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 15;
+  z-index: 25;
   pointer-events: none;
   overflow: hidden;
   transition: opacity 0.6s ease, left 0.2s ease-out;
@@ -3951,14 +3951,15 @@ html.dark .header-auto-sky-btn.is-active {
   inset: 0;
   width: 100%;
   height: 100%;
+  color: color-mix(in srgb, var(--accent-color, #3b82f6) 28%, rgba(148, 163, 184, 0.3));
+}
+html.dark .kano-celestial-arc-svg {
+  color: rgba(165, 180, 252, 0.24);
 }
 .kano-celestial-arc-path {
-  stroke: color-mix(in srgb, var(--accent-color, #3b82f6) 24%, rgba(148, 163, 184, 0.28));
-  stroke-width: 0.22;
-  stroke-dasharray: 1.2 1.6;
-}
-html.dark .kano-celestial-arc-path {
-  stroke: rgba(165, 180, 252, 0.22);
+  stroke-width: 1.15px;
+  stroke-dasharray: 5 9;
+  vector-effect: non-scaling-stroke;
 }
 
 .kano-celestial-stars {
@@ -3983,39 +3984,51 @@ html.dark .kano-celestial-arc-path {
 .kano-celestial-orb {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: left 1.2s cubic-bezier(0.22, 1, 0.36, 1), top 1.2s cubic-bezier(0.22, 1, 0.36, 1);
-  opacity: 0.82;
+  opacity: 0.64;
+}
+html.dark .kano-celestial-orb {
+  mix-blend-mode: screen;
 }
 .kano-sun-core {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 9999px;
   position: relative;
   z-index: 2;
 }
+.kano-sun-corona {
+  position: absolute;
+  inset: -18px;
+  border-radius: 9999px;
+  animation: kanoSunBreathe 4.5s ease-in-out infinite;
+}
+.kano-sun-corona.is-noon {
+  inset: -28px;
+}
 .kano-sun-rays {
   position: absolute;
-  inset: -10px;
+  inset: -12px;
   border-radius: 9999px;
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(250, 204, 21, 0.32) 0deg 12deg,
+    rgba(250, 204, 21, 0.28) 0deg 12deg,
     transparent 12deg 30deg
   );
-  -webkit-mask-image: radial-gradient(circle, transparent 36%, #000 44%, transparent 72%);
-  mask-image: radial-gradient(circle, transparent 36%, #000 44%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle, transparent 36%, #000 44%, transparent 74%);
+  mask-image: radial-gradient(circle, transparent 36%, #000 44%, transparent 74%);
   animation: kanoSunRotate 28s linear infinite;
 }
 .kano-sun-rays.is-noon {
   inset: -16px;
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(253, 224, 71, 0.45) 0deg 14deg,
+    rgba(253, 224, 71, 0.36) 0deg 14deg,
     transparent 14deg 30deg
   );
 }
@@ -4023,10 +4036,185 @@ html.dark .kano-celestial-arc-path {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
+@keyframes kanoSunBreathe {
+  0%, 100% { transform: scale(0.92); opacity: 0.72; }
+  50% { transform: scale(1.12); opacity: 1; }
+}
 .kano-moon-wrap {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* ============================================================================
+   LIVE INTERACTIVE ANNOUNCEMENT MARQUEE TICKER
+   ============================================================================ */
+.kano-ticker-bar {
+  position: relative;
+  z-index: 10;
+  border-top: 1px solid var(--border-default, rgba(148, 163, 184, 0.2));
+  background: color-mix(in srgb, var(--bg-surface, #ffffff) 92%, var(--accent-color, #2563eb) 5%);
+  color: var(--text-primary, #0f172a);
+}
+.kano-ticker-bar.hidden {
+  display: none !important;
+}
+.kano-ticker-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 34px;
+}
+.kano-ticker-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--accent-color, #2563eb) 14%, var(--bg-surface, #ffffff));
+  border: 1px solid color-mix(in srgb, var(--accent-color, #2563eb) 36%, var(--border-default, #cbd5e1));
+  color: var(--accent-color, #2563eb);
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+html.dark .kano-ticker-badge {
+  color: #93c5fd;
+}
+.kano-ticker-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+  animation: kanoNavDotPulse 2s ease-in-out infinite;
+}
+.kano-ticker-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-x;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 97%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 97%, transparent 100%);
+}
+.kano-ticker-viewport::-webkit-scrollbar {
+  display: none;
+}
+.kano-ticker-viewport.is-dragging {
+  cursor: grabbing;
+}
+.kano-ticker-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  white-space: nowrap;
+}
+.kano-ticker-group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.kano-ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 0.15rem 0.45rem;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.kano-ticker-item:hover {
+  background: color-mix(in srgb, var(--accent-color, #2563eb) 10%, transparent);
+}
+.kano-ticker-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 0.1rem;
+  border-radius: 9999px;
+  border: none;
+  background: rgba(148, 163, 184, 0.22);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.8);
+  transition: opacity 0.15s ease, transform 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+.kano-ticker-item:hover .kano-ticker-del-btn,
+.kano-ticker-item:focus-within .kano-ticker-del-btn {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+.kano-ticker-del-btn:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
+.kano-ticker-badge.is-paused {
+  background: color-mix(in srgb, #10b981 18%, var(--bg-surface, #ffffff));
+  border-color: color-mix(in srgb, #10b981 55%, var(--border-default, #cbd5e1));
+  color: #059669;
+  cursor: pointer;
+}
+html.dark .kano-ticker-badge.is-paused {
+  color: #34d399;
+}
+.kano-ticker-item.is-pro .kano-ticker-item-text {
+  color: #b45309;
+  font-weight: 700;
+}
+html.dark .kano-ticker-item.is-pro .kano-ticker-item-text {
+  color: #fde68a;
+}
+.kano-ticker-item.is-donate .kano-ticker-item-text {
+  color: #be123c;
+  font-weight: 700;
+}
+html.dark .kano-ticker-item.is-donate .kano-ticker-item-text {
+  color: #fda4af;
+}
+.kano-ticker-item.is-bank-in .kano-ticker-item-text {
+  color: #047857;
+  font-weight: 700;
+}
+html.dark .kano-ticker-item.is-bank-in .kano-ticker-item-text {
+  color: #6ee7b7;
+}
+.kano-ticker-item.is-bank-out .kano-ticker-item-text {
+  color: #b91c1c;
+  font-weight: 700;
+}
+html.dark .kano-ticker-item.is-bank-out .kano-ticker-item-text {
+  color: #fca5a5;
+}
+.kano-ticker-item.is-announcement .kano-ticker-item-text {
+  color: var(--accent-color, #2563eb);
+  font-weight: 700;
+}
+.kano-ticker-item-time {
+  font-size: 10px;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+.kano-ticker-sep {
+  margin: 0 0.85rem;
+  opacity: 0.35;
+  font-size: 11px;
 }
 @keyframes kanoNavDotPulse {
   0%, 100% {
