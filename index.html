@@ -643,6 +643,34 @@
     <div class="text-xs text-slate-400">Hệ thống 5 Phân hệ Tối ưu Học tập &amp; Cuộc sống</div>
   </div>
 
+  <dialog id="kanoAboutDialog" class="kano-about-dialog ds-surface modal-sheet" aria-labelledby="kanoAboutTitle">
+    <div class="kano-about-header">
+      <div>
+        <p class="kano-about-eyebrow">Về tên gọi</p>
+        <h2 id="kanoAboutTitle">Mô hình Kano là gì?</h2>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="theme-studio-option rounded-xl border p-2" aria-label="Đóng phần giải thích">
+          <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+        </button>
+      </form>
+    </div>
+    <p class="kano-about-lead">Học thuyết Kano là mô hình do giáo sư Noriaki Kano phát triển vào những năm 1980, dùng để phân loại tính năng theo mức độ tác động đến sự hài lòng của người dùng.</p>
+    <p class="kano-about-copy">Mô hình giúp nhóm phát triển nhận biết đâu là điều thiết yếu, đâu là yếu tố cải thiện trải nghiệm và đâu là điểm có thể tạo bất ngờ tích cực, từ đó ưu tiên thiết kế và phát triển sản phẩm.</p>
+    <h3 class="kano-about-section-title">Năm nhóm thuộc tính Kano</h3>
+    <ul class="kano-about-list">
+      <li><strong>Cơ bản</strong><span>Tính năng người dùng mặc định mong đợi. Thiếu sẽ gây bất mãn, còn có đầy đủ thường được xem là hiển nhiên.</span></li>
+      <li><strong>Hiệu suất</strong><span>Trải nghiệm càng tốt thì mức độ hài lòng thường càng tăng, và ngược lại.</span></li>
+      <li><strong>Hứng thú</strong><span>Điểm cộng tạo bất ngờ. Có thể làm người dùng thích thú dù trước đó họ chưa mong đợi.</span></li>
+      <li><strong>Không quan tâm</strong><span>Sự hiện diện của tính năng ít ảnh hưởng đến mức độ hài lòng.</span></li>
+      <li><strong>Đảo ngược</strong><span>Một số người dùng có thể không thích tính năng hoặc thấy trải nghiệm kém hơn khi tính năng đó xuất hiện.</span></li>
+    </ul>
+    <button type="button" class="kano-about-handbook-title" onclick="openKanoHandbook()">
+      Xem trong Cẩm nang Kano
+    </button>
+    <p class="kano-about-copy">Tên gọi Kano Sinh Viên lấy cảm hứng từ mô hình này, đồng thời hướng ứng dụng đến việc sắp xếp thời gian, học tập và cuộc sống sinh viên.</p>
+  </dialog>
+
   <!-- ==================== MOBILE SIDEBAR BACKDROP ==================== -->
   <div id="sidebarBackdrop" onclick="closeSidebar()"
     class="fixed inset-0 z-50 hidden lg:hidden transition-opacity duration-200 opacity-0">
@@ -660,11 +688,14 @@
           <i data-lucide="layers" class="w-5 h-5"></i>
         </div>
         <div class="min-w-0">
-          <div class="flex items-center gap-1.5">
-            <span
-              class="theme-display-font text-base font-extrabold tracking-tight text-slate-900 leading-tight truncate">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <span class="kano-brand-name theme-display-font text-base font-extrabold tracking-tight text-slate-900 leading-tight">
               Kano Sinh Viên
             </span>
+            <button type="button" class="kano-about-trigger" aria-label="Giải thích tên Kano Sinh Viên"
+              aria-haspopup="dialog" aria-controls="kanoAboutDialog" onclick="openKanoAboutDialog()">
+              <span aria-hidden="true">?</span>
+            </button>
           </div>
           <div id="sidebarBrandSubtitle" class="text-[11px] text-slate-500 font-medium truncate">
             Web &amp; App tối ưu tự học
@@ -5591,6 +5622,27 @@
         closeSidebar();
       }
       document.getElementById('sidebarToggleBtn')?.focus({ preventScroll: true });
+    }
+
+    function openKanoAboutDialog() {
+      const dialog = document.getElementById('kanoAboutDialog');
+      if (!dialog.open) dialog.showModal();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function openKanoHandbook() {
+      document.getElementById('kanoAboutDialog')?.close();
+      switchTab('guide');
+      switchGuideSubTab('chart');
+      requestAnimationFrame(() => {
+        const sidebarNavItem = document.getElementById('nav-guide');
+        sidebarNavItem?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        const handbook = document.getElementById('tab-guide');
+        const chartPanel = document.getElementById('guide-panel-chart');
+        if (handbook && chartPanel && !handbook.classList.contains('hidden')) {
+          chartPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
     }
 
     window.addEventListener('resize', () => syncHeaderMenuBtnLabel());

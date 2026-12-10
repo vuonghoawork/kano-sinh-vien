@@ -227,6 +227,64 @@ html.dark {
   --support-border: color-mix(in srgb, var(--theme-accent) 24%, var(--border-default));
 }
 
+.kano-about-trigger {
+  display: inline-grid;
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--theme-accent) 38%, var(--border-default));
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--theme-accent) 7%, var(--bg-surface));
+  color: var(--text-secondary);
+  font-size: 0.68rem;
+  font-weight: 750;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.kano-brand-name { min-width: 0; margin-inline-end: 1rem; white-space: nowrap; }
+
+.kano-about-trigger:hover,
+.kano-about-trigger:focus-visible {
+  border-color: var(--theme-accent);
+  background: color-mix(in srgb, var(--theme-accent) 14%, var(--bg-surface));
+  color: var(--text-primary);
+}
+
+.kano-about-trigger:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
+
+.kano-about-dialog {
+  inset: 0;
+  margin: auto;
+  width: min(34rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--border-default);
+  border-radius: 1.25rem;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 26%);
+}
+
+.kano-about-dialog::backdrop { background: rgb(15 23 42 / 55%); backdrop-filter: blur(4px); }
+.kano-about-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.kano-about-header h2 { color: var(--text-primary); font-size: 1.2rem; font-weight: 800; }
+.kano-about-eyebrow { margin-bottom: 0.2rem; color: var(--text-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.kano-about-lead { margin-top: 1rem; padding: 0.8rem; border: 1px solid color-mix(in srgb, var(--theme-accent) 26%, var(--border-default)); border-radius: 0.8rem; background: color-mix(in srgb, var(--theme-accent) 7%, var(--bg-subtle)); color: var(--text-primary); font-size: 0.9rem; line-height: 1.6; }
+.kano-about-copy { margin-top: 0.75rem; color: var(--text-secondary); font-size: 0.82rem; line-height: 1.6; }
+.kano-about-section-title { margin-top: 1rem; color: var(--text-primary); font-size: 0.9rem; font-weight: 750; }
+.kano-about-handbook-title { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 1rem; padding: 0.65rem 0.75rem; border: 1px solid color-mix(in srgb, var(--theme-accent) 24%, var(--border-default)); border-radius: 0.75rem; background: color-mix(in srgb, var(--theme-accent) 5%, var(--bg-subtle)); color: var(--text-primary); text-align: left; cursor: pointer; }
+.kano-about-handbook-title:hover { color: var(--theme-accent); }
+.kano-about-handbook-title::after { content: '↗'; color: var(--theme-accent); }
+.kano-about-handbook-title:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
+.kano-about-list { display: grid; gap: 0.45rem; margin-top: 0.55rem; }
+.kano-about-list li { display: grid; gap: 0.15rem; padding: 0.6rem 0.7rem; border: 1px solid var(--border-default); border-radius: 0.7rem; background: var(--bg-subtle); font-size: 0.78rem; line-height: 1.45; }
+.kano-about-list strong { color: var(--text-primary); }
+.kano-about-list span { color: var(--text-secondary); }
+.kano-about-sources { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 0.9rem; font-size: 0.75rem; }
+.kano-about-sources a { color: var(--theme-accent); text-decoration: underline; text-underline-offset: 2px; }
+
 .support-dialog::backdrop {
   background: rgb(15 23 42 / 55%);
   backdrop-filter: blur(4px);
@@ -1053,15 +1111,17 @@ h1, h2, h3, .theme-display-font {
 
 #sidebarBrandIcon,
 .theme-accent-gradient {
-  background: linear-gradient(135deg, var(--theme-solid, var(--theme-accent)),
-    var(--theme-solid-end, var(--theme-accent-2))) !important;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--theme-solid, var(--theme-accent)) 82%, #7b7b7b),
+    color-mix(in srgb, var(--theme-solid-end, var(--theme-accent-2)) 82%, #7b7b7b)) !important;
   color: var(--theme-solid-text, var(--theme-accent-contrast)) !important;
 }
 
 /* Keep action gradients readable while using each theme's accent hues. */
 button.theme-accent-gradient {
-  background: linear-gradient(135deg, var(--theme-button-accent, var(--theme-accent)),
-    var(--theme-button-accent-2, var(--theme-accent-2))) !important;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--theme-button-accent, var(--theme-accent)) 82%, #7b7b7b),
+    color-mix(in srgb, var(--theme-button-accent-2, var(--theme-accent-2)) 82%, #7b7b7b)) !important;
   color: var(--theme-solid-text, var(--theme-accent-contrast)) !important;
 }
 
