@@ -149,7 +149,9 @@
     if (label) {
       label.textContent = active ? 'Kano Pro' : 'Nâng cấp Kano Pro';
     }
-    if (typeof window.renderSidebarAccountCard === 'function') {
+    if (typeof window.renderFirebaseCloudPanel === 'function') {
+      window.renderFirebaseCloudPanel();
+    } else if (typeof window.renderSidebarAccountCard === 'function') {
       window.renderSidebarAccountCard();
     }
 
@@ -173,12 +175,14 @@
 
   function onKanoAuthChangedForPro() {
     detachProSubscriptionListener();
+    detachProOrderListener();
+    proActiveOrder = null;
     const user = getProSignedInUser();
     if (!user || !user.uid) {
       proSubscriptionState = { uid: '', tier: 'free', planId: '', active: false, expiresAt: 0, loaded: true };
       saveCachedProState();
       syncProUiAcrossApp();
-      return;
+      return Promise.resolve();
     }
 
     loadCachedProStateForUid(user.uid);
@@ -189,28 +193,43 @@
       (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && typeof firebase.database === 'function'
         ? firebase.database()
         : null);
-    if (!db) return;
+    if (!db) return Promise.resolve();
 
-    const ref = db.ref(`subscriptions/${user.uid}`);
-    const listener = (snap) => {
-      if (proSubRef !== ref) return;
-      const val = snap && typeof snap.val === 'function' ? snap.val() : null;
-      proSubscriptionState = {
-        uid: user.uid,
-        tier: val && val.tier === 'pro' ? 'pro' : 'free',
-        planId: String(val?.planId || ''),
-        active: Boolean(val && val.tier === 'pro' && val.active !== false),
-        expiresAt: Number(val?.expiresAt) || 0,
-        loaded: true,
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
       };
-      saveCachedProState();
-      syncProUiAcrossApp();
-    };
-    proSubRef = ref;
-    proSubListener = listener;
-    ref.on('value', listener, () => {
-      proSubscriptionState.loaded = true;
-      syncProUiAcrossApp();
+      // Safety timeout so UI never stalls if offline
+      const safetyTimer = setTimeout(done, 1500);
+
+      const ref = db.ref(`subscriptions/${user.uid}`);
+      const listener = (snap) => {
+        if (proSubRef !== ref) return;
+        clearTimeout(safetyTimer);
+        const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+        proSubscriptionState = {
+          uid: user.uid,
+          tier: val && val.tier === 'pro' ? 'pro' : 'free',
+          planId: String(val?.planId || ''),
+          active: Boolean(val && val.tier === 'pro' && val.active !== false),
+          expiresAt: Number(val?.expiresAt) || 0,
+          loaded: true,
+        };
+        saveCachedProState();
+        syncProUiAcrossApp();
+        done();
+      };
+      proSubRef = ref;
+      proSubListener = listener;
+      ref.on('value', listener, () => {
+        clearTimeout(safetyTimer);
+        proSubscriptionState.loaded = true;
+        syncProUiAcrossApp();
+        done();
+      });
     });
   }
 
@@ -408,23 +427,90 @@
     return null;
   }
 
+  const PRO_PENDING_ORDERS_KEY = 'kano_sv_pro_pending_orders_v1';
+  const QR_ORDER_TTL_MS = 48 * 60 * 60 * 1000; // 48 giờ
+
+  function loadSavedPendingProOrdersMap() {
+    try {
+      const raw = localStorage.getItem(PRO_PENDING_ORDERS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function savePendingProOrdersMap(map) {
+    try {
+      localStorage.setItem(PRO_PENDING_ORDERS_KEY, JSON.stringify(map || {}));
+    } catch (_) {}
+  }
+
+  function loadSavedPendingProOrder(uid, planId, amount) {
+    if (!uid || !planId) return null;
+    const map = loadSavedPendingProOrdersMap();
+    const key = `${uid}:${planId}`;
+    const item = map[key];
+    if (!item || !item.orderCode) return null;
+    const now = Date.now();
+    const exp = Number(item.expiresAt) || (Number(item.createdAt) ? Number(item.createdAt) + QR_ORDER_TTL_MS : 0);
+    if (!exp || now >= exp || Number(item.amount) !== Number(amount)) {
+      delete map[key];
+      savePendingProOrdersMap(map);
+      return null;
+    }
+    return item;
+  }
+
+  function savePendingProOrder(order) {
+    if (!order || !order.uid || !order.planId || !order.orderCode) return;
+    const map = loadSavedPendingProOrdersMap();
+    map[`${order.uid}:${order.planId}`] = {
+      orderCode: order.orderCode,
+      uid: order.uid,
+      planId: order.planId,
+      amount: Number(order.amount) || 0,
+      createdAt: Number(order.createdAt) || Date.now(),
+      expiresAt: Number(order.expiresAt) || Date.now() + QR_ORDER_TTL_MS,
+    };
+    savePendingProOrdersMap(map);
+  }
+
+  function removeSavedPendingProOrder(uid, planId) {
+    if (!uid || !planId) return;
+    const map = loadSavedPendingProOrdersMap();
+    const key = `${uid}:${planId}`;
+    if (map[key]) {
+      delete map[key];
+      savePendingProOrdersMap(map);
+    }
+  }
+
   function attachProOrderRealtime(db, order, user, plan) {
     if (!db || !order || !user || !user.uid) return;
     if (proOrderRef && proActiveOrder && proActiveOrder.orderCode === order.orderCode) return;
     detachProOrderListener();
 
+    const createdAt = Number(order.createdAt) || Date.now();
+    const expiresAt = Number(order.expiresAt) || createdAt + QR_ORDER_TTL_MS;
     const ref = db.ref(`payment_orders/${order.orderCode}`);
     ref
-      .set({
-        orderCode: order.orderCode,
-        uid: user.uid,
-        email: user.email || '',
-        displayName: user.displayName || '',
-        planId: plan.id,
-        planName: plan.name,
-        amount: plan.amount,
-        status: 'pending',
-        createdAt: Date.now(),
+      .once('value')
+      .then((snap) => {
+        const existing = snap && typeof snap.val === 'function' ? snap.val() : null;
+        if (existing && existing.orderCode) return; // Already persisted (reused within 48h or already paid)
+        return ref.set({
+          orderCode: order.orderCode,
+          uid: user.uid,
+          email: user.email || '',
+          displayName: user.displayName || '',
+          planId: plan.id,
+          planName: plan.name,
+          amount: plan.amount,
+          status: 'pending',
+          createdAt,
+          expiresAt,
+        });
       })
       .catch(() => {});
 
@@ -436,6 +522,7 @@
       proActiveOrder.status = String(val.status || 'pending');
       proActiveOrder.paidAmount = Number(val.paidAmount) || 0;
       if (proActiveOrder.status === 'paid' && prevStatus !== 'paid') {
+        removeSavedPendingProOrder(user.uid, plan.id);
         if (typeof triggerHaptic === 'function') triggerHaptic(18);
         if (typeof showToast === 'function') {
           showToast('🎉 Thanh toán thành công! Kano Pro đã được tự động kích hoạt!');
@@ -473,15 +560,19 @@
   function ensureActiveProOrder() {
     const plan = getSelectedProPlan();
     const user = getProSignedInUser();
+    const uid = user?.uid || '';
     const tag = plan.id === 'semester' ? 'HK' : plan.id === 'yearly' ? 'NH' : 'TD';
+    const now = Date.now();
 
     if (
       proActiveOrder &&
       proActiveOrder.planId === plan.id &&
-      proActiveOrder.uid === (user?.uid || '') &&
-      proActiveOrder.status !== 'paid'
+      proActiveOrder.uid === uid &&
+      Number(proActiveOrder.amount) === Number(plan.amount) &&
+      proActiveOrder.status !== 'paid' &&
+      (!proActiveOrder.expiresAt || now < Number(proActiveOrder.expiresAt))
     ) {
-      if (user && user.uid && !proOrderRef) {
+      if (uid && !proOrderRef) {
         const dbNow = getProDbSafe();
         if (dbNow) attachProOrderRealtime(dbNow, proActiveOrder, user, plan);
       }
@@ -489,17 +580,34 @@
     }
 
     detachProOrderListener();
-    const orderCode = `KANOPRO${tag}${generateShortOrderToken(6)}`;
-    proActiveOrder = {
-      orderCode,
-      uid: user?.uid || '',
-      planId: plan.id,
-      amount: plan.amount,
-      status: 'pending',
-      paidAmount: 0,
-    };
+    const saved = uid ? loadSavedPendingProOrder(uid, plan.id, plan.amount) : null;
+    if (saved) {
+      proActiveOrder = {
+        orderCode: saved.orderCode,
+        uid,
+        planId: plan.id,
+        amount: plan.amount,
+        status: 'pending',
+        paidAmount: 0,
+        createdAt: Number(saved.createdAt) || now,
+        expiresAt: Number(saved.expiresAt) || now + QR_ORDER_TTL_MS,
+      };
+    } else {
+      const orderCode = `KANOPRO${tag}${generateShortOrderToken(6)}`;
+      proActiveOrder = {
+        orderCode,
+        uid,
+        planId: plan.id,
+        amount: plan.amount,
+        status: 'pending',
+        paidAmount: 0,
+        createdAt: now,
+        expiresAt: now + QR_ORDER_TTL_MS,
+      };
+      if (uid) savePendingProOrder(proActiveOrder);
+    }
 
-    if (user && user.uid) {
+    if (uid) {
       const db = getProDbSafe();
       if (db) {
         attachProOrderRealtime(db, proActiveOrder, user, plan);
@@ -702,7 +810,7 @@
                        </span>
                        <div class="leading-snug">
                          <div class="font-extrabold text-xs">Đang tự động kiểm tra giao dịch...</div>
-                         <div class="text-[11px] text-slate-600 font-medium mt-0.5">Quét QR chuyển khoản đúng nội dung — hệ thống tự mở khóa Pro trong 3–10 giây, không cần bấm xác nhận.</div>
+                         <div class="text-[11px] text-slate-600 font-medium mt-0.5">Quét QR chuyển khoản đúng nội dung — hệ thống tự mở khóa Pro trong 3–10 giây, không cần bấm xác nhận. Mã QR được lưu và có hiệu lực trong <strong>48 giờ</strong>.</div>
                        </div>
                      </div>`
               }

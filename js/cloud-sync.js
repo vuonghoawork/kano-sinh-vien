@@ -85,6 +85,9 @@
     'kano_sv_theme_pack_v1',
     'kano_sv_theme_prefs_v1',
     'kano_sv_privacy_mode_v1',
+    // Both pending QR maps are strictly keyed by UID so each account keeps its own 48h QR across switches
+    'kano_sv_pro_pending_orders_v1',
+    'kano_sv_support_pending_qr_v1',
   ]);
 
   function clearPersonalLocalAccountData() {
@@ -279,6 +282,10 @@
 
       fbAuth.onAuthStateChanged(async (user) => {
         detachRealtimeListener();
+        detachSupportDonationListener();
+        supportDonationOrderCode = '';
+        supportDonationConfirmed = false;
+        supportDonationLastPaidAt = 0;
         currentCloudUser = user || null;
         currentUserRole = 'member';
         if (currentCloudUser) {
@@ -293,20 +300,24 @@
             }
             localStorage.setItem(LAST_CLOUD_UID_KEY, user.uid);
           } catch (_) {}
-          const role = await resolveUserRole(user);
+          const [role] = await Promise.all([
+            resolveUserRole(user),
+            typeof window.onKanoAuthChangedForPro === 'function'
+              ? Promise.resolve(window.onKanoAuthChangedForPro()).catch(() => {})
+              : Promise.resolve(),
+          ]);
           if (currentCloudUser !== user) return;
           currentUserRole = role;
           updateMemberPresence(user);
           attachRealtimeListener(user.uid);
           bindAutoPushStorageHook();
+        } else if (typeof window.onKanoAuthChangedForPro === 'function') {
+          window.onKanoAuthChangedForPro();
         }
         renderFirebaseCloudPanel();
         renderGlobalAnnouncementBanner();
         if (typeof window.onKanoAuthChangedForFeedback === 'function') {
           window.onKanoAuthChangedForFeedback();
-        }
-        if (typeof window.onKanoAuthChangedForPro === 'function') {
-          window.onKanoAuthChangedForPro();
         }
         if (typeof window.onKanoAuthChangedForBankFinance === 'function') {
           window.onKanoAuthChangedForBankFinance();
@@ -765,16 +776,64 @@
     supportDonationOrderListener = null;
   }
 
-  function attachSupportDonationRealtime(db, orderCode, effectiveAmount) {
+  const SUPPORT_PENDING_QR_KEY = 'kano_sv_support_pending_qr_v1';
+  const SUPPORT_QR_TTL_MS = 48 * 60 * 60 * 1000; // 48 giờ
+
+  function loadSavedSupportQrOrder(uid) {
+    try {
+      const raw = localStorage.getItem(SUPPORT_PENDING_QR_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      const key = String(uid || 'guest');
+      // Support both new UID-keyed map and legacy single-object format
+      const map = parsed.orderCode ? { [String(parsed.uid || 'guest')]: parsed } : parsed;
+      const item = map[key];
+      if (!item || !item.orderCode) return null;
+      const exp = Number(item.expiresAt) || (Number(item.createdAt) ? Number(item.createdAt) + SUPPORT_QR_TTL_MS : 0);
+      if (!exp || Date.now() >= exp) {
+        delete map[key];
+        localStorage.setItem(SUPPORT_PENDING_QR_KEY, JSON.stringify(map));
+        return null;
+      }
+      return item;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveSupportQrOrder(orderCode, uid, createdAt, expiresAt) {
+    try {
+      const raw = localStorage.getItem(SUPPORT_PENDING_QR_KEY);
+      let map = {};
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          map = parsed.orderCode ? { [String(parsed.uid || 'guest')]: parsed } : parsed;
+        }
+      }
+      const key = String(uid || 'guest');
+      map[key] = { orderCode, uid: uid || '', createdAt, expiresAt };
+      localStorage.setItem(SUPPORT_PENDING_QR_KEY, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  function attachSupportDonationRealtime(db, orderCode, effectiveAmount, createdAt = Date.now(), expiresAt = Date.now() + SUPPORT_QR_TTL_MS) {
     if (!db || !orderCode || supportDonationOrderRef) return;
     const ref = db.ref(`donation_orders/${orderCode}`);
     ref
-      .set({
-        orderCode,
-        uid: currentCloudUser?.uid || '',
-        amount: Number(effectiveAmount) || 0,
-        status: 'pending',
-        createdAt: Date.now(),
+      .once('value')
+      .then((snap) => {
+        const existing = snap && typeof snap.val === 'function' ? snap.val() : null;
+        if (existing && existing.orderCode) return;
+        return ref.set({
+          orderCode,
+          uid: currentCloudUser?.uid || '',
+          amount: Number(effectiveAmount) || 0,
+          status: 'pending',
+          createdAt,
+          expiresAt,
+        });
       })
       .catch(() => {});
 
@@ -821,11 +880,29 @@
   }
 
   function ensureSupportDonationOrder(effectiveAmount) {
+    const uid = currentCloudUser?.uid || '';
+    const now = Date.now();
+    let createdAt = now;
+    let expiresAt = now + SUPPORT_QR_TTL_MS;
     if (!supportDonationOrderCode) {
       detachSupportDonationListener();
-      supportDonationOrderCode = generateDonationOrderCode();
+      const saved = loadSavedSupportQrOrder(uid);
+      if (saved) {
+        supportDonationOrderCode = saved.orderCode;
+        createdAt = Number(saved.createdAt) || now;
+        expiresAt = Number(saved.expiresAt) || now + SUPPORT_QR_TTL_MS;
+      } else {
+        supportDonationOrderCode = generateDonationOrderCode();
+        saveSupportQrOrder(supportDonationOrderCode, uid, createdAt, expiresAt);
+      }
       supportDonationConfirmed = false;
       supportDonationLastPaidAt = 0;
+    } else {
+      const saved = loadSavedSupportQrOrder(uid);
+      if (saved && saved.orderCode === supportDonationOrderCode) {
+        createdAt = Number(saved.createdAt) || now;
+        expiresAt = Number(saved.expiresAt) || now + SUPPORT_QR_TTL_MS;
+      }
     }
     const orderCode = supportDonationOrderCode;
     const transferMemo = formatSupportDonationMemo(orderCode);
@@ -833,12 +910,12 @@
     if (memoEl) memoEl.value = transferMemo;
 
     if (fbDb && !supportDonationOrderRef) {
-      attachSupportDonationRealtime(fbDb, orderCode, effectiveAmount);
+      attachSupportDonationRealtime(fbDb, orderCode, effectiveAmount, createdAt, expiresAt);
     } else if (!fbDb && !supportDonationOrderRef) {
       ensureFirebaseInitialized()
         .then((res) => {
           if (res && res.db && supportDonationOrderCode === orderCode && !supportDonationConfirmed) {
-            attachSupportDonationRealtime(res.db, orderCode, effectiveAmount);
+            attachSupportDonationRealtime(res.db, orderCode, effectiveAmount, createdAt, expiresAt);
           }
         })
         .catch(() => {});
@@ -2901,6 +2978,7 @@
   window.closeAccountSyncModal = closeAccountSyncModal;
   window.continueGuestLocalMode = continueGuestLocalMode;
   window.renderSidebarAccountCard = renderSidebarAccountCard;
+  window.renderFirebaseCloudPanel = renderFirebaseCloudPanel;
   window.getKanoFirebaseDb = () => fbDb;
   window.getKanoCurrentUser = () => currentCloudUser;
   window.ensureKanoFirebaseReady = ensureFirebaseInitialized;

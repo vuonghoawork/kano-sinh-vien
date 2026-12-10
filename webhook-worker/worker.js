@@ -25,6 +25,7 @@ const DONATION_ORDER_REGEX = /\b(KANODON[A-Z0-9]{4,10})\b/i;
 const DONATION_FRIENDLY_CODE_REGEX = /\bUNG\s*HO\s+KANO(?:\s+SINH\s+VIEN)?\s+([A-Z0-9]{6})\b/i;
 const DONATION_MANUAL_TEXT_REGEX = /\bUNG\s*HO\s+KANO(?:\s+SINH\s+VIEN)?\b/i;
 const SEMESTER_MS = 120 * 24 * 60 * 60 * 1000; // 4 months (120 days)
+const PENDING_ORDER_TTL_MS = 48 * 60 * 60 * 1000; // 48 hours for unpaid QR orders
 const YEARLY_MS = 365 * 24 * 60 * 60 * 1000; // 12 months (365 days)
 const LARGE_EXPENSE_ALERT_VND = 200000;
 
@@ -2145,6 +2146,38 @@ async function handleCancelProRequest(request, env, ctx) {
 // ============================================================================
 // WORKER ENTRYPOINT (HTTP + CRON)
 // ============================================================================
+async function cleanupExpiredPendingOrders(env, authQuery) {
+  const now = Date.now();
+  const roots = ['payment_orders', 'donation_orders'];
+  const deleted = { payment_orders: 0, donation_orders: 0 };
+  for (const root of roots) {
+    try {
+      const data = await rtdbRequest(env, authQuery, root, 'GET');
+      if (!data || typeof data !== 'object') continue;
+      const toDelete = [];
+      for (const [code, order] of Object.entries(data)) {
+        if (!order || typeof order !== 'object') continue;
+        // Only delete unpaid 'pending' orders; preserve 'paid' and 'underpaid' records
+        if (order.status !== 'pending') continue;
+        const createdAt = Number(order.createdAt) || 0;
+        const expiresAt = Number(order.expiresAt) || (createdAt > 0 ? createdAt + PENDING_ORDER_TTL_MS : 0);
+        if (expiresAt > 0 && now > expiresAt) {
+          toDelete.push(code);
+        }
+      }
+      if (toDelete.length > 0) {
+        await Promise.all(
+          toDelete.map((code) =>
+            rtdbRequest(env, authQuery, `${root}/${encodeURIComponent(code)}`, 'DELETE').catch(() => {})
+          )
+        );
+        deleted[root] = toDelete.length;
+      }
+    } catch (_) {}
+  }
+  return deleted;
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
@@ -2223,8 +2256,11 @@ export default {
     try {
       const authQuery = await getFirebaseAuthQuery(env);
       if (event.cron === '0 0 * * *') {
-        // 07:00 VN: Admin morning schedule
-        const html = await buildMorningScheduleHtml(env, authQuery);
+        // 07:00 VN: Admin morning schedule + daily cleanup of expired (>48h) pending QR orders
+        const [html] = await Promise.all([
+          buildMorningScheduleHtml(env, authQuery),
+          cleanupExpiredPendingOrders(env, authQuery),
+        ]);
         await sendTelegramMessage(env, html);
       } else if (event.cron === '0 13 * * *') {
         // 20:00 VN: Nightly tomorrow-TKB reminder for all connected students
