@@ -737,6 +737,7 @@
   let supportDonationOrderCode = '';
   let supportDonationOrderRef = null;
   let supportDonationOrderListener = null;
+  let supportDonationFastPollTimer = null;
   let supportDonationConfirmed = false;
   let supportDonationLastPaidAt = 0;
 
@@ -753,6 +754,10 @@
   }
 
   function detachSupportDonationListener() {
+    if (supportDonationFastPollTimer) {
+      clearInterval(supportDonationFastPollTimer);
+      supportDonationFastPollTimer = null;
+    }
     if (supportDonationOrderRef && supportDonationOrderListener) {
       try { supportDonationOrderRef.off('value', supportDonationOrderListener); } catch (_) {}
     }
@@ -788,6 +793,16 @@
     supportDonationOrderRef = ref;
     supportDonationOrderListener = listener;
     ref.on('value', listener, () => {});
+    if (supportDonationFastPollTimer) clearInterval(supportDonationFastPollTimer);
+    supportDonationFastPollTimer = setInterval(() => {
+      const dlg = document.getElementById('supportDialog');
+      if (!supportDonationOrderRef || !dlg || !dlg.open) {
+        clearInterval(supportDonationFastPollTimer);
+        supportDonationFastPollTimer = null;
+        return;
+      }
+      refreshSupportDonationOrderNow();
+    }, 2500);
   }
 
   function refreshSupportDonationOrderNow() {

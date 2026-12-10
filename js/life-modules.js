@@ -4640,6 +4640,24 @@ function initBankFinanceAutoSync() {
   ref.on('value', listener, () => {});
 }
 
+function refreshBankFinanceFeedNow() {
+  if (bankFinanceFeedRef && bankFinanceFeedListener && isBankFinanceAutoSyncEnabled()) {
+    bankFinanceFeedRef
+      .once('value')
+      .then((snap) => {
+        if (typeof bankFinanceFeedListener === 'function') bankFinanceFeedListener(snap);
+      })
+      .catch(() => {});
+  }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshBankFinanceFeedNow();
+  });
+  window.addEventListener('focus', refreshBankFinanceFeedNow);
+}
+
 window.toggleBankFinanceAutoSync = toggleBankFinanceAutoSync;
 window.onKanoAuthChangedForBankFinance = function () {
   detachBankFinanceAutoSync();

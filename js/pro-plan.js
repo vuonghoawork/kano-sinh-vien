@@ -59,6 +59,7 @@
   let proActiveOrder = null; // { orderCode, planId, amount, status, paidAmount }
   let proOrderRef = null;
   let proOrderListener = null;
+  let proOrderFastPollTimer = null;
 
   function getProSignedInUser() {
     if (typeof window.getKanoCurrentUser === 'function') {
@@ -382,6 +383,10 @@
   }
 
   function detachProOrderListener() {
+    if (proOrderFastPollTimer) {
+      clearInterval(proOrderFastPollTimer);
+      proOrderFastPollTimer = null;
+    }
     if (proOrderRef && proOrderListener) {
       try { proOrderRef.off('value', proOrderListener); } catch (_) {}
     }
@@ -441,6 +446,15 @@
     proOrderRef = ref;
     proOrderListener = handleSnap;
     ref.on('value', handleSnap, () => {});
+    if (proOrderFastPollTimer) clearInterval(proOrderFastPollTimer);
+    proOrderFastPollTimer = setInterval(() => {
+      if (!proOrderRef || !proActiveOrder || proActiveOrder.status === 'paid') {
+        clearInterval(proOrderFastPollTimer);
+        proOrderFastPollTimer = null;
+        return;
+      }
+      refreshActiveProOrderNow();
+    }, 2500);
   }
 
   function refreshActiveProOrderNow() {
@@ -503,8 +517,30 @@
     return proActiveOrder;
   }
 
+  const PRO_PLAN_RANK = { semester: 1, yearly: 2, lifetime: 3 };
+
+  function getCurrentProPlanRank() {
+    if (typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()) return 3;
+    if (!isKanoProActive()) return 0;
+    const pid = String(proSubscriptionState.planId || '').toLowerCase();
+    if (pid === 'semester') return 1;
+    if (pid === 'yearly') return 2;
+    return 3;
+  }
+
+  function getUpgradeableProPlans() {
+    const rank = getCurrentProPlanRank();
+    return PRO_PLANS.filter((p) => (PRO_PLAN_RANK[p.id] || 0) > rank);
+  }
+
   function getSelectedProPlan() {
-    return PRO_PLANS.find((p) => p.id === proModalSelectedPlanId) || PRO_PLANS[PRO_PLANS.length - 1];
+    const available = getUpgradeableProPlans();
+    const pool = available.length > 0 ? available : PRO_PLANS;
+    const found = pool.find((p) => p.id === proModalSelectedPlanId);
+    if (found) return found;
+    const fallback = pool[pool.length - 1];
+    proModalSelectedPlanId = fallback.id;
+    return fallback;
   }
 
   function renderProUpgradeModalContent() {
@@ -513,6 +549,8 @@
 
     const isPro = isKanoProActive();
     const user = getProSignedInUser();
+    const upgradePlans = getUpgradeableProPlans();
+    const canUpgradeHigher = upgradePlans.length > 0;
     const selectedPlan = getSelectedProPlan();
     const contextBanner = getProContextBannerHtml();
 
@@ -523,14 +561,14 @@
       const bankReady = Boolean(bank && bank.bank && bank.account && bank.recipient);
       const activeOrder = ensureActiveProOrder();
       const memo = activeOrder.orderCode;
-      const isPaidNow = isPro || activeOrder.status === 'paid';
+      const isPaidNow = activeOrder.status === 'paid';
       const isUnderpaid = activeOrder.status === 'underpaid';
       const qrDataUrl =
         bankReady && typeof window.renderKanoVietQrDataUrl === 'function'
           ? window.renderKanoVietQrDataUrl(selectedPlan.amount, memo)
           : '';
 
-      const planSwitchHtml = PRO_PLANS.map((p) => {
+      const planSwitchHtml = (canUpgradeHigher ? upgradePlans : PRO_PLANS).map((p) => {
         const active = p.id === selectedPlan.id;
         return `
           <button type="button" onclick="selectProPlanOption('${p.id}')"
@@ -677,7 +715,7 @@
     }
 
     // STEP 1: 2-COLUMN COMPARISON (Bản Thường | Divider | Kano Pro)
-    const planPillsHtml = PRO_PLANS.map((p) => {
+    const planPillsHtml = (canUpgradeHigher ? upgradePlans : []).map((p) => {
       const active = p.id === selectedPlan.id;
       return `
         <button type="button" onclick="selectProPlanOption('${p.id}')"
@@ -784,22 +822,47 @@
                 </li>
               </ul>
 
-              ${!isPro ? `<div class="grid grid-cols-3 gap-1.5 pt-1">${planPillsHtml}</div>` : ''}
+              ${
+                isPro && canUpgradeHigher
+                  ? `<div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-900 font-semibold flex items-center justify-between gap-2">
+                       <span>✓ Đang dùng: <strong>Gói ${proSubscriptionState.planId === 'yearly' ? 'Năm học' : 'Học kỳ'}</strong>${
+                         proSubscriptionState.expiresAt
+                           ? ` (HSD: ${new Date(proSubscriptionState.expiresAt).toLocaleDateString('vi-VN')})`
+                           : ''
+                       }</span>
+                       <span class="text-[10px] text-emerald-700 shrink-0">Nâng gói mới sẽ thay gói cũ</span>
+                     </div>`
+                  : ''
+              }
+
+              ${
+                canUpgradeHigher
+                  ? `<div class="grid gap-1.5 pt-1" style="grid-template-columns:repeat(${upgradePlans.length},minmax(0,1fr));">${planPillsHtml}</div>`
+                  : ''
+              }
             </div>
 
             <div class="pt-1">
               ${
-                isPro
+                !canUpgradeHigher
                   ? `<div class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-center text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs">
                        <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-                       <span>Tài khoản của bạn đã kích hoạt Kano Pro</span>
+                       <span>Tài khoản đã kích hoạt Kano Pro (Trọn đời)</span>
                      </div>`
                   : `<button type="button" onclick="setProModalStep('payment')"
                        class="w-full min-h-[42px] px-4 py-2.5 rounded-xl text-white text-xs sm:text-sm font-extrabold shadow-sm hover:brightness-105 active:scale-[0.98] transition flex items-center justify-center gap-2"
                        style="background:linear-gradient(135deg,#f59e0b 0%,#d97706 100%);">
                        <i data-lucide="qr-code" class="w-4 h-4"></i>
-                       <span>Nâng cấp qua Chuyển khoản QR</span>
+                       <span>${isPro ? `Nâng cấp lên gói ${selectedPlan.name} (${selectedPlan.amount.toLocaleString('vi-VN')}đ)` : 'Nâng cấp qua Chuyển khoản QR'}</span>
                      </button>`
+              }
+              ${
+                isPro && !(typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin())
+                  ? `<button type="button" onclick="confirmCancelKanoPro()"
+                       class="mt-2 w-full py-2 px-3 rounded-xl border border-rose-200/80 bg-rose-50/70 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition">
+                       Hủy gói Kano Pro (quay về Bản Thường)
+                     </button>`
+                  : ''
               }
             </div>
           </div>
@@ -895,7 +958,58 @@
     if (typeof showToast === 'function') showToast('Đã tải ảnh mã VietQR về máy!');
   }
 
+  async function cancelKanoProSubscription() {
+    const user = getProSignedInUser();
+    if (!user || !user.uid) return;
+    try {
+      const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken() : '';
+      const resp = await fetch('https://kano-sinh-vien-webhook.kanosinhvien.workers.dev/cancel-pro', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ uid: user.uid }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data?.ok) {
+        throw new Error(data?.error || 'Không thể hủy gói Kano Pro lúc này.');
+      }
+      proSubscriptionState = {
+        uid: user.uid,
+        tier: 'free',
+        planId: '',
+        active: false,
+        expiresAt: 0,
+        loaded: true,
+      };
+      try { localStorage.removeItem(PRO_CACHE_KEY); } catch (_) {}
+      if (typeof activeThemePack !== 'undefined' && isKanoProTheme(activeThemePack) && typeof applyThemePack === 'function') {
+        applyThemePack('default', true);
+      }
+      if (typeof window.renderFirebaseCloudPanel === 'function') window.renderFirebaseCloudPanel();
+      if (typeof renderDailyLogView === 'function') renderDailyLogView();
+      if (typeof renderStudyFlashcardsSection === 'function') renderStudyFlashcardsSection();
+      renderProUpgradeModalContent();
+      if (typeof showToast === 'function') showToast('Đã hủy gói Kano Pro — tài khoản đã chuyển về Bản Thường.');
+    } catch (err) {
+      if (typeof showToast === 'function') showToast(String(err?.message || err || 'Lỗi khi hủy gói Pro.'));
+    }
+  }
+
+  function confirmCancelKanoPro() {
+    closeProUpgradeModal();
+    const title = 'Hủy gói Kano Pro?';
+    const desc = 'Gói Kano Pro hiện tại sẽ bị xóa ngay lập tức và tài khoản sẽ quay về Bản Thường (5 lượt AI/tuần, tắt Tự ghi TKB & Thi, tắt theme Pro). Bạn có chắc chắn muốn hủy?';
+    if (typeof openConfirmModal === 'function') {
+      openConfirmModal(title, desc, () => cancelKanoProSubscription());
+    } else if (window.confirm(`${title}\n${desc}`)) {
+      cancelKanoProSubscription();
+    }
+  }
+
   window.isKanoProActive = isKanoProActive;
+  window.confirmCancelKanoPro = confirmCancelKanoPro;
   window.downloadProPaymentQr = downloadProPaymentQr;
   window.isKanoProTheme = isKanoProTheme;
   window.openProUpgradeModal = openProUpgradeModal;

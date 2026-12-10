@@ -597,8 +597,8 @@
   window.dismissKanoTickerItem = dismissTickerItem;
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(refreshKanoActivityTicker, 600));
+    document.addEventListener('DOMContentLoaded', refreshKanoActivityTicker);
   } else {
-    setTimeout(refreshKanoActivityTicker, 600);
+    refreshKanoActivityTicker();
   }
 })();

@@ -769,6 +769,43 @@ function recordProfileProgress(scores) {
   }
 }
 
+function animateProgressNumbers(container, durationMs = 780) {
+  if (!container) return;
+  const els = Array.from(container.querySelectorAll('[data-count-target]'));
+  if (!els.length) return;
+  const items = els
+    .map((el) => ({
+      el,
+      target: Number(el.getAttribute('data-count-target')),
+      suffix: el.getAttribute('data-count-suffix') || '',
+      signed: el.getAttribute('data-count-signed') === '1',
+    }))
+    .filter((it) => Number.isFinite(it.target));
+  if (!items.length) return;
+
+  const formatVal = (val, it) => {
+    const rounded = Math.round(val);
+    if (it.signed) return `${rounded > 0 ? `+${rounded}` : String(rounded)}${it.suffix}`;
+    return `${rounded}${it.suffix}`;
+  };
+
+  items.forEach((it) => {
+    it.el.textContent = formatVal(0, it);
+  });
+
+  const startTs = performance.now();
+  const tick = (now) => {
+    const t = Math.min(1, (now - startTs) / durationMs);
+    const eased = 1 - Math.pow(1 - t, 4); // easeOutQuart synced with Chart.js radar
+    items.forEach((it) => {
+      if (!it.el.isConnected) return;
+      it.el.textContent = formatVal(it.target * eased, it);
+    });
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 function renderSupportProgress(section) {
   supportProgressCharts.forEach((chart) => chart.destroy());
   supportProgressCharts = [];
@@ -835,7 +872,7 @@ function renderSupportProgress(section) {
     if (draw) chartData.push(values);
     return `<figure>
       <figcaption>${escapeHtml(label)}</figcaption>
-      <strong>${recorded.length ? `${average(recorded)}/100` : 'Chưa có điểm'}</strong>
+      <strong>${recorded.length ? `<span data-count-target="${average(recorded)}" data-count-suffix="/100">0/100</span>` : 'Chưa có điểm'}</strong>
       ${draw ? '<div><canvas aria-hidden="true"></canvas></div>' : ''}
     </figure>`;
   };
@@ -849,9 +886,19 @@ function renderSupportProgress(section) {
     ${comparable.length && comparable.length < axes.length ? '<p class="support-dialog-copy">So sánh các chỉ số có điểm ở cả hai mốc.</p>' : ''}
     <table class="support-progress-scores">
       <thead><tr><th scope="col">Chỉ số</th><th scope="col">Mốc đầu</th><th scope="col">Mốc sau</th><th scope="col">Đổi</th></tr></thead>
-      <tbody>${shown.map(({ label }, index) => `
-        <tr><th scope="row">${escapeHtml(label)}</th><td>${initial[index] ?? '—'}</td>
-          <td>${previous[index] ?? '—'}</td><td>${canCompare ? signed(changes[index]) : '—'}</td></tr>`).join('')}
+      <tbody>${shown.map(({ label }, index) => {
+        const delta = changes[index];
+        const deltaCls = !Number.isFinite(delta)
+          ? ''
+          : delta > 0
+            ? 'text-emerald-600 font-bold'
+            : delta < 0
+              ? 'text-rose-600 font-bold'
+              : 'text-slate-500 font-semibold';
+        return `
+        <tr><th scope="row">${escapeHtml(label)}</th><td>${Number.isFinite(initial[index]) ? `<span data-count-target="${initial[index]}">0</span>` : '—'}</td>
+          <td>${Number.isFinite(previous[index]) ? `<span data-count-target="${previous[index]}">0</span>` : '—'}</td><td>${canCompare && Number.isFinite(delta) ? `<span class="${deltaCls}" data-count-target="${delta}" data-count-signed="1">0</span>` : '—'}</td></tr>`;
+      }).join('')}
       </tbody>
     </table>
     <p class="support-progress-goal"><strong>Mục tiêu tiếp theo</strong><br>
@@ -860,10 +907,15 @@ function renderSupportProgress(section) {
 
   const labels = shown.map(({ label }) => label);
   const canvases = content.querySelectorAll('canvas');
-  canvases.forEach((canvas, index) => {
-    supportProgressCharts.push(createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[index])], {
-      compact: true,
-    }));
+  requestAnimationFrame(() => {
+    if (!content.isConnected) return;
+    canvases.forEach((canvas, index) => {
+      supportProgressCharts.push(createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[index])], {
+        compact: true,
+        animate: true,
+      }));
+    });
+    animateProgressNumbers(content);
   });
 }
 
@@ -966,7 +1018,7 @@ function renderProgressTab() {
     if (draw) chartData.push(values);
     return `<figure>
       <figcaption>${escapeHtml(label)}</figcaption>
-      <strong>${recorded.length ? `${average(recorded)}/100` : 'Chưa có điểm'}</strong>
+      <strong>${recorded.length ? `<span data-count-target="${average(recorded)}" data-count-suffix="/100">0/100</span>` : 'Chưa có điểm'}</strong>
       ${draw ? '<div><canvas aria-hidden="true"></canvas></div>' : ''}
     </figure>`;
   };
@@ -979,7 +1031,7 @@ function renderProgressTab() {
         : delta < 0
           ? 'text-rose-600 font-bold'
           : 'text-slate-500 font-semibold';
-    return `<span class="${cls}">${signed(delta)}</span>`;
+    return `<span class="${cls}" data-count-target="${delta}" data-count-signed="1">0</span>`;
   };
 
   content.innerHTML = `
@@ -1005,8 +1057,8 @@ function renderProgressTab() {
             ({ label }, index) => `
           <tr>
             <th scope="row">${escapeHtml(label)}</th>
-            <td>${initial[index] ?? '—'}</td>
-            <td>${previous[index] ?? '—'}</td>
+            <td>${Number.isFinite(initial[index]) ? `<span data-count-target="${initial[index]}">0</span>` : '—'}</td>
+            <td>${Number.isFinite(previous[index]) ? `<span data-count-target="${previous[index]}">0</span>` : '—'}</td>
             <td>${formatDeltaCell(changes[index])}</td>
           </tr>`
           )
@@ -1020,12 +1072,17 @@ function renderProgressTab() {
 
   const labels = shown.map(({ label }) => label);
   const canvases = content.querySelectorAll('canvas');
-  canvases.forEach((canvas, index) => {
-    progressTabCharts.push(
-      createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[index])], {
-        compact: true,
-      })
-    );
+  requestAnimationFrame(() => {
+    if (!content.isConnected) return;
+    canvases.forEach((canvas, index) => {
+      progressTabCharts.push(
+        createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[index])], {
+          compact: true,
+          animate: true,
+        })
+      );
+    });
+    animateProgressNumbers(content);
   });
 }
 
@@ -1264,7 +1321,7 @@ function createProfileRadarScoreDataset(data) {
   };
 }
 
-function createProfileRadarChart(canvas, labels, datasets, { showLegend = false, compact = false } = {}) {
+function createProfileRadarChart(canvas, labels, datasets, { showLegend = false, compact = false, animate = !compact } = {}) {
   const { dark } = getProfileRadarPalette();
   return new Chart(canvas.getContext('2d'), {
     type: 'radar',
@@ -1275,7 +1332,7 @@ function createProfileRadarChart(canvas, labels, datasets, { showLegend = false,
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      ...(compact ? { animation: false } : {}),
+      animation: animate ? { duration: 780, easing: 'easeOutQuart' } : false,
       plugins: {
         legend: {
           display: showLegend,

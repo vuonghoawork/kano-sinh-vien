@@ -328,7 +328,15 @@ async function pushPublicActivityEvent(env, authQuery, eventObj) {
 // ============================================================================
 // ORDER MATCHING + AUTO-ACTIVATION + TELEGRAM ALERTS
 // ============================================================================
-async function processTransaction(env, authQuery, tx) {
+function runNonBlocking(ctx, promise) {
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(Promise.resolve(promise).catch(() => {}));
+  } else {
+    Promise.resolve(promise).catch(() => {});
+  }
+}
+
+async function processTransaction(env, authQuery, tx, ctx = null) {
   const descUpper = String(tx.description || '').toUpperCase();
   const now = Date.now();
 
@@ -336,13 +344,16 @@ async function processTransaction(env, authQuery, tx) {
   if (tx.direction === 'out') {
     const logged = await logBankTransactionToFinanceFeed(env, authQuery, tx, now);
     if (tx.amount >= LARGE_EXPENSE_ALERT_VND) {
-      await sendTelegramMessage(
-        env,
-        `💸 <b>CHI TIÊU LỚN TỰ ĐỘNG GHI</b>\n` +
-          `• Số tiền: <b>-${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
-          `• Nội dung: ${escapeTgHtml(logged.title)}\n` +
-          `• Ngân hàng: ${escapeTgHtml(tx.gateway)}\n` +
-          `• Đã tự động đồng bộ vào tab Tài chính Kano.`
+      runNonBlocking(
+        ctx,
+        sendTelegramMessage(
+          env,
+          `💸 <b>CHI TIÊU LỚN TỰ ĐỘNG GHI</b>\n` +
+            `• Số tiền: <b>-${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
+            `• Nội dung: ${escapeTgHtml(logged.title)}\n` +
+            `• Ngân hàng: ${escapeTgHtml(tx.gateway)}\n` +
+            `• Đã tự động đồng bộ vào tab Tài chính Kano.`
+        )
       );
     }
     return { type: 'finance_expense', financeTxId: logged.txKey, amount: tx.amount, status: 'logged' };
@@ -409,7 +420,12 @@ async function processTransaction(env, authQuery, tx) {
         ? now + YEARLY_MS
         : 0;
 
-    await Promise.all([
+    const existingSub = await rtdbRequest(env, authQuery, `subscriptions/${order.uid}`, 'GET').catch(() => null);
+    const isUpgradingOldPlan = Boolean(existingSub && existingSub.active && existingSub.planId && existingSub.planId !== planId);
+    const oldOrderCode = existingSub && existingSub.orderCode && existingSub.orderCode !== orderCode ? String(existingSub.orderCode) : '';
+
+    const writeOps = [
+      // Replace subscription completely with the new higher plan (old plan is overwritten/removed)
       rtdbRequest(env, authQuery, `subscriptions/${order.uid}`, 'PUT', {
         tier: 'pro',
         active: true,
@@ -430,18 +446,28 @@ async function processTransaction(env, authQuery, tx) {
       pushPublicActivityEvent(env, authQuery, {
         type: 'pro',
         icon: '👑',
-        text: `Một sinh viên vừa kích hoạt Kano Pro (${planLabel}) — Chào mừng thành viên Pro mới!`,
+        text: isUpgradingOldPlan
+          ? `Một thành viên vừa nâng cấp lên Kano Pro (${planLabel})!`
+          : `Một sinh viên vừa kích hoạt Kano Pro (${planLabel}) — Chào mừng thành viên Pro mới!`,
         createdAt: now,
       }),
+    ];
+    // Delete old payment_orders record when upgrading to a new plan
+    if (oldOrderCode) {
+      writeOps.push(rtdbRequest(env, authQuery, `payment_orders/${oldOrderCode}`, 'DELETE').catch(() => {}));
+    }
+    await Promise.all(writeOps);
+    runNonBlocking(
+      ctx,
       sendTelegramMessage(
         env,
-        `🎉 <b>ĐƠN KANO PRO MỚI — ĐÃ KÍCH HOẠT TỰ ĐỘNG!</b>\n` +
-          `• Gói: <b>${escapeTgHtml(planLabel)}</b>\n` +
+        `${isUpgradingOldPlan ? '⬆️ <b>NÂNG CẤP KANO PRO — ĐÃ THAY THẾ GÓI CŨ!</b>' : '🎉 <b>ĐƠN KANO PRO MỚI — ĐÃ KÍCH HOẠT TỰ ĐỘNG!</b>'}\n` +
+          `• Gói mới: <b>${escapeTgHtml(planLabel)}</b>\n` +
           `• Số tiền: <b>+${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
           `• Tài khoản: ${escapeTgHtml(order.displayName || '')} (${escapeTgHtml(order.email || order.uid)})\n` +
           `• Mã đơn: <code>${escapeTgHtml(orderCode)}</code>`
-      ),
-    ]);
+      )
+    );
 
     return { type: 'pro', orderCode, uid: order.uid, planId, status: 'activated' };
   }
@@ -500,6 +526,9 @@ async function processTransaction(env, authQuery, tx) {
         text: `Một nhà hảo tâm vừa ủng hộ +${fmtVnd(tx.amount)} cho Kano Sinh Viên — Cảm ơn rất nhiều!`,
         createdAt: now,
       }),
+    ]);
+    runNonBlocking(
+      ctx,
       sendTelegramMessage(
         env,
         `💖 <b>ỦNG HỘ KANO SINH VIÊN MỚI${paymentCount > 1 ? ` (LẦN #${paymentCount})` : ''}!</b>\n` +
@@ -507,34 +536,39 @@ async function processTransaction(env, authQuery, tx) {
           `• Nội dung: <code>${escapeTgHtml(tx.description || `Ung ho Kano Sinh Vien ${shortToken}`)}</code>\n` +
           `• Ngân hàng: ${escapeTgHtml(tx.gateway || 'Ngân hàng')}\n` +
           `• Đã tự động gửi lời cảm ơn &amp; hiệu ứng trên web Kano.`
-      ),
-    ]);
+      )
+    );
     return { type: 'donation', orderCode: matchedDonationCode, paidAmount: tx.amount, paymentCount, status: 'confirmed' };
   }
 
   // 2b. Incoming: Manual Developer Donation (`Ung ho kano sinh vien` / `Ung ho kano` without QR code)
   if (DONATION_MANUAL_TEXT_REGEX.test(descNormalized)) {
     const cleanDesc = String(tx.description || '').replace(/\s+/g, ' ').trim();
-    const logged = await logBankTransactionToFinanceFeed(
-      env,
-      authQuery,
-      tx,
-      now,
-      cleanDesc ? `Ủng hộ Kano · ${cleanDesc}` : 'Ủng hộ Kano Sinh Viên'
-    );
-    await pushPublicActivityEvent(env, authQuery, {
-      type: 'donate',
-      icon: '💖',
-      text: `Một nhà hảo tâm vừa ủng hộ +${fmtVnd(tx.amount)} cho Kano Sinh Viên — Cảm ơn rất nhiều!`,
-      createdAt: now,
-    });
-    await sendTelegramMessage(
-      env,
-      `💖 <b>ỦNG HỘ KANO SINH VIÊN MỚI!</b>\n` +
-        `• Số tiền: <b>+${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
-        `• Nội dung: <code>${escapeTgHtml(cleanDesc || 'Ung ho Kano Sinh Vien')}</code>\n` +
-        `• Ngân hàng: ${escapeTgHtml(tx.gateway || 'Ngân hàng')}\n` +
-        `• <i>Chuyển khoản tự ghi nội dung — đã tự động lưu vào tab Tài chính Kano.</i>`
+    const [logged] = await Promise.all([
+      logBankTransactionToFinanceFeed(
+        env,
+        authQuery,
+        tx,
+        now,
+        cleanDesc ? `Ủng hộ Kano · ${cleanDesc}` : 'Ủng hộ Kano Sinh Viên'
+      ),
+      pushPublicActivityEvent(env, authQuery, {
+        type: 'donate',
+        icon: '💖',
+        text: `Một nhà hảo tâm vừa ủng hộ +${fmtVnd(tx.amount)} cho Kano Sinh Viên — Cảm ơn rất nhiều!`,
+        createdAt: now,
+      }),
+    ]);
+    runNonBlocking(
+      ctx,
+      sendTelegramMessage(
+        env,
+        `💖 <b>ỦNG HỘ KANO SINH VIÊN MỚI!</b>\n` +
+          `• Số tiền: <b>+${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
+          `• Nội dung: <code>${escapeTgHtml(cleanDesc || 'Ung ho Kano Sinh Vien')}</code>\n` +
+          `• Ngân hàng: ${escapeTgHtml(tx.gateway || 'Ngân hàng')}\n` +
+          `• <i>Chuyển khoản tự ghi nội dung — đã tự động lưu vào tab Tài chính Kano.</i>`
+      )
     );
     return { type: 'donation_manual', financeTxId: logged.txKey, paidAmount: tx.amount, status: 'notified' };
   }
@@ -2065,11 +2099,54 @@ async function handleAiAdvisorRequest(request, env) {
   }
 }
 
+async function handleCancelProRequest(request, env, ctx) {
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: 'Dữ liệu yêu cầu không hợp lệ.' }, 400);
+  }
+  const uid = String(body?.uid || '').trim();
+  const authHeader = String(request.headers.get('Authorization') || '').trim();
+  const idToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : String(body?.idToken || '').trim();
+
+  if (!uid || !idToken) {
+    return jsonResponse({ ok: false, error: 'Vui lòng đăng nhập Google để thực hiện.' }, 401);
+  }
+  const verified = await verifyFirebaseUserIdToken(env, uid, idToken);
+  if (!verified) {
+    return jsonResponse({ ok: false, error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' }, 401);
+  }
+
+  try {
+    const authQuery = await getFirebaseAuthQuery(env);
+    const existing = await rtdbRequest(env, authQuery, `subscriptions/${uid}`, 'GET').catch(() => null);
+    const oldOrderCode = existing && existing.orderCode ? String(existing.orderCode) : '';
+    const ops = [rtdbRequest(env, authQuery, `subscriptions/${uid}`, 'DELETE')];
+    if (oldOrderCode) {
+      ops.push(rtdbRequest(env, authQuery, `payment_orders/${oldOrderCode}`, 'DELETE').catch(() => {}));
+    }
+    await Promise.all(ops);
+    runNonBlocking(
+      ctx,
+      sendTelegramMessage(
+        env,
+        `ℹ️ <b>NGƯỜI DÙNG TỰ HỦY GÓI KANO PRO</b>\n` +
+          `• UID: <code>${escapeTgHtml(uid)}</code>\n` +
+          (existing?.planId ? `• Gói cũ: <b>${escapeTgHtml(existing.planId)}</b>` : '')
+      )
+    );
+    return jsonResponse({ ok: true }, 200);
+  } catch (err) {
+    return jsonResponse({ ok: false, error: `Không thể hủy gói lúc này: ${String(err?.message || err)}` }, 500);
+  }
+}
+
 // ============================================================================
 // WORKER ENTRYPOINT (HTTP + CRON)
 // ============================================================================
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
       return jsonResponse({ ok: true }, 200);
     }
@@ -2108,6 +2185,11 @@ export default {
       return handleAiAdvisorRequest(request, env);
     }
 
+    // Route 4: Self-service Cancel Kano Pro
+    if (path === '/cancel-pro') {
+      return handleCancelProRequest(request, env, ctx);
+    }
+
     // Route 3 (Default): SePay / Casso Bank Webhook
     if (!verifyWebhookSecret(request, env)) {
       return jsonResponse({ ok: false, error: 'Unauthorized webhook secret' }, 401);
@@ -2129,7 +2211,7 @@ export default {
       const authQuery = await getFirebaseAuthQuery(env);
       const results = [];
       for (const tx of txs) {
-        results.push(await processTransaction(env, authQuery, tx));
+        results.push(await processTransaction(env, authQuery, tx, ctx));
       }
       return jsonResponse({ ok: true, processed: results }, 200);
     } catch (err) {
