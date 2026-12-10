@@ -90,7 +90,14 @@ function updateReminderInbox(edit) {
   const wasHidden = inbox.hidden;
   inbox.hidden = unread === 0;
   if (inbox.hidden) inbox.open = false;
-  if (wasHidden && !inbox.hidden && typeof positionFloatingHexHud === 'function') positionFloatingHexHud(false);
+  if (wasHidden !== inbox.hidden) {
+    if (typeof repositionFloatingWidgetsForBell === 'function') {
+      repositionFloatingWidgetsForBell(true);
+    } else {
+      if (typeof positionFloatingAiFab === 'function') positionFloatingAiFab(true);
+      if (typeof positionFloatingHexHud === 'function') positionFloatingHexHud(true);
+    }
+  }
   const count = document.getElementById('desktopReminderCount');
   count.hidden = unread === 0;
   count.textContent = unread;

@@ -15,6 +15,18 @@
   let globalAnnItem = null;
   let lastRenderedItems = [];
   let dismissedIds = loadDismissedIds();
+  let tickerConfig = {
+    enabled: true,
+    speedPx: SCROLL_SPEED_PX_PER_SEC,
+    showProEvents: true,
+    showDonateEvents: true,
+    showAnnouncement: true,
+    showPersonalEvents: true,
+    showBankEvents: true,
+    pinnedMessage: '',
+  };
+  let cfgRef = null;
+  let cfgListener = null;
 
   function loadDismissedIds() {
     try {
@@ -98,12 +110,23 @@
       if (Number.isNaN(d.getTime())) return '';
       const hh = String(d.getHours()).padStart(2, '0');
       const mm = String(d.getMinutes()).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      const mo = String(d.getMonth() + 1).padStart(2, '0');
-      return `${hh}:${mm} ${dd}/${mo}`;
+      return `${hh}:${mm}`;
     } catch (_) {
       return '';
     }
+  }
+
+  function isTodayTimestamp(ts) {
+    const n = Number(ts);
+    if (!n || Number.isNaN(n)) return false;
+    const d = new Date(n);
+    if (Number.isNaN(d.getTime())) return false;
+    const now = new Date();
+    return (
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate()
+    );
   }
 
   function fmtVndShort(n) {
@@ -180,8 +203,8 @@
       idleResumeTimer = null;
     }
     const target = typeof savedAutoScrollLeft === 'number' ? savedAutoScrollLeft : viewport.scrollLeft;
-    const half = getHalfTrackWidth(viewport);
-    const safeTarget = half > 0 ? ((target % half) + half) % half : Math.max(0, target);
+    const maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+    const safeTarget = Math.max(0, Math.min(maxScroll, target));
 
     if (Math.abs(viewport.scrollLeft - safeTarget) > 6) {
       isReturningToSaved = true;
@@ -245,16 +268,8 @@
       const dx = e.clientX - dragStartX;
       dragMovedPx = Math.max(dragMovedPx, Math.abs(dx));
       let next = dragStartScroll - dx;
-      const half = getHalfTrackWidth(viewport);
-      if (half > 0) {
-        if (next < 0) {
-          next += half;
-          dragStartScroll += half;
-        } else if (next >= half) {
-          next -= half;
-          dragStartScroll -= half;
-        }
-      }
+      const maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+      next = Math.max(0, Math.min(maxScroll, next));
       viewport.scrollLeft = next;
       floatScrollPos = next;
     });
@@ -288,20 +303,13 @@
         e.preventDefault();
         startInteractionPause(viewport);
         let next = viewport.scrollLeft + delta;
-        const half = getHalfTrackWidth(viewport);
-        if (half > 0) next = ((next % half) + half) % half;
+        const maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+        next = Math.max(0, Math.min(maxScroll, next));
         viewport.scrollLeft = next;
         floatScrollPos = next;
       },
       { passive: false }
     );
-  }
-
-  function getHalfTrackWidth(viewport) {
-    const track = viewport?.querySelector('#kanoTickerTrack');
-    if (!track) return 0;
-    const firstGroup = track.querySelector('.kano-ticker-group');
-    return firstGroup ? firstGroup.offsetWidth : Math.floor(track.scrollWidth / 2);
   }
 
   function stepMarquee(ts) {
@@ -315,13 +323,16 @@
     if (!isUserInteracting && !isDragging && !isReturningToSaved) {
       if (lastFrameTs > 0) {
         const dt = Math.min(0.08, (ts - lastFrameTs) / 1000);
-        const half = getHalfTrackWidth(viewport);
-        if (half > 20) {
-          floatScrollPos += SCROLL_SPEED_PX_PER_SEC * dt;
-          if (floatScrollPos >= half) {
-            floatScrollPos -= half;
+        const maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+        if (maxScroll > 10) {
+          const activeSpeed = Math.max(16, Math.min(140, Number(tickerConfig.speedPx) || SCROLL_SPEED_PX_PER_SEC));
+          floatScrollPos += activeSpeed * dt;
+          if (floatScrollPos >= maxScroll) {
+            floatScrollPos = 0;
+            viewport.scrollLeft = 0;
+          } else {
+            viewport.scrollLeft = floatScrollPos;
           }
-          viewport.scrollLeft = floatScrollPos;
         }
       }
       lastFrameTs = ts;
@@ -340,28 +351,46 @@
   }
 
   function buildCombinedTickerItems() {
+    if (tickerConfig.enabled === false) return [];
     const combined = [];
 
-    if (globalAnnItem) {
+    const pinned = String(tickerConfig.pinnedMessage || '').trim();
+    if (pinned) {
+      combined.push({
+        id: `pinned_${pinned.slice(0, 24)}`,
+        type: 'announcement',
+        icon: '📌',
+        text: pinned,
+        ts: 0,
+      });
+    }
+
+    if (globalAnnItem && tickerConfig.showAnnouncement !== false) {
       combined.push(globalAnnItem);
     }
 
     const isSuperAdmin = typeof window.isCurrentUserSuperAdmin === 'function' && window.isCurrentUserSuperAdmin();
+    const todayStr = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : new Date().toISOString().slice(0, 10);
     const mergedFeed = [];
 
     publicEvents.forEach((ev) => {
+      if (!isTodayTimestamp(ev.createdAt)) return;
+      const t = ev.type || 'info';
+      if (t === 'pro' && tickerConfig.showProEvents === false) return;
+      if (t === 'donate' && tickerConfig.showDonateEvents === false) return;
       mergedFeed.push({
         id: ev.id,
-        type: ev.type || 'info',
+        type: t,
         icon: ev.icon || '✨',
         text: ev.text,
-        targetAction: ev.type === 'pro' ? 'pro' : ev.type === 'donate' ? 'donate' : '',
+        targetAction: t === 'pro' ? 'pro' : t === 'donate' ? 'donate' : '',
         ts: Number(ev.createdAt) || 0,
       });
     });
 
-    if (isSuperAdmin) {
+    if (isSuperAdmin && tickerConfig.showBankEvents !== false) {
       bankEvents.forEach((tx) => {
+        if (!isTodayTimestamp(tx.createdAt)) return;
         const isIn = tx.type === 'income';
         mergedFeed.push({
           id: tx.id,
@@ -375,68 +404,70 @@
       });
     }
 
-    // Also include user's own latest Finance transactions (if not already duplicated from bankEvents)
-    if (typeof financeState !== 'undefined' && financeState && Array.isArray(financeState.transactions)) {
-      const seenBankIds = new Set(bankEvents.map((b) => b.id));
-      financeState.transactions.slice(0, 5).forEach((tx) => {
-        if (!tx || seenBankIds.has(tx.id) || !(Number(tx.amount) > 0)) return;
-        const isIn = tx.type === 'income';
-        mergedFeed.push({
-          id: `loc_${tx.id}`,
-          type: isIn ? 'bank_in' : 'bank_out',
-          icon: isIn ? '💰' : '🧾',
-          text: `${isIn ? '+' : '-'}${fmtVndShort(tx.amount)} · ${tx.title || (isIn ? 'Khoản thu' : 'Khoản chi')}`,
-          sensitive: true,
-          targetTab: 'finance',
-          ts: tx.date ? new Date(tx.date).getTime() : 0,
-        });
-      });
-    }
-
-    // Upcoming exam & due study / overdue task alerts
-    const todayStr = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : new Date().toISOString().slice(0, 10);
-    if (typeof examEntries !== 'undefined' && Array.isArray(examEntries)) {
-      examEntries
-        .filter((e) => e && e.date && e.date >= todayStr)
-        .sort((a, b) => String(a.date).localeCompare(String(b.date)))
-        .slice(0, 2)
-        .forEach((e) => {
+    // Also include user's own latest Finance transactions (today only) & personal alerts if enabled
+    if (tickerConfig.showPersonalEvents !== false) {
+      if (typeof financeState !== 'undefined' && financeState && Array.isArray(financeState.transactions)) {
+        const seenBankIds = new Set(bankEvents.map((b) => b.id));
+        financeState.transactions.slice(0, 10).forEach((tx) => {
+          if (!tx || seenBankIds.has(tx.id) || !(Number(tx.amount) > 0)) return;
+          if (String(tx.date || '').slice(0, 10) !== todayStr) return;
+          const isIn = tx.type === 'income';
           mergedFeed.push({
-            id: `ex_${e.id || e.date}`,
-            type: 'announcement',
-            icon: '📝',
-            text: `Lịch thi sắp tới: ${e.subject || e.name || 'Môn học'} (${e.date}${e.startTime ? ` · ${e.startTime}` : ''})`,
-            targetTab: 'exams',
-            ts: 0,
+            id: `loc_${tx.id}`,
+            type: isIn ? 'bank_in' : 'bank_out',
+            icon: isIn ? '💰' : '🧾',
+            text: `${isIn ? '+' : '-'}${fmtVndShort(tx.amount)} · ${tx.title || (isIn ? 'Khoản thu' : 'Khoản chi')}`,
+            sensitive: true,
+            targetTab: 'finance',
+            ts: tx.createdAt ? Number(tx.createdAt) : 0,
           });
         });
-    }
-
-    if (typeof studyLogs !== 'undefined' && Array.isArray(studyLogs)) {
-      const dueCount = studyLogs.filter((s) => s && !s.mastered && s.nextReviewDate && s.nextReviewDate <= todayStr).length;
-      if (dueCount > 0) {
-        mergedFeed.push({
-          id: 'study_due',
-          type: 'pro',
-          icon: '🧠',
-          text: `Bạn có ${dueCount} chủ đề Tự học đến hạn ôn tập hôm nay`,
-          targetTab: 'study',
-          ts: 0,
-        });
       }
-    }
 
-    if (typeof tasks !== 'undefined' && Array.isArray(tasks)) {
-      const overdueCount = tasks.filter((t) => t && !t.completed && t.deadline && t.deadline < todayStr).length;
-      if (overdueCount > 0) {
-        mergedFeed.push({
-          id: 'tasks_overdue',
-          type: 'bank_out',
-          icon: '⏰',
-          text: `Có ${overdueCount} công việc Kanban đang trễ hạn — nhớ ưu tiên xử lý nhé!`,
-          targetTab: 'dashboard',
-          ts: 0,
-        });
+      // Upcoming exam & due study / overdue task alerts
+      if (typeof examEntries !== 'undefined' && Array.isArray(examEntries)) {
+        examEntries
+          .filter((e) => e && e.date && e.date >= todayStr)
+          .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+          .slice(0, 2)
+          .forEach((e) => {
+            mergedFeed.push({
+              id: `ex_${e.id || e.date}`,
+              type: 'announcement',
+              icon: '📝',
+              text: `Lịch thi sắp tới: ${e.subject || e.name || 'Môn học'} (${e.date}${e.startTime ? ` · ${e.startTime}` : ''})`,
+              targetTab: 'exams',
+              ts: 0,
+            });
+          });
+      }
+
+      if (typeof studyLogs !== 'undefined' && Array.isArray(studyLogs)) {
+        const dueCount = studyLogs.filter((s) => s && !s.mastered && s.nextReviewDate && s.nextReviewDate <= todayStr).length;
+        if (dueCount > 0) {
+          mergedFeed.push({
+            id: 'study_due',
+            type: 'pro',
+            icon: '🧠',
+            text: `Bạn có ${dueCount} chủ đề Tự học đến hạn ôn tập hôm nay`,
+            targetTab: 'study',
+            ts: 0,
+          });
+        }
+      }
+
+      if (typeof tasks !== 'undefined' && Array.isArray(tasks)) {
+        const overdueCount = tasks.filter((t) => t && !t.completed && t.deadline && t.deadline < todayStr).length;
+        if (overdueCount > 0) {
+          mergedFeed.push({
+            id: 'tasks_overdue',
+            type: 'bank_out',
+            icon: '⏰',
+            text: `Có ${overdueCount} công việc Kanban đang trễ hạn — nhớ ưu tiên xử lý nhé!`,
+            targetTab: 'dashboard',
+            ts: 0,
+          });
+        }
       }
     }
 
@@ -485,20 +516,17 @@
             <button type="button" class="kano-ticker-del-btn" aria-label="Ẩn thông báo này" title="Ẩn thông báo này"
               onclick="dismissKanoTickerItem('${safeId}', event)">×</button>
           </span>
-          <span class="kano-ticker-sep" aria-hidden="true">•</span>
         `;
       })
-      .join('');
+      .join('<span class="kano-ticker-sep" aria-hidden="true">•</span>');
 
-    // Ensure group is wide enough for seamless infinite loop even with 1-2 items
-    const repeatCount = items.length <= 2 ? 3 : items.length <= 4 ? 2 : 1;
-    const singleGroupHtml = groupHtml.repeat(repeatCount);
-    track.innerHTML = `<div class="kano-ticker-group">${singleGroupHtml}</div><div class="kano-ticker-group" aria-hidden="true">${singleGroupHtml}</div>`;
+    // Single non-duplicated track with subtle leading gap + clear trailing gap; jumps immediately back to start
+    track.innerHTML = `<div class="kano-ticker-group"><span class="kano-ticker-start-gap" aria-hidden="true"></span>${groupHtml}<span class="kano-ticker-end-gap" aria-hidden="true"></span></div>`;
     bar.classList.remove('hidden');
 
     if (!isUserInteracting && !isDragging) {
-      const half = getHalfTrackWidth(viewport);
-      if (half > 0 && floatScrollPos >= half) floatScrollPos = floatScrollPos % half;
+      const maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+      if (floatScrollPos > maxScroll) floatScrollPos = 0;
       viewport.scrollLeft = floatScrollPos;
     }
     ensureAnimationRunning();
@@ -516,6 +544,28 @@
   function attachTickerListeners() {
     const db = getFirebaseDbSafe();
     if (!db) return;
+
+    // 0. Admin-controlled Ticker Configuration (Realtime)
+    if (!cfgRef) {
+      cfgRef = db.ref('announcements/ticker_config');
+      cfgListener = (snap) => {
+        const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+        if (val && typeof val === 'object') {
+          tickerConfig = {
+            enabled: val.enabled !== false,
+            speedPx: Number(val.speedPx) || SCROLL_SPEED_PX_PER_SEC,
+            showProEvents: val.showProEvents !== false,
+            showDonateEvents: val.showDonateEvents !== false,
+            showAnnouncement: val.showAnnouncement !== false,
+            showPersonalEvents: val.showPersonalEvents !== false,
+            showBankEvents: val.showBankEvents !== false,
+            pinnedMessage: String(val.pinnedMessage || ''),
+          };
+        }
+        renderTickerItems();
+      };
+      cfgRef.on('value', cfgListener, () => {});
+    }
 
     // 1. Public activity feed (Pro upgrades & Donations)
     if (!pubRef) {
@@ -536,7 +586,7 @@
 
     // 2. Global Admin Announcement
     if (!annRef) {
-      annRef = db.ref('announcements/global');
+      annRef = db.ref('announcements/current');
       annListener = (snap) => {
         const val = snap && typeof snap.val === 'function' ? snap.val() : null;
         if (val && val.active && val.message) {
@@ -594,6 +644,7 @@
   }
 
   window.refreshKanoActivityTicker = refreshKanoActivityTicker;
+  window.getKanoActivityTickerConfig = () => ({ ...tickerConfig });
   window.dismissKanoTickerItem = dismissTickerItem;
 
   if (document.readyState === 'loading') {

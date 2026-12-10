@@ -283,21 +283,27 @@
     fab.id = 'kanoAiChatFab';
     fab.type = 'button';
     fab.className = 'kano-ai-chat-fab';
-    fab.setAttribute('aria-label', 'Mở Trợ lý Chat Kano AI');
-    fab.setAttribute('title', 'Chat với Trợ lý AI Kano');
-    fab.onclick = toggleKanoAiChatbot;
+    fab.setAttribute('aria-label', 'Mở Trợ lý Chat Kano AI (kéo để di chuyển)');
+    fab.setAttribute('title', 'Chat với Trợ lý AI Kano · Kéo để di chuyển');
+    fab.onclick = () => {
+      if (fab.dataset.justDragged === '1') return;
+      toggleKanoAiChatbot();
+    };
     fab.innerHTML = `
       <span class="kano-ai-chat-fab-icon"><i data-lucide="sparkles" class="w-4 h-4"></i></span>
       <span class="kano-ai-chat-fab-label">Kano AI</span>
     `;
     document.body.appendChild(fab);
+    if (typeof initDraggableAiFab === 'function') {
+      initDraggableAiFab();
+    }
 
     const panel = document.createElement('section');
     panel.id = 'kanoAiChatPanel';
     panel.className = 'kano-ai-chat-panel hidden';
     panel.setAttribute('aria-label', 'Trợ lý Chat Kano AI');
     panel.innerHTML = `
-      <header class="kano-ai-chat-header">
+      <header id="kanoAiChatHeader" class="kano-ai-chat-header" title="Kéo để di chuyển khung chat">
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="kano-ai-chat-avatar">
             <i data-lucide="sparkles" class="w-4 h-4"></i>
@@ -330,6 +336,9 @@
       </form>
     `;
     document.body.appendChild(panel);
+    if (typeof initDraggableAiPanel === 'function') {
+      initDraggableAiPanel();
+    }
     if (window.lucide?.createIcons) lucide.createIcons();
   }
 
@@ -539,11 +548,18 @@
     chatOpen = true;
     const panel = document.getElementById('kanoAiChatPanel');
     const fab = document.getElementById('kanoAiChatFab');
+    if (fab) {
+      fab.classList.add('is-active');
+      fab.classList.add('hidden');
+    }
     if (panel) {
       panel.classList.remove('hidden');
       panel.classList.add('is-open');
+      if (typeof initDraggableAiPanel === 'function') initDraggableAiPanel();
+      if (typeof positionFloatingAiPanel === 'function') positionFloatingAiPanel(false);
+      if (typeof positionFloatingHexHud === 'function') positionFloatingHexHud(true);
+      if (typeof applySavedFocusPosition === 'function') applySavedFocusPosition(true);
     }
-    if (fab) fab.classList.add('is-active');
     renderChatMessages();
     if (window.lucide?.createIcons) lucide.createIcons();
     setTimeout(() => {
@@ -560,7 +576,13 @@
       panel.classList.add('hidden');
       panel.classList.remove('is-open');
     }
-    if (fab) fab.classList.remove('is-active');
+    if (fab) {
+      fab.classList.remove('is-active');
+      fab.classList.remove('hidden');
+    }
+    if (typeof repositionFloatingWidgetsForBell === 'function') {
+      repositionFloatingWidgetsForBell(true);
+    }
   }
 
   function toggleKanoAiChatbot() {

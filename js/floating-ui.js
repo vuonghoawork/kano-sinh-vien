@@ -88,13 +88,31 @@ function openFocusWidget(taskId = null, customLabel = null) {
 
 const FOCUS_POS_KEY = 'kano_sv_focus_pos_v1';
 const HEX_HUD_POS_KEY = 'kano_sv_hex_hud_pos_v1';
+const AI_FAB_POS_KEY = 'kano_sv_ai_fab_pos_v1';
+const AI_PANEL_POS_KEY = 'kano_sv_ai_panel_pos_v1';
 
 function getFloatingSafeBounds(widget) {
   const sidebar = document.getElementById('appSidebar');
   const header = document.querySelector('header');
   const rect = widget ? widget.getBoundingClientRect() : { width: 320, height: 190 };
-  const w = rect.width || (widget && widget.id === 'floatingHexHud' ? 128 : 320);
-  const h = rect.height || (widget && widget.id === 'floatingHexHud' ? 128 : 190);
+  const defaultW =
+    widget && widget.id === 'floatingHexHud'
+      ? 128
+      : widget && widget.id === 'kanoAiChatFab'
+      ? 112
+      : widget && widget.id === 'kanoAiChatPanel'
+      ? Math.min(390, window.innerWidth - 24)
+      : 320;
+  const defaultH =
+    widget && widget.id === 'floatingHexHud'
+      ? 128
+      : widget && widget.id === 'kanoAiChatFab'
+      ? 46
+      : widget && widget.id === 'kanoAiChatPanel'
+      ? Math.min(560, Math.round(window.innerHeight * 0.74))
+      : 190;
+  const w = rect.width || defaultW;
+  const h = rect.height || defaultH;
   const margin = 12;
 
   // On Laptop (>=1024px), the right edge of the persistent sidebar is the left boundary
@@ -110,15 +128,43 @@ function getFloatingSafeBounds(widget) {
   return { minLeft, maxLeft, minTop, maxTop, w, h };
 }
 
-function getFloatingObstacleRects(el) {
+function getFloatingObstacleRects(el, ignoreIds = []) {
   const rects = [];
   if (!el) return rects;
-  const partnerId = el.id === 'focusTimerWidget' ? 'floatingHexHud' : 'focusTimerWidget';
-  [partnerId, 'mobileContextFab', 'mobileDailyLogFab', 'desktopReminderInbox'].forEach((id) => {
+  const ignoreSet = new Set(Array.isArray(ignoreIds) ? ignoreIds : []);
+  const allIds = [
+    'desktopReminderInbox',
+    'mobileContextFab',
+    'mobileDailyLogFab',
+    'focusTimerWidget',
+    'floatingHexHud',
+    'kanoAiChatFab',
+    'kanoAiChatPanel',
+  ];
+  allIds.forEach((id) => {
+    if (id === el.id || ignoreSet.has(id)) return;
     const node = document.getElementById(id);
-    if (!node || node.classList.contains('hidden')) return;
-    const r = node.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) rects.push(r);
+    if (!node || node.hidden || node.classList.contains('hidden')) return;
+    // For desktopReminderInbox, measure the docked bell button so opening its popover doesn't push widgets away
+    const targetNode = id === 'desktopReminderInbox' ? (node.querySelector('summary') || node) : node;
+    const r = targetNode.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      // Use final targetLeft/targetTop when available so simultaneous animated stack shifts compute exact destinations
+      const tLeft = node.dataset && node.dataset.targetLeft !== undefined ? Number(node.dataset.targetLeft) : NaN;
+      const tTop = node.dataset && node.dataset.targetTop !== undefined ? Number(node.dataset.targetTop) : NaN;
+      const useTarget = id !== 'desktopReminderInbox' && Number.isFinite(tLeft) && Number.isFinite(tTop);
+      const left = useTarget ? tLeft : r.left;
+      const top = useTarget ? tTop : r.top;
+      rects.push({
+        id,
+        left,
+        right: left + r.width,
+        top,
+        bottom: top + r.height,
+        width: r.width,
+        height: r.height,
+      });
+    }
   });
   return rects;
 }
@@ -132,7 +178,7 @@ function rectsOverlapWithGap(l1, t1, w1, h1, r2, gap = 12) {
   );
 }
 
-function resolveFloatingWidgetPos(el, left, top, snapToNearestEdge = true) {
+function resolveFloatingWidgetPos(el, left, top, snapToNearestEdge = true, ignoreIds = []) {
   const bounds = getFloatingSafeBounds(el);
   const { minLeft, maxLeft, minTop, maxTop, w, h } = bounds;
   const dropLeft = Math.min(Math.max(minLeft, left), maxLeft);
@@ -148,7 +194,7 @@ function resolveFloatingWidgetPos(el, left, top, snapToNearestEdge = true) {
   }
 
   // Directional nearest-slot collision avoidance (Down / Left / Right / Up)
-  const obstacles = getFloatingObstacleRects(el);
+  const obstacles = getFloatingObstacleRects(el, ignoreIds);
   const gap = 12;
   const hitsAny = (l, t) => obstacles.some((r) => rectsOverlapWithGap(l, t, w, h, r, gap));
 
@@ -184,6 +230,13 @@ function resolveFloatingWidgetPos(el, left, top, snapToNearestEdge = true) {
 
     const scoreCandidate = (c) => {
       let score = Math.hypot(c.l - dropLeft, c.t - dropTop);
+      // Notification bell & Kano AI vertical stack priority: prefer stacking cleanly directly ABOVE on the same edge
+      if (hitObs.id === 'desktopReminderInbox' || (el.id === 'floatingHexHud' && hitObs.id === 'kanoAiChatFab')) {
+        const isDirectlyAbove = c.t + h <= hitObs.top && Math.abs(c.l - finalLeft) <= 2;
+        if (isDirectlyAbove) score -= 180;
+        else if (Math.abs(c.l - finalLeft) > 2) score += 120;
+        return score;
+      }
       // Respect user's vertical intent: if dropped mostly below obstacle, strongly prefer below/beside over jumping up
       if (droppedBelow && c.t + h <= hitObs.top) score += 90;
       if (!droppedBelow && c.t >= hitObs.bottom) score += 90;
@@ -212,7 +265,7 @@ function resolveFloatingWidgetPos(el, left, top, snapToNearestEdge = true) {
   return { left: finalLeft, top: finalTop };
 }
 
-function positionFloatingWidget(el, storageKey, defaultSide = 'left', animate = false) {
+function positionFloatingWidget(el, storageKey, defaultSide = 'left', animate = false, ignoreIds = []) {
   if (!el || el.classList.contains('hidden')) return;
   const bounds = getFloatingSafeBounds(el);
   let targetLeft = defaultSide === 'left' ? bounds.minLeft : bounds.maxLeft;
@@ -229,7 +282,9 @@ function positionFloatingWidget(el, storageKey, defaultSide = 'left', animate = 
     }
   } catch (e) { }
 
-  const snapped = resolveFloatingWidgetPos(el, targetLeft, targetTop, true);
+  const snapped = resolveFloatingWidgetPos(el, targetLeft, targetTop, true, ignoreIds);
+  el.dataset.targetLeft = String(snapped.left);
+  el.dataset.targetTop = String(snapped.top);
   if (animate) {
     el.style.transition = 'left 0.3s cubic-bezier(0.22, 1, 0.36, 1), top 0.3s cubic-bezier(0.22, 1, 0.36, 1)';
     setTimeout(() => { el.style.transition = ''; }, 320);
@@ -253,6 +308,36 @@ function positionFloatingHexHud(animate = false) {
   positionFloatingWidget(hud, HEX_HUD_POS_KEY, defaultSide, animate);
 }
 
+function positionFloatingAiFab(animate = false, ignoreIds = []) {
+  const fab = document.getElementById('kanoAiChatFab');
+  positionFloatingWidget(fab, AI_FAB_POS_KEY, 'right', animate, ignoreIds);
+}
+
+function positionFloatingAiPanel(animate = false) {
+  const panel = document.getElementById('kanoAiChatPanel');
+  if (!panel || panel.classList.contains('hidden')) return;
+  // Chat panel stays anchored at bottom-right by default without dodging the bell or other small widgets
+  positionFloatingWidget(panel, AI_PANEL_POS_KEY, 'right', animate, [
+    'desktopReminderInbox',
+    'mobileContextFab',
+    'mobileDailyLogFab',
+    'kanoAiChatFab',
+    'floatingHexHud',
+    'focusTimerWidget',
+  ]);
+}
+
+function repositionFloatingWidgetsForBell(animate = true) {
+  // 1. Place Kano AI directly above the bell (ignoring Radar HUD so Radar HUD doesn't block Kano AI from shifting up)
+  positionFloatingAiFab(animate, ['floatingHexHud']);
+  // 2. Keep open chat panel clamped inside viewport
+  positionFloatingAiPanel(false);
+  // 3. Immediately stack Radar HUD cleanly above Kano AI's final targetTop on the same edge
+  positionFloatingHexHud(animate);
+  // 4. Keep Deep Work timer clear of everything
+  applySavedFocusPosition(animate);
+}
+
 function attachFloatingWidgetDrag(el, handleEl, storageKey) {
   if (!el || !handleEl || handleEl.dataset.dragBound === '1') return;
   handleEl.dataset.dragBound = '1';
@@ -264,7 +349,8 @@ function attachFloatingWidgetDrag(el, handleEl, storageKey) {
   let startX = 0, startY = 0, origLeft = 0, origTop = 0;
 
   handleEl.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
+    const btnHit = e.target.closest('button');
+    if (btnHit && btnHit !== handleEl) return;
     pointerDown = true;
     dragging = false;
     activePointerId = e.pointerId;
@@ -316,8 +402,14 @@ function attachFloatingWidgetDrag(el, handleEl, storageKey) {
     setTimeout(() => { el.dataset.justDragged = '0'; }, 220);
 
     const rect = el.getBoundingClientRect();
+    const dragIgnoreIds =
+      el.id === 'kanoAiChatPanel'
+        ? ['desktopReminderInbox', 'mobileContextFab', 'mobileDailyLogFab', 'kanoAiChatFab']
+        : [];
     // Smoothly glide & dock to nearest safe edge + avoid overlapping partner widget
-    const snapped = resolveFloatingWidgetPos(el, rect.left, rect.top, true);
+    const snapped = resolveFloatingWidgetPos(el, rect.left, rect.top, true, dragIgnoreIds);
+    el.dataset.targetLeft = String(snapped.left);
+    el.dataset.targetTop = String(snapped.top);
     el.style.transition = 'left 0.3s cubic-bezier(0.22, 1, 0.36, 1), top 0.3s cubic-bezier(0.22, 1, 0.36, 1)';
     el.style.left = `${snapped.left}px`;
     el.style.top = `${snapped.top}px`;
@@ -325,6 +417,10 @@ function attachFloatingWidgetDrag(el, handleEl, storageKey) {
     try {
       localStorage.setItem(storageKey, JSON.stringify({ left: Math.round(snapped.left), top: Math.round(snapped.top) }));
     } catch (err) { }
+    if (el.id === 'kanoAiChatPanel') {
+      positionFloatingHexHud(true);
+      applySavedFocusPosition(true);
+    }
   };
 
   handleEl.addEventListener('pointerup', endDrag);
@@ -349,6 +445,20 @@ function initDraggableHexHud() {
   hud.addEventListener('pointerup', showClose);
 }
 
+function initDraggableAiFab() {
+  const fab = document.getElementById('kanoAiChatFab');
+  if (!fab || fab.dataset.dragBound === '1') return;
+  attachFloatingWidgetDrag(fab, fab, AI_FAB_POS_KEY);
+  repositionFloatingWidgetsForBell(false);
+}
+
+function initDraggableAiPanel() {
+  const panel = document.getElementById('kanoAiChatPanel');
+  const handle = document.getElementById('kanoAiChatHeader');
+  if (!panel || !handle || handle.dataset.dragBound === '1') return;
+  attachFloatingWidgetDrag(panel, handle, AI_PANEL_POS_KEY);
+}
+
 function initDraggableFocusWidget() {
   const widget = document.getElementById('focusTimerWidget');
   const handle = document.getElementById('focusWidgetDragHandle');
@@ -356,9 +466,10 @@ function initDraggableFocusWidget() {
     attachFloatingWidgetDrag(widget, handle, FOCUS_POS_KEY);
   }
   initDraggableHexHud();
+  initDraggableAiFab();
+  initDraggableAiPanel();
   window.addEventListener('resize', () => {
-    applySavedFocusPosition(false);
-    positionFloatingHexHud(false);
+    repositionFloatingWidgetsForBell(false);
   });
 }
 

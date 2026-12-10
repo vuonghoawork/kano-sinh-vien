@@ -20,7 +20,7 @@ let userProfile = {
   year: 'Năm 2',
   motto: 'Kỷ luật 40-40-20 mỗi ngày — Tích lũy hôm nay, bứt phá ngày mai.',
   avatarEmoji: '🎓',
-  baselineScores: null, // { time, study, health, finance, discipline, focus } (0..100)
+  baselineScores: { time: 60, study: 60, health: 60, finance: 60, discipline: 60, focus: 60 }, // { time, study, health, finance, discipline, focus } (0..100)
 };
 
 let dailyMetrics = {
@@ -111,6 +111,9 @@ function loadUserProfile() {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (raw) userProfile = { ...userProfile, ...JSON.parse(raw) };
   } catch (e) {}
+  if (!userProfile.baselineScores || typeof userProfile.baselineScores !== 'object') {
+    userProfile.baselineScores = { time: 60, study: 60, health: 60, finance: 60, discipline: 60, focus: 60 };
+  }
   if (typeof syncDailyLogHexGroups === 'function') syncDailyLogHexGroups();
 
   const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
@@ -226,17 +229,14 @@ function renderFloatingHexHud() {
   });
   const dataPoints = dataCoords.map((d) => d.pt.join(',')).join(' ');
 
-  // Optional Self-Assessment Baseline Polygon (Khung tự đánh giá — dashed amber)
-  let baselinePolygonHtml = '';
-  if (typeof userProfile !== 'undefined' && userProfile && userProfile.baselineScores) {
-    const basePoints = axes.flatMap((axis, index) => {
-      const score = getProfileBaselineScore(axis.key, null);
-      return score === null ? [] : [getPt(index, score / 100)];
-    });
-    baselinePolygonHtml = basePoints.length === axes.length
-      ? `<polygon points="${basePoints.map((pt) => pt.join(',')).join(' ')}" fill="#f59e0b" fill-opacity="0.09" stroke="#f59e0b" stroke-opacity="0.85" stroke-width="1.35" stroke-dasharray="3 2.2" stroke-linejoin="round" />`
-      : basePoints.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="#f59e0b" />`).join('');
-  }
+  // Self-Assessment Baseline Polygon (Khung tự đánh giá — dashed amber, always shown with default 60 fallback)
+  const basePoints = axes.map((axis, index) => {
+    const score = getProfileBaselineScore(axis.key, 60);
+    return getPt(index, score / 100);
+  });
+  const baselinePolygonHtml = basePoints.length >= 3
+    ? `<polygon points="${basePoints.map((pt) => pt.join(',')).join(' ')}" fill="#f59e0b" fill-opacity="0.09" stroke="#f59e0b" stroke-opacity="0.85" stroke-width="1.35" stroke-dasharray="3 2.2" stroke-linejoin="round" />`
+    : basePoints.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2" fill="#f59e0b" />`).join('');
 
   const spokes = axes.map((_, i) => {
     const [x, y] = getPt(i, 1);
@@ -769,7 +769,53 @@ function recordProfileProgress(scores) {
   }
 }
 
-function animateProgressNumbers(container, durationMs = 780) {
+let supportProgressObservers = [];
+let progressTabObservers = [];
+let profileModalObservers = [];
+
+function disconnectObservers(list) {
+  if (!Array.isArray(list)) return;
+  list.forEach((obs) => {
+    try { obs.disconnect(); } catch (_) {}
+  });
+  list.length = 0;
+}
+
+function observeScrollReveal(targetEl, onVisible, observerBucket = null, threshold = 0.15) {
+  if (!targetEl || typeof onVisible !== 'function') return null;
+  if (typeof IntersectionObserver === 'undefined') {
+    onVisible();
+    return null;
+  }
+  let fired = false;
+  const trigger = () => {
+    if (fired || !targetEl.isConnected) return;
+    fired = true;
+    try { obs.disconnect(); } catch (_) {}
+    onVisible();
+  };
+  const obs = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && entry.intersectionRatio >= Math.min(threshold, 0.05)) {
+          trigger();
+          break;
+        }
+      }
+    },
+    { threshold: [0, threshold] }
+  );
+  if (Array.isArray(observerBucket)) observerBucket.push(obs);
+  // Defer observing by 1 frame so tab-switch scrollTo(0) settles before intersection checks
+  requestAnimationFrame(() => {
+    if (!fired && targetEl.isConnected) {
+      try { obs.observe(targetEl); } catch (_) {}
+    }
+  });
+  return obs;
+}
+
+function animateProgressNumbers(container, durationMs = 1050) {
   if (!container) return;
   const els = Array.from(container.querySelectorAll('[data-count-target]'));
   if (!els.length) return;
@@ -809,6 +855,7 @@ function animateProgressNumbers(container, durationMs = 780) {
 function renderSupportProgress(section) {
   supportProgressCharts.forEach((chart) => chart.destroy());
   supportProgressCharts = [];
+  disconnectObservers(supportProgressObservers);
   const content = section.querySelector('[data-support-progress]');
   if (!section.open) {
     content.replaceChildren();
@@ -906,17 +953,36 @@ function renderSupportProgress(section) {
     </p>`;
 
   const labels = shown.map(({ label }) => label);
-  const canvases = content.querySelectorAll('canvas');
-  requestAnimationFrame(() => {
-    if (!content.isConnected) return;
-    canvases.forEach((canvas, index) => {
-      supportProgressCharts.push(createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[index])], {
-        compact: true,
-        animate: true,
-      }));
-    });
-    animateProgressNumbers(content);
+  const figures = Array.from(content.querySelectorAll('.support-progress-charts figure'));
+  let canvasIdx = 0;
+  figures.forEach((fig) => {
+    const canvas = fig.querySelector('canvas');
+    const dataIdx = canvas ? canvasIdx++ : -1;
+    observeScrollReveal(
+      fig,
+      () => {
+        if (canvas && dataIdx >= 0 && chartData[dataIdx]) {
+          supportProgressCharts.push(
+            createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[dataIdx])], {
+              compact: true,
+              animate: true,
+            })
+          );
+        }
+        animateProgressNumbers(fig);
+      },
+      supportProgressObservers
+    );
   });
+
+  const scoreTable = content.querySelector('.support-progress-scores');
+  if (scoreTable) {
+    observeScrollReveal(
+      scoreTable,
+      () => animateProgressNumbers(scoreTable),
+      supportProgressObservers
+    );
+  }
 }
 
 let progressTabCharts = [];
@@ -924,6 +990,7 @@ let progressTabCharts = [];
 function renderProgressTab() {
   progressTabCharts.forEach((chart) => chart.destroy());
   progressTabCharts = [];
+  disconnectObservers(progressTabObservers);
   const content = document.getElementById('progressTabContent');
   if (!content) return;
 
@@ -1071,19 +1138,36 @@ function renderProgressTab() {
     </p>`;
 
   const labels = shown.map(({ label }) => label);
-  const canvases = content.querySelectorAll('canvas');
-  requestAnimationFrame(() => {
-    if (!content.isConnected) return;
-    canvases.forEach((canvas, index) => {
-      progressTabCharts.push(
-        createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[index])], {
-          compact: true,
-          animate: true,
-        })
-      );
-    });
-    animateProgressNumbers(content);
+  const figures = Array.from(content.querySelectorAll('.support-progress-charts figure'));
+  let canvasIdx = 0;
+  figures.forEach((fig) => {
+    const canvas = fig.querySelector('canvas');
+    const dataIdx = canvas ? canvasIdx++ : -1;
+    observeScrollReveal(
+      fig,
+      () => {
+        if (canvas && dataIdx >= 0 && chartData[dataIdx]) {
+          progressTabCharts.push(
+            createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[dataIdx])], {
+              compact: true,
+              animate: true,
+            })
+          );
+        }
+        animateProgressNumbers(fig);
+      },
+      progressTabObservers
+    );
   });
+
+  const scoreTable = content.querySelector('.support-progress-scores');
+  if (scoreTable) {
+    observeScrollReveal(
+      scoreTable,
+      () => animateProgressNumbers(scoreTable),
+      progressTabObservers
+    );
+  }
 }
 
 // ============================================================================
@@ -1285,23 +1369,22 @@ function renderProfileRadarChart(axes) {
     profileRadarChart = null;
   }
 
-  const datasets = [createProfileRadarScoreDataset(axes.map((a) => a.score))];
-
-  if (userProfile.baselineScores) {
-    datasets.push({
+  const datasets = [
+    createProfileRadarScoreDataset(axes.map((a) => a.score)),
+    {
       label: 'Tự đánh giá',
-      data: axes.map((a) => getProfileBaselineScore(a.key, null)),
+      data: axes.map((a) => getProfileBaselineScore(a.key, 60)),
       backgroundColor: 'rgba(245, 158, 11, 0.08)',
       borderColor: '#f59e0b',
       borderWidth: 2,
       borderDash: [5, 4],
       pointBackgroundColor: '#f59e0b',
       pointRadius: 3,
-    });
-  }
+    },
+  ];
 
   profileRadarChart = createProfileRadarChart(canvas, axes.map((a) => a.label), datasets, {
-    showLegend: Boolean(userProfile.baselineScores),
+    showLegend: true,
   });
 }
 
@@ -1332,7 +1415,7 @@ function createProfileRadarChart(canvas, labels, datasets, { showLegend = false,
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      animation: animate ? { duration: 780, easing: 'easeOutQuart' } : false,
+      animation: animate ? { duration: 1050, easing: 'easeOutQuart' } : false,
       plugins: {
         legend: {
           display: showLegend,
@@ -1381,7 +1464,7 @@ function renderProfileAxisCard(axis) {
         <span class="text-xs text-blue-600 shrink-0" aria-hidden="true">→</span>
       </div>
       <div class="flex w-full flex-wrap items-baseline justify-between gap-x-1 mt-auto">
-        <span class="whitespace-nowrap text-base leading-none font-extrabold text-slate-900 tabular-nums">${axis.score}<span class="text-[10px] font-semibold text-slate-500">/100</span></span>
+        <span class="whitespace-nowrap text-base leading-none font-extrabold text-slate-900 tabular-nums"><span data-count-target="${axis.score}">0</span><span class="text-[10px] font-semibold text-slate-500">/100</span></span>
         ${base !== null ? `<span class="whitespace-nowrap text-[10px] text-amber-600 font-bold" title="Điểm tự đánh giá">MT ${base}</span>` : ''}
       </div>
       <div class="w-full h-1 rounded-full bg-slate-200 overflow-hidden" aria-hidden="true">
@@ -1651,7 +1734,7 @@ function renderProfileModal() {
               <i data-lucide="hexagon" class="w-4 h-4 shrink-0 text-blue-600" aria-hidden="true"></i>
               ${axes.length === 6 ? escapeHtml(getThemeProfileText('radarTitle')) : `${escapeHtml(radarName)} · ${axes.length} chỉ số`}
             </h4>
-            <span class="whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-extrabold ds-info">${typeof getThemeProfileText === 'function' ? getThemeProfileText('overallLabel') : 'Toàn diện'}: ${overall}/100</span>
+            <span class="whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-extrabold ds-info">${typeof getThemeProfileText === 'function' ? getThemeProfileText('overallLabel') : 'Toàn diện'}: <span data-count-target="${overall}" data-count-suffix="/100">0/100</span></span>
           </div>
           ${axes.length ? `<div class="profile-radar-canvas relative w-full">
             <canvas id="profileRadarCanvas"></canvas>
@@ -1701,7 +1784,34 @@ function renderProfileModal() {
     profileRadarChart.destroy();
     profileRadarChart = null;
   }
-  requestAnimationFrame(() => {
-    if (canvas?.isConnected) renderProfileRadarChart(axes);
-  });
+  disconnectObservers(profileModalObservers);
+  const radarSection = document.getElementById('profileRadarSection');
+  if (radarSection) {
+    observeScrollReveal(
+      radarSection,
+      () => {
+        if (canvas?.isConnected) renderProfileRadarChart(axes);
+        animateProgressNumbers(radarSection);
+      },
+      profileModalObservers
+    );
+  }
+  const primaryAxesEl = document.getElementById('profilePrimaryAxes');
+  if (primaryAxesEl) {
+    observeScrollReveal(
+      primaryAxesEl,
+      () => animateProgressNumbers(primaryAxesEl),
+      profileModalObservers
+    );
+  }
+  const extraAxesEl = document.getElementById('profileExtraAxes');
+  if (extraAxesEl) {
+    const animateExtras = () => {
+      if (extraAxesEl.open) animateProgressNumbers(extraAxesEl);
+    };
+    extraAxesEl.addEventListener('toggle', animateExtras);
+    if (extraAxesEl.open) {
+      observeScrollReveal(extraAxesEl, animateExtras, profileModalObservers);
+    }
+  }
 }

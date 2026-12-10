@@ -2146,6 +2146,167 @@ async function handleCancelProRequest(request, env, ctx) {
 // ============================================================================
 // WORKER ENTRYPOINT (HTTP + CRON)
 // ============================================================================
+async function handleAdminSetProRequest(request, env, ctx) {
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: 'Dữ liệu yêu cầu không hợp lệ.' }, 400);
+  }
+  const actorUid = String(body?.actorUid || '').trim();
+  const authHeader = String(request.headers.get('Authorization') || '').trim();
+  const idToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : String(body?.idToken || '').trim();
+  if (!actorUid || !idToken) {
+    return jsonResponse({ ok: false, error: 'Thiếu thông tin xác thực Quản trị viên.' }, 401);
+  }
+  const verified = await verifyFirebaseUserIdToken(env, actorUid, idToken);
+  if (!verified) {
+    return jsonResponse({ ok: false, error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' }, 401);
+  }
+
+  try {
+    const authQuery = await getFirebaseAuthQuery(env);
+    const adminVal = await rtdbRequest(env, authQuery, `admins/${encodeURIComponent(actorUid)}`, 'GET');
+    if (adminVal !== true && adminVal !== 'sub') {
+      return jsonResponse({ ok: false, error: 'Chỉ Admin hoặc Phó Admin mới có quyền quản lý gói Pro.' }, 403);
+    }
+
+    const action = String(body?.action || 'set').trim().toLowerCase();
+    if (action === 'list') {
+      const subs = (await rtdbRequest(env, authQuery, 'subscriptions', 'GET')) || {};
+      return jsonResponse({ ok: true, subscriptions: subs }, 200);
+    }
+
+    const targetUid = String(body?.targetUid || '').trim();
+    const planId = String(body?.planId || '').trim().toLowerCase();
+    if (!targetUid) {
+      return jsonResponse({ ok: false, error: 'Thiếu UID thành viên cần cấp gói.' }, 400);
+    }
+
+    const now = Date.now();
+    const existing = await rtdbRequest(env, authQuery, `subscriptions/${encodeURIComponent(targetUid)}`, 'GET').catch(() => null);
+    const oldOrderCode = existing && existing.orderCode && existing.orderCode !== 'ADMIN_GRANT' ? String(existing.orderCode) : '';
+
+    if (action === 'revoke' || planId === 'revoke' || planId === 'free') {
+      const ops = [rtdbRequest(env, authQuery, `subscriptions/${encodeURIComponent(targetUid)}`, 'DELETE')];
+      if (oldOrderCode) {
+        ops.push(rtdbRequest(env, authQuery, `payment_orders/${encodeURIComponent(oldOrderCode)}`, 'DELETE').catch(() => {}));
+      }
+      await Promise.all(ops);
+      runNonBlocking(
+        ctx,
+        sendTelegramMessage(
+          env,
+          `🛡️ <b>QUẢN TRỊ VIÊN ĐÃ GỠ GÓI KANO PRO</b>\n` +
+            `• Thành viên UID: <code>${escapeTgHtml(targetUid)}</code>\n` +
+            `• Thực hiện bởi: <code>${escapeTgHtml(actorUid)}</code>`
+        )
+      );
+      return jsonResponse({ ok: true, revoked: true }, 200);
+    }
+
+    if (!['semester', 'yearly', 'lifetime'].includes(planId)) {
+      return jsonResponse({ ok: false, error: 'Gói Pro không hợp lệ (chọn semester, yearly hoặc lifetime).' }, 400);
+    }
+
+    const YEARLY_MS = 365 * 24 * 60 * 60 * 1000;
+    const expiresAt = planId === 'semester' ? now + SEMESTER_MS : planId === 'yearly' ? now + YEARLY_MS : 0;
+    const planLabel = planId === 'semester' ? 'Học kỳ (4 tháng)' : planId === 'yearly' ? 'Năm học (12 tháng)' : 'Trọn đời';
+
+    const subPayload = {
+      tier: 'pro',
+      planId,
+      active: true,
+      expiresAt,
+      grantedBy: actorUid,
+      grantedAt: now,
+      paidAt: now,
+      orderCode: 'ADMIN_GRANT',
+    };
+    const ops = [rtdbRequest(env, authQuery, `subscriptions/${encodeURIComponent(targetUid)}`, 'PUT', subPayload)];
+    if (oldOrderCode) {
+      ops.push(rtdbRequest(env, authQuery, `payment_orders/${encodeURIComponent(oldOrderCode)}`, 'DELETE').catch(() => {}));
+    }
+    await Promise.all(ops);
+    runNonBlocking(
+      ctx,
+      sendTelegramMessage(
+        env,
+        `👑 <b>QUẢN TRỊ VIÊN ĐÃ CẤP KANO PRO</b>\n` +
+          `• Thành viên UID: <code>${escapeTgHtml(targetUid)}</code>\n` +
+          `• Gói: <b>${escapeTgHtml(planLabel)}</b>\n` +
+          `• Cấp bởi: <code>${escapeTgHtml(actorUid)}</code>`
+      )
+    );
+    return jsonResponse({ ok: true, planId, expiresAt, subscription: subPayload }, 200);
+  } catch (err) {
+    return jsonResponse({ ok: false, error: `Lỗi khi cập nhật gói Pro: ${String(err?.message || err)}` }, 500);
+  }
+}
+
+async function handleAdminTickerFeedRequest(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: 'Dữ liệu yêu cầu không hợp lệ.' }, 400);
+  }
+  const actorUid = String(body?.actorUid || '').trim();
+  const authHeader = String(request.headers.get('Authorization') || '').trim();
+  const idToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : String(body?.idToken || '').trim();
+  if (!actorUid || !idToken) {
+    return jsonResponse({ ok: false, error: 'Thiếu thông tin xác thực Quản trị viên.' }, 401);
+  }
+  const verified = await verifyFirebaseUserIdToken(env, actorUid, idToken);
+  if (!verified) {
+    return jsonResponse({ ok: false, error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' }, 401);
+  }
+
+  try {
+    const authQuery = await getFirebaseAuthQuery(env);
+    const adminVal = await rtdbRequest(env, authQuery, `admins/${encodeURIComponent(actorUid)}`, 'GET');
+    if (adminVal !== true && adminVal !== 'sub') {
+      return jsonResponse({ ok: false, error: 'Chỉ Admin hoặc Phó Admin mới có quyền quản lý tin thanh chạy.' }, 403);
+    }
+
+    const action = String(body?.action || '').trim().toLowerCase();
+    if (action === 'add') {
+      const text = String(body?.text || '').trim().slice(0, 240);
+      if (!text) return jsonResponse({ ok: false, error: 'Nội dung tin không được để trống.' }, 400);
+      const rawType = String(body?.type || 'announcement').trim().toLowerCase();
+      const type = ['pro', 'donate', 'announcement'].includes(rawType) ? rawType : 'announcement';
+      const icon = String(body?.icon || (type === 'pro' ? '👑' : type === 'donate' ? '💖' : '📢')).trim().slice(0, 8);
+      const now = Date.now();
+      const id = `pub_adm_${now}_${Math.random().toString(36).slice(2, 6)}`;
+      const item = { id, type, icon, text, createdAt: now, authorUid: actorUid };
+      await rtdbRequest(env, authQuery, `public_activity_feed/${encodeURIComponent(id)}`, 'PUT', item);
+      return jsonResponse({ ok: true, item }, 200);
+    }
+
+    if (action === 'edit') {
+      const id = String(body?.id || '').trim();
+      const text = String(body?.text || '').trim().slice(0, 240);
+      if (!id || !text) return jsonResponse({ ok: false, error: 'Thiếu mã tin hoặc nội dung mới.' }, 400);
+      await rtdbRequest(env, authQuery, `public_activity_feed/${encodeURIComponent(id)}`, 'PATCH', {
+        text,
+        updatedAt: Date.now(),
+      });
+      return jsonResponse({ ok: true, id, text }, 200);
+    }
+
+    if (action === 'delete') {
+      const id = String(body?.id || '').trim();
+      if (!id) return jsonResponse({ ok: false, error: 'Thiếu mã tin cần xóa.' }, 400);
+      await rtdbRequest(env, authQuery, `public_activity_feed/${encodeURIComponent(id)}`, 'DELETE');
+      return jsonResponse({ ok: true, deletedId: id }, 200);
+    }
+
+    return jsonResponse({ ok: false, error: 'Hành động không hợp lệ.' }, 400);
+  } catch (err) {
+    return jsonResponse({ ok: false, error: `Lỗi cập nhật tin thanh chạy: ${String(err?.message || err)}` }, 500);
+  }
+}
+
 async function cleanupExpiredPendingOrders(env, authQuery) {
   const now = Date.now();
   const roots = ['payment_orders', 'donation_orders'];
@@ -2221,6 +2382,16 @@ export default {
     // Route 4: Self-service Cancel Kano Pro
     if (path === '/cancel-pro') {
       return handleCancelProRequest(request, env, ctx);
+    }
+
+    // Route 5: Admin / Sub-Admin Grant or Revoke Kano Pro
+    if (path === '/admin-set-pro') {
+      return handleAdminSetProRequest(request, env, ctx);
+    }
+
+    // Route 6: Admin / Sub-Admin Manage Public Ticker Feed (Add / Edit / Delete)
+    if (path === '/admin-ticker-feed') {
+      return handleAdminTickerFeedRequest(request, env);
     }
 
     // Route 3 (Default): SePay / Casso Bank Webhook

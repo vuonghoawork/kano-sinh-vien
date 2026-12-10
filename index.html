@@ -39,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=438" />
+  <link rel="stylesheet" href="./css/themes.css?v=465" />
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -3656,9 +3656,9 @@
   <script src="./js/storage-engine.js"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=438"></script>
+  <script src="./js/life-modules.js?v=465"></script>
   <script src="./js/warmup-games.js"></script>
-  <script src="./js/profile.js?v=438"></script>
+  <script src="./js/profile.js?v=465"></script>
 
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
@@ -5700,6 +5700,18 @@
       'dashboard', 'study', 'health', 'finance', 'mindset',
       'timetable', 'exams', 'grades', 'dailylog', 'progress', 'guide', 'feedback',
     ];
+    const SIDEBAR_TRACKED_EXTRAS = [
+      { key: 'level', btnId: 'sidebarProfileBtn', beforeSelector: '#sidebarStreakText' },
+      { key: 'theme', btnId: 'sidebarThemeBtn', beforeSelector: '#sidebarThemeName' },
+      { key: 'season', btnId: 'sidebarSeasonBtn', beforeSelector: '#sidebarSeasonBadge' },
+      { key: 'pro', btnId: 'sidebarProBtn', beforeSelector: '#sidebarProBadge' },
+      { key: 'support', btnId: 'sidebarSupportBtn', beforeSelector: '#sidebarSupportBadge' },
+      { key: 'install', btnId: 'sidebarInstallBtn', beforeSelector: '#sidebarPwaBadge' },
+    ];
+    const SIDEBAR_ALL_TRACKED_KEYS = new Set([
+      ...SIDEBAR_TRACKED_TABS,
+      ...SIDEBAR_TRACKED_EXTRAS.map((x) => x.key),
+    ]);
 
     function loadVisitedSidebarTabs() {
       try {
@@ -5745,6 +5757,35 @@
         }
       });
 
+      // Also track interactive utility/feature entries in "Giao diện & Ứng dụng"
+      SIDEBAR_TRACKED_EXTRAS.forEach((item) => {
+        const btn = document.getElementById(item.btnId);
+        if (!btn) return;
+        if (btn.dataset.unreadClickBound !== '1') {
+          btn.dataset.unreadClickBound = '1';
+          btn.addEventListener('click', () => markSidebarTabVisited(item.key));
+        }
+        let dot = btn.querySelector('.kano-nav-unread-dot');
+        const isUnread = !visited.has(item.key);
+        if (isUnread) {
+          if (!dot) {
+            dot = document.createElement('span');
+            dot.className = 'kano-nav-unread-dot';
+            dot.setAttribute('aria-hidden', 'true');
+            dot.title = 'Mục mới chưa xem';
+            const beforeEl = item.beforeSelector ? btn.querySelector(item.beforeSelector) : null;
+            if (beforeEl && beforeEl.parentNode) {
+              beforeEl.parentNode.insertBefore(dot, beforeEl);
+            } else {
+              btn.appendChild(dot);
+            }
+          }
+          dot.classList.remove('hidden');
+        } else if (dot) {
+          dot.classList.add('hidden');
+        }
+      });
+
       // Also show a tiny dot on the collapsed "Thêm" submenu toggle if exams or grades is still unvisited
       const toggleBtn = document.getElementById('timetableSubmenuToggleBtn');
       if (toggleBtn) {
@@ -5766,7 +5807,7 @@
 
     function markSidebarTabVisited(tabId) {
       const visited = loadVisitedSidebarTabs();
-      if (tabId && SIDEBAR_TRACKED_TABS.includes(tabId) && !visited.has(tabId)) {
+      if (tabId && SIDEBAR_ALL_TRACKED_KEYS.has(tabId) && !visited.has(tabId)) {
         visited.add(tabId);
         saveVisitedSidebarTabs(visited);
       }
@@ -5868,30 +5909,30 @@
         const splash = document.getElementById('appSplash');
         const splashVisible = splash && !splash.classList.contains('hidden') && !splash.classList.contains('opacity-0');
         setTimeout(() => {
-          animateCountUpElements(target, 620);
+          animateCountUpElements(target, 950);
         }, splashVisible ? 290 : 30);
       }
     }
 
   </script>
-  <script src="./js/tasks.js"></script>
-  <script src="./js/floating-ui.js"></script>
+  <script src="./js/tasks.js?v=465"></script>
+  <script src="./js/floating-ui.js?v=465"></script>
   <script src="./js/study.js"></script>
-  <script src="./js/daily-log.js?v=438"></script>
-  <script src="./js/grades.js?v=438"></script>
-  <script src="./js/exams.js?v=438"></script>
-  <script src="./js/smart-reminders.js?v=438"></script>
-  <script src="./js/command-palette.js?v=438"></script>
-  <script src="./js/mobile-gestures.js?v=438"></script>
-  <script src="./js/vietqr-assets.js?v=438"></script>
-  <script src="./js/cloud-sync.js?v=438"></script>
-  <script src="./js/pro-plan.js?v=438"></script>
-  <script src="./js/ai-advisor.js?v=438"></script>
-  <script src="./js/study-flashcards.js?v=438"></script>
-  <script src="./js/ai-chatbot.js?v=438"></script>
-  <script src="./js/celestial-sky.js?v=438"></script>
-  <script src="./js/activity-ticker.js?v=438"></script>
-  <script src="./js/feedback.js?v=438"></script>
+  <script src="./js/daily-log.js?v=465"></script>
+  <script src="./js/grades.js?v=465"></script>
+  <script src="./js/exams.js?v=465"></script>
+  <script src="./js/smart-reminders.js?v=465"></script>
+  <script src="./js/command-palette.js?v=465"></script>
+  <script src="./js/mobile-gestures.js?v=465"></script>
+  <script src="./js/vietqr-assets.js?v=465"></script>
+  <script src="./js/cloud-sync.js?v=465"></script>
+  <script src="./js/pro-plan.js?v=465"></script>
+  <script src="./js/ai-advisor.js?v=465"></script>
+  <script src="./js/study-flashcards.js?v=465"></script>
+  <script src="./js/ai-chatbot.js?v=465"></script>
+  <script src="./js/celestial-sky.js?v=465"></script>
+  <script src="./js/activity-ticker.js?v=465"></script>
+  <script src="./js/feedback.js?v=465"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js"></script>
   <script src="./js/name-marquee.js"></script>

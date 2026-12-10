@@ -2141,6 +2141,53 @@
     }
   }
 
+  async function saveTickerBarConfig(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (!fbDb || !isCurrentUserAdmin()) {
+      setAdminPanelStatus('Chỉ Quản trị viên mới có quyền điều chỉnh thanh thông báo chạy.', 'error');
+      return;
+    }
+    const payload = {
+      enabled: Boolean(document.getElementById('adminTickerEnabled')?.checked),
+      speedPx: Number(document.getElementById('adminTickerSpeed')?.value) || 46,
+      pinnedMessage: String(document.getElementById('adminTickerPinned')?.value || '').trim(),
+      showProEvents: Boolean(document.getElementById('adminTickerShowPro')?.checked),
+      showDonateEvents: Boolean(document.getElementById('adminTickerShowDonate')?.checked),
+      showAnnouncement: Boolean(document.getElementById('adminTickerShowAnn')?.checked),
+      showPersonalEvents: Boolean(document.getElementById('adminTickerShowPersonal')?.checked),
+      showBankEvents: Boolean(document.getElementById('adminTickerShowBank')?.checked),
+      updatedAt: Date.now(),
+      updatedBy: currentCloudUser ? currentCloudUser.email || currentCloudUser.displayName : 'Admin',
+    };
+    const btn = document.getElementById('adminTickerSaveBtn');
+    const origText = btn ? btn.dataset.origLabel || btn.textContent : '';
+    if (btn) {
+      if (!btn.dataset.origLabel) btn.dataset.origLabel = origText;
+      btn.disabled = true;
+      btn.textContent = 'Đang lưu...';
+    }
+    try {
+      await fbDb.ref('announcements/ticker_config').set(payload);
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.add('is-copied');
+        btn.textContent = '✓ Đã lưu cấu hình';
+        if (btn._saveFlashTimer) clearTimeout(btn._saveFlashTimer);
+        btn._saveFlashTimer = setTimeout(() => {
+          btn.classList.remove('is-copied');
+          btn.textContent = btn.dataset.origLabel || '💾 Lưu cấu hình thanh chạy (Realtime)';
+        }, 1800);
+      }
+    } catch (err) {
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.remove('is-copied');
+        btn.textContent = btn.dataset.origLabel || '💾 Lưu cấu hình thanh chạy (Realtime)';
+      }
+      setAdminPanelStatus('Không lưu được cấu hình thanh chạy — kiểm tra Firebase Rules cho nhánh /announcements.', 'error');
+    }
+  }
+
   async function publishSharedTemplate(e) {
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     if (!fbDb || !isCurrentUserAdmin()) {
@@ -2217,6 +2264,240 @@
     }
   }
 
+  const ADMIN_PRO_WORKER_URL = 'https://kano-sinh-vien-webhook.kanosinhvien.workers.dev/admin-set-pro';
+  const ADMIN_TICKER_FEED_WORKER_URL = 'https://kano-sinh-vien-webhook.kanosinhvien.workers.dev/admin-ticker-feed';
+
+  async function callAdminTickerFeedWorker(payload) {
+    if (!currentCloudUser || typeof currentCloudUser.getIdToken !== 'function') {
+      throw new Error('Vui lòng đăng nhập lại tài khoản Quản trị viên.');
+    }
+    const idToken = await currentCloudUser.getIdToken();
+    const res = await fetch(ADMIN_TICKER_FEED_WORKER_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        actorUid: currentCloudUser.uid,
+        ...payload,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || `Lỗi máy chủ (${res.status})`);
+    }
+    return data;
+  }
+
+  async function loadAdminTickerFeedList() {
+    const wrap = document.getElementById('adminTickerFeedListWrap');
+    if (!wrap) return;
+    if (!fbDb || !isCurrentUserAdmin()) {
+      wrap.innerHTML = `<div class="text-[11px] text-slate-400 text-center py-2">Cần đăng nhập Quản trị viên để xem danh sách tin.</div>`;
+      return;
+    }
+    wrap.innerHTML = `<div class="text-[11px] text-slate-400 text-center py-2">Đang tải danh sách tin trên thanh chạy...</div>`;
+    try {
+      const snap = await fbDb.ref('public_activity_feed').limitToLast(30).once('value');
+      const val = (snap && snap.val()) || {};
+      const entries = Object.entries(val)
+        .filter(([, item]) => item && item.text)
+        .map(([key, item]) => ({ key, ...item, id: item.id || key }))
+        .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+
+      const escapeSafe = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
+      if (entries.length === 0) {
+        wrap.innerHTML = `<div class="text-[11px] text-slate-400 text-center py-2.5">Chưa có tin công khai nào trong thanh chạy.</div>`;
+        return;
+      }
+
+      wrap.innerHTML = `
+        <div data-smart-scroll style="max-height: 310px; overflow-y: auto;" class="space-y-1.5 study-scroll pr-1">
+          ${entries
+            .map((item, idx) => {
+              const inputId = `adminTickerItemInput_${idx}`;
+              const timeStr = item.createdAt
+                ? new Date(Number(item.createdAt)).toLocaleString('vi-VN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    day: '2-digit',
+                    month: '2-digit',
+                  })
+                : '';
+              return `
+                <div class="p-1.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-sm shrink-0" aria-hidden="true">${escapeSafe(item.icon || '📢')}</span>
+                    <input type="text" id="${inputId}" value="${escapeSafe(item.text)}" maxlength="240"
+                      class="flex-1 min-w-0 px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-800" />
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10px] text-slate-400 tabular-nums">${escapeSafe(timeStr)}</span>
+                    <div class="flex items-center gap-1">
+                      <button type="button" onclick="adminSaveTickerFeedItem('${escapeSafe(item.key)}', '${inputId}', this)"
+                        class="pro-copy-btn px-2 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10.5px] font-bold transition">
+                        Lưu
+                      </button>
+                      <button type="button" onclick="adminDeleteTickerFeedItem('${escapeSafe(item.key)}', this)"
+                        class="px-2 py-0.5 rounded-md border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 text-[10.5px] font-bold transition">
+                        Xóa
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `;
+    } catch (err) {
+      wrap.innerHTML = `<div class="text-[11px] text-rose-600 text-center py-2">Không tải được danh sách tin thanh chạy.</div>`;
+    }
+  }
+
+  async function adminAddTickerFeedItem(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const input = document.getElementById('adminNewTickerText');
+    const typeSel = document.getElementById('adminNewTickerType');
+    const btn = document.getElementById('adminNewTickerAddBtn');
+    const text = String(input?.value || '').trim();
+    const type = String(typeSel?.value || 'announcement');
+    if (!text) return;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '...';
+    }
+    try {
+      await callAdminTickerFeedWorker({ action: 'add', text, type });
+      if (input) input.value = '';
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.add('is-copied');
+        btn.textContent = '✓ Đã thêm';
+        setTimeout(() => {
+          btn.classList.remove('is-copied');
+          btn.textContent = '+ Thêm tin';
+        }, 1500);
+      }
+      loadAdminTickerFeedList();
+    } catch (err) {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '+ Thêm tin';
+      }
+      setAdminPanelStatus(`Không thêm được tin: ${String(err?.message || err)}`, 'error');
+    }
+  }
+
+  async function adminSaveTickerFeedItem(itemKey, inputId, btnEl) {
+    const input = document.getElementById(inputId);
+    const text = String(input?.value || '').trim();
+    if (!itemKey || !text) return;
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '...';
+    }
+    try {
+      await callAdminTickerFeedWorker({ action: 'edit', id: itemKey, text });
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.classList.add('is-copied');
+        btnEl.textContent = '✓ Đã lưu';
+        setTimeout(() => {
+          btnEl.classList.remove('is-copied');
+          btnEl.textContent = 'Lưu';
+        }, 1500);
+      }
+    } catch (err) {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = 'Lưu';
+      }
+      setAdminPanelStatus(`Không lưu được tin: ${String(err?.message || err)}`, 'error');
+    }
+  }
+
+  async function adminDeleteTickerFeedItem(itemKey, btnEl) {
+    if (!itemKey) return;
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = '...';
+    }
+    try {
+      await callAdminTickerFeedWorker({ action: 'delete', id: itemKey });
+      loadAdminTickerFeedList();
+    } catch (err) {
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = 'Xóa';
+      }
+      setAdminPanelStatus(`Không xóa được tin: ${String(err?.message || err)}`, 'error');
+    }
+  }
+
+  async function callAdminProWorker(payload) {
+    if (!currentCloudUser || typeof currentCloudUser.getIdToken !== 'function') {
+      throw new Error('Vui lòng đăng nhập lại tài khoản Quản trị viên.');
+    }
+    const idToken = await currentCloudUser.getIdToken();
+    const res = await fetch(ADMIN_PRO_WORKER_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        actorUid: currentCloudUser.uid,
+        ...payload,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || `Lỗi máy chủ (${res.status})`);
+    }
+    return data;
+  }
+
+  async function adminSetMemberPro(targetUid, action = 'set', selectId = '') {
+    if (!targetUid || !isCurrentUserAdmin()) {
+      setAdminPanelStatus('Chỉ Admin hoặc Phó Admin mới có quyền cấp/gỡ Kano Pro.', 'error');
+      return;
+    }
+    const planId =
+      action === 'revoke'
+        ? 'revoke'
+        : String(document.getElementById(selectId)?.value || 'lifetime').trim();
+    const planNames = {
+      semester: 'Học kỳ (4 tháng)',
+      yearly: 'Năm học (12 tháng)',
+      lifetime: 'Trọn đời',
+    };
+    setAdminPanelStatus(
+      action === 'revoke' ? 'Đang gỡ gói Kano Pro...' : `Đang cấp Kano Pro (${planNames[planId] || planId})...`,
+      'info'
+    );
+    try {
+      await callAdminProWorker({
+        action: action === 'revoke' ? 'revoke' : 'set',
+        targetUid,
+        planId,
+      });
+      setAdminPanelStatus(
+        action === 'revoke'
+          ? '✓ Đã gỡ gói Kano Pro của thành viên!'
+          : `✓ Đã cấp Kano Pro (${planNames[planId] || planId}) — đồng bộ tức thì tới tài khoản thành viên!`,
+        'success'
+      );
+      if (typeof showToast === 'function') {
+        showToast(action === 'revoke' ? 'Đã gỡ gói Kano Pro của thành viên.' : `👑 Đã cấp Kano Pro (${planNames[planId] || planId})!`);
+      }
+      loadAdminMembersList();
+    } catch (err) {
+      setAdminPanelStatus(`Không cập nhật được gói Pro: ${String(err?.message || err)}`, 'error');
+    }
+  }
+
   async function loadAdminMembersList() {
     const listEl = document.getElementById('adminMembersListWrap');
     if (!listEl) return;
@@ -2226,12 +2507,14 @@
     }
     listEl.innerHTML = `<div class="text-xs text-slate-400 py-3 text-center">Đang tải danh sách thành viên...</div>`;
     try {
-      const [dirSnap, admSnap] = await Promise.all([
+      const [dirSnap, admSnap, subsRes] = await Promise.all([
         fbDb.ref('user_directory').once('value'),
         fbDb.ref('admins').once('value'),
+        callAdminProWorker({ action: 'list' }).catch(() => ({ subscriptions: {} })),
       ]);
       const dir = (dirSnap && dirSnap.val()) || {};
       const adminsMap = (admSnap && admSnap.val()) || {};
+      const subsMap = (subsRes && subsRes.subscriptions && typeof subsRes.subscriptions === 'object') ? subsRes.subscriptions : {};
       const entries = Object.entries(dir).sort((a, b) => (b[1].lastSeen || 0) - (a[1].lastSeen || 0));
       const canManageSubAdmins = isCurrentUserSuperAdmin();
 
@@ -2242,18 +2525,38 @@
       }
 
       const subAdminNoteHtml = !canManageSubAdmins
-        ? `<div class="mb-2 p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80 text-[11px] text-indigo-800 font-semibold">🛡️ Bạn đang ở vai trò <strong>Phó Admin</strong> — có toàn quyền quản trị, ngoại trừ cấp/gỡ Phó Admin (chỉ Admin thực hiện).</div>`
+        ? `<div class="mb-2 p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80 text-[11px] text-indigo-800 font-semibold">🛡️ Bạn đang ở vai trò <strong>Phó Admin</strong> — có toàn quyền quản trị (bao gồm cấp/gỡ Kano Pro), ngoại trừ cấp/gỡ Phó Admin (chỉ Admin thực hiện).</div>`
         : '';
+
+      const proPlanLabels = {
+        semester: 'Học kỳ',
+        yearly: 'Năm học',
+        lifetime: 'Trọn đời',
+      };
 
       listEl.innerHTML = `
         ${subAdminNoteHtml}
         <div class="text-[11px] font-bold text-slate-500 mb-2">Tổng cộng: ${entries.length} tài khoản đã tham gia (dữ liệu cá nhân của mỗi người được khóa riêng)</div>
-        <div data-smart-scroll class="space-y-2 max-h-56 overflow-y-auto study-scroll pr-1">
+        <div data-smart-scroll class="space-y-2 max-h-64 overflow-y-auto study-scroll pr-1">
           ${entries
-            .map(([uid, info]) => {
+            .map(([uid, info], idx) => {
               const isSuper = adminsMap[uid] === true;
               const isSub = adminsMap[uid] === 'sub';
               const isMe = currentCloudUser && currentCloudUser.uid === uid;
+              const sub = subsMap[uid] || null;
+              const isProActive = Boolean(
+                sub &&
+                sub.tier === 'pro' &&
+                sub.active !== false &&
+                (!sub.expiresAt || Number(sub.expiresAt) > Date.now())
+              );
+              const activePlanId = isProActive ? String(sub.planId || 'lifetime') : '';
+              const activePlanLabel = proPlanLabels[activePlanId] || 'Pro';
+              const expText =
+                isProActive && sub.expiresAt
+                  ? ` · HSD ${new Date(Number(sub.expiresAt)).toLocaleDateString('vi-VN')}`
+                  : '';
+
               const seen = info.lastSeen
                 ? new Date(info.lastSeen).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
                 : '—';
@@ -2263,14 +2566,43 @@
                 ? 'bg-indigo-100 text-indigo-800'
                 : 'bg-slate-200 text-slate-700';
               const badgeLabel = isSuper ? '👑 Admin' : isSub ? '🛡️ Phó Admin' : 'Thành viên';
+              const proBadgeHtml =
+                !isSuper && !isSub && isProActive
+                  ? `<span class="pro-badge-pro inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold shrink-0">👑 Pro · ${escapeSafe(activePlanLabel)}</span>`
+                  : '';
 
-              let actionHtml = '';
+              const selectId = `adminProPlanSel_${idx}`;
+              const proControlsHtml =
+                !isSuper && !isSub && !isMe
+                  ? `<div class="flex items-center gap-1 flex-wrap">
+                       <select id="${selectId}" aria-label="Chọn gói Kano Pro"
+                         class="px-1.5 py-1 rounded-lg border border-amber-300 bg-white text-[10.5px] font-bold text-slate-700 focus:outline-none">
+                         <option value="semester" ${activePlanId === 'semester' ? 'selected' : ''}>Học kỳ (4T)</option>
+                         <option value="yearly" ${activePlanId === 'yearly' ? 'selected' : ''}>Năm học (12T)</option>
+                         <option value="lifetime" ${!activePlanId || activePlanId === 'lifetime' ? 'selected' : ''}>Trọn đời</option>
+                       </select>
+                       <button type="button" onclick="adminSetMemberPro('${escapeSafe(uid)}', 'set', '${selectId}')"
+                         class="shrink-0 px-2 py-1 rounded-lg text-[10.5px] font-extrabold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 transition">
+                         ${isProActive ? 'Đổi Pro' : 'Cấp Pro'}
+                       </button>
+                       ${
+                         isProActive
+                           ? `<button type="button" onclick="adminSetMemberPro('${escapeSafe(uid)}', 'revoke')"
+                                class="shrink-0 px-2 py-1 rounded-lg text-[10.5px] font-bold border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 transition">
+                                Gỡ Pro
+                              </button>`
+                           : ''
+                       }
+                     </div>`
+                  : '';
+
+              let roleActionHtml = '';
               if (isMe) {
-                actionHtml = `<span class="text-[10px] font-bold text-emerald-600 shrink-0">Bạn</span>`;
+                roleActionHtml = `<span class="text-[10px] font-bold text-emerald-600 shrink-0">Bạn</span>`;
               } else if (isSuper) {
-                actionHtml = `<span class="text-[10px] font-bold text-amber-700 shrink-0">Admin</span>`;
+                roleActionHtml = `<span class="text-[10px] font-bold text-amber-700 shrink-0">Admin</span>`;
               } else if (canManageSubAdmins) {
-                actionHtml = `<button type="button" onclick="toggleMemberAdminRole('${escapeSafe(uid)}', ${!isSub})"
+                roleActionHtml = `<button type="button" onclick="toggleMemberAdminRole('${escapeSafe(uid)}', ${!isSub})"
                   class="shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition ${
                     isSub
                       ? 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'
@@ -2281,15 +2613,19 @@
               }
 
               return `
-                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
-                  <div class="min-w-0">
-                    <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5 truncate">
-                      <span class="truncate">${escapeSafe(info.displayName || 'Sinh viên')}</span>
-                      <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${badgeCls}">${badgeLabel}</span>
+                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                        <span class="truncate">${escapeSafe(info.displayName || 'Sinh viên')}</span>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${badgeCls}">${badgeLabel}</span>
+                        ${proBadgeHtml}
+                      </div>
+                      <div class="text-[10.5px] text-slate-500 truncate">${escapeSafe(info.email || '')} · Hoạt động: ${seen}${escapeSafe(expText)}</div>
                     </div>
-                    <div class="text-[10.5px] text-slate-500 truncate">${escapeSafe(info.email || '')} · Hoạt động: ${seen}</div>
+                    ${roleActionHtml}
                   </div>
-                  ${actionHtml}
+                  ${proControlsHtml ? `<div class="pt-1.5 border-t border-slate-200/70 flex items-center justify-between gap-2 flex-wrap"><span class="text-[10px] font-bold text-amber-800">👑 Quyền Kano Pro:</span>${proControlsHtml}</div>` : ''}
                 </div>
               `;
             })
@@ -2328,6 +2664,19 @@
 
     let panelHtml = '';
     if (currentAdminTab === 'broadcast') {
+      const tkCfg =
+        typeof window.getKanoActivityTickerConfig === 'function'
+          ? window.getKanoActivityTickerConfig()
+          : {
+              enabled: true,
+              speedPx: 46,
+              showProEvents: true,
+              showDonateEvents: true,
+              showAnnouncement: true,
+              showPersonalEvents: true,
+              showBankEvents: true,
+              pinnedMessage: '',
+            };
       panelHtml = `
         <form onsubmit="publishGlobalAnnouncement(event)" class="space-y-2.5">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -2363,6 +2712,76 @@
             </button>
           </div>
         </form>
+
+        <form onsubmit="saveTickerBarConfig(event)" class="mt-4 pt-4 border-t border-slate-200/80 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-extrabold text-slate-800">🎞️ Điều khiển Thanh thông báo chạy (dưới Header)</div>
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 cursor-pointer">
+              <input type="checkbox" id="adminTickerEnabled" ${tkCfg.enabled !== false ? 'checked' : ''} class="w-4 h-4 rounded text-blue-600" />
+              <span>Đang bật</span>
+            </label>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input type="text" id="adminTickerPinned" value="${escapeSafe(tkCfg.pinnedMessage || '')}"
+              placeholder="Dòng chữ ghim riêng trên thanh chạy (tùy chọn)..."
+              class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs" />
+            <select id="adminTickerSpeed" class="px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold">
+              <option value="28" ${Number(tkCfg.speedPx) === 28 ? 'selected' : ''}>Tốc độ: Chậm</option>
+              <option value="46" ${!tkCfg.speedPx || Number(tkCfg.speedPx) === 46 ? 'selected' : ''}>Tốc độ: Vừa</option>
+              <option value="70" ${Number(tkCfg.speedPx) === 70 ? 'selected' : ''}>Tốc độ: Nhanh</option>
+              <option value="96" ${Number(tkCfg.speedPx) === 96 ? 'selected' : ''}>Tốc độ: Rất nhanh</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] font-semibold text-slate-700">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="adminTickerShowPro" ${tkCfg.showProEvents !== false ? 'checked' : ''} class="w-3.5 h-3.5 rounded text-blue-600" />
+              <span>👑 Sự kiện nâng cấp Kano Pro</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="adminTickerShowDonate" ${tkCfg.showDonateEvents !== false ? 'checked' : ''} class="w-3.5 h-3.5 rounded text-blue-600" />
+              <span>💖 Sự kiện Ủng hộ (Donate)</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="adminTickerShowAnn" ${tkCfg.showAnnouncement !== false ? 'checked' : ''} class="w-3.5 h-3.5 rounded text-blue-600" />
+              <span>📢 Thông báo chung Admin</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" id="adminTickerShowPersonal" ${tkCfg.showPersonalEvents !== false ? 'checked' : ''} class="w-3.5 h-3.5 rounded text-blue-600" />
+              <span>🔔 Nhắc cá nhân (Thi, Tự học, Thu/chi)</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer sm:col-span-2">
+              <input type="checkbox" id="adminTickerShowBank" ${tkCfg.showBankEvents !== false ? 'checked' : ''} class="w-3.5 h-3.5 rounded text-blue-600" />
+              <span>🏦 Dòng tiền ngân hàng SePay (chỉ riêng Admin thấy)</span>
+            </label>
+          </div>
+          <button type="submit" id="adminTickerSaveBtn"
+            class="pro-copy-btn w-full min-h-[38px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs transition">
+            💾 Lưu cấu hình thanh chạy (Realtime)
+          </button>
+        </form>
+
+        <div class="mt-4 pt-4 border-t border-slate-200/80 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-extrabold text-slate-800">📝 Quản lý từng tin trên thanh chạy</div>
+            <button type="button" onclick="loadAdminTickerFeedList()"
+              class="text-[10.5px] font-bold text-blue-600 hover:underline">Làm mới</button>
+          </div>
+          <form onsubmit="adminAddTickerFeedItem(event)" class="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+            <select id="adminNewTickerType" class="px-2 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-bold shrink-0">
+              <option value="announcement">📢 Tin chung</option>
+              <option value="pro">👑 Tin Pro</option>
+              <option value="donate">💖 Tin Ủng hộ</option>
+            </select>
+            <input type="text" id="adminNewTickerText" maxlength="240" required
+              placeholder="Thêm tin mới chạy trên thanh thông báo..."
+              class="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs" />
+            <button type="submit" id="adminNewTickerAddBtn"
+              class="pro-copy-btn shrink-0 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold transition">
+              + Thêm tin
+            </button>
+          </form>
+          <div id="adminTickerFeedListWrap"></div>
+        </div>
       `;
     } else if (currentAdminTab === 'template') {
       const existingTasksTxt = Array.isArray(tpl.tasks)
@@ -2557,7 +2976,9 @@
       </div>
     `;
 
-    if (currentAdminTab === 'members') {
+    if (currentAdminTab === 'broadcast') {
+      loadAdminTickerFeedList();
+    } else if (currentAdminTab === 'members') {
       loadAdminMembersList();
     } else if (currentAdminTab === 'ai') {
       loadAdminAiConfigFromFirebase();
@@ -3001,10 +3422,16 @@
   window.retrySupportSettings = retrySupportSettings;
   window.publishGlobalAnnouncement = publishGlobalAnnouncement;
   window.clearGlobalAnnouncement = clearGlobalAnnouncement;
+  window.saveTickerBarConfig = saveTickerBarConfig;
+  window.loadAdminTickerFeedList = loadAdminTickerFeedList;
+  window.adminAddTickerFeedItem = adminAddTickerFeedItem;
+  window.adminSaveTickerFeedItem = adminSaveTickerFeedItem;
+  window.adminDeleteTickerFeedItem = adminDeleteTickerFeedItem;
   window.dismissGlobalAnnouncement = dismissGlobalAnnouncement;
   window.publishSharedTemplate = publishSharedTemplate;
   window.importFeaturedSharedTemplate = importFeaturedSharedTemplate;
   window.toggleMemberAdminRole = toggleMemberAdminRole;
+  window.adminSetMemberPro = adminSetMemberPro;
   window.selectAdminAiModelDraft = selectAdminAiModelDraft;
   window.saveAdminAiConfig = saveAdminAiConfig;
 

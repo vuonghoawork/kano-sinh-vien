@@ -2178,6 +2178,31 @@ html.dark .text-indigo-700,
 html.dark .text-indigo-800,
 html.dark .text-indigo-900 { color: var(--indigo-text) !important; }
 
+html.dark .bg-sky-50,
+html.dark .bg-sky-50\/50 { background-color: rgba(14, 165, 233, 0.16) !important; }
+html.dark .bg-sky-100,
+html.dark .hover\:bg-sky-100:hover { background-color: rgba(14, 165, 233, 0.24) !important; }
+html.dark .border-sky-200,
+html.dark .border-sky-200\/80 { border-color: rgba(56, 189, 248, 0.32) !important; }
+html.dark .text-sky-600,
+html.dark .text-sky-700,
+html.dark .text-sky-800 { color: #38bdf8 !important; }
+
+html.dark .bg-purple-50,
+html.dark .bg-purple-50\/50,
+html.dark .bg-violet-50 { background-color: rgba(168, 85, 247, 0.16) !important; }
+html.dark .bg-purple-100,
+html.dark .hover\:bg-purple-100:hover,
+html.dark .bg-violet-100 { background-color: rgba(168, 85, 247, 0.24) !important; }
+html.dark .border-purple-200,
+html.dark .border-purple-200\/80,
+html.dark .border-violet-200 { border-color: rgba(192, 132, 252, 0.32) !important; }
+html.dark .text-purple-600,
+html.dark .text-purple-700,
+html.dark .text-purple-800,
+html.dark .text-violet-600,
+html.dark .text-violet-700 { color: #c084fc !important; }
+
 /* Unified Theme Surface Polish for Consequence Boxes (Modal + Inline + Task Card) */
 html[data-theme='glass'] .consequence-surface {
   backdrop-filter: blur(10px);
@@ -2352,7 +2377,7 @@ input[type='checkbox']:checked {
   }
   .hover-card:hover .hover-reveal-row,
   .hover-card:focus-within .hover-reveal-row {
-    max-height: 56px;
+    max-height: 96px;
     opacity: 1;
     margin-top: 0.625rem !important;
     padding-top: 0.5rem !important;
@@ -2499,9 +2524,9 @@ html[data-season] .theme-field:hover {
   box-shadow: 0 4px 16px color-mix(in srgb, var(--season-primary) 18%, transparent);
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   #lifePulseStrip {
-    grid-template-columns: repeat(var(--life-pulse-columns, 7), minmax(0, 1fr));
+    grid-template-columns: repeat(var(--life-pulse-columns, 5), minmax(0, 1fr));
   }
 }
 
@@ -3557,7 +3582,7 @@ html.dark .ai-fc-face--back {
   position: fixed;
   right: 22px;
   bottom: 22px;
-  z-index: 62;
+  z-index: 40;
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -3570,7 +3595,10 @@ html.dark .ai-fc-face--back {
   font-size: 12.5px;
   font-weight: 800;
   box-shadow: 0 10px 26px -6px color-mix(in srgb, var(--accent-color, #2563eb) 55%, rgba(15, 23, 42, 0.35));
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, opacity 0.2s ease;
 }
 .kano-ai-chat-fab:hover {
@@ -3579,6 +3607,9 @@ html.dark .ai-fc-face--back {
 }
 .kano-ai-chat-fab:active {
   transform: scale(0.96);
+}
+.kano-ai-chat-fab.hidden {
+  display: none !important;
 }
 .kano-ai-chat-fab-icon {
   display: inline-flex;
@@ -3601,9 +3632,9 @@ html.dark .ai-fc-face--back {
 
 .kano-ai-chat-panel {
   position: fixed;
-  right: 22px;
-  bottom: 78px;
-  z-index: 64;
+  right: 12px;
+  bottom: 16px;
+  z-index: 45;
   width: min(390px, calc(100vw - 24px));
   height: min(560px, 74dvh);
   display: flex;
@@ -3633,6 +3664,16 @@ html.dark .ai-fc-face--back {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+.kano-ai-chat-header {
+  display: flex;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.kano-ai-chat-header:active {
+  cursor: grabbing;
+}
 .kano-ai-chat-header {
   display: flex;
   align-items: center;
@@ -4216,6 +4257,16 @@ html.dark .kano-ticker-item.is-bank-out .kano-ticker-item-text {
   margin: 0 0.85rem;
   opacity: 0.35;
   font-size: 11px;
+}
+.kano-ticker-start-gap {
+  display: inline-block;
+  width: clamp(24px, 4vw, 48px);
+  flex-shrink: 0;
+}
+.kano-ticker-end-gap {
+  display: inline-block;
+  width: clamp(400px, 72vw, 960px);
+  flex-shrink: 0;
 }
 @keyframes kanoNavDotPulse {
   0%, 100% {

@@ -316,10 +316,10 @@ function renderLifePulseStrip() {
   const hexShortName = stats.axes.length !== 6 ? 'Sơ đồ mạng nhện'
     : typeof getThemeProfileText === 'function' ? getThemeProfileText('hexShortName') : 'Sơ đồ lục giác';
   const score = stats.axes.length ? `${stats.overall}/100` : '—';
-  el.style.setProperty('--life-pulse-columns', Math.min(stats.axes.length + 1, 7));
+  el.style.setProperty('--life-pulse-columns', Math.min(stats.axes.length + 1, 5));
   const hexShortcutHtml = `
     <button type="button" onclick="openProfileRadar()" title="Mở xem ${escapeHtml(hexShortName)}"
-      class="theme-accent-gradient col-span-3 xl:col-span-1 rounded-2xl p-2.5 sm:p-3 text-left shadow-sm hover:-translate-y-0.5 active:scale-[0.98] transition flex items-center justify-between gap-2 min-w-0 cursor-pointer">
+      class="theme-accent-gradient col-span-3 lg:col-span-1 rounded-2xl p-2.5 sm:p-3 text-left shadow-sm hover:-translate-y-0.5 active:scale-[0.98] transition flex items-center justify-between gap-2 min-w-0 cursor-pointer">
       <div class="flex items-center gap-2 min-w-0">
         <div class="theme-accent-button-inset w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0">
           <i data-lucide="hexagon" class="w-4 h-4"></i>
@@ -1264,41 +1264,41 @@ function renderKanbanBoard() {
                   <i data-lucide="grip-vertical" class="w-4 h-4 pointer-events-none"></i>
                 </span>
               </div>
-              <div class="hover-reveal-row mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div class="hover-reveal-row mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
                 <!-- Touch-friendly quick move category selector -->
                 <select aria-label="Chuyển nhóm Kano" onchange="moveTaskToCategory('${t.id}', this.value)"
-                  class="max-w-[125px] text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
+                  class="min-w-0 max-w-[104px] text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
                   ${moveOptions}
                 </select>
-                <div class="flex items-center gap-0.5">
+                <div class="flex items-center gap-0.5 shrink-0">
                   ${
                     !t.completed
                       ? `<button type="button" onclick="toggleTaskInProgress('${t.id}')" title="${isActive ? 'Tạm dừng thực hiện' : 'Chuyển sang Đang thực hiện'}"
-                          class="px-2 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition ${
+                          class="px-1.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition ${
                             isActive ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
                           }">
                           <i data-lucide="${isActive ? 'pause' : 'play-circle'}" class="w-3.5 h-3.5"></i>
-                          <span class="hidden sm:inline">${isActive ? 'Tạm dừng' : 'Bắt đầu'}</span>
+                          <span class="hidden xl:inline">${isActive ? 'Dừng' : 'Bắt đầu'}</span>
                         </button>`
                       : ''
                   }
                   <button type="button" onclick="startFocusForTask('${t.id}')" title="Chạy Deep Work ngay"
-                    class="p-2 rounded-lg text-indigo-600 hover:bg-indigo-50 transition">
+                    class="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition">
                     <i data-lucide="timer" class="w-3.5 h-3.5"></i>
                   </button>
                   ${showStudyBtn
               ? `<button type="button" onclick="openStudyLogForTask('${t.id}')" title="Ghi chép tự học"
-                          class="p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 transition">
+                          class="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition">
                           <i data-lucide="brain" class="w-3.5 h-3.5"></i>
                         </button>`
               : ''
             }
                   <button type="button" onclick="openEditTaskModal('${t.id}')" title="Chỉnh sửa"
-                    class="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition">
+                    class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition">
                     <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                   </button>
                   <button type="button" onclick="deleteTask('${t.id}')" title="Xóa"
-                    class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                   </button>
                 </div>
@@ -2142,7 +2142,11 @@ const COUNTUP_SELECTOR = [
   '#studyStatsTotal',
   '#studyStatsDue',
   '#studyStatsMastered',
+  '#timeModuleScoreVal',
   '#studyModuleScoreVal',
+  '#healthModuleScoreVal',
+  '#financeModuleScoreVal',
+  '#mindsetModuleScoreVal',
   '#lifePulseStrip .font-extrabold',
   '#budgetLegendGrid .font-extrabold',
   '#budgetUsageBadge',
@@ -2153,7 +2157,7 @@ const COUNTUP_SELECTOR = [
   '.text-3xl.font-extrabold',
 ].join(',');
 
-function animateSingleTextNodeCountUp(el, textNode, duration = 620) {
+function animateSingleTextNodeCountUp(el, textNode, duration = 950) {
   if (el._countUpRaf) {
     cancelAnimationFrame(el._countUpRaf);
     el._countUpRaf = null;
@@ -2216,22 +2220,50 @@ function animateSingleTextNodeCountUp(el, textNode, duration = 620) {
   el._countUpRaf = requestAnimationFrame(step);
 }
 
-function animateCountUpElements(rootEl, duration = 620) {
+function runCountUpOnElement(el, duration) {
+  if (!el || !el.isConnected || el.offsetParent === null) return;
+  for (let i = 0; i < el.childNodes.length; i++) {
+    const child = el.childNodes[i];
+    if (child.nodeType === 3 && /\d/.test(child.nodeValue || '')) {
+      animateSingleTextNodeCountUp(el, child, duration);
+      break;
+    }
+  }
+}
+
+function animateCountUpElements(rootEl, duration = 950) {
   const scope = rootEl || document;
   if (!scope || !scope.querySelectorAll) return;
-  const skipIds = new Set(['headerLiveClock', 'focusTimeDisplay', 'zenTimeDisplay']);
-  const nodes = scope.querySelectorAll(COUNTUP_SELECTOR);
+  if (scope._countUpObserver) {
+    try { scope._countUpObserver.disconnect(); } catch (_) {}
+    scope._countUpObserver = null;
+  }
 
-  nodes.forEach((el) => {
-    if (skipIds.has(el.id) || el.hasAttribute('data-live-timer') || el.closest('[data-live-timer]')) return;
-    if (el.offsetParent === null) return;
-    // Animate the first numeric text node (preserves child spans like "/100")
-    for (let i = 0; i < el.childNodes.length; i++) {
-      const child = el.childNodes[i];
-      if (child.nodeType === 3 && /\d/.test(child.nodeValue || '')) {
-        animateSingleTextNodeCountUp(el, child, duration);
-        break;
-      }
-    }
+  const skipIds = new Set(['headerLiveClock', 'focusTimeDisplay', 'zenTimeDisplay']);
+  const nodes = Array.from(scope.querySelectorAll(COUNTUP_SELECTOR)).filter((el) => {
+    if (skipIds.has(el.id) || el.hasAttribute('data-live-timer') || el.closest('[data-live-timer]')) return false;
+    if (el.hasAttribute('data-count-target') || el.closest('[data-count-target]')) return false;
+    if (el.offsetParent === null) return false;
+    return true;
   });
+  if (!nodes.length) return;
+
+  if (typeof IntersectionObserver === 'undefined') {
+    nodes.forEach((el) => runCountUpOnElement(el, duration));
+    return;
+  }
+
+  const obs = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const el = entry.target;
+        obs.unobserve(el);
+        runCountUpOnElement(el, duration);
+      });
+    },
+    { threshold: 0.1 }
+  );
+  scope._countUpObserver = obs;
+  nodes.forEach((el) => obs.observe(el));
 }
