@@ -666,7 +666,16 @@ function renderGradesView() {
         <!-- 4 KPI Cards -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
           <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200/80">
-            <div class="text-[11px] font-semibold text-emerald-700">GPA tích lũy (Hệ 4)</div>
+            <div class="flex items-center justify-between gap-1.5">
+              <div class="text-[11px] font-semibold text-emerald-700">GPA tích lũy (Hệ 4)</div>
+              <button type="button" onclick="togglePrivacyMode()"
+                aria-label="Ẩn hoặc hiện điểm số và số dư"
+                aria-pressed="${document.documentElement.classList.contains('privacy-mode') ? 'true' : 'false'}"
+                title="${document.documentElement.classList.contains('privacy-mode') ? 'Đang ẩn điểm số & số dư · Bấm để hiện lại (Alt + P)' : 'Ẩn/làm mờ điểm số & số dư (Alt + P)'}"
+                class="privacy-eye-toggle-btn inline-flex items-center justify-center p-0.5 rounded-md text-emerald-700/80 hover:text-emerald-900 hover:bg-emerald-200/50 transition shrink-0">
+                <i data-lucide="${document.documentElement.classList.contains('privacy-mode') ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
             <div class="privacy-sensitive text-base sm:text-lg font-extrabold text-emerald-800 mt-0.5 tabular-nums">${escapeHtml(kpiCumGpa)}</div>
           </div>
           <div class="p-3 rounded-xl bg-blue-50 border border-blue-200/80">

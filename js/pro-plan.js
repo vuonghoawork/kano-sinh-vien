@@ -18,19 +18,27 @@
   const PRO_PLANS = [
     {
       id: 'semester',
-      name: 'Gói Học kỳ',
+      name: 'Học kỳ',
       durationLabel: '4 tháng',
       amount: 39000,
       badge: 'Tiết kiệm',
-      sub: 'Khớp trọn 1 học kỳ đại học',
+      sub: 'Khớp trọn 1 học kỳ ĐH (~9.7k/tháng)',
+    },
+    {
+      id: 'yearly',
+      name: 'Năm học',
+      durationLabel: '12 tháng',
+      amount: 79000,
+      badge: 'Hời hơn 32%',
+      sub: 'Trọn 2 học kỳ (~6.5k/tháng)',
     },
     {
       id: 'lifetime',
-      name: 'Gói Trọn đời',
+      name: 'Trọn đời',
       durationLabel: '1 lần duy nhất',
-      amount: 89000,
+      amount: 129000,
       badge: 'Phổ biến nhất',
-      sub: 'Dùng vĩnh viễn suốt 4 năm ĐH',
+      sub: 'Dùng suốt 4 năm đại học',
     },
   ];
 
@@ -344,7 +352,21 @@
       return `
         <div class="mb-4 p-3 rounded-xl border border-amber-200 bg-amber-50/90 text-xs text-amber-900 flex items-center gap-2.5">
           <i data-lucide="sparkles" class="w-4 h-4 text-amber-600 shrink-0"></i>
-          <span>Tính năng <strong>Đưa toàn bộ lịch ôn AI vào Kanban &amp; Nhật ký 24h (1 chạm)</strong> và <strong>20 lượt AI/tuần</strong> thuộc gói <strong>Kano Pro</strong>.</span>
+          <span>Tính năng <strong>Đưa toàn bộ lịch ôn AI vào Kanban &amp; Đồng hồ 24h (1 chạm)</strong> và <strong>30 lượt AI/tuần</strong> thuộc gói <strong>Kano Pro</strong>.</span>
+        </div>`;
+    }
+    if (proModalContextReason === 'dayplan_trial') {
+      return `
+        <div class="mb-4 p-3 rounded-xl border border-amber-200 bg-amber-50/90 text-xs text-amber-900 flex items-center gap-2.5">
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-600 shrink-0"></i>
+          <span>Bạn đã dùng hết <strong>2 lượt dùng thử miễn phí</strong> tính năng <strong>Tạo kế hoạch cả ngày 24h bằng AI</strong> — nâng cấp <strong>Kano Pro</strong> để dùng thoải mái mỗi ngày!</span>
+        </div>`;
+    }
+    if (proModalContextReason === 'flashcards_pro') {
+      return `
+        <div class="mb-4 p-3 rounded-xl border border-amber-200 bg-amber-50/90 text-xs text-amber-900 flex items-center gap-2.5">
+          <i data-lucide="layers" class="w-4 h-4 text-amber-600 shrink-0"></i>
+          <span>Bản Thường tạo tối đa <strong>5 thẻ Flashcard/lần</strong> — nâng cấp <strong>Kano Pro</strong> để tạo tới <strong>12 thẻ/lần</strong> &amp; 30 lượt AI/tuần!</span>
         </div>`;
     }
     return '';
@@ -368,12 +390,17 @@
   }
 
   function getProDbSafe() {
-    return (
-      (typeof window.getKanoFirebaseDb === 'function' ? window.getKanoFirebaseDb() : null) ||
-      (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && typeof firebase.database === 'function'
-        ? firebase.database()
-        : null)
-    );
+    if (typeof window.getKanoFirebaseDb === 'function') {
+      const db = window.getKanoFirebaseDb();
+      if (db) return db;
+    }
+    try {
+      if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) {
+        const app = firebase.apps.find((a) => a.name === 'kano-cloud') || firebase.apps[0];
+        if (app && typeof app.database === 'function') return app.database();
+      }
+    } catch (_) {}
+    return null;
   }
 
   function attachProOrderRealtime(db, order, user, plan) {
@@ -432,7 +459,7 @@
   function ensureActiveProOrder() {
     const plan = getSelectedProPlan();
     const user = getProSignedInUser();
-    const tag = plan.id === 'semester' ? 'HK' : 'TD';
+    const tag = plan.id === 'semester' ? 'HK' : plan.id === 'yearly' ? 'NH' : 'TD';
 
     if (
       proActiveOrder &&
@@ -477,7 +504,7 @@
   }
 
   function getSelectedProPlan() {
-    return PRO_PLANS.find((p) => p.id === proModalSelectedPlanId) || PRO_PLANS[1];
+    return PRO_PLANS.find((p) => p.id === proModalSelectedPlanId) || PRO_PLANS[PRO_PLANS.length - 1];
   }
 
   function renderProUpgradeModalContent() {
@@ -546,28 +573,37 @@
                  </div>`
           }
 
-          <div class="flex gap-2.5">${planSwitchHtml}</div>
+          <div class="pro-plan-switch-grid">${planSwitchHtml}</div>
 
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center p-4 rounded-2xl border border-slate-200 bg-slate-50/70">
-            <div class="md:col-span-5 flex flex-col items-center justify-center">
+          <div class="pro-payment-grid p-3.5 sm:p-4 rounded-2xl border border-slate-200 bg-slate-50/70">
+            <div class="pro-payment-qr-col">
               ${
                 qrDataUrl
-                  ? `<img src="${qrDataUrl}" alt="Mã VietQR nâng cấp Kano Pro" class="w-52 max-w-full rounded-xl border border-slate-200 bg-white shadow-xs" />`
-                  : `<div class="w-52 h-56 rounded-xl border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center p-4 text-center text-xs text-slate-500 gap-2">
+                  ? `<img src="${qrDataUrl}" alt="Mã VietQR nâng cấp Kano Pro" style="width:196px;max-width:100%;height:auto;" class="rounded-xl border border-slate-200 bg-white shadow-xs" />
+                     <button type="button" onclick="downloadProPaymentQr(this)"
+                       class="pro-copy-btn inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold transition">
+                       <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                       <span>Lưu ảnh QR</span>
+                     </button>`
+                  : `<div style="width:196px;height:210px;" class="rounded-xl border border-dashed border-slate-300 bg-white flex flex-col items-center justify-center p-4 text-center text-xs text-slate-500 gap-2">
                        <i data-lucide="qr-code" class="w-8 h-8 text-slate-400"></i>
                        <span>Chưa cấu hình tài khoản ngân hàng nhận chuyển khoản.</span>
                      </div>`
               }
             </div>
-            <div class="md:col-span-7 space-y-2.5 text-xs">
+            <div class="pro-payment-info-col text-xs">
               <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-slate-500">Ngân hàng</span>
-                  <strong class="text-slate-900">${escapeHtml(bank.bank || 'Chưa cấu hình')}</strong>
-                </div>
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-slate-500">Chủ tài khoản</span>
-                  <strong class="text-slate-900">${escapeHtml(bank.recipient || '—')}</strong>
+                  <div class="flex items-center gap-1.5">
+                    <strong class="text-slate-900">${escapeHtml(bank.bank || 'Chưa cấu hình')}</strong>
+                    ${
+                      bank.bank
+                        ? `<button type="button" onclick="copyProPaymentText('${escapeHtml(bank.bank)}', 'Đã sao chép tên ngân hàng!', this)"
+                            class="pro-copy-btn px-2 py-0.5 rounded-md border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition">Sao chép</button>`
+                        : ''
+                    }
+                  </div>
                 </div>
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-slate-500">Số tài khoản</span>
@@ -576,6 +612,18 @@
                     ${
                       bank.account
                         ? `<button type="button" onclick="copyProPaymentText('${escapeHtml(bank.account)}', 'Đã sao chép số tài khoản!', this)"
+                            class="pro-copy-btn px-2 py-0.5 rounded-md border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition">Sao chép</button>`
+                        : ''
+                    }
+                  </div>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-slate-500">Chủ tài khoản</span>
+                  <div class="flex items-center gap-1.5">
+                    <strong class="text-slate-900">${escapeHtml(bank.recipient || '—')}</strong>
+                    ${
+                      bank.recipient
+                        ? `<button type="button" onclick="copyProPaymentText('${escapeHtml(bank.recipient)}', 'Đã sao chép tên chủ tài khoản!', this)"
                             class="pro-copy-btn px-2 py-0.5 rounded-md border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition">Sao chép</button>`
                         : ''
                     }
@@ -668,19 +716,19 @@
               <ul class="space-y-2 text-xs text-slate-700">
                 <li class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
-                  <span>Kanban 40–40–20, Deep Work &amp; Khởi động não</span>
+                  <span>Đầy đủ lõi: TKB, Lịch thi, Bảng điểm &amp; GPA, Kanban, Tài chính, Sức khỏe, Nhật ký 24h &amp; đồng bộ Cloud 2 chiều</span>
                 </li>
                 <li class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
-                  <span>Thời khóa biểu, Lịch thi, Bảng điểm &amp; Mô phỏng GPA</span>
+                  <span>Bot Telegram nhắc lịch TKB 20h &amp; nhắc trước giờ thi 1 tiếng</span>
                 </li>
                 <li class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
-                  <span>Nhật ký 24h (ghi thủ công), Tự học, Sức khỏe &amp; Tài chính</span>
+                  <span>Trợ lý AI &amp; Chatbot web: <strong>5 lượt/tuần</strong> · Flashcard tối đa 5 thẻ/lần</span>
                 </li>
                 <li class="flex items-start gap-2">
                   <i data-lucide="check" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
-                  <span>7 giao diện chuẩn, Hiệu ứng 4 mùa &amp; Chế độ Riêng tư</span>
+                  <span>Dùng thử <strong>2 lần</strong> Tạo kế hoạch cả ngày 24h bằng AI · Các theme cơ bản &amp; 4 mùa</span>
                 </li>
                 <li class="flex items-start gap-2 text-slate-400">
                   <i data-lucide="x" class="w-4 h-4 text-slate-300 shrink-0 mt-0.5"></i>
@@ -723,20 +771,20 @@
                   <span><strong>Toàn bộ tính năng</strong> của Bản Thường</span>
                 </li>
                 <li class="flex items-start gap-2 p-2 rounded-xl bg-amber-50/90 border border-amber-200/80">
-                  <i data-lucide="zap" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
-                  <span><strong>Tự động ghi TKB &amp; Lịch thi vào Nhật ký 24h:</strong> Tự đếm giờ thực tế khi tới ca học/giờ thi mà không cần bấm tay.</span>
+                  <i data-lucide="sparkles" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+                  <span><strong>Sức mạnh AI mở rộng:</strong> <strong>30 lượt AI/tuần</strong> (reset mỗi Thứ 2), ưu tiên model mạnh, tạo tới <strong>12 Flashcard/lần</strong>, <strong>Lưu hàng loạt 1 chạm</strong> &amp; <strong>Tạo kế hoạch 24h bằng AI</strong> thoải mái.</span>
                 </li>
                 <li class="flex items-start gap-2 p-2 rounded-xl bg-amber-50/90 border border-amber-200/80">
-                  <i data-lucide="sparkles" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
-                  <span><strong>2 Giao diện độc quyền:</strong> Mở khóa trọn bộ <strong>Kiếm hiệp (Wuxia)</strong> &amp; <strong>Hoài cổ 90s (Retro)</strong>.</span>
+                  <i data-lucide="zap" class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"></i>
+                  <span><strong>Tự động ghi TKB &amp; Lịch thi vào Nhật ký 24h:</strong> Tự đếm giờ thực tế khi tới ca học/giờ thi không cần bấm tay.</span>
                 </li>
                 <li class="flex items-start gap-2">
-                  <i data-lucide="shield-check" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
-                  <span><strong>Trợ lý AI mở rộng:</strong> 20 lượt phân tích/tuần + đưa lịch ôn vào Kanban &amp; Nhật ký 1 chạm.</span>
+                  <i data-lucide="crown" class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5"></i>
+                  <span><strong>Cá nhân hóa độc quyền:</strong> Giao diện <strong>Kiếm hiệp (Wuxia)</strong>, <strong>Hoài cổ 90s (Retro)</strong> &amp; <strong>Viền Avatar Pro</strong>.</span>
                 </li>
               </ul>
 
-              ${!isPro ? `<div class="flex gap-2 pt-1">${planPillsHtml}</div>` : ''}
+              ${!isPro ? `<div class="grid grid-cols-3 gap-1.5 pt-1">${planPillsHtml}</div>` : ''}
             </div>
 
             <div class="pt-1">
@@ -824,7 +872,31 @@
     }
   }
 
+  function downloadProPaymentQr(btnEl = null) {
+    const img = document.querySelector('#proUpgradeModalBody img[alt*="VietQR"]');
+    const src = img?.getAttribute('src') || '';
+    if (!src) return;
+    const a = document.createElement('a');
+    a.href = src;
+    a.download = `KanoPro-${proActiveOrder?.orderCode || 'VietQR'}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (btnEl) {
+      if (btnEl._copyResetTimer) clearTimeout(btnEl._copyResetTimer);
+      if (!btnEl.dataset.origHtml) btnEl.dataset.origHtml = btnEl.innerHTML;
+      btnEl.innerHTML = '<span>✓ Đã lưu QR</span>';
+      btnEl.classList.add('is-copied');
+      btnEl._copyResetTimer = setTimeout(() => {
+        btnEl.innerHTML = btnEl.dataset.origHtml;
+        btnEl.classList.remove('is-copied');
+      }, 1600);
+    }
+    if (typeof showToast === 'function') showToast('Đã tải ảnh mã VietQR về máy!');
+  }
+
   window.isKanoProActive = isKanoProActive;
+  window.downloadProPaymentQr = downloadProPaymentQr;
   window.isKanoProTheme = isKanoProTheme;
   window.openProUpgradeModal = openProUpgradeModal;
   window.closeProUpgradeModal = closeProUpgradeModal;

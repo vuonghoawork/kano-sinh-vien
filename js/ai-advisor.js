@@ -326,6 +326,111 @@
     }
   }
 
+  function normalizeAiClockHHMM(rawVal) {
+    const str = String(rawVal || '').trim().replace(/[hH]/g, ':');
+    if (str === '24:00') return '23:59';
+    const m = str.match(/(\d{1,2}):(\d{1,2})/);
+    if (!m) return '';
+    let h = parseInt(m[1], 10);
+    let min = parseInt(m[2], 10);
+    if (Number.isNaN(h) || Number.isNaN(min)) return '';
+    if (h >= 24) return '23:59';
+    h = Math.max(0, Math.min(23, h));
+    min = Math.max(0, Math.min(59, min));
+    return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  }
+
+  function pushSessionToDailyLogPlans(dateStr, startRaw, endRaw, label, rawCat = 'study', idx = 0) {
+    if (typeof dailyLogPlans === 'undefined' || !Array.isArray(dailyLogPlans)) return false;
+    const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '').trim())
+      ? String(dateStr).trim()
+      : getIsoDateOffset(0);
+    const startTime = normalizeAiClockHHMM(startRaw);
+    const endTime = normalizeAiClockHHMM(endRaw);
+    if (!startTime || !endTime) return false;
+
+    const dP = safeDate.split('-').map(Number);
+    const sP = startTime.split(':').map(Number);
+    const eP = endTime.split(':').map(Number);
+    const startMs = new Date(dP[0], dP[1] - 1, dP[2], sP[0], sP[1], 0, 0).getTime();
+    const endMs = new Date(dP[0], dP[1] - 1, dP[2], eP[0], eP[1], 0, 0).getTime();
+    if (endMs <= startMs) return false;
+
+    const cleanName = String(label || 'Ôn tập AI').trim().slice(0, 100);
+    const exists = dailyLogPlans.some(
+      (p) => p && p.date === safeDate && p.startTime === startTime && p.endTime === endTime && String(p.name || '').trim() === cleanName
+    );
+    if (exists) return 'duplicate';
+
+    const sec = Math.max(60, Math.floor((endMs - startMs) / 1000));
+    const resolvedCat = typeof getDailyLogHexCategory === 'function' ? getDailyLogHexCategory(rawCat) : 'axis-study';
+    dailyLogPlans.push({
+      id: `dp_ai_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+      date: safeDate,
+      name: cleanName,
+      category: resolvedCat,
+      startTime,
+      endTime,
+      startMs,
+      endMs,
+      seconds: sec,
+      minutes: Math.max(1, Math.round(sec / 60)),
+      autoTrack: false,
+      fromAiPlan: true,
+      updatedAt: Date.now(),
+    });
+    return true;
+  }
+
+  function addSingleAiPlanToDailyLog(idx) {
+    const planList = aiResultsByMode.academic?.result?.studyPlan;
+    if (!Array.isArray(planList) || !planList[idx]) return;
+    const item = planList[idx];
+    const title = String(item.taskTitle || `Ôn ${item.subject || 'bài học'}`).slice(0, 90);
+    const res = pushSessionToDailyLogPlans(item.date, item.start, item.end, `[AI Ôn] ${title}`, 'study', idx);
+    if (res === 'duplicate') {
+      if (typeof showToast === 'function') showToast(`Phiên "${title}" đã có sẵn trong Đồng hồ 24h rồi!`);
+      return;
+    }
+    if (!res) {
+      if (typeof showToast === 'function') showToast('Phiên ôn này chưa có khung giờ hợp lệ để đưa vào Đồng hồ 24h.');
+      return;
+    }
+    if (typeof saveDailyPlans === 'function') saveDailyPlans();
+    if (typeof renderDailyLogView === 'function') renderDailyLogView();
+    if (typeof triggerHaptic === 'function') triggerHaptic(10);
+    if (typeof showToast === 'function') {
+      showToast(`⏱️ Đã đưa "${title}" (${item.start}–${item.end}, ${item.dayLabel || item.date}) vào Đồng hồ 24h!`);
+    }
+  }
+
+  function importAllAiPlanToDailyLog() {
+    const planList = aiResultsByMode.academic?.result?.studyPlan;
+    if (!Array.isArray(planList) || !planList.length) return;
+    let added = 0;
+    let skipped = 0;
+    planList.forEach((item, i) => {
+      const title = String(item.taskTitle || `Ôn ${item.subject || 'bài học'}`).slice(0, 90);
+      const res = pushSessionToDailyLogPlans(item.date, item.start, item.end, `[AI Ôn] ${title}`, 'study', i);
+      if (res === true) added += 1;
+      else if (res === 'duplicate') skipped += 1;
+    });
+    if (added > 0) {
+      if (typeof saveDailyPlans === 'function') saveDailyPlans();
+      if (typeof renderDailyLogView === 'function') renderDailyLogView();
+      if (typeof triggerHaptic === 'function') triggerHaptic(12);
+    }
+    if (typeof showToast === 'function') {
+      if (added > 0) {
+        showToast(`⏱️ Đã đưa ${added} phiên ôn thi vào Kế hoạch Đồng hồ 24h theo đúng ngày trống TKB!`);
+      } else if (skipped > 0) {
+        showToast('Tất cả các phiên ôn này đã có sẵn trong Kế hoạch Đồng hồ 24h rồi!');
+      } else {
+        showToast('Chưa có phiên ôn hợp lệ để đưa vào Đồng hồ 24h.');
+      }
+    }
+  }
+
   function importAllAiPlanToKanbanAndDailyLog() {
     const isPro = typeof window.isKanoProActive === 'function' && window.isKanoProActive();
     if (!isPro) {
@@ -352,29 +457,19 @@
         });
         addedKanban += 1;
       }
-      if (typeof dailyLogPlans !== 'undefined' && Array.isArray(dailyLogPlans) && item.date && item.start && item.end) {
-        const sP = String(item.start).split(':').map(Number);
-        const eP = String(item.end).split(':').map(Number);
-        const dP = String(item.date).split('-').map(Number);
-        if (sP.length === 2 && eP.length === 2 && dP.length === 3) {
-          const startMs = new Date(dP[0], dP[1] - 1, dP[2], sP[0], sP[1]).getTime();
-          const endMs = new Date(dP[0], dP[1] - 1, dP[2], eP[0], eP[1]).getTime();
-          if (endMs > startMs) {
-            dailyLogPlans.push({ id: `plan_ai_${Date.now()}_${i}`, date: item.date, title: `[AI Ôn] ${title}`, category: 'study', startMs, endMs, autoTrack: false });
-            addedDaily += 1;
-          }
-        }
+      if (pushSessionToDailyLogPlans(item.date, item.start, item.end, `[AI Ôn] ${title}`, 'study', i) === true) {
+        addedDaily += 1;
       }
     });
     if (addedKanban > 0) {
       if (typeof saveTasks === 'function') saveTasks();
       if (typeof renderDashboard === 'function') renderDashboard();
     }
-    if (addedDaily > 0 && typeof saveDailyLogs === 'function') {
-      saveDailyLogs();
-      if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'dailylog' && typeof renderDailyLogView === 'function') renderDailyLogView();
+    if (addedDaily > 0) {
+      if (typeof saveDailyPlans === 'function') saveDailyPlans();
+      if (typeof renderDailyLogView === 'function') renderDailyLogView();
     }
-    if (typeof showToast === 'function') showToast(`⚡ Đã đưa ${addedKanban} phiên ôn AI vào Kanban${addedDaily > 0 ? ` & ${addedDaily} lịch vào Nhật ký 24h` : ''}!`);
+    if (typeof showToast === 'function') showToast(`⚡ Đã đưa ${addedKanban} phiên ôn AI vào Kanban${addedDaily > 0 ? ` & ${addedDaily} lịch vào Đồng hồ 24h` : ''}!`);
   }
 
   function addAiFlashcardToStudy(idx, silent = false) {
@@ -459,26 +554,24 @@
     const list = aiResultsByMode.dailylog?.result?.tomorrowSuggestions;
     if (!Array.isArray(list) || !list[idx]) return;
     const s = list[idx];
-    if (typeof dailyLogPlans === 'undefined' || !Array.isArray(dailyLogPlans)) return;
     const tomorrow = getIsoDateOffset(1);
-    const dP = tomorrow.split('-').map(Number);
-    const sP = String(s.start || '08:30').split(':').map(Number);
-    const eP = String(s.end || '10:30').split(':').map(Number);
-    const startMs = new Date(dP[0], dP[1] - 1, dP[2], sP[0] || 8, sP[1] || 0).getTime();
-    const endMs = new Date(dP[0], dP[1] - 1, dP[2], eP[0] || 10, eP[1] || 0).getTime();
-    if (endMs <= startMs) return;
-    dailyLogPlans.push({
-      id: `plan_ai_${Date.now()}_${idx}`,
-      date: tomorrow,
-      title: `[AI] ${String(s.title || 'Kế hoạch ngày mai').slice(0, 70)}`,
-      category: s.category === 'health' ? 'health' : s.category === 'rest' ? 'rest' : 'study',
-      startMs,
-      endMs,
-      autoTrack: false,
-    });
-    if (typeof saveDailyLogs === 'function') saveDailyLogs();
-    if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'dailylog' && typeof renderDailyLogView === 'function') renderDailyLogView();
-    if (typeof showToast === 'function') showToast(`⏱️ Đã thêm "${s.title}" vào kế hoạch ngày mai (${tomorrow})!`);
+    const cat = s.category === 'health' ? 'health' : s.category === 'rest' ? 'leisure' : 'study';
+    const res = pushSessionToDailyLogPlans(
+      tomorrow,
+      s.start || '08:30',
+      s.end || '10:30',
+      `[AI] ${String(s.title || 'Kế hoạch ngày mai').slice(0, 70)}`,
+      cat,
+      idx
+    );
+    if (res === 'duplicate') {
+      if (typeof showToast === 'function') showToast(`Kế hoạch "${s.title}" đã có sẵn trong ngày mai rồi!`);
+      return;
+    }
+    if (!res) return;
+    if (typeof saveDailyPlans === 'function') saveDailyPlans();
+    if (typeof renderDailyLogView === 'function') renderDailyLogView();
+    if (typeof showToast === 'function') showToast(`⏱️ Đã thêm "${s.title}" vào Đồng hồ 24h ngày mai (${tomorrow})!`);
   }
 
   // ==========================================================================
@@ -712,7 +805,7 @@
       .map((w) => `<div class="p-3 rounded-xl border text-xs space-y-0.5 ${w.severity === 'high' ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-amber-50 border-amber-200 text-amber-900'}"><div class="font-extrabold">⚠️ ${escapeHtml(w.title || '')}</div><p class="text-[11px] opacity-90">${escapeHtml(w.detail || '')}</p></div>`)
       .join('');
     const planRows = (Array.isArray(r.studyPlan) ? r.studyPlan : [])
-      .map((p, idx) => `<div class="p-3 rounded-xl border border-slate-200/80 bg-white flex items-center justify-between gap-2.5"><div class="min-w-0 flex-1"><div class="flex items-center gap-1.5 flex-wrap text-[10.5px]"><span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-extrabold border border-indigo-200/70">${escapeHtml(p.dayLabel || p.date || '')}</span><span class="font-bold text-slate-600 tabular-nums">${escapeHtml(p.start || '')}–${escapeHtml(p.end || '')}</span>${p.method ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">${escapeHtml(p.method)}</span>` : ''}</div><div class="text-xs font-extrabold text-slate-900 mt-1 truncate">${escapeHtml(p.taskTitle || p.subject || '')}</div></div><button type="button" onclick="addSingleAiPlanToKanban(${idx})" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-bold shrink-0 transition">+ Kanban</button></div>`)
+      .map((p, idx) => `<div class="p-3 rounded-xl border border-slate-200/80 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="min-w-0 flex-1"><div class="flex items-center gap-1.5 flex-wrap text-[10.5px]"><span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-extrabold border border-indigo-200/70">${escapeHtml(p.dayLabel || p.date || '')}</span><span class="font-bold text-slate-600 tabular-nums">${escapeHtml(p.start || '')}–${escapeHtml(p.end || '')}</span>${p.method ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold">${escapeHtml(p.method)}</span>` : ''}</div><div class="text-xs font-extrabold text-slate-900 mt-1 truncate">${escapeHtml(p.taskTitle || p.subject || '')}</div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" onclick="addSingleAiPlanToDailyLog(${idx})" title="Đưa phiên ôn này vào Kế hoạch Đồng hồ 24h đúng ngày trống TKB" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-[11px] font-bold transition"><i data-lucide="clock" class="w-3 h-3"></i><span>+ Đồng hồ 24h</span></button><button type="button" onclick="addSingleAiPlanToKanban(${idx})" class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-bold transition">+ Kanban</button></div></div>`)
       .join('');
 
     return `
@@ -720,7 +813,7 @@
         ${headlineHtml}
         ${warningsHtml ? `<div class="space-y-2"><h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Cảnh báo lịch thi</h4>${warningsHtml}</div>` : ''}
         ${gpaCards ? `<div class="space-y-2"><h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Chiến lược điểm số &amp; GPA (${entry.targetGpa || aiAdvisorTargetGpa})</h4><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${gpaCards}</div></div>` : ''}
-        ${planRows ? `<div class="space-y-2"><div class="flex items-center justify-between gap-2 flex-wrap"><h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Lịch ôn gợi ý theo giờ trống TKB</h4><button type="button" onclick="importAllAiPlanToKanbanAndDailyLog()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold transition"><i data-lucide="zap" class="w-3.5 h-3.5"></i><span>Đưa tất cả vào Kanban &amp; Nhật ký${!isPro ? ' (PRO)' : ''}</span></button></div><div class="space-y-2">${planRows}</div></div>` : ''}
+        ${planRows ? `<div class="space-y-2"><div class="flex items-center justify-between gap-2 flex-wrap"><h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Lịch ôn gợi ý theo giờ trống TKB</h4><div class="flex items-center gap-1.5 flex-wrap"><button type="button" onclick="importAllAiPlanToDailyLog()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-[11px] font-extrabold transition"><i data-lucide="clock" class="w-3.5 h-3.5"></i><span>Đẩy hết vào Đồng hồ 24h</span></button><button type="button" onclick="importAllAiPlanToKanbanAndDailyLog()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold transition"><i data-lucide="zap" class="w-3.5 h-3.5"></i><span>Kanban &amp; Đồng hồ 24h${!isPro ? ' (PRO)' : ''}</span></button></div></div><div class="space-y-2">${planRows}</div></div>` : ''}
         ${tipsHtml}
       </div>`;
   }
@@ -748,7 +841,7 @@
 
     const quotaBadge = aiLatestQuota
       ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200/80">Còn ${aiLatestQuota.remaining}/${aiLatestQuota.limit} lượt tuần này</span>`
-      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200/80">${isPro ? 'Kano Pro · 20 lượt/tuần' : 'Bản Thường · 2 lượt/tuần'}</span>`;
+      : `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200/80">${isPro ? 'Kano Pro · 30 lượt/tuần' : 'Bản Thường · 5 lượt/tuần'}</span>`;
 
     let controlInnerHtml = '';
     if (aiActiveMode === 'academic') {
@@ -880,6 +973,8 @@
   window.setAiKanbanInput = (val) => { aiKanbanInputText = String(val || '').slice(0, 1200); };
   window.runAiAcademicAnalysis = runAiAcademicAnalysis;
   window.addSingleAiPlanToKanban = addSingleAiPlanToKanban;
+  window.addSingleAiPlanToDailyLog = addSingleAiPlanToDailyLog;
+  window.importAllAiPlanToDailyLog = importAllAiPlanToDailyLog;
   window.importAllAiPlanToKanbanAndDailyLog = importAllAiPlanToKanbanAndDailyLog;
   window.addAiFlashcardToStudy = addAiFlashcardToStudy;
   window.addAllAiFlashcardsToStudy = addAllAiFlashcardsToStudy;

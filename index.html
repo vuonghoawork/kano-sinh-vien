@@ -39,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=381" />
+  <link rel="stylesheet" href="./css/themes.css?v=409" />
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -834,20 +834,6 @@
               class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-600 text-white shrink-0">✨ Auto</span>
           </button>
 
-          <button type="button" onclick="openInstallModal()" id="sidebarInstallBtn"
-            class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/70 transition text-left">
-            <span class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="smartphone-nfc" class="w-4 h-4 shrink-0"></i>
-              <span class="truncate">Tải Web / App</span>
-            </span>
-            <span id="sidebarPwaBadge"
-              class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white shrink-0">PWA</span>
-          </button>
-          <button type="button" onclick="switchTab('feedback')" id="nav-feedback" aria-pressed="false"
-            class="theme-studio-option w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-sm font-semibold text-left transition">
-            <i data-lucide="message-square-plus" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
-            <span id="nav-label-feedback" class="truncate">Phản hồi</span>
-          </button>
           <button type="button" id="sidebarProBtn" onclick="openProUpgradeModal()"
             class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 transition text-left">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -857,10 +843,35 @@
             <span id="sidebarProBadge"
               class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500 text-slate-950 shrink-0">PRO</span>
           </button>
+
+          <button type="button" onclick="switchTab('feedback')" id="nav-feedback" aria-pressed="false"
+            class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/70 transition text-left">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="message-square-plus" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
+              <span id="nav-label-feedback" class="truncate">Phản hồi</span>
+            </span>
+            <span id="sidebarFeedbackBadge"
+              class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white tabular-nums shrink-0">★ 5.0</span>
+          </button>
+
           <button type="button" id="sidebarSupportBtn" onclick="openSupportDialog()"
-            class="theme-studio-option w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-sm font-semibold text-left transition">
-            <i data-lucide="heart" class="w-4 h-4 shrink-0" aria-hidden="true"></i>
-            <span>Ủng hộ nhà phát triển</span>
+            class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200/80 transition text-left">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="heart" class="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true"></i>
+              <span class="truncate">Ủng hộ nhà phát triển</span>
+            </span>
+            <span id="sidebarSupportBadge"
+              class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-600 text-white shrink-0">♥ Cà phê</span>
+          </button>
+
+          <button type="button" onclick="openInstallModal()" id="sidebarInstallBtn"
+            class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/70 transition text-left">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="smartphone-nfc" class="w-4 h-4 shrink-0"></i>
+              <span class="truncate">Tải Web / App</span>
+            </span>
+            <span id="sidebarPwaBadge"
+              class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white shrink-0">PWA</span>
           </button>
         </div>
       </div>
@@ -959,18 +970,19 @@
               <span id="headerThemeName" class="hidden md:inline">Mặc định</span>
             </button>
 
-            <button type="button" id="headerPrivacyBtn" onclick="togglePrivacyMode()"
-              title="Chế độ Riêng tư: Ẩn/làm mờ số dư tài chính & điểm số (Alt + P)"
-              aria-label="Bật hoặc tắt Chế độ Riêng tư"
-              aria-pressed="false"
-              class="inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-transparent transition shrink-0">
-              <i data-lucide="eye" class="w-4 h-4"></i>
-            </button>
-
             <button type="button" id="headerColorModeBtn" onclick="toggleTheme()" title="Chuyển chế độ sáng / tối"
               aria-label="Chuyển chế độ sáng/tối"
               class="theme-toggle-btn inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0">
               <i data-lucide="moon" class="w-4 h-4"></i>
+            </button>
+
+            <button type="button" id="headerAutoSkyBtn" onclick="toggleAutoSkyMode()"
+              title="Tự động điều chỉnh Sáng/Tối & quỹ đạo Mặt Trời/Mặt Trăng 24h theo thời gian hiện tại"
+              aria-label="Tự động điều chỉnh giao diện theo thời gian"
+              aria-pressed="false"
+              class="header-auto-sky-btn inline-flex items-center justify-center gap-1.5 h-8 sm:h-10 px-2 sm:px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-transparent text-xs font-bold transition shrink-0">
+              <i data-lucide="sun-moon" class="w-4 h-4 shrink-0"></i>
+              <span class="hidden md:inline">Tự động</span>
             </button>
 
             <button type="button" onclick="openInstallModal()" id="headerInstallBtn"
@@ -3644,9 +3656,9 @@
   <script src="./js/storage-engine.js"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=381"></script>
+  <script src="./js/life-modules.js?v=409"></script>
   <script src="./js/warmup-games.js"></script>
-  <script src="./js/profile.js?v=381"></script>
+  <script src="./js/profile.js?v=409"></script>
 
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
@@ -5030,8 +5042,8 @@
     function applyPrivacyMode(enabled) {
       const active = Boolean(enabled);
       document.documentElement.classList.toggle('privacy-mode', active);
-      const btn = document.getElementById('headerPrivacyBtn');
-      if (btn) {
+      const btns = document.querySelectorAll('.privacy-eye-toggle-btn');
+      btns.forEach((btn) => {
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         btn.setAttribute(
           'title',
@@ -5039,9 +5051,9 @@
             ? 'Chế độ Riêng tư đang BẬT (Đang ẩn số dư & điểm số) · Bấm hoặc Alt + P để hiện lại'
             : 'Chế độ Riêng tư: Ẩn/làm mờ số dư tài chính & điểm số (Alt + P)'
         );
-        btn.innerHTML = `<i data-lucide="${active ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
-        if (typeof lucide !== 'undefined') lucide.createIcons();
-      }
+        btn.innerHTML = `<i data-lucide="${active ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>`;
+      });
+      if (btns.length && typeof lucide !== 'undefined') lucide.createIcons();
     }
 
     function initPrivacyMode() {
@@ -5683,8 +5695,87 @@
       if (icon) icon.style.transform = shouldOpen ? 'rotate(180deg)' : 'rotate(0deg)';
     }
 
+    const SIDEBAR_VISITED_TABS_KEY = 'kano_sv_visited_sidebar_tabs_v1';
+    const SIDEBAR_TRACKED_TABS = [
+      'dashboard', 'study', 'health', 'finance', 'mindset',
+      'timetable', 'exams', 'grades', 'dailylog', 'progress', 'guide', 'feedback',
+    ];
+
+    function loadVisitedSidebarTabs() {
+      try {
+        const raw = localStorage.getItem(SIDEBAR_VISITED_TABS_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(parsed) ? parsed : []);
+      } catch (_) {
+        return new Set();
+      }
+    }
+
+    function saveVisitedSidebarTabs(setObj) {
+      try {
+        localStorage.setItem(SIDEBAR_VISITED_TABS_KEY, JSON.stringify(Array.from(setObj)));
+      } catch (_) {}
+    }
+
+    function syncSidebarUnreadDots(visitedSet = null) {
+      const visited = visitedSet || loadVisitedSidebarTabs();
+      SIDEBAR_TRACKED_TABS.forEach((id) => {
+        const btn = document.getElementById(`nav-${id}`);
+        if (!btn) return;
+        let dot = btn.querySelector('.kano-nav-unread-dot');
+        const isUnread = !visited.has(id);
+        if (isUnread) {
+          if (!dot) {
+            dot = document.createElement('span');
+            dot.className = 'kano-nav-unread-dot';
+            dot.setAttribute('aria-hidden', 'true');
+            dot.title = 'Mục mới chưa xem';
+            const trailingBadge =
+              id === 'study'
+                ? btn.querySelector('#navStudyDueBadge')
+                : id === 'feedback'
+                ? btn.querySelector('#sidebarFeedbackBadge')
+                : null;
+            if (trailingBadge) btn.insertBefore(dot, trailingBadge);
+            else btn.appendChild(dot);
+          }
+          dot.classList.remove('hidden');
+        } else if (dot) {
+          dot.classList.add('hidden');
+        }
+      });
+
+      // Also show a tiny dot on the collapsed "Thêm" submenu toggle if exams or grades is still unvisited
+      const toggleBtn = document.getElementById('timetableSubmenuToggleBtn');
+      if (toggleBtn) {
+        const hasUnreadSub = !visited.has('exams') || !visited.has('grades');
+        let subDot = toggleBtn.querySelector('.kano-nav-unread-dot');
+        if (hasUnreadSub) {
+          if (!subDot) {
+            subDot = document.createElement('span');
+            subDot.className = 'kano-nav-unread-dot kano-nav-unread-dot--mini';
+            subDot.setAttribute('aria-hidden', 'true');
+            toggleBtn.insertBefore(subDot, toggleBtn.firstChild);
+          }
+          subDot.classList.remove('hidden');
+        } else if (subDot) {
+          subDot.classList.add('hidden');
+        }
+      }
+    }
+
+    function markSidebarTabVisited(tabId) {
+      const visited = loadVisitedSidebarTabs();
+      if (tabId && SIDEBAR_TRACKED_TABS.includes(tabId) && !visited.has(tabId)) {
+        visited.add(tabId);
+        saveVisitedSidebarTabs(visited);
+      }
+      syncSidebarUnreadDots(visited);
+    }
+
     function switchTab(tabId) {
       if (!TAB_TITLES[tabId]) tabId = 'dashboard';
+      markSidebarTabVisited(tabId);
       if (currentActiveTab === 'dailylog' && tabId !== 'dailylog' && typeof stopDailyLogLiveTicker === 'function') {
         stopDailyLogLiveTicker();
       }
@@ -5786,18 +5877,20 @@
   <script src="./js/tasks.js"></script>
   <script src="./js/floating-ui.js"></script>
   <script src="./js/study.js"></script>
-  <script src="./js/daily-log.js?v=381"></script>
-  <script src="./js/grades.js?v=381"></script>
-  <script src="./js/exams.js?v=381"></script>
-  <script src="./js/smart-reminders.js?v=381"></script>
-  <script src="./js/command-palette.js?v=381"></script>
-  <script src="./js/mobile-gestures.js?v=381"></script>
-  <script src="./js/vietqr-assets.js?v=381"></script>
-  <script src="./js/cloud-sync.js?v=381"></script>
-  <script src="./js/pro-plan.js?v=381"></script>
-  <script src="./js/ai-advisor.js?v=381"></script>
-  <script src="./js/study-flashcards.js?v=381"></script>
-  <script src="./js/feedback.js?v=381"></script>
+  <script src="./js/daily-log.js?v=409"></script>
+  <script src="./js/grades.js?v=409"></script>
+  <script src="./js/exams.js?v=409"></script>
+  <script src="./js/smart-reminders.js?v=409"></script>
+  <script src="./js/command-palette.js?v=409"></script>
+  <script src="./js/mobile-gestures.js?v=409"></script>
+  <script src="./js/vietqr-assets.js?v=409"></script>
+  <script src="./js/cloud-sync.js?v=409"></script>
+  <script src="./js/pro-plan.js?v=409"></script>
+  <script src="./js/ai-advisor.js?v=409"></script>
+  <script src="./js/study-flashcards.js?v=409"></script>
+  <script src="./js/ai-chatbot.js?v=409"></script>
+  <script src="./js/celestial-sky.js?v=409"></script>
+  <script src="./js/feedback.js?v=409"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js"></script>
   <script src="./js/name-marquee.js"></script>

@@ -9,7 +9,7 @@
   const AI_FC_CACHE_KEY = 'kano_sv_study_flashcard_deck_v1';
 
   let fcTopicInput = '';
-  let fcCount = 6;
+  let fcCount = 5;
   let fcLoading = false;
   let fcError = '';
   let fcDeck = null; // { title, topic, cards: [{ front, hint, back, explanation }], createdAt }
@@ -104,7 +104,10 @@
         body: JSON.stringify({
           uid: user.uid,
           mode: 'flashcards',
-          snapshot: { topic, count: fcCount },
+          snapshot: {
+            topic,
+            count: (typeof window.isKanoProActive === 'function' && window.isKanoProActive()) ? fcCount : Math.min(5, fcCount),
+          },
         }),
       });
       const data = await resp.json().catch(() => ({}));
@@ -299,16 +302,19 @@
     if (!host) return;
     const esc = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
 
-    const countPills = [5, 8, 10]
-      .map(
-        (n) => `
-        <button type="button" onclick="setStudyFcCount(${n})"
-          class="px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition ${
-            fcCount === n
+    const isProFc = typeof window.isKanoProActive === 'function' && window.isKanoProActive();
+    if (!isProFc && fcCount > 5) fcCount = 5;
+    const countPills = [5, 8, 12]
+      .map((n) => {
+        const locked = !isProFc && n > 5;
+        return `
+        <button type="button" onclick="${locked ? `window.openProUpgradeModal && window.openProUpgradeModal({ reason: 'flashcards_pro' })` : `setStudyFcCount(${n})`}"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition ${
+            fcCount === n && !locked
               ? 'bg-blue-600 text-white border-blue-600'
               : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
-          }">${n} thẻ</button>`
-      )
+          }"><span>${n} thẻ</span>${locked ? '<span class="px-1 py-0.2 rounded text-[9px] font-extrabold bg-amber-400 text-slate-950">PRO</span>' : ''}</button>`;
+      })
       .join('');
 
     let stageHtml = '';
@@ -582,7 +588,16 @@
   window.renderStudyFlashcardsSection = renderStudyFlashcardsSection;
   window.generateStudyAiFlashcards = generateStudyAiFlashcards;
   window.setStudyFcTopicInput = (v) => { fcTopicInput = String(v || '').slice(0, 400); };
-  window.setStudyFcCount = (n) => { fcCount = [5, 8, 10].includes(Number(n)) ? Number(n) : 6; renderStudyFlashcardsSection(); };
+  window.setStudyFcCount = (n) => {
+    const isProFc = typeof window.isKanoProActive === 'function' && window.isKanoProActive();
+    const num = Number(n);
+    if (!isProFc && num > 5) {
+      if (typeof window.openProUpgradeModal === 'function') window.openProUpgradeModal({ reason: 'flashcards_pro' });
+      return;
+    }
+    fcCount = [5, 8, 12].includes(num) ? num : 5;
+    renderStudyFlashcardsSection();
+  };
   window.flipStudyFlashcard = flipStudyFlashcard;
   window.handleStudyFcPointerMove = handleStudyFcPointerMove;
   window.handleStudyFcPointerLeave = handleStudyFcPointerLeave;

@@ -9,6 +9,8 @@ const DAILY_LOG_KEY = 'kano_sv_daily_log_v1';
 const DAILY_PLAN_KEY = 'kano_sv_daily_plan_v1';
 const DAILY_LOG_GROUPS_KEY = 'kano_sv_daily_log_groups_v1';
 const DAILY_LOG_AI_DAY_PLAN_KEY = 'kano_sv_ai_day_plan_template_v1';
+const DAILY_LOG_AI_TRIAL_KEY = 'kano_sv_ai_dayplan_trials_v1';
+const DAILY_LOG_AI_MAX_FREE_TRIALS = 2;
 const DAILY_LOG_AI_ENDPOINT = 'https://kano-sinh-vien-webhook.kanosinhvien.workers.dev/ai-advisor';
 let dailyLogAiPlanLoading = false;
 
@@ -1209,6 +1211,24 @@ function getDailyLogSignedInUser() {
   return null;
 }
 
+function getDailyLogAiTrialCount() {
+  try {
+    return Math.max(0, parseInt(localStorage.getItem(DAILY_LOG_AI_TRIAL_KEY) || '0', 10) || 0);
+  } catch (_) {
+    return 0;
+  }
+}
+
+function incrementDailyLogAiTrialCount() {
+  try {
+    const next = getDailyLogAiTrialCount() + 1;
+    localStorage.setItem(DAILY_LOG_AI_TRIAL_KEY, String(next));
+    return next;
+  } catch (_) {
+    return 1;
+  }
+}
+
 async function generateFullDayPlanWithAi(btnEl = null) {
   if (dailyLogAiPlanLoading) return;
   const user = getDailyLogSignedInUser();
@@ -1217,6 +1237,16 @@ async function generateFullDayPlanWithAi(btnEl = null) {
       showToast('Vui lòng đăng nhập Google để tạo kế hoạch cả ngày bằng AI.');
     }
     if (typeof openAccountSyncModal === 'function') openAccountSyncModal();
+    return;
+  }
+
+  const isPro = typeof window.isKanoProActive === 'function' && window.isKanoProActive();
+  if (!isPro && getDailyLogAiTrialCount() >= DAILY_LOG_AI_MAX_FREE_TRIALS) {
+    if (typeof window.openProUpgradeModal === 'function') {
+      window.openProUpgradeModal({ reason: 'dayplan_trial' });
+    } else if (typeof showToast === 'function') {
+      showToast('Bạn đã dùng hết 2 lượt dùng thử Tạo kế hoạch 24h AI. Nâng cấp Kano Pro để dùng thoải mái!');
+    }
     return;
   }
 
@@ -1261,6 +1291,19 @@ async function generateFullDayPlanWithAi(btnEl = null) {
       throw new Error('AI trả về khung giờ chưa đầy đủ. Vui lòng thử bấm tạo lại.');
     }
     applyFullDayPlanTemplate(false, saved, summary);
+    if (!isPro) {
+      const usedTrials = incrementDailyLogAiTrialCount();
+      const left = Math.max(0, DAILY_LOG_AI_MAX_FREE_TRIALS - usedTrials);
+      if (typeof showToast === 'function') {
+        setTimeout(() => {
+          showToast(
+            left > 0
+              ? `✨ Dùng thử miễn phí: bạn còn ${left} lượt Tạo kế hoạch 24h AI trước khi cần Kano Pro.`
+              : '✨ Bạn vừa dùng hết 2 lượt trải nghiệm Tạo kế hoạch 24h AI! Nâng cấp Kano Pro để dùng mỗi ngày.'
+          );
+        }, 2200);
+      }
+    }
   } catch (err) {
     if (typeof showToast === 'function') {
       showToast(String(err?.message || err || 'Lỗi khi tạo kế hoạch AI.'));

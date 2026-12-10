@@ -4379,9 +4379,16 @@ function renderFinanceTab() {
                   : 'bg-rose-50 text-rose-800 border-rose-200'
               }">
                 Số dư: <span class="privacy-sensitive">${formatVnd(balance)}</span>
+                <button type="button" onclick="togglePrivacyMode()"
+                  aria-label="Ẩn hoặc hiện số dư và điểm số"
+                  aria-pressed="${document.documentElement.classList.contains('privacy-mode') ? 'true' : 'false'}"
+                  title="${document.documentElement.classList.contains('privacy-mode') ? 'Đang ẩn số dư & điểm số · Bấm để hiện lại (Alt + P)' : 'Ẩn/làm mờ số dư & điểm số (Alt + P)'}"
+                  class="privacy-eye-toggle-btn inline-flex items-center justify-center ml-1 p-0.5 rounded-md hover:bg-black/10 dark:hover:bg-white/10 transition align-middle">
+                  <i data-lucide="${document.documentElement.classList.contains('privacy-mode') ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>
+                </button>
               </span>
               ${
-                typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin()
+                typeof window.isCurrentUserSuperAdmin === 'function' && window.isCurrentUserSuperAdmin()
                   ? `<button type="button" onclick="toggleBankFinanceAutoSync()" title="Tự động ghi giao dịch Tiền vào & Tiền ra từ SePay vào Tài chính"
                       class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition ${
                         isBankFinanceAutoSyncEnabled()
@@ -4509,6 +4516,10 @@ function detachBankFinanceAutoSync() {
 }
 
 function toggleBankFinanceAutoSync() {
+  if (typeof window.isCurrentUserSuperAdmin !== 'function' || !window.isCurrentUserSuperAdmin()) {
+    detachBankFinanceAutoSync();
+    return;
+  }
   const next = !isBankFinanceAutoSyncEnabled();
   try {
     localStorage.setItem(BANK_FINANCE_AUTO_KEY, next ? '1' : '0');
@@ -4531,8 +4542,8 @@ function initBankFinanceAutoSync() {
     detachBankFinanceAutoSync();
     return;
   }
-  const isAdmin = typeof window.isCurrentUserAdmin === 'function' && window.isCurrentUserAdmin();
-  if (!isAdmin) {
+  const isSuperAdmin = typeof window.isCurrentUserSuperAdmin === 'function' && window.isCurrentUserSuperAdmin();
+  if (!isSuperAdmin) {
     detachBankFinanceAutoSync();
     return;
   }

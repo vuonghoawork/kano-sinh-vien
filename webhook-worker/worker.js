@@ -20,11 +20,12 @@
 //      - 21:00 VN (14:00 UTC): Daily Finance income/expense summary
 // ============================================================================
 
-const PRO_ORDER_REGEX = /\b(KANOPRO(?:HK|TD)[A-Z0-9]{4,10})\b/i;
+const PRO_ORDER_REGEX = /\b(KANOPRO(?:HK|NH|TD)[A-Z0-9]{4,10})\b/i;
 const DONATION_ORDER_REGEX = /\b(KANODON[A-Z0-9]{4,10})\b/i;
 const DONATION_FRIENDLY_CODE_REGEX = /\bUNG\s*HO\s+KANO(?:\s+SINH\s+VIEN)?\s+([A-Z0-9]{6})\b/i;
 const DONATION_MANUAL_TEXT_REGEX = /\bUNG\s*HO\s+KANO(?:\s+SINH\s+VIEN)?\b/i;
 const SEMESTER_MS = 120 * 24 * 60 * 60 * 1000; // 4 months (120 days)
+const YEARLY_MS = 365 * 24 * 60 * 60 * 1000; // 12 months (365 days)
 const LARGE_EXPENSE_ALERT_VND = 200000;
 
 function stripViDiacritics(str) {
@@ -375,9 +376,24 @@ async function processTransaction(env, authQuery, tx) {
       return { type: 'pro', orderCode, status: 'underpaid', expectedAmount, paidAmount: tx.amount };
     }
 
-    const planId = order.planId === 'semester' ? 'semester' : 'lifetime';
-    const planLabel = planId === 'semester' ? 'Học kỳ (4 tháng)' : 'Trọn đời';
-    const expiresAt = planId === 'semester' ? now + SEMESTER_MS : 0;
+    const planId =
+      order.planId === 'semester'
+        ? 'semester'
+        : order.planId === 'yearly'
+        ? 'yearly'
+        : 'lifetime';
+    const planLabel =
+      planId === 'semester'
+        ? 'Học kỳ (4 tháng)'
+        : planId === 'yearly'
+        ? 'Năm học (12 tháng)'
+        : 'Trọn đời';
+    const expiresAt =
+      planId === 'semester'
+        ? now + SEMESTER_MS
+        : planId === 'yearly'
+        ? now + YEARLY_MS
+        : 0;
 
     await Promise.all([
       rtdbRequest(env, authQuery, `subscriptions/${order.uid}`, 'PUT', {
@@ -422,9 +438,10 @@ async function processTransaction(env, authQuery, tx) {
   } else {
     const friendlyMatch = descNormalized.match(DONATION_FRIENDLY_CODE_REGEX);
     if (friendlyMatch) {
-      const candidateCode = `KANODON${friendlyMatch[1]}`;
+      const tok = friendlyMatch[1];
+      const candidateCode = `KANODON${tok}`;
       const candidateOrder = await rtdbRequest(env, authQuery, `donation_orders/${candidateCode}`, 'GET');
-      if (candidateOrder) {
+      if (candidateOrder || /\d/.test(tok)) {
         matchedDonationCode = candidateCode;
         existingDonation = candidateOrder;
       }
@@ -432,29 +449,41 @@ async function processTransaction(env, authQuery, tx) {
   }
 
   if (matchedDonationCode) {
-    if (existingDonation && existingDonation.status === 'paid') {
+    // Only skip if SePay is retrying the exact same bankRef transaction; allow repeat donations using the same saved QR/code!
+    if (
+      existingDonation &&
+      existingDonation.status === 'paid' &&
+      tx.bankRef &&
+      existingDonation.bankRef === tx.bankRef
+    ) {
       return { type: 'donation', orderCode: matchedDonationCode, status: 'already_paid' };
     }
+    const prevCount = Number(existingDonation?.paymentCount) || (existingDonation?.status === 'paid' ? 1 : 0);
+    const paymentCount = prevCount + 1;
+    const prevTotal = Number(existingDonation?.totalPaidAmount) || Number(existingDonation?.paidAmount) || 0;
+    const totalPaidAmount = prevTotal + tx.amount;
     const shortToken = matchedDonationCode.replace(/^KANODON/i, '');
     await Promise.all([
       rtdbRequest(env, authQuery, `donation_orders/${matchedDonationCode}`, 'PATCH', {
         orderCode: matchedDonationCode,
         status: 'paid',
         paidAmount: tx.amount,
+        totalPaidAmount,
+        paymentCount,
         bankRef: tx.bankRef,
         paidAt: now,
       }),
       logBankTransactionToFinanceFeed(env, authQuery, tx, now, `Ủng hộ Kano · ${shortToken}`),
       sendTelegramMessage(
         env,
-        `💖 <b>ỦNG HỘ KANO SINH VIÊN MỚI!</b>\n` +
+        `💖 <b>ỦNG HỘ KANO SINH VIÊN MỚI${paymentCount > 1 ? ` (LẦN #${paymentCount})` : ''}!</b>\n` +
           `• Số tiền: <b>+${escapeTgHtml(fmtVnd(tx.amount))}</b>\n` +
           `• Nội dung: <code>${escapeTgHtml(tx.description || `Ung ho Kano Sinh Vien ${shortToken}`)}</code>\n` +
           `• Ngân hàng: ${escapeTgHtml(tx.gateway || 'Ngân hàng')}\n` +
-          `• Đã tự động gửi lời cảm ơn trên web Kano.`
+          `• Đã tự động gửi lời cảm ơn &amp; hiệu ứng trên web Kano.`
       ),
     ]);
-    return { type: 'donation', orderCode: matchedDonationCode, paidAmount: tx.amount, status: 'confirmed' };
+    return { type: 'donation', orderCode: matchedDonationCode, paidAmount: tx.amount, paymentCount, status: 'confirmed' };
   }
 
   // 2b. Incoming: Manual Developer Donation (`Ung ho kano sinh vien` / `Ung ho kano` without QR code)
@@ -798,7 +827,7 @@ QUY TẮC BẮT BUỘC (VI PHẠM SẼ BỊ TỪ CHỐI):
 
   if (mode === 'flashcards') {
     return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
-Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 6, tối đa 10), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
+Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 5, tối đa 12), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
 {
   "title": "Tiêu đề hấp dẫn, ngắn gọn cho bộ Flashcard đúng chủ đề",
   "cards": [
@@ -957,7 +986,7 @@ QUY TẮC BẮT BUỘC (VI PHẠM SẼ BỊ TỪ CHỐI):
 
   if (mode === 'flashcards') {
     return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
-Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 6, tối đa 10), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
+Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 5, tối đa 12), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
 {
   "title": "Tiêu đề hấp dẫn, ngắn gọn cho bộ Flashcard đúng chủ đề",
   "cards": [
@@ -1045,7 +1074,7 @@ async function handleTelegramAiCommand(env, authQuery, senderChatId, isOwnerAdmi
     rtdbRequest(env, authQuery, `users/${uid}`, 'GET').catch(() => null),
   ]);
 
-  const isAdmin = isAdminVal === true || isOwnerAdmin;
+  const isAdmin = isAdminVal === true || isAdminVal === 'sub' || isOwnerAdmin;
   const isPro = isAdmin || Boolean(subVal && subVal.tier === 'pro' && subVal.active !== false && (!subVal.expiresAt || Number(subVal.expiresAt) > Date.now()));
   const limit = isAdmin ? 999 : isPro ? aiConfig.proWeeklyLimit : aiConfig.freeWeeklyLimit;
   const used = Math.max(0, Number(usedVal) || 0);
@@ -1201,7 +1230,7 @@ async function handleTelegramUpdate(request, env) {
         env,
         `🤖 <b>KANO SINH VIÊN — QUẢN TRỊ &amp; AI TELEGRAM</b>\n\n` +
           `<b>Quản trị:</b>\n` +
-          `• <code>/pro &lt;uid|email&gt; [lifetime|semester]</code> — Cấp Kano Pro\n` +
+          `• <code>/pro &lt;uid|email&gt; [lifetime|yearly|semester]</code> — Cấp Kano Pro\n` +
           `• <code>/revoke &lt;uid|email&gt;</code> — Thu hồi Kano Pro\n` +
           `• <code>/stats</code> · <code>/summary</code> · <code>/morning</code>\n\n` +
           `<b>Trợ lý AI 6 chế độ:</b>\n` +
@@ -1220,9 +1249,14 @@ async function handleTelegramUpdate(request, env) {
     if (cmd === '/pro') {
       const target = parts[1];
       const planArg = String(parts[2] || 'lifetime').toLowerCase();
-      const planId = planArg === 'semester' || planArg === 'hk' ? 'semester' : 'lifetime';
+      const planId =
+        planArg === 'semester' || planArg === 'hk'
+          ? 'semester'
+          : planArg === 'yearly' || planArg === 'year' || planArg === 'nh'
+          ? 'yearly'
+          : 'lifetime';
       if (!target) {
-        await sendTelegramMessage(env, 'Cú pháp: <code>/pro &lt;uid_hoặc_email&gt; [lifetime|semester]</code>', senderChatId);
+        await sendTelegramMessage(env, 'Cú pháp: <code>/pro &lt;uid_hoặc_email&gt; [lifetime|yearly|semester]</code>', senderChatId);
         return jsonResponse({ ok: true });
       }
       const resolved = await resolveUidFromQuery(env, authQuery, target);
@@ -1231,7 +1265,18 @@ async function handleTelegramUpdate(request, env) {
         return jsonResponse({ ok: true });
       }
       const now = Date.now();
-      const expiresAt = planId === 'semester' ? now + SEMESTER_MS : 0;
+      const expiresAt =
+        planId === 'semester'
+          ? now + SEMESTER_MS
+          : planId === 'yearly'
+          ? now + YEARLY_MS
+          : 0;
+      const planLabel =
+        planId === 'semester'
+          ? 'Học kỳ (4 tháng)'
+          : planId === 'yearly'
+          ? 'Năm học (12 tháng)'
+          : 'Trọn đời';
       await rtdbRequest(env, authQuery, `subscriptions/${resolved.uid}`, 'PUT', {
         tier: 'pro',
         active: true,
@@ -1245,7 +1290,7 @@ async function handleTelegramUpdate(request, env) {
         `✅ <b>ĐÃ CẤP KANO PRO THÀNH CÔNG!</b>\n` +
           `• UID: <code>${escapeTgHtml(resolved.uid)}</code>\n` +
           (resolved.email ? `• Email: ${escapeTgHtml(resolved.email)}\n` : '') +
-          `• Gói: <b>${planId === 'semester' ? 'Học kỳ (4 tháng)' : 'Trọn đời'}</b>`,
+          `• Gói: <b>${planLabel}</b>`,
         senderChatId
       );
       return jsonResponse({ ok: true });
@@ -1356,8 +1401,8 @@ async function handleFeedbackNotification(request, env) {
 // ============================================================================
 // AI ACADEMIC ADVISOR (POST /ai-advisor -> Gemini 2.5 Flash)
 // ============================================================================
-const AI_WEEKLY_LIMIT_FREE = 2;
-const AI_WEEKLY_LIMIT_PRO = 20;
+const AI_WEEKLY_LIMIT_FREE = 5;
+const AI_WEEKLY_LIMIT_PRO = 30;
 
 function getIsoWeekKeyVn() {
   const vn = new Date(Date.now() + 7 * 60 * 60 * 1000);
@@ -1381,6 +1426,35 @@ async function verifyFirebaseUserIdToken(env, uid, idToken) {
 }
 
 function buildAiSystemPromptForMode(mode) {
+  if (mode === 'chat') {
+    return `Bạn là Trợ lý AI Kano Sinh Viên tích hợp ngay trong ứng dụng quản lý học tập & đời sống cho sinh viên đại học Việt Nam.
+Đầu vào là JSON gồm:
+- "message": câu hỏi hoặc yêu cầu mới nhất của sinh viên.
+- "history": vài tin nhắn gần nhất để giữ mạch hội thoại.
+- "context": dữ liệu thật hiện tại của sinh viên (today, gpa, coursesCount, upcomingExams, todayClasses, tomorrowClasses, activeTasks, financeSummary, todayPlans).
+
+Hãy trả lời tự nhiên, thân thiện, ngắn gọn (2–6 câu, có thể dùng xuống dòng \\n và gạch đầu dòng) và trả về DUY NHẤT 1 JSON hợp lệ (không markdown \`\`\`):
+{
+  "reply": "Câu trả lời rõ ràng, bám sát dữ liệu trong context, không bịa số liệu.",
+  "actions": [
+    { "type": "add_expense", "label": "Ghi chi 35.000đ · Cơm trưa", "amount": 35000, "title": "Cơm trưa", "category": "food" },
+    { "type": "add_income", "label": "Ghi thu 500.000đ · Làm thêm", "amount": 500000, "title": "Làm thêm", "category": "income" },
+    { "type": "add_task", "label": "Thêm Kanban: Ôn Giải tích", "title": "Ôn Giải tích", "category": "must", "hours": 2, "deadline": "YYYY-MM-DD" },
+    { "type": "add_plan", "label": "Xếp Đồng hồ 24h: 19:30–21:30 Ôn Giải tích", "date": "YYYY-MM-DD", "start": "19:30", "end": "21:30", "name": "Ôn Giải tích", "category": "study" },
+    { "type": "open_tab", "label": "Mở tab Thời khóa biểu", "tab": "timetable" }
+  ],
+  "followUps": ["Gợi ý hỏi tiếp ngắn 1", "Gợi ý hỏi tiếp ngắn 2"]
+}
+
+QUY TẮC BẮT BUỘC:
+- Nếu sinh viên chỉ hỏi thông tin/kiến thức/tư vấn, để "actions": [].
+- Nếu sinh viên yêu cầu ghi chi tiêu, ghi thu nhập, thêm việc Kanban, hoặc xếp lịch học/ôn vào khung giờ cụ thể, PHẢI tạo nút tương ứng trong "actions" (tối đa 3 nút) để sinh viên bấm 1 chạm là lưu ngay.
+- "tab" trong open_tab chỉ chọn trong: "time", "study", "health", "finance", "mindset", "timetable", "exams", "grades", "dailylog", "profile".
+- "category" của add_expense chỉ chọn trong: "food", "transport", "study", "rent", "shopping", "other".
+- "followUps" gồm 2 câu gợi ý ngắn (<= 45 ký tự) liên quan sát câu vừa hỏi.
+- Không bao giờ bịa lịch học, lịch thi hay số dư không có trong "context".`;
+  }
+
   if (mode === 'dayplan') {
     return `Bạn là Chuyên gia lập lịch sinh hoạt 24 giờ cho sinh viên đại học Việt Nam trong ứng dụng Kano Sinh Viên.
 Dựa trên dữ liệu đầu vào ("date", "classes" = lịch học TKB, "exams" = lịch thi, "tasks" = công việc Kanban), hãy lập kế hoạch trọn vẹn 24 giờ từ "00:00" đến "23:59".
@@ -1412,7 +1486,7 @@ QUY TẮC BẮT BUỘC (VI PHẠM SẼ BỊ TỪ CHỐI):
 
   if (mode === 'flashcards') {
     return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
-Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 6, tối đa 10), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
+Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 5, tối đa 12), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
 {
   "title": "Tiêu đề hấp dẫn, ngắn gọn cho bộ Flashcard đúng chủ đề",
   "cards": [
@@ -1744,7 +1818,16 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
           continue;
         }
         const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-        let parsed = JSON.parse(cleaned);
+        let parsed;
+        try {
+          parsed = JSON.parse(cleaned);
+        } catch (jsonErr) {
+          if (mode === 'chat') {
+            parsed = { reply: cleaned, actions: [], followUps: [] };
+          } else {
+            throw jsonErr;
+          }
+        }
         if (mode === 'dayplan') {
           parsed = normalizeAiDayPlanResult(parsed);
           if (!parsed) {
@@ -1770,7 +1853,7 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
             { role: 'user', content: JSON.stringify(snapshot) },
           ],
           temperature: mode === 'dayplan' ? 0.15 : 0.3,
-          max_tokens: mode === 'flashcards' ? 2800 : 1800,
+          max_tokens: mode === 'flashcards' ? 3400 : 1800,
         });
         const rawText =
           typeof aiResp?.response === 'string'
@@ -1785,7 +1868,17 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
         const startIdx = rawText.indexOf('{');
         const endIdx = rawText.lastIndexOf('}');
         const jsonSlice = startIdx >= 0 && endIdx > startIdx ? rawText.slice(startIdx, endIdx + 1) : rawText;
-        let parsed = JSON.parse(jsonSlice);
+        let parsed;
+        try {
+          parsed = JSON.parse(jsonSlice);
+        } catch (jsonErr) {
+          if (mode === 'chat') {
+            const plain = rawText.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+            parsed = { reply: plain, actions: [], followUps: [] };
+          } else {
+            throw jsonErr;
+          }
+        }
         if (mode === 'dayplan') {
           parsed = normalizeAiDayPlanResult(parsed);
           if (!parsed) {
@@ -1830,7 +1923,7 @@ async function handleAiAdvisorRequest(request, env) {
   const idToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : String(body?.idToken || '').trim();
   const snapshot = body?.snapshot;
   const rawMode = String(body?.mode || 'academic').trim().toLowerCase();
-  const mode = ['academic', 'study', 'flashcards', 'dayplan', 'finance', 'kanban', 'dailylog', 'health'].includes(rawMode) ? rawMode : 'academic';
+  const mode = ['academic', 'study', 'flashcards', 'dayplan', 'chat', 'finance', 'kanban', 'dailylog', 'health'].includes(rawMode) ? rawMode : 'academic';
 
   if (!uid || !idToken) {
     return jsonResponse({ ok: false, error: 'Vui lòng đăng nhập Google để sử dụng Trợ lý AI.' }, 401);
@@ -1854,7 +1947,7 @@ async function handleAiAdvisorRequest(request, env) {
       loadAiRuntimeConfig(env, authQuery),
     ]);
 
-    const isAdmin = isAdminVal === true;
+    const isAdmin = isAdminVal === true || isAdminVal === 'sub';
     const isPro =
       isAdmin ||
       Boolean(subVal && subVal.tier === 'pro' && subVal.active !== false && (!subVal.expiresAt || Number(subVal.expiresAt) > Date.now()));
@@ -1875,7 +1968,18 @@ async function handleAiAdvisorRequest(request, env) {
       );
     }
 
-    const { model, result } = await callGeminiAdvisor(env, snapshot, mode, aiConfig);
+    // Enforce tier-specific flashcard cap & lightweight model for Free users to preserve Neurons
+    const effectiveSnapshot =
+      mode === 'flashcards' && !isPro
+        ? { ...snapshot, count: Math.min(5, Math.max(3, Number(snapshot?.count) || 5)) }
+        : mode === 'flashcards'
+        ? { ...snapshot, count: Math.min(12, Math.max(3, Number(snapshot?.count) || 8)) }
+        : snapshot;
+    const effectiveAiConfig = isPro
+      ? aiConfig
+      : { ...aiConfig, primaryModel: '@cf/meta/llama-3.1-8b-instruct-fast' };
+
+    const { model, result } = await callGeminiAdvisor(env, effectiveSnapshot, mode, effectiveAiConfig);
     const nextUsed = used + 1;
     await rtdbRequest(env, authQuery, `ai_usage/${uid}/${weekKey}`, 'PUT', nextUsed).catch(() => {});
 

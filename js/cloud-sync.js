@@ -68,6 +68,36 @@
     'kano_sv_gamification_v1',
   ]);
 
+  const LAST_CLOUD_UID_KEY = 'kano_sv_last_cloud_uid_v1';
+  const PERSONAL_EXTRA_STORAGE_KEYS = [
+    'kano_sv_bank_finance_seen_v1',
+    'kano_sv_ai_chat_history_v1',
+    'kano_sv_ai_day_plan_template_v1',
+    'kano_sv_ai_dayplan_trials_v1',
+    'kano_sv_study_flashcard_deck_v1',
+    'kano_sv_pro_sub_cache_v1',
+    'kano_sv_visited_sidebar_tabs_v1',
+    LOCAL_META_KEY,
+  ];
+  const PRESERVED_LOCAL_KEYS = new Set([
+    FIREBASE_CFG_KEY,
+    DEVICE_ID_KEY,
+    'kano_sv_theme_pack_v1',
+    'kano_sv_theme_prefs_v1',
+    'kano_sv_privacy_mode_v1',
+  ]);
+
+  function clearPersonalLocalAccountData() {
+    try {
+      BACKUP_STORAGE_KEYS.forEach((k) => {
+        if (!PRESERVED_LOCAL_KEYS.has(k)) localStorage.removeItem(k);
+      });
+      PERSONAL_EXTRA_STORAGE_KEYS.forEach((k) => {
+        if (!PRESERVED_LOCAL_KEYS.has(k)) localStorage.removeItem(k);
+      });
+    } catch (_) {}
+  }
+
   function isAdminUrlMode() {
     try {
       return new URLSearchParams(window.location.search).get('admin') === '1';
@@ -76,8 +106,16 @@
     }
   }
 
-  function isCurrentUserAdmin() {
+  function isCurrentUserSuperAdmin() {
     return currentUserRole === 'admin';
+  }
+
+  function isCurrentUserSubAdmin() {
+    return currentUserRole === 'sub_admin';
+  }
+
+  function isCurrentUserAdmin() {
+    return currentUserRole === 'admin' || currentUserRole === 'sub_admin';
   }
 
   function getDeviceId() {
@@ -244,6 +282,17 @@
         currentCloudUser = user || null;
         currentUserRole = 'member';
         if (currentCloudUser) {
+          // Strict account isolation: if browser previously held a different Gmail UID, wipe stale local data and reload cleanly
+          try {
+            const prevUid = localStorage.getItem(LAST_CLOUD_UID_KEY) || '';
+            if (prevUid && prevUid !== user.uid) {
+              clearPersonalLocalAccountData();
+              localStorage.setItem(LAST_CLOUD_UID_KEY, user.uid);
+              window.location.reload();
+              return;
+            }
+            localStorage.setItem(LAST_CLOUD_UID_KEY, user.uid);
+          } catch (_) {}
           const role = await resolveUserRole(user);
           if (currentCloudUser !== user) return;
           currentUserRole = role;
@@ -277,9 +326,9 @@
     if (fbDb && user.uid) {
       try {
         const snap = await fbDb.ref(`admins/${user.uid}`).once('value');
-        if (snap && snap.val() === true) {
-          return 'admin';
-        }
+        const val = snap ? snap.val() : null;
+        if (val === true) return 'admin';
+        if (val === 'sub') return 'sub_admin';
       } catch (e) {}
     }
     return 'member';
@@ -686,6 +735,7 @@
   let supportDonationOrderRef = null;
   let supportDonationOrderListener = null;
   let supportDonationConfirmed = false;
+  let supportDonationLastPaidAt = 0;
 
   function generateDonationOrderCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -723,10 +773,14 @@
     const listener = (snap) => {
       if (supportDonationOrderRef !== ref || supportDonationOrderCode !== orderCode) return;
       const val = snap && typeof snap.val === 'function' ? snap.val() : null;
-      if (!val || val.status !== 'paid' || supportDonationConfirmed) return;
+      if (!val || val.status !== 'paid') return;
+      const paidAt = Number(val.paidAt) || 1;
+      if (paidAt <= supportDonationLastPaidAt) return;
+      supportDonationLastPaidAt = paidAt;
       supportDonationConfirmed = true;
       const paidAmt = Number(val.paidAmount) || Number(effectiveAmount) || 0;
-      showSupportDonationVerifiedUi(paidAmt);
+      const count = Number(val.paymentCount) || 1;
+      showSupportDonationVerifiedUi(paidAmt, count);
     };
     supportDonationOrderRef = ref;
     supportDonationOrderListener = listener;
@@ -734,7 +788,7 @@
   }
 
   function refreshSupportDonationOrderNow() {
-    if (supportDonationOrderRef && !supportDonationConfirmed) {
+    if (supportDonationOrderRef) {
       supportDonationOrderRef.once('value').then((snap) => {
         if (typeof supportDonationOrderListener === 'function') supportDonationOrderListener(snap);
       }).catch(() => {});
@@ -749,10 +803,11 @@
   }
 
   function ensureSupportDonationOrder(effectiveAmount) {
-    if (!supportDonationOrderCode || supportDonationConfirmed) {
+    if (!supportDonationOrderCode) {
       detachSupportDonationListener();
       supportDonationOrderCode = generateDonationOrderCode();
       supportDonationConfirmed = false;
+      supportDonationLastPaidAt = 0;
     }
     const orderCode = supportDonationOrderCode;
     const transferMemo = formatSupportDonationMemo(orderCode);
@@ -773,10 +828,10 @@
     return transferMemo;
   }
 
-  function showSupportDonationVerifiedUi(paidAmount) {
+  function showSupportDonationVerifiedUi(paidAmount, paymentCount = 1) {
     const autoStatus = document.getElementById('supportDialogAutoStatus');
     const msg = document.getElementById('supportDialogThanksMsg');
-    launchSupportThanksHearts(autoStatus || msg);
+    launchSupportThanksHearts(msg || autoStatus);
     if (typeof triggerHaptic === 'function') triggerHaptic(16);
     if (autoStatus) {
       autoStatus.hidden = true;
@@ -1398,10 +1453,24 @@
   function openSupportDialog() {
     supportDonationOrderCode = '';
     supportDonationConfirmed = false;
+    supportDonationLastPaidAt = 0;
     detachSupportDonationListener();
     renderSupportDialog();
     const dialog = document.getElementById('supportDialog');
     if (dialog.open) return;
+    if (dialog.dataset.backdropCloseBound !== '1') {
+      dialog.dataset.backdropCloseBound = '1';
+      dialog.addEventListener('click', (e) => {
+        if (e.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        const outside =
+          e.clientX < rect.left ||
+          e.clientX > rect.right ||
+          e.clientY < rect.top ||
+          e.clientY > rect.bottom;
+        if (outside) dialog.close();
+      });
+    }
     dialog.querySelector('.support-progress').open = false;
     dialog.addEventListener('close', detachSupportDonationListener, { once: true });
     dialog.showModal();
@@ -1811,13 +1880,29 @@
 
   async function signOutFirebaseCloud() {
     try {
+      // Flush latest changes to Cloud for current account before clearing local personal cache
+      if (currentCloudUser && fbDb && loadCloudMeta().autoSync !== false) {
+        try {
+          await pushToFirebaseCloud(true);
+        } catch (_) {}
+      }
       detachRealtimeListener();
+      if (typeof window.onKanoAuthChangedForBankFinance === 'function') {
+        try { window.onKanoAuthChangedForBankFinance(); } catch (_) {}
+      }
       if (fbAuth) await fbAuth.signOut();
       currentCloudUser = null;
       currentUserRole = 'member';
+      clearPersonalLocalAccountData();
+      try {
+        localStorage.removeItem(LAST_CLOUD_UID_KEY);
+      } catch (_) {}
       renderFirebaseCloudPanel();
-      setCloudSyncStatus('Đã đăng xuất khỏi đồng bộ Cloud. Dữ liệu cục bộ trên máy vẫn được giữ nguyên.', 'info');
-      if (typeof showToast === 'function') showToast('Đã đăng xuất Cloud Sync');
+      setCloudSyncStatus('Đã đăng xuất và dọn sạch dữ liệu cục bộ để bảo mật tài khoản.', 'info');
+      if (typeof showToast === 'function') showToast('Đã đăng xuất & làm sạch dữ liệu trên trình duyệt!');
+      setTimeout(() => {
+        window.location.reload();
+      }, 280);
     } catch (err) {
       setCloudSyncStatus('Lỗi khi đăng xuất.', 'error');
     }
@@ -2005,23 +2090,35 @@
     }
   }
 
-  async function toggleMemberAdminRole(targetUid, makeAdmin) {
-    if (!fbDb || !isCurrentUserAdmin() || !targetUid) return;
-    if (currentCloudUser && targetUid === currentCloudUser.uid && !makeAdmin) {
-      setAdminPanelStatus('Không thể tự gỡ quyền Admin của chính mình tại đây.', 'error');
+  async function toggleMemberAdminRole(targetUid, makeSubAdmin) {
+    if (!fbDb || !targetUid) return;
+    if (!isCurrentUserSuperAdmin()) {
+      setAdminPanelStatus('Chỉ Quản trị viên mới có quyền cấp hoặc gỡ Phó Admin.', 'error');
+      return;
+    }
+    if (currentCloudUser && targetUid === currentCloudUser.uid) {
+      setAdminPanelStatus('Không thể thay đổi quyền Quản trị viên của bản thân tại đây.', 'error');
       return;
     }
     try {
-      if (makeAdmin) {
-        await fbDb.ref(`admins/${targetUid}`).set(true);
+      const currentSnap = await fbDb.ref(`admins/${targetUid}`).once('value');
+      if (currentSnap && currentSnap.val() === true) {
+        setAdminPanelStatus('Không thể gỡ hoặc thay đổi tài khoản Quản trị viên.', 'error');
+        return;
+      }
+      if (makeSubAdmin) {
+        await fbDb.ref(`admins/${targetUid}`).set('sub');
       } else {
         await fbDb.ref(`admins/${targetUid}`).remove();
       }
-      await fbDb.ref(`user_directory/${targetUid}/role`).set(makeAdmin ? 'admin' : 'member');
-      setAdminPanelStatus(makeAdmin ? '✓ Đã cấp quyền Quản trị viên!' : '✓ Đã chuyển về Thành viên.', 'success');
+      await fbDb.ref(`user_directory/${targetUid}/role`).set(makeSubAdmin ? 'sub_admin' : 'member');
+      setAdminPanelStatus(
+        makeSubAdmin ? '✓ Đã cấp quyền Phó Admin!' : '✓ Đã gỡ quyền Phó Admin (chuyển về Thành viên).',
+        'success'
+      );
       loadAdminMembersList();
     } catch (err) {
-      setAdminPanelStatus('Không đổi được quyền — kiểm tra Firebase Rules cho nhánh /admins.', 'error');
+      setAdminPanelStatus('Không đổi được quyền Phó Admin — kiểm tra Firebase Rules cho nhánh /admins.', 'error');
     }
   }
 
@@ -2041,6 +2138,7 @@
       const dir = (dirSnap && dirSnap.val()) || {};
       const adminsMap = (admSnap && admSnap.val()) || {};
       const entries = Object.entries(dir).sort((a, b) => (b[1].lastSeen || 0) - (a[1].lastSeen || 0));
+      const canManageSubAdmins = isCurrentUserSuperAdmin();
 
       const escapeSafe = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
       if (entries.length === 0) {
@@ -2048,39 +2146,55 @@
         return;
       }
 
+      const subAdminNoteHtml = !canManageSubAdmins
+        ? `<div class="mb-2 p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80 text-[11px] text-indigo-800 font-semibold">🛡️ Bạn đang ở vai trò <strong>Phó Admin</strong> — có toàn quyền quản trị, ngoại trừ cấp/gỡ Phó Admin (chỉ Admin thực hiện).</div>`
+        : '';
+
       listEl.innerHTML = `
+        ${subAdminNoteHtml}
         <div class="text-[11px] font-bold text-slate-500 mb-2">Tổng cộng: ${entries.length} tài khoản đã tham gia (dữ liệu cá nhân của mỗi người được khóa riêng)</div>
         <div data-smart-scroll class="space-y-2 max-h-56 overflow-y-auto study-scroll pr-1">
           ${entries
             .map(([uid, info]) => {
-              const isAdm = adminsMap[uid] === true;
+              const isSuper = adminsMap[uid] === true;
+              const isSub = adminsMap[uid] === 'sub';
               const isMe = currentCloudUser && currentCloudUser.uid === uid;
               const seen = info.lastSeen
                 ? new Date(info.lastSeen).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
                 : '—';
+              const badgeCls = isSuper
+                ? 'bg-amber-100 text-amber-800'
+                : isSub
+                ? 'bg-indigo-100 text-indigo-800'
+                : 'bg-slate-200 text-slate-700';
+              const badgeLabel = isSuper ? '👑 Admin' : isSub ? '🛡️ Phó Admin' : 'Thành viên';
+
+              let actionHtml = '';
+              if (isMe) {
+                actionHtml = `<span class="text-[10px] font-bold text-emerald-600 shrink-0">Bạn</span>`;
+              } else if (isSuper) {
+                actionHtml = `<span class="text-[10px] font-bold text-amber-700 shrink-0">Admin</span>`;
+              } else if (canManageSubAdmins) {
+                actionHtml = `<button type="button" onclick="toggleMemberAdminRole('${escapeSafe(uid)}', ${!isSub})"
+                  class="shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition ${
+                    isSub
+                      ? 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'
+                      : 'bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50'
+                  }">
+                  ${isSub ? 'Gỡ Phó Admin' : 'Cấp Phó Admin'}
+                </button>`;
+              }
+
               return `
                 <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
                   <div class="min-w-0">
                     <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5 truncate">
                       <span class="truncate">${escapeSafe(info.displayName || 'Sinh viên')}</span>
-                      <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${
-                        isAdm ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'
-                      }">${isAdm ? '👑 Admin' : 'Thành viên'}</span>
+                      <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold ${badgeCls}">${badgeLabel}</span>
                     </div>
                     <div class="text-[10.5px] text-slate-500 truncate">${escapeSafe(info.email || '')} · Hoạt động: ${seen}</div>
                   </div>
-                  ${
-                    !isMe
-                      ? `<button type="button" onclick="toggleMemberAdminRole('${escapeSafe(uid)}', ${!isAdm})"
-                          class="shrink-0 px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition ${
-                            isAdm
-                              ? 'bg-white border-rose-200 text-rose-600 hover:bg-rose-50'
-                              : 'bg-white border-blue-200 text-blue-700 hover:bg-blue-50'
-                          }">
-                          ${isAdm ? 'Gỡ Admin' : 'Cấp Admin'}
-                        </button>`
-                      : `<span class="text-[10px] font-bold text-emerald-600 shrink-0">Bạn</span>`
-                  }
+                  ${actionHtml}
                 </div>
               `;
             })
@@ -2553,8 +2667,10 @@
         ? `<img src="${escapeSafe(photoUrl)}" alt="${escapeSafe(displayName)}" referrerpolicy="no-referrer" class="w-8 h-8 rounded-full object-cover shrink-0" />`
         : `<div class="w-8 h-8 rounded-full theme-accent-gradient text-white text-xs font-extrabold flex items-center justify-center shrink-0">${escapeSafe(initial)}</div>`;
       const avatarHtml = wrapAvatarWithTierRing(rawAvatar, tier);
-      const subText = isAdmin
+      const subText = isCurrentUserSuperAdmin()
         ? '👑 Quản trị viên · Đồng bộ 2 chiều'
+        : isCurrentUserSubAdmin()
+        ? '🛡️ Phó Admin · Đồng bộ 2 chiều'
         : isPro
         ? '✨ Kano Pro · Đồng bộ 2 chiều'
         : 'Đã đồng bộ Cloud Realtime';
@@ -2644,8 +2760,10 @@
         ? `<img src="${escapeSafe(photoUrl)}" alt="${escapeSafe(displayName)}" referrerpolicy="no-referrer" class="w-10 h-10 rounded-full object-cover shrink-0" />`
         : `<div class="w-10 h-10 rounded-full theme-accent-gradient text-white text-sm font-extrabold flex items-center justify-center shrink-0">${escapeSafe(initial)}</div>`;
       const avatarHtml = wrapAvatarWithTierRing(rawAvatar, tier);
-      const roleBadge = isAdmin
+      const roleBadge = isCurrentUserSuperAdmin()
         ? `<span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold shrink-0">👑 Quản trị viên</span>`
+        : isCurrentUserSubAdmin()
+        ? `<span class="px-1.5 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[10px] font-extrabold shrink-0">🛡️ Phó Admin</span>`
         : isPro
         ? `<span class="pro-badge-pro inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold shrink-0">👑 Kano Pro</span>`
         : `<span class="px-1.5 py-0.5 rounded-md bg-blue-100 text-blue-800 text-[10px] font-bold shrink-0">Thành viên</span>`;
@@ -2769,6 +2887,9 @@
   window.getKanoCurrentUser = () => currentCloudUser;
   window.ensureKanoFirebaseReady = ensureFirebaseInitialized;
   window.isCurrentUserAdmin = isCurrentUserAdmin;
+  window.isCurrentUserSuperAdmin = isCurrentUserSuperAdmin;
+  window.isCurrentUserSubAdmin = isCurrentUserSubAdmin;
+  window.getCurrentUserRole = () => currentUserRole;
   window.getKanoSupportBankSettings = () => ({ ...supportSettings });
   window.renderKanoVietQrDataUrl = (amount, memo) => renderLocalVietQrDataUrl(supportSettings, amount, memo);
   window.openSupportDialog = openSupportDialog;
