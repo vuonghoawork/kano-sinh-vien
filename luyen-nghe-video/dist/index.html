@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111518">
+  <meta name="description" content="Chuyển lời thoại trong video thành văn bản để luyện nghe tiếng Anh.">
+  <title>ListenLab — Luyện nghe tiếng Anh</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Material+Symbols+Rounded&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="./" aria-label="ListenLab, trang chính"><span class="brand-icon"><span class="icon" aria-hidden="true">graphic_eq</span></span>Listen<span>Lab</span></a>
+      <label class="upload-button" for="upload"><span class="icon" aria-hidden="true">upload</span>Chọn video</label>
+      <input id="upload" type="file" accept="video/*,.mp4,.webm,.mov,.m4v" class="visually-hidden">
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="intro" aria-labelledby="title">
+      <p class="eyebrow"><span class="icon" aria-hidden="true">headphones</span> PHÒNG LUYỆN NGHE TIẾNG ANH</p>
+      <h1 id="title">Nghe rõ <em>từng câu.</em></h1>
+      <p class="subtitle">Đưa video vào để tự động lấy lời thoại tiếng Anh. Bấm từng đoạn để nghe lại theo nhịp của bạn.</p>
+    </section>
+
+    <div class="workspace">
+      <section class="panel player" aria-labelledby="video-title">
+        <header class="panel-head"><div class="panel-title"><span class="tile icon" aria-hidden="true">smart_display</span><div><h2 id="video-title">Video luyện nghe</h2><p id="filename">Chưa chọn video</p></div></div></header>
+        <div class="player-body">
+          <div id="drop-zone" class="drop-zone">
+            <div class="sound-wave" aria-hidden="true"></div>
+            <button id="pick" type="button" class="drop-icon" aria-label="Chọn video"><span class="icon" aria-hidden="true">upload_file</span></button>
+            <h3>Kéo video vào đây</h3>
+            <p id="file-formats">MP4, WebM, MOV · tối đa 300 MB</p>
+            <button id="pick-text" type="button" class="primary">Chọn tệp video</button>
+          </div>
+          <video id="video" controls playsinline preload="metadata" hidden aria-label="Video luyện nghe"></video>
+          <div class="player-actions">
+            <label class="speed"><span class="icon" aria-hidden="true">speed</span><span class="visually-hidden">Tốc độ phát</span><select id="speed" disabled><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select></label>
+            <button id="repeat" class="quiet" type="button" disabled aria-pressed="false"><span class="icon" aria-hidden="true">repeat</span>Lặp đoạn</button>
+            <button id="demo" class="quiet demo" type="button"><span class="icon" aria-hidden="true">play_circle</span>Thử video mẫu</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel transcript" aria-labelledby="transcript-title">
+        <header class="panel-head"><div class="panel-title"><span class="tile icon" aria-hidden="true">subject</span><div><h2 id="transcript-title">Lời thoại</h2><p id="segment-count">Tiếng Anh</p></div></div><button id="save" type="button" class="icon-button" aria-label="Tải lời thoại dạng TXT" title="Tải lời thoại dạng TXT" disabled><span class="icon" aria-hidden="true">download</span></button></header>
+        <div class="transcript-toolbar"><button id="hide-text" type="button" class="quiet" aria-pressed="false" disabled><span class="icon" aria-hidden="true">visibility_off</span><span>Ẩn chữ</span></button></div>
+        <div id="segments" class="segments" hidden></div>
+        <div id="placeholder" class="placeholder">
+          <div class="empty-icon icon" aria-hidden="true">subtitles</div>
+          <h3 id="state-title">Lời thoại sẽ hiện ở đây</h3>
+          <p id="state-detail">Chọn một video có tiếng Anh để bắt đầu.</p>
+          <progress id="progress" aria-label="Tiến trình nhận dạng" hidden></progress>
+          <button id="retry" type="button" class="quiet" hidden>Thử lại</button>
+        </div>
+        <p id="announcement" class="visually-hidden" role="status"></p>
+      </section>
+    </div>
+    <p class="privacy"><span class="icon" aria-hidden="true">lock</span>Video được xử lý trên thiết bị của bạn. Lần đầu cần mạng để tải mô hình nhận dạng.</p>
+  </main>
+</body>
+</html>
