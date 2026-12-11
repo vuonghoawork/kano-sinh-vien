@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kano-sv-pwa-v467';
+const CACHE_NAME = 'kano-sv-pwa-v472';
 const APP_SHELL = [
   './',
   './index.html',
@@ -21,7 +21,7 @@ const APP_SHELL = [
   './js/command-palette.js',
   './js/mobile-gestures.js',
   './js/vietqr-assets.js',
-  './js/cloud-sync.js',
+  './js/cloud-sync.js?v=472',
   './js/pro-plan.js',
   './js/ai-advisor.js',
   './js/study-flashcards.js',
@@ -90,7 +90,7 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  if (event.request.method !== 'GET' || event.request.cache === 'no-store') return;
 
   const url = new URL(event.request.url);
   const isSameOrigin = url.origin === self.location.origin;

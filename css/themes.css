@@ -268,6 +268,11 @@ html.dark {
 }
 
 .kano-about-dialog::backdrop { background: rgb(15 23 42 / 55%); backdrop-filter: blur(4px); }
+.site-visitor-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; color: var(--text-muted); }
+.site-visitor-stats strong { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.site-visitor-stats > span { display: inline-flex; align-items: center; gap: 0.25rem; }
+.site-visitor-active i { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #87927f; }
+.site-visitor-stats[data-live="true"] .site-visitor-active i { background: #508b62; }
 .kano-about-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .kano-about-header h2 { color: var(--text-primary); font-size: 1.2rem; font-weight: 800; }
 .kano-about-eyebrow { margin-bottom: 0.2rem; color: var(--text-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -4325,7 +4330,7 @@ html.dark .kano-ticker-item.is-bank-out .kano-ticker-item-text {
 }
 .kano-ticker-end-gap {
   display: inline-block;
-  width: clamp(400px, 72vw, 960px);
+  width: clamp(480px, 80vw, 1100px);
   flex-shrink: 0;
 }
 @keyframes kanoNavDotPulse {

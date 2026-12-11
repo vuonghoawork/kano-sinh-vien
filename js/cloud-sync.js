@@ -30,6 +30,16 @@
   // Internal state
   let fbSdkPromise = null;
   let fbApp = null;
+  let visitorMetricsAuth = null;
+  let visitorMetricsDb = null;
+  const VISITOR_DATE = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+  let visitorRegisteredDate = '';
+  let visitorRegisteredUid = '';
+  let visitorSyncPending = false;
+  let visitorServerTimeOffset = 0;
+  let visitorStatsStarted = false;
+  let visitorConnected = false;
+  let visitorOnlineRef = null;
   let fbAuth = null;
   let fbDb = null;
   let currentCloudUser = null;
@@ -277,6 +287,8 @@
       fbAuth = fbApp.auth();
       fbDb = fbApp.database();
 
+      startVisitorMetrics(cfg);
+
       // Always subscribe to public/global announcements & featured template
       attachGlobalChannels();
 
@@ -329,6 +341,140 @@
     }
 
     return { app: fbApp, auth: fbAuth, db: fbDb };
+  }
+
+  function setVisitorCount(id, value) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = Number.isFinite(value) ? value.toLocaleString('vi-VN') : '—';
+  }
+
+  async function loadVisitorCounts(date) {
+    const dbUrl = visitorMetricsDb?.ref().toString();
+    if (!dbUrl) return;
+    const baseUrl = dbUrl.replace(/\/$/, '');
+    const paths = [
+      ['siteVisitorsToday', `daily/${date}`],
+      ['siteVisitorsTotal', 'total'],
+    ];
+    await Promise.all(paths.map(async ([elementId, path]) => {
+      let count = NaN;
+      try {
+        const response = await fetch(`${baseUrl}/site_stats/${path}.json?shallow=true`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const value = await response.json();
+        if (value === null) count = 0;
+        else if (typeof value === 'object' && !Array.isArray(value)) count = Object.keys(value).length;
+      } catch (_) {}
+      setVisitorCount(elementId, count);
+    }));
+  }
+
+  function renderOnlineVisitorCount(count) {
+    setVisitorCount('siteVisitorsActive', count);
+    document.getElementById('siteVisitorStats')?.setAttribute('data-live', String(count > 0));
+  }
+
+  async function registerOnlineVisitor() {
+    const uid = visitorMetricsAuth.currentUser?.uid;
+    if (!uid || !visitorConnected || visitorOnlineRef) return;
+    // Every connection gets its own record so closing one tab leaves other tabs online.
+    const connection = visitorMetricsDb.ref(`site_stats/online/${uid}`).push();
+    visitorOnlineRef = connection;
+    try {
+      await connection.onDisconnect().remove();
+      if (visitorOnlineRef !== connection) return;
+      await connection.set(true);
+      if (visitorOnlineRef !== connection) await connection.remove();
+    } catch (_) {
+      if (visitorOnlineRef === connection) visitorOnlineRef = null;
+    }
+  }
+
+  async function registerUniqueVisitor(ref, value) {
+    try {
+      if (!(await ref.once('value')).exists()) await ref.set(value);
+      return true;
+    } catch (_) {
+      // Another tab may have created the same visitor record.
+      return ref.once('value').then((snapshot) => snapshot.exists(), () => false);
+    }
+  }
+
+  async function syncVisitorStats() {
+    if (!visitorMetricsDb || visitorSyncPending || document.hidden || !navigator.onLine) return;
+    visitorSyncPending = true;
+    const date = VISITOR_DATE.format(Date.now() + visitorServerTimeOffset);
+    try {
+      const uid = visitorMetricsAuth.currentUser?.uid;
+      if (uid && visitorConnected) {
+        const analytics = visitorMetricsDb.ref('site_stats');
+        const writes = [];
+        if (visitorRegisteredUid !== uid) {
+          visitorRegisteredDate = '';
+          writes.push(registerUniqueVisitor(analytics.child(`total/${uid}`), true)
+            .then((registered) => { if (registered) visitorRegisteredUid = uid; }));
+        }
+        if (visitorRegisteredDate !== date) {
+          writes.push(registerUniqueVisitor(analytics.child(`daily/${date}/${uid}`), true)
+            .then((registered) => { if (registered) visitorRegisteredDate = date; }));
+        }
+        await Promise.allSettled(writes);
+      }
+      await loadVisitorCounts(date);
+    } finally {
+      visitorSyncPending = false;
+    }
+  }
+
+  function startVisitorMetrics(cfg) {
+    if (visitorStatsStarted) return;
+    visitorStatsStarted = true;
+    try {
+      const visitorMetricsApp = window.firebase.apps.find((app) => app.name === 'kano-visitor-metrics') ||
+        window.firebase.initializeApp({
+          apiKey: cfg.apiKey,
+          authDomain: cfg.authDomain,
+          databaseURL: cfg.databaseURL,
+          projectId: cfg.projectId,
+          appId: cfg.appId || undefined,
+        }, 'kano-visitor-metrics');
+      visitorMetricsAuth = visitorMetricsApp.auth();
+      visitorMetricsDb = visitorMetricsApp.database();
+      visitorMetricsDb.ref('.info/serverTimeOffset').on('value', (snapshot) => {
+        visitorServerTimeOffset = Number(snapshot.val()) || 0;
+      });
+      visitorMetricsDb.ref('site_stats/online').on('value', (snapshot) => {
+        const hasFlatSession = snapshot.forEach((visitor) => !visitor.hasChildren());
+        renderOnlineVisitorCount(hasFlatSession ? NaN : snapshot.numChildren());
+      }, () => renderOnlineVisitorCount(NaN));
+      visitorMetricsDb.ref('.info/connected').on('value', (snapshot) => {
+        visitorConnected = snapshot.val() === true;
+        if (visitorConnected) {
+          registerOnlineVisitor();
+          if (visitorMetricsAuth.currentUser) syncVisitorStats();
+        } else {
+          visitorOnlineRef = null;
+          renderOnlineVisitorCount(NaN);
+        }
+      });
+      visitorMetricsAuth.onAuthStateChanged((user) => {
+        if (user) {
+          registerOnlineVisitor();
+          syncVisitorStats();
+        } else if (navigator.onLine) visitorMetricsAuth.signInAnonymously().catch(syncVisitorStats);
+      });
+      setInterval(() => {
+        registerOnlineVisitor();
+        syncVisitorStats();
+      }, 60_000);
+      document.addEventListener('visibilitychange', syncVisitorStats);
+      window.addEventListener('online', () => {
+        if (visitorMetricsAuth.currentUser) syncVisitorStats();
+        else visitorMetricsAuth.signInAnonymously().catch(syncVisitorStats);
+      });
+    } catch (error) {
+      visitorStatsStarted = false;
+    }
   }
 
   async function resolveUserRole(user) {
