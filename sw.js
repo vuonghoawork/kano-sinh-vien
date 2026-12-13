@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kano-sv-pwa-v484';
+const CACHE_NAME = 'kano-sv-pwa-v487';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,7 +8,7 @@ const APP_SHELL = [
   './js/storage-engine.js?v=475',
   './js/themes.js',
   './js/achievements.js',
-  './js/life-modules.js?v=484',
+  './js/life-modules.js?v=487',
   './js/warmup-games.js',
   './js/profile.js?v=484',
   './js/tasks.js?v=474',
@@ -21,7 +21,7 @@ const APP_SHELL = [
   './js/command-palette.js?v=470',
   './js/mobile-gestures.js?v=470',
   './js/vietqr-assets.js?v=470',
-  './js/cloud-sync.js?v=482',
+  './js/cloud-sync.js?v=487',
   './js/pro-plan.js?v=470',
   './js/ai-advisor.js?v=470',
   './js/study-flashcards.js?v=470',

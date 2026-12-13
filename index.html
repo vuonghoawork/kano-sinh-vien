@@ -3693,7 +3693,7 @@
   <script src="./js/storage-engine.js?v=475"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=484"></script>
+  <script src="./js/life-modules.js?v=487"></script>
   <script src="./js/warmup-games.js"></script>
   <script src="./js/profile.js?v=484"></script>
 
@@ -4384,6 +4384,11 @@
       }
     }
 
+    function isSyncDeleted(id, revision = 0, tombstones = syncTombstones) {
+      const deletedAt = id && Number(tombstones[String(id)]);
+      return Boolean(deletedAt && deletedAt >= revision);
+    }
+
     loadSyncTombstones();
 
     function buildFullBackupPayload() {
@@ -4427,21 +4432,13 @@
       const b = Array.isArray(remoteArr) ? remoteArr : [];
       const tb = tombstones && typeof tombstones === 'object' ? tombstones : {};
       const map = new Map();
-      const isDeleted = (item) => {
-        if (!item || !item.id) return false;
-        const delTs = Number(tb[String(item.id)]) || 0;
-        if (!delTs) return false;
-        const itemTs = getTs(item);
-        // Deleted if deletion timestamp is newer than or equal to item's last update
-        return delTs >= itemTs;
-      };
       a.forEach((item) => {
-        if (!item || typeof item !== 'object' || isDeleted(item)) return;
+        if (!item || typeof item !== 'object' || isSyncDeleted(item.id, getTs(item), tb)) return;
         const key = String(item.id || `${item.code || ''}__${item.name || item.title || ''}`);
         map.set(key, item);
       });
       b.forEach((item) => {
-        if (!item || typeof item !== 'object' || isDeleted(item)) return;
+        if (!item || typeof item !== 'object' || isSyncDeleted(item.id, getTs(item), tb)) return;
         const key = String(item.id || `${item.code || ''}__${item.name || item.title || ''}`);
         const prev = map.get(key);
         if (!prev || getTs(item) >= getTs(prev)) {
@@ -4454,6 +4451,26 @@
     function mergeDailyLogEntries(localEntries, remoteEntries, tombstones) {
       return mergeItemListsById(localEntries, remoteEntries, tombstones, getDailyLogEntryRevision)
         .sort((a, b) => (Number(b.startMs) || 0) - (Number(a.startMs) || 0));
+    }
+
+    function mergeFinanceTransactions(localEntries, remoteEntries, tombstones = syncTombstones) {
+      const merged = mergeItemListsById(localEntries, remoteEntries, tombstones);
+      const bankTransactions = new Map();
+      const manual = [];
+      for (const tx of merged) {
+        const bankId = getFinanceBankSyncId(tx);
+        if (!bankId) {
+          manual.push(tx);
+          continue;
+        }
+        const revision = getBackupItemRevision(tx);
+        if (isSyncDeleted(bankId, revision, tombstones) || isSyncDeleted(tx.bankTxId, revision, tombstones)) continue;
+        const previous = bankTransactions.get(bankId);
+        if (!previous || revision >= getBackupItemRevision(previous)) {
+          bankTransactions.set(bankId, tx);
+        }
+      }
+      return [...manual, ...bankTransactions.values()].sort(compareFinanceTransactionDates);
     }
 
     function mergeSemesterMap(localMap, remoteMap) {
@@ -4515,31 +4532,25 @@
       if (typeof data.weeklyBudget === 'number' && data.weeklyBudget >= 5) {
         weeklyBudget = data.weeklyBudget;
       }
-      if (data.healthState && typeof healthState !== 'undefined') {
-        if (isMerge && healthState.date && data.healthState.date === healthState.date) {
-          healthState = {
-            ...healthState,
-            ...data.healthState,
-            ...mergeHealthSleepReading(healthState, data.healthState),
-            waterCups: Math.max(Number(healthState.waterCups) || 0, Number(data.healthState.waterCups) || 0),
-            exerciseMins: Math.max(Number(healthState.exerciseMins) || 0, Number(data.healthState.exerciseMins) || 0),
-            customMetrics: mergeItemListsById(healthState.customMetrics, data.healthState.customMetrics),
-          };
-        } else if (!isMerge || !localStorage.getItem(HEALTH_KEY) || !healthState.date ||
-          String(data.healthState.date || '') >= healthState.date) {
-          healthState = { ...healthState, ...data.healthState };
-        }
+      if (data.healthState && typeof healthState !== 'undefined' &&
+        (!isMerge || !(data.healthState.date > getOffsetDateStr(0)))) {
+        const incomingHealth = isMerge && localStorage.getItem(HEALTH_KEY)
+          ? mergeHealthBackupState(healthState, data.healthState)
+          : { dailyReset: false, ...data.healthState };
+        healthState = { ...healthState, ...incomingHealth };
         ensureDefaultHarmfulHealthMetrics();
-        ensureHealthToday();
-        saveHealth();
+        if (!ensureHealthToday()) saveHealth();
       }
-      if (data.financeState && typeof financeState !== 'undefined') {
+      if (typeof financeState !== 'undefined' && (data.financeState || (isMerge && data.deletedIds))) {
         if (isMerge) {
+          const remoteFinance = data.financeState || {};
           financeState = {
             ...financeState,
-            ...data.financeState,
-            transactions: mergeItemListsById(financeState.transactions, data.financeState.transactions),
-            customCategories: mergeItemListsById(financeState.customCategories, data.financeState.customCategories),
+            ...remoteFinance,
+            transactions: mergeFinanceTransactions(financeState.transactions, remoteFinance.transactions),
+            ...(remoteFinance.customCategories ? {
+              customCategories: mergeItemListsById(financeState.customCategories, remoteFinance.customCategories),
+            } : {}),
           };
         } else {
           financeState = { ...financeState, ...data.financeState };
@@ -5994,7 +6005,7 @@
   <script src="./js/command-palette.js?v=470"></script>
   <script src="./js/mobile-gestures.js?v=470"></script>
   <script src="./js/vietqr-assets.js?v=470"></script>
-  <script src="./js/cloud-sync.js?v=482"></script>
+  <script src="./js/cloud-sync.js?v=487"></script>
   <script src="./js/pro-plan.js?v=470"></script>
   <script src="./js/ai-advisor.js?v=470"></script>
   <script src="./js/study-flashcards.js?v=470"></script>

@@ -2084,33 +2084,38 @@
     if (!isSilent) setCloudSyncStatus('Đang đẩy dữ liệu lên Firebase Realtime DB...', 'info');
     try {
       const nowTs = Date.now();
-      const pendingRevision = getPendingCloudBackup(uid);
       const deviceId = getDeviceId();
+      ensureHealthToday();
+      const pendingRevision = getPendingCloudBackup(uid);
       const localPayload = JSON.parse(JSON.stringify(buildFullBackupPayload()));
+      const localHealth = localPayload.healthState;
+      const localHealthSnapshot = JSON.stringify(localHealth);
       let reconcileDailyLogs = false;
-      let reconcileSleep = false;
+      let reconcileFinance = false;
+      let reconcileHealth = false;
       const result = await db.ref(`users/${uid}/kano_backup`).transaction((previous) => {
         if (currentCloudUser?.uid !== uid || fbDb !== db) return undefined;
         reconcileDailyLogs = false;
+        let hasRemoteFinanceDeletion = false;
         const deletedIds = { ...localPayload.deletedIds };
         for (const [id, ts] of Object.entries(previous?.payload?.deletedIds || {})) {
-          if (id.startsWith('dl_') && Number(ts) > (Number(deletedIds[id]) || 0)) {
+          if (/^(?:dl_|f_|fin_bk_|hm_)/.test(id) && Number(ts) > (Number(deletedIds[id]) || 0)) {
             deletedIds[id] = Number(ts);
-            reconcileDailyLogs = true;
+            if (id.startsWith('dl_')) reconcileDailyLogs = true;
+            else if (id.startsWith('f_') || id.startsWith('fin_bk_')) hasRemoteFinanceDeletion = true;
           }
         }
         const dailyLogs = mergeDailyLogEntries(previous?.payload?.dailyLogs, localPayload.dailyLogs, deletedIds);
         const localLogs = new Set(localPayload.dailyLogs);
         reconcileDailyLogs ||= dailyLogs.length !== localLogs.size || dailyLogs.some((item) => !localLogs.has(item));
-        const localHealth = localPayload.healthState;
-        const remoteHealth = previous?.payload?.healthState;
-        const sleepReading = localHealth?.date && localHealth.date === remoteHealth?.date
-          ? mergeHealthSleepReading(localHealth, remoteHealth)
-          : null;
-        reconcileSleep = Boolean(sleepReading && (
-          sleepReading.sleepHours !== (Number(localHealth.sleepHours) || 0) ||
-          sleepReading.sleepUpdatedAt !== (Number(localHealth.sleepUpdatedAt) || 0)
-        ));
+        const localFinance = localPayload.financeState;
+        const remoteFinance = previous?.payload?.financeState;
+        const transactions = mergeFinanceTransactions(remoteFinance?.transactions, localFinance?.transactions, deletedIds);
+        const localTransactions = new Set(localFinance?.transactions);
+        reconcileFinance = hasRemoteFinanceDeletion || transactions.length !== localTransactions.size ||
+          transactions.some((tx) => !localTransactions.has(tx));
+        const mergedHealth = mergeHealthBackupState(previous?.payload?.healthState, localHealth, deletedIds);
+        reconcileHealth = Boolean(mergedHealth && JSON.stringify(mergedHealth) !== localHealthSnapshot);
         return {
           updatedAt: Math.max(nowTs, (Number(previous?.updatedAt) || 0) + 1),
           deviceId,
@@ -2118,7 +2123,8 @@
             ...localPayload,
             deletedIds,
             dailyLogs,
-            ...(sleepReading ? { healthState: { ...localHealth, ...sleepReading } } : {}),
+            ...(localFinance || remoteFinance ? { financeState: { ...(localFinance || remoteFinance), transactions } } : {}),
+            ...(mergedHealth ? { healthState: mergedHealth } : {}),
           },
         };
       }, undefined, false);
@@ -2126,17 +2132,17 @@
       if (pendingRevision && getPendingCloudBackup(uid) === pendingRevision) {
         localStorage.removeItem(PENDING_CLOUD_BACKUP_KEY);
       }
-      if (reconcileDailyLogs || reconcileSleep) {
+      // A newer local edit is already queued for the next push.
+      reconcileHealth &&= JSON.stringify(healthState) === localHealthSnapshot;
+      if (reconcileDailyLogs || reconcileFinance || reconcileHealth) {
         const committed = result.snapshot.val();
         const merged = {};
         if (reconcileDailyLogs) {
           merged.dailyLogs = committed.payload.dailyLogs || [];
-          merged.deletedIds = committed.payload.deletedIds;
         }
-        if (reconcileSleep) {
-          const { date, sleepHours, sleepUpdatedAt } = committed.payload.healthState;
-          merged.healthState = { date, sleepHours, sleepUpdatedAt };
-        }
+        if (reconcileFinance) merged.financeState = { transactions: committed.payload.financeState?.transactions || [] };
+        merged.deletedIds = committed.payload.deletedIds;
+        if (reconcileHealth) merged.healthState = committed.payload.healthState;
         applyCloudPayload(merged, committed.updatedAt);
       }
       updateCloudSyncTimestamp(saveCloudMeta({ lastSyncAt: new Date(nowTs).toISOString(), lastSyncDir: 'push' }));
@@ -2173,6 +2179,7 @@
         return false;
       }
       applyCloudPayload(snap.child('payload').val(), Number(snap.child('updatedAt').val()) || 0);
+      if (typeof refreshBankFinanceFeedNow === 'function') refreshBankFinanceFeedNow();
       setCloudSyncStatus('✓ Đã tải & khôi phục toàn bộ dữ liệu từ Firebase Cloud!', 'success');
       if (typeof triggerHaptic === 'function') triggerHaptic(15);
       if (typeof showToast === 'function') showToast('☁️ Đã tải dữ liệu mới nhất từ Cloud!');

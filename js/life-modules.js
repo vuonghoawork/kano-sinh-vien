@@ -23,6 +23,7 @@ let selectedTimetableWeekStart = '';
 let selectedTimetableDay = null; // null = auto-init (0 on desktop, -1 today on mobile); 0=All, -1=Today, -2=Tomorrow, 2..8=T2..CN
 let healthState = {
   date: '',
+  dailyReset: true,
   sleepHours: 0,
   sleepUpdatedAt: 0,
   waterCups: 0,
@@ -315,7 +316,7 @@ function loadLifeModules() {
     const rawH = localStorage.getItem(HEALTH_KEY);
     if (rawH) {
       const parsed = JSON.parse(rawH);
-      healthState = { ...healthState, ...parsed };
+      healthState = { ...healthState, dailyReset: false, ...parsed };
     } else {
       healthState.date = today;
     }
@@ -2895,6 +2896,7 @@ function ensureHealthToday(today = getOffsetDateStr(0)) {
   if (!today || healthState.date === today) return false;
   healthState.date = today;
   resetDailyHealthCounters();
+  healthState.dailyReset = true;
   saveHealth();
   return true;
 }
@@ -2933,6 +2935,40 @@ function mergeHealthSleepReading(local, remote) {
   }
   const newest = localRevision > remoteRevision ? local : remote;
   return { sleepHours: Number(newest.sleepHours) || 0, sleepUpdatedAt };
+}
+
+function mergeHealthBackupState(local, remote, tombstones) {
+  if (!local) return remote;
+  if (!remote) return local;
+  const localDate = String(local.date || '');
+  const remoteDate = String(remote.date || '');
+  if (localDate !== remoteDate) return localDate > remoteDate ? local : remote;
+
+  const merged = {
+    ...local,
+    ...remote,
+    ...mergeHealthSleepReading(local, remote),
+    waterCups: Math.max(Number(local.waterCups) || 0, Number(remote.waterCups) || 0),
+    exerciseMins: Math.max(Number(local.exerciseMins) || 0, Number(remote.exerciseMins) || 0),
+    customMetrics: mergeItemListsById(local.customMetrics, remote.customMetrics, tombstones),
+    deletedDefaultMetrics: Array.from(new Set([
+      ...(local.deletedDefaultMetrics || []),
+      ...(remote.deletedDefaultMetrics || []),
+    ])),
+    dailyReset: local.dailyReset === true && remote.dailyReset === true,
+  };
+  if ((local.dailyReset === true) !== (remote.dailyReset === true)) {
+    const recorded = local.dailyReset === true ? remote : local;
+    const metricValues = new Map((recorded.customMetrics || []).filter(Boolean).map((metric) => [metric.id, metric.value]));
+    merged.energyLevel = recorded.energyLevel;
+    merged.rewardedToday = recorded.rewardedToday;
+    merged.history = recorded.history || [];
+    merged.customMetrics = merged.customMetrics.map((metric) => ({
+      ...metric,
+      value: metricValues.get(metric.id) ?? 0,
+    }));
+  }
+  return merged;
 }
 
 function getHealthJournalIntake() {
@@ -2980,6 +3016,7 @@ function getLiveHealthScore() {
 }
 
 function recordHealthHistoryEvent(label, detail, impactHint, prevScore, metricKey = '', currentVal = null) {
+  healthState.dailyReset = false;
   if (!Array.isArray(healthState.history)) healthState.history = [];
   const now = new Date();
   const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -3068,6 +3105,7 @@ function clearHealthTrendHistory() {
   };
 
   resetDailyHealthCounters();
+  healthState.dailyReset = false;
   healthState.sleepUpdatedAt = Math.max(Date.now(), snapshot.sleepUpdatedAt + 1);
 
   saveHealth();
@@ -3111,6 +3149,7 @@ function updateHealthMetric(key, val, relative = false) {
   if (key === 'waterCups') healthState.waterCups = Math.max(0, Math.min(20, num));
   if (key === 'exerciseMins') healthState.exerciseMins = Math.max(0, Math.min(240, num));
   if (key === 'energyLevel') healthState.energyLevel = Math.max(1, Math.min(5, num));
+  if (healthState[key] !== prevVal || key === 'sleepHours') healthState.dailyReset = false;
 
   if (key !== 'energyLevel' && healthState[key] !== prevVal) {
     if (key === 'sleepHours') {
@@ -3155,6 +3194,7 @@ function checkDailyHealthGoals() {
 
   if (allMet && !healthState.rewardedToday) {
     healthState.rewardedToday = true;
+    healthState.dailyReset = false;
     if (typeof recordGamificationEvent === 'function') {
       recordGamificationEvent('health_goal');
     }
@@ -3162,6 +3202,7 @@ function checkDailyHealthGoals() {
 }
 
 function refreshHealthAfterJournalIntake(previousWater, previousScore, hasWater) {
+  ensureHealthToday();
   if (hasWater) {
     const waterCups = getHealthWaterCups();
     if (waterCups !== previousWater) {
@@ -4104,6 +4145,7 @@ function addFinanceTransaction(e) {
   if (editId) {
     const existing = financeState.transactions.find((t) => t.id === editId);
     if (existing) {
+      existing.updatedAt = Math.max(Date.now(), getBackupItemRevision(existing) + 1);
       existing.type = type;
       existing.title = title;
       existing.amount = amount;
@@ -4120,8 +4162,10 @@ function addFinanceTransaction(e) {
     return;
   }
 
+  const createdAt = Date.now();
   financeState.transactions.unshift({
-    id: 'f_' + Date.now(),
+    id: 'f_' + createdAt,
+    createdAt,
     type,
     title,
     amount,
@@ -4146,15 +4190,17 @@ function deleteFinanceTransaction(id) {
   const idx = financeState.transactions.findIndex((tx) => tx.id === id);
   if (idx < 0) return;
   const removed = financeState.transactions[idx];
-  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
+  const syncIds = new Set([id, getFinanceBankSyncId(removed)].filter(Boolean));
+  const revision = getBackupItemRevision(removed);
+  syncIds.forEach((syncId) => recordSyncDeletion(syncId, revision));
   financeState.transactions = financeState.transactions.filter((tx) => tx.id !== id);
   saveFinance();
   renderFinanceTab();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof pushUndoAction === 'function') {
     pushUndoAction(`Đã xóa giao dịch "${removed.title || ''}"`, () => {
-      if (typeof clearSyncDeletion === 'function') clearSyncDeletion(id);
-      removed.updatedAt = Date.now();
+      syncIds.forEach(clearSyncDeletion);
+      removed.updatedAt = Math.max(Date.now(), revision + 1);
       financeState.transactions.splice(Math.min(idx, financeState.transactions.length), 0, removed);
       saveFinance();
       renderFinanceTab();
@@ -4163,6 +4209,11 @@ function deleteFinanceTransaction(id) {
   } else {
     showToast('Đã xóa giao dịch');
   }
+}
+
+function getFinanceBankSyncId(tx) {
+  if (tx.bankTxId) return `fin_bk_${tx.bankTxId}`;
+  return String(tx.id || '').startsWith('fin_bk_') ? tx.id : '';
 }
 
 function getVisibleFinanceChartTransactions() {
@@ -4179,7 +4230,10 @@ function clearFinanceBalanceChart() {
   const prevHidden = Array.isArray(financeState.chartHiddenTxIds) ? [...financeState.chartHiddenTxIds] : [];
   if (typeof recordSyncDeletion === 'function') {
     prevTxs.forEach((tx) => {
-      if (tx && tx.id) recordSyncDeletion(tx.id);
+      if (!tx?.id) return;
+      recordSyncDeletion(tx.id, getBackupItemRevision(tx));
+      const bankId = getFinanceBankSyncId(tx);
+      if (bankId && bankId !== tx.id) recordSyncDeletion(bankId, getBackupItemRevision(tx));
     });
   }
   financeState.transactions = [];
@@ -4192,7 +4246,11 @@ function clearFinanceBalanceChart() {
     pushUndoAction(`Đã xóa toàn bộ biểu đồ & ${prevTxs.length} giao dịch tài chính`, () => {
       if (typeof clearSyncDeletion === 'function') {
         prevTxs.forEach((tx) => {
-          if (tx && tx.id) clearSyncDeletion(tx.id);
+          if (!tx?.id) return;
+          clearSyncDeletion(tx.id);
+          const bankId = getFinanceBankSyncId(tx);
+          if (bankId && bankId !== tx.id) clearSyncDeletion(bankId);
+          tx.updatedAt = Math.max(Date.now(), getBackupItemRevision(tx) + 1);
         });
       }
       financeState.transactions = prevTxs;
@@ -4635,7 +4693,7 @@ function initBankFinanceAutoSync() {
       if (
         existingIds.has(detId) ||
         existingBankIds.has(entry.id) ||
-        (typeof isSyncDeleted === 'function' && (isSyncDeleted(detId) || isSyncDeleted(entry.id)))
+        isSyncDeleted(detId) || isSyncDeleted(entry.id)
       ) {
         return;
       }
@@ -4683,14 +4741,12 @@ function initBankFinanceAutoSync() {
 }
 
 function refreshBankFinanceFeedNow() {
-  if (bankFinanceFeedRef && bankFinanceFeedListener && isBankFinanceAutoSyncEnabled()) {
-    bankFinanceFeedRef
-      .once('value')
-      .then((snap) => {
-        if (typeof bankFinanceFeedListener === 'function') bankFinanceFeedListener(snap);
-      })
-      .catch(() => {});
-  }
+  const ref = bankFinanceFeedRef;
+  const listener = bankFinanceFeedListener;
+  if (!ref || !listener || !isBankFinanceAutoSyncEnabled()) return;
+  return ref.once('value').then((snap) => {
+    if (bankFinanceFeedRef === ref && bankFinanceFeedListener === listener) listener(snap);
+  }).catch(() => {});
 }
 
 if (typeof document !== 'undefined') {
@@ -4737,6 +4793,7 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
 
   const fallbackCatId = getFallbackFinanceCategoryId(allCats);
   const chrono = visibleTxs.sort(compareFinanceTransactionDates).reverse();
+  const today = getOffsetDateStr(0);
 
   const points = [
     {
@@ -4750,11 +4807,23 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
     },
   ];
   let running = 0;
-  chrono.forEach((tx) => {
+  chrono.forEach((tx, index) => {
     const amt = Math.max(0, Number(tx.amount) || 0);
     const isInc = tx.type === 'income';
     const delta = isInc ? amt : -amt;
     running += delta;
+    if (tx.date && tx.date < today) {
+      if (chrono[index + 1]?.date !== tx.date) {
+        points.push({
+          label: formatShortDate(tx.date),
+          balance: running,
+          title: 'Cuối ngày',
+          type: 'closing',
+          date: tx.date,
+        });
+      }
+      return;
+    }
     const cat = allCats[tx.category] || (fallbackCatId ? allCats[fallbackCatId] : null);
     points.push({
       label: tx.date ? formatShortDate(tx.date) : `#${points.length}`,
@@ -4832,7 +4901,7 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
               const p = points[item.dataIndex];
               if (!p) return '';
               const lines = [];
-              if (p.type !== 'start') {
+              if (p.type === 'income' || p.type === 'expense') {
                 const sign = p.delta >= 0 ? '+' : '-';
                 lines.push(` Biến động: ${sign}${formatVnd(Math.abs(p.delta))}${p.categoryName ? ` · ${p.categoryName}` : ''}`);
               }
