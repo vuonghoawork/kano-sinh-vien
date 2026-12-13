@@ -333,6 +333,10 @@ function ensureDailyMetricsToday() {
   if (metricsChanged || healthChanged) {
     if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   }
+  if (metricsChanged) {
+    const supportProgress = document.querySelector('#supportDialog[open] .support-progress[open]');
+    if (supportProgress) renderSupportProgress(supportProgress);
+  }
   return today;
 }
 
@@ -460,7 +464,7 @@ function computeHealthModuleScore() {
   const sleepIsHarmful = sleepH > 0 && sleepH < 7;
   const ratios = [
     sleepIsHarmful ? 0 : Math.min(1, sleepH / 7),
-    Math.min(1, Math.max(0, Number(healthState.waterCups) || 0) / Math.max(1, Number(healthState.waterGoal) || 8)),
+    Math.min(1, getHealthWaterCups() / Math.max(1, Number(healthState.waterGoal) || 8)),
     Math.min(1, Math.max(0, Number(healthState.exerciseMins) || 0) / Math.max(1, Number(healthState.exerciseGoal) || 30)),
   ];
   const customs = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
@@ -764,6 +768,19 @@ function recordProfileProgress(scores) {
   }
 }
 
+function getRecentProfileProgress(days) {
+  const firstDate = getOffsetDateStr(-2);
+  const lastDate = getOffsetDateStr(-1);
+  const firstScores = days[firstDate]?.end ?? days[firstDate]?.start;
+  const lastScores = days[lastDate]?.end ?? days[lastDate]?.start;
+  const missing = [!firstScores && 'hôm kia', !lastScores && 'hôm qua'].filter(Boolean);
+  return {
+    firstScores,
+    lastScores,
+    missingSummary: missing.length ? `Chưa có điểm được lưu cho ${missing.join(' và ')}.` : '',
+  };
+}
+
 let supportProgressObservers = [];
 let progressTabObservers = [];
 let profileModalObservers = [];
@@ -858,14 +875,7 @@ function renderSupportProgress(section) {
   }
 
   const { axes, byKey } = computeHexagonStats();
-  const today = getOffsetDateStr(0);
-  const yesterday = getOffsetDateStr(-1);
-  const days = recordProfileProgress(byKey);
-  const firstDate = Object.keys(days).sort()[0];
-  const firstDay = firstDate === today;
-  const secondDay = firstDate === yesterday;
-  const firstScores = firstDay || secondDay ? days[firstDate]?.start : days[firstDate]?.end;
-  const lastScores = firstDay ? days[today]?.end : days[yesterday]?.end;
+  const { firstScores, lastScores, missingSummary } = getRecentProfileProgress(recordProfileProgress(byKey));
   const comparable = axes.filter(({ key }) => Number.isFinite(firstScores?.[key]) && Number.isFinite(lastScores?.[key]));
   const shown = comparable.length ? comparable : axes;
   if (!shown.length) {
@@ -878,7 +888,6 @@ function renderSupportProgress(section) {
   const changes = comparable.map(({ key }) => lastScores[key] - firstScores[key]);
   const average = (values) => Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
   const signed = (score) => score > 0 ? `+${score}` : String(score);
-  const dateLabel = (date) => date.split('-').reverse().join('/');
   const canCompare = comparable.length > 0;
   const canDraw = shown.length >= 3 && typeof Chart !== 'undefined';
   const weakest = axes.filter(({ key }) => Number.isFinite(lastScores?.[key]))
@@ -890,22 +899,12 @@ function renderSupportProgress(section) {
     const goal = target > score ? target : Math.min(100, score + 10);
     goalText = `${weakest.label} · ${score === 100 ? 'Duy trì 100/100.' : `Từ ${score} lên ${goal}/100. ${weakest.tip}`}`;
   }
-  let summary = 'Chưa có đủ chỉ số ở cả hai ngày để đánh giá thay đổi.';
+  let summary = missingSummary || 'Chưa có đủ chỉ số ở cả hai ngày để đánh giá thay đổi.';
   if (canCompare) {
     const up = changes.filter((change) => change > 0).length;
     const down = changes.filter((change) => change < 0).length;
     summary = `${up} tăng, ${down} giảm, ${changes.length - up - down} giữ nguyên. Điểm trung bình thay đổi ${signed(average(changes))} điểm.`;
-  } else if (firstDate && !lastScores) {
-    summary = 'Chưa có điểm được lưu cho ngày hôm qua.';
   }
-
-  const description = firstDay
-    ? 'So sánh điểm lúc bắt đầu sử dụng app với điểm hiện tại.'
-    : secondDay
-      ? 'So sánh điểm lúc bắt đầu và lúc kết thúc hoạt động hôm qua.'
-      : 'So sánh điểm cuối ngày đầu ghi nhận trên thiết bị này với điểm cuối ngày hôm qua.';
-  const firstLabel = firstDay ? 'Lúc mới vào app' : secondDay ? 'Đầu ngày hôm qua' : 'Cuối ngày đầu ghi nhận';
-  const lastLabel = firstDay ? 'Hiện tại' : 'Cuối ngày hôm qua';
 
   const chartData = [];
   const renderFigure = (label, values) => {
@@ -919,15 +918,15 @@ function renderSupportProgress(section) {
     </figure>`;
   };
   content.innerHTML = `
-    <p class="support-dialog-copy">${description}</p>
+    <p class="support-dialog-copy">So sánh điểm cuối ngày hôm kia và hôm qua.</p>
     <div class="support-progress-charts">
-      ${renderFigure(`${firstLabel}${firstDate ? ` · ${dateLabel(firstDate)}` : ''}`, initial)}
-      ${renderFigure(`${lastLabel} · ${dateLabel(firstDay ? today : yesterday)}`, previous)}
+      ${renderFigure('Hôm kia', initial)}
+      ${renderFigure('Hôm qua', previous)}
     </div>
     <p><strong>Thay đổi</strong> ${summary}</p>
     ${comparable.length && comparable.length < axes.length ? '<p class="support-dialog-copy">So sánh các chỉ số có điểm ở cả hai mốc.</p>' : ''}
     <table class="support-progress-scores">
-      <thead><tr><th scope="col">Chỉ số</th><th scope="col">Mốc đầu</th><th scope="col">Mốc sau</th><th scope="col">Đổi</th></tr></thead>
+      <thead><tr><th scope="col">Chỉ số</th><th scope="col">Hôm kia</th><th scope="col">Hôm qua</th><th scope="col">Đổi</th></tr></thead>
       <tbody>${shown.map(({ label }, index) => {
         const delta = changes[index];
         const deltaCls = !Number.isFinite(delta)
@@ -990,48 +989,7 @@ function renderProgressTab() {
   if (!content) return;
 
   const { axes, byKey } = computeHexagonStats();
-  const today = getOffsetDateStr(0);
-  const days = recordProfileProgress(byKey);
-  const pastDates = Object.keys(days)
-    .filter((d) => d < today)
-    .sort();
-
-  const hasTwoPastDays = pastDates.length >= 2;
-  const hasOnePastDay = pastDates.length === 1;
-
-  let firstDate = today;
-  let lastDate = today;
-  let firstScores = days[today]?.start;
-  let lastScores = days[today]?.end;
-  let firstLabel = 'Lúc mới vào app';
-  let lastLabel = 'Hiện tại';
-  let firstColHead = 'Mốc đầu';
-  let lastColHead = 'Mốc sau';
-  let description =
-    'Ngày đầu ghi nhận: so sánh điểm lúc mới vào app với hiện tại. Khi đủ 2 ngày cũ sẽ tự động hiển thị Ngày trước kia và Ngày trước để so sánh.';
-
-  if (hasTwoPastDays) {
-    firstDate = pastDates[pastDates.length - 2];
-    lastDate = pastDates[pastDates.length - 1];
-    firstScores = days[firstDate]?.end || days[firstDate]?.start;
-    lastScores = days[lastDate]?.end || days[lastDate]?.start;
-    firstLabel = 'Ngày trước kia';
-    lastLabel = 'Ngày trước';
-    firstColHead = 'Ngày trước kia';
-    lastColHead = 'Ngày trước';
-    description = 'So sánh dữ liệu 2 ngày cũ gần nhất (Ngày trước kia và Ngày trước).';
-  } else if (hasOnePastDay) {
-    firstDate = pastDates[0];
-    lastDate = pastDates[0];
-    firstScores = days[firstDate]?.start;
-    lastScores = days[lastDate]?.end;
-    firstLabel = 'Đầu ngày trước';
-    lastLabel = 'Cuối ngày trước';
-    firstColHead = 'Đầu ngày';
-    lastColHead = 'Cuối ngày';
-    description =
-      'Mới có dữ liệu của 1 ngày cũ. Khi đủ 2 ngày cũ sẽ tự động hiển thị Ngày trước kia và Ngày trước để so sánh.';
-  }
+  const { firstScores, lastScores, missingSummary } = getRecentProfileProgress(recordProfileProgress(byKey));
 
   const comparable = axes.filter(({ key }) => Number.isFinite(firstScores?.[key]) && Number.isFinite(lastScores?.[key]));
   const shown = comparable.length ? comparable : axes;
@@ -1051,7 +1009,6 @@ function renderProgressTab() {
   const validChanges = changes.filter(Number.isFinite);
   const average = (values) => Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
   const signed = (score) => (score > 0 ? `+${score}` : String(score));
-  const dateLabel = (date) => String(date || '').split('-').reverse().join('/');
   const canCompare = validChanges.length > 0;
   const canDraw = shown.length >= 3 && typeof Chart !== 'undefined';
 
@@ -1066,7 +1023,7 @@ function renderProgressTab() {
     goalText = `${weakest.label} · ${score === 100 ? 'Duy trì 100/100.' : `Từ ${score} lên ${goal}/100. ${weakest.tip}`}`;
   }
 
-  let summary = 'Chưa có đủ chỉ số ở cả hai mốc để đánh giá thay đổi.';
+  let summary = missingSummary || 'Chưa có đủ chỉ số ở cả hai mốc để đánh giá thay đổi.';
   if (canCompare) {
     const up = validChanges.filter((change) => change > 0).length;
     const down = validChanges.filter((change) => change < 0).length;
@@ -1097,10 +1054,9 @@ function renderProgressTab() {
   };
 
   content.innerHTML = `
-    <p class="support-dialog-copy text-xs sm:text-sm">${escapeHtml(description)}</p>
     <div class="support-progress-charts">
-      ${renderFigure(`${firstLabel}${firstDate ? ` · ${dateLabel(firstDate)}` : ''}`, initial)}
-      ${renderFigure(`${lastLabel}${lastDate ? ` · ${dateLabel(lastDate)}` : ''}`, previous)}
+      ${renderFigure('Hôm kia', initial)}
+      ${renderFigure('Hôm qua', previous)}
     </div>
     <p class="text-xs sm:text-sm"><strong>Thay đổi:</strong> ${escapeHtml(summary)}</p>
     ${comparable.length && comparable.length < axes.length ? '<p class="support-dialog-copy text-xs">So sánh các chỉ số có điểm ở cả hai mốc.</p>' : ''}
@@ -1109,8 +1065,8 @@ function renderProgressTab() {
         <thead>
           <tr>
             <th scope="col">Chỉ số</th>
-            <th scope="col">${escapeHtml(firstColHead)}</th>
-            <th scope="col">${escapeHtml(lastColHead)}</th>
+            <th scope="col">Hôm kia</th>
+            <th scope="col">Hôm qua</th>
             <th scope="col">Đổi</th>
           </tr>
         </thead>
@@ -1572,7 +1528,7 @@ function renderProfileModal() {
 
   // Daily Measured Metrics (Real-time today)
   const sleepH = typeof healthState !== 'undefined' ? healthState.sleepHours : 7;
-  const waterC = typeof healthState !== 'undefined' ? healthState.waterCups : 0;
+  const waterC = typeof getHealthWaterCups === 'function' ? getHealthWaterCups() : 0;
   const waterG = typeof healthState !== 'undefined' ? healthState.waterGoal : 8;
   const exM = typeof healthState !== 'undefined' ? healthState.exerciseMins : 0;
   const exG = typeof healthState !== 'undefined' ? healthState.exerciseGoal : 30;
@@ -1707,7 +1663,7 @@ function renderProfileModal() {
           </div>
           <div class="p-2.5 rounded-xl border ds-warn">
             <div class="text-[10px] font-bold truncate">${typeof getThemeDailyMetricLabel === 'function' ? getThemeDailyMetricLabel('sleep') : 'Giấc ngủ'}</div>
-            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${sleepH}h ${sleepH >= 7 ? '✓' : '⚠'}</div>
+            <div class="text-sm font-extrabold text-slate-900 mt-0.5">${sleepH ? formatDurationMinutes(Math.round(sleepH * 60)) : '0 giờ'} ${sleepH >= 7 ? '✓' : '⚠'}</div>
           </div>
           <div class="p-2.5 rounded-xl border ds-success">
             <div class="text-[10px] font-bold truncate">${typeof getThemeDailyMetricLabel === 'function' ? getThemeDailyMetricLabel('exercise') : 'Vận động'}</div>

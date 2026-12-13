@@ -2088,6 +2088,7 @@
       const deviceId = getDeviceId();
       const localPayload = JSON.parse(JSON.stringify(buildFullBackupPayload()));
       let reconcileDailyLogs = false;
+      let reconcileSleep = false;
       const result = await db.ref(`users/${uid}/kano_backup`).transaction((previous) => {
         if (currentCloudUser?.uid !== uid || fbDb !== db) return undefined;
         reconcileDailyLogs = false;
@@ -2101,6 +2102,15 @@
         const dailyLogs = mergeDailyLogEntries(previous?.payload?.dailyLogs, localPayload.dailyLogs, deletedIds);
         const localLogs = new Set(localPayload.dailyLogs);
         reconcileDailyLogs ||= dailyLogs.length !== localLogs.size || dailyLogs.some((item) => !localLogs.has(item));
+        const localHealth = localPayload.healthState;
+        const remoteHealth = previous?.payload?.healthState;
+        const sleepReading = localHealth?.date && localHealth.date === remoteHealth?.date
+          ? mergeHealthSleepReading(localHealth, remoteHealth)
+          : null;
+        reconcileSleep = Boolean(sleepReading && (
+          sleepReading.sleepHours !== (Number(localHealth.sleepHours) || 0) ||
+          sleepReading.sleepUpdatedAt !== (Number(localHealth.sleepUpdatedAt) || 0)
+        ));
         return {
           updatedAt: Math.max(nowTs, (Number(previous?.updatedAt) || 0) + 1),
           deviceId,
@@ -2108,6 +2118,7 @@
             ...localPayload,
             deletedIds,
             dailyLogs,
+            ...(sleepReading ? { healthState: { ...localHealth, ...sleepReading } } : {}),
           },
         };
       }, undefined, false);
@@ -2115,9 +2126,18 @@
       if (pendingRevision && getPendingCloudBackup(uid) === pendingRevision) {
         localStorage.removeItem(PENDING_CLOUD_BACKUP_KEY);
       }
-      if (reconcileDailyLogs) {
+      if (reconcileDailyLogs || reconcileSleep) {
         const committed = result.snapshot.val();
-        applyCloudPayload({ dailyLogs: committed.payload.dailyLogs || [], deletedIds: committed.payload.deletedIds }, committed.updatedAt);
+        const merged = {};
+        if (reconcileDailyLogs) {
+          merged.dailyLogs = committed.payload.dailyLogs || [];
+          merged.deletedIds = committed.payload.deletedIds;
+        }
+        if (reconcileSleep) {
+          const { date, sleepHours, sleepUpdatedAt } = committed.payload.healthState;
+          merged.healthState = { date, sleepHours, sleepUpdatedAt };
+        }
+        applyCloudPayload(merged, committed.updatedAt);
       }
       updateCloudSyncTimestamp(saveCloudMeta({ lastSyncAt: new Date(nowTs).toISOString(), lastSyncDir: 'push' }));
       if (!isSilent) {

@@ -106,6 +106,7 @@ let dailyLogLiveInterval = null;
 let dailyLogAutoTrackInterval = null;
 let dailyLogAutoTrackListenersBound = false;
 let dailyLogRenderFrame = null;
+const dailyLogPlanPositions = new Map();
 let dailyLogOverviewObserver = null;
 
 function getDailyLogTodayStr() {
@@ -463,10 +464,39 @@ function autoSyncExamsForDate(dateStr) {
   return added;
 }
 
+function normalizeDailyLogActivityName(name) {
+  return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
+
+function isDailyLogSleepActivity(item) {
+  return /\b(ngu|sleep)\b/.test(normalizeDailyLogActivityName(item.name));
+}
+
+function getDailyLogIntake(name) {
+  const text = normalizeDailyLogActivityName(name);
+  const meal = /\b(?:bo\s+bua|(?:khong|quen|chua)\s+an)\b/.test(text)
+    ? null : text.match(/\b(?:an(?:\s+bua)?|bua)\s+(sang|trua|toi)\b/)?.[1];
+  const water = !/\b(?:khong|quen|chua)\s+uong\b/.test(text) &&
+    text.match(/\buong\s+(?:(\d+)\s*(?:ly|coc)\s+)?nuoc\b(?!\s+(?:ngot|ep|dua|tang luc)\b)(?:\s+(\d+)\s*(?:ly|coc)\b)?/);
+  return { meal, waterCups: water ? Math.min(20, Number(water[1] || water[2] || 1)) : 0 };
+}
+
+function getDailyLogIntakeForDate(dateStr) {
+  const start = getDayStartTimestamp(dateStr);
+  const end = getNextDailyLogDayStart(dateStr);
+  const totals = { meals: new Set(), waterCups: 0 };
+  for (const entry of dailyLogEntries) {
+    if (!entry?.countHealthIntake || !entry.endMs || entry.endMs < start || entry.endMs >= end) continue;
+    const intake = getDailyLogIntake(entry.name);
+    if (intake.meal) totals.meals.add(intake.meal);
+    totals.waterCups += intake.waterCups;
+  }
+  return totals;
+}
+
 function isOvernightSleepActivity(item) {
-  const name = String(item.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const start = item.startTime || (item.startMs ? formatDateToHHMM(new Date(item.startMs)) : '');
-  return start >= '20:00' && /\b(ngu|sleep)\b/.test(name);
+  return start >= '20:00' && isDailyLogSleepActivity(item);
 }
 
 function getDailyLogAutoEnd(plan) {
@@ -716,8 +746,10 @@ function setDailyLogDate(dateStr) {
 }
 
 function setDailyLogListTab(tab) {
-  dailyLogListTab = tab === 'plan' ? 'plan' : 'actual';
-  renderDailyLogView();
+  const nextTab = tab === 'plan' ? 'plan' : 'actual';
+  const returningToPlan = nextTab === 'plan' && dailyLogListTab !== nextTab;
+  dailyLogListTab = nextTab;
+  renderDailyLogView({ alignPlan: returningToPlan });
 }
 
 // ============================================================================
@@ -1640,17 +1672,33 @@ function finishDailyLogEntry(id, finishMs = Date.now(), silent = false) {
 
   const endMs = Math.max(item.startMs + 1000, finishMs);
   const elapsedSec = Math.max(1, Math.floor((endMs - item.startMs) / 1000));
+  const today = getDailyLogTodayStr();
+  const finishesToday = endMs >= getDayStartTimestamp(today) && endMs < getNextDailyLogDayStart(today);
+  const intake = !silent && finishesToday ? getDailyLogIntake(item.name) : null;
+  const recordsIntake = Boolean(intake && (intake.meal || intake.waterCups));
+  if (recordsIntake) ensureHealthToday(today);
+  const previousWater = intake?.waterCups ? getHealthWaterCups() : 0;
+  const previousScore = intake?.waterCups ? getLiveHealthNetScore() : 0;
   item.updatedAt = Math.max(Date.now(), getDailyLogEntryRevision(item) + 1);
   item.endMs = endMs;
   item.endTime = formatDateToHHMM(new Date(endMs));
   item.seconds = elapsedSec;
   item.minutes = Math.max(1, Math.round(elapsedSec / 60));
+  if (recordsIntake) item.countHealthIntake = true;
 
   if (!silent) {
     saveDailyLogs();
+    const fillSleep = typeof updateHealthMetric === 'function' && isDailyLogSleepActivity(item) && finishesToday;
+    if (fillSleep) updateHealthMetric('sleepHours', elapsedSec / 3600);
+    if (recordsIntake) refreshHealthAfterJournalIntake(previousWater, previousScore, Boolean(intake.waterCups));
     renderDailyLogView();
     if (typeof showToast === 'function') {
-      showToast(`Đã kết thúc "${item.name}" (${formatDurationSeconds(elapsedSec, elapsedSec < 60)})`);
+      const updates = [];
+      if (fillSleep) updates.push('giấc ngủ');
+      if (intake?.meal) updates.push(`bữa ${HEALTH_MEAL_LABELS[intake.meal].toLowerCase()}`);
+      if (intake?.waterCups) updates.push(`${intake.waterCups} ly nước`);
+      const healthStatus = updates.length ? ` · Đã cập nhật ${updates.join(' và ')} trong Sức khỏe` : '';
+      showToast(`Đã kết thúc "${item.name}" (${formatDurationSeconds(elapsedSec, elapsedSec < 60)})${healthStatus}`);
     }
   }
   return item;
@@ -2279,6 +2327,75 @@ function renderDailyLogRows(rows, detailsId, label, open) {
   `;
 }
 
+function rememberDailyLogPlanPosition(list = document.getElementById('dailyLogItemsList')) {
+  const day = list?.dataset.planDate;
+  if (!day || !list.clientHeight) return;
+  dailyLogPlanPositions.set(day, {
+    top: list.scrollTop,
+    atEnd: list.scrollTop > 0 && list.scrollHeight - list.clientHeight - list.scrollTop <= 1,
+    height: list.style.maxHeight,
+    width: list.offsetWidth,
+  });
+}
+
+function restoreDailyLogPlanPosition(list, position, alignPlan) {
+  const cards = [...list.querySelectorAll('[data-daily-log-plan-card]')];
+  if (cards.length <= 5 || !list.clientWidth) return;
+  const origin = list.getBoundingClientRect().top;
+  const bounds = cards.map((card) => {
+    const rect = card.getBoundingClientRect();
+    return { top: rect.top - origin, bottom: rect.bottom - origin };
+  });
+  list.style.maxHeight = position?.width === list.offsetWidth && position.height
+    ? position.height
+    : `${Math.ceil(bounds[4].bottom)}px`;
+  const scrollTop = position?.top || 0;
+  if (!alignPlan) {
+    list.scrollTop = scrollTop;
+    return;
+  }
+
+  const maxScroll = list.scrollHeight - list.clientHeight;
+  const currentIndex = cards.findIndex((card) => card.hasAttribute('data-current-daily-log-slot'));
+  const currentCard = bounds[currentIndex];
+  if (!currentCard && position?.atEnd) {
+    list.scrollTop = maxScroll;
+    return;
+  }
+
+  const height = list.clientHeight;
+  const preferredFirst = Math.max(0, currentIndex - 1);
+  const target = currentCard
+    ? Math.min(maxScroll, Math.max(0, bounds[preferredFirst].top - 14))
+    : scrollTop;
+  if (target === 0 || target >= maxScroll) {
+    list.scrollTop = target;
+    return;
+  }
+
+  let closest = target;
+  let distance = Infinity;
+  for (let i = 1; i < bounds.length - 4; i++) {
+    const before = bounds[i - 1];
+    const first = bounds[i];
+    const last = bounds[i + 3];
+    const after = bounds[i + 4];
+    const min = Math.max(0, before.top + 1, last.bottom - height, after.top + 1 - height,
+      currentCard ? currentCard.bottom - height : 0);
+    const max = Math.min(maxScroll, before.bottom - 1, first.top, after.bottom - 1 - height,
+      currentCard ? currentCard.top : maxScroll);
+    if (min > max) continue;
+    const centered = (first.top + last.bottom - height) / 2;
+    const candidate = Math.min(max, Math.max(min, centered));
+    const nextDistance = currentCard ? Math.abs(i - preferredFirst) : Math.abs(candidate - target);
+    if (nextDistance < distance) {
+      closest = candidate;
+      distance = nextDistance;
+    }
+  }
+  list.scrollTop = closest;
+}
+
 function syncDailyLogOverviewHeight(wrap) {
   const details = wrap.querySelector('#dailyLogExtraCategories');
   if (!details) return;
@@ -2305,7 +2422,7 @@ function syncDailyLogOverviewHeight(wrap) {
   update();
 }
 
-function renderDailyLogView() {
+function renderDailyLogView({ alignPlan = false } = {}) {
   const wrap = document.getElementById('dailyLogViewWrap');
   if (!wrap) return;
   syncDailyLogHexGroups();
@@ -2318,8 +2435,12 @@ function renderDailyLogView() {
   const yesterdayStr = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(-1) : todayStr;
   updateDailyLogSelectedDay(todayStr);
   const listView = `${dailyLogSelectedDate}:${dailyLogListTab}`;
+  const isPlanView = dailyLogListTab === 'plan';
   const previousList = wrap.querySelector('#dailyLogItemsList');
-  const extraItemsOpen = previousList?.dataset.view === listView &&
+  const sameList = previousList?.dataset.view === listView;
+  rememberDailyLogPlanPosition(previousList);
+  const planPosition = isPlanView ? dailyLogPlanPositions.get(dailyLogSelectedDate) : null;
+  const extraItemsOpen = !isPlanView && sameList &&
     previousList.querySelector('#dailyLogExtraItems')?.open;
   // Automatically sync that day's Timetable classes & Exams into the 24h plan (skips duplicates & user-deleted items)
   autoSyncTimetableForDate(dailyLogSelectedDate);
@@ -2477,7 +2598,7 @@ function renderDailyLogView() {
             return `
               <div class="min-w-0">
               ${renderDailyLogPlanGap(dayPlans[idx - 1], p)}
-              <div
+              <div data-daily-log-plan-card
                 ${isViewingToday ? `data-daily-log-slot-start="${start}" data-daily-log-slot-end="${end}"` : ''}
                 ${isNowSlot ? 'data-current-daily-log-slot' : ''}
                 class="hover-card p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition bg-indigo-50 border border-indigo-200">
@@ -2671,9 +2792,10 @@ function renderDailyLogView() {
           </div>
         </div>
 
-        <div id="dailyLogItemsList" data-view="${escapeHtml(listView)}" class="daily-log-items-list">
-          ${renderDailyLogRows(dailyLogListTab === 'plan' ? planRows : actualRows, 'dailyLogExtraItems',
-            dailyLogListTab === 'plan' ? 'mục kế hoạch' : 'hoạt động thực tế', extraItemsOpen)}
+        <div id="dailyLogItemsList" data-view="${escapeHtml(listView)}"
+          class="daily-log-items-list${isPlanView ? ' daily-log-plan-scroll study-scroll grid grid-cols-1 gap-2' : ''}"
+          ${isPlanView ? `data-plan-date="${escapeHtml(dailyLogSelectedDate)}" data-smart-scroll tabindex="0" role="region" aria-label="Danh sách kế hoạch"` : ''}>
+          ${isPlanView ? planRows.join('') : renderDailyLogRows(actualRows, 'dailyLogExtraItems', 'hoạt động thực tế', extraItemsOpen)}
         </div>
       </div>
     </div>
@@ -2682,6 +2804,7 @@ function renderDailyLogView() {
   lucide.createIcons();
   syncDailyLogOverviewHeight(wrap);
   const listEl = document.getElementById('dailyLogItemsList');
+  if (isPlanView && listEl) restoreDailyLogPlanPosition(listEl, planPosition, alignPlan);
   dailyLogRenderFrame = requestAnimationFrame(() => {
     dailyLogRenderFrame = null;
     const tab = document.getElementById('tab-dailylog');

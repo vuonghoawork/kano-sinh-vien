@@ -39,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=474" />
+  <link rel="stylesheet" href="./css/themes.css?v=480" />
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -1706,7 +1706,7 @@
       </section>
 
       <!-- ========================================================== -->
-      <!-- TAB: TIẾN BỘ CỦA BẠN (SO SÁNH NGÀY TRƯỚC KIA & NGÀY TRƯỚC) -->
+      <!-- TAB: TIẾN BỘ CỦA BẠN -->
       <!-- ========================================================== -->
       <section id="tab-progress" class="tab-panel hidden space-y-5 sm:space-y-6">
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-4">
@@ -1717,7 +1717,7 @@
                 <span>Tiến bộ của bạn</span>
               </h2>
               <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Theo dõi sự thay đổi các chỉ số năng lực giữa 2 ngày cũ gần nhất.
+                So sánh điểm cuối ngày hôm kia và hôm qua.
               </p>
             </div>
             <button type="button" onclick="openProfileModal('view', 'profileRadarSection')"
@@ -3693,9 +3693,9 @@
   <script src="./js/storage-engine.js?v=475"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=476"></script>
+  <script src="./js/life-modules.js?v=484"></script>
   <script src="./js/warmup-games.js"></script>
-  <script src="./js/profile.js?v=476"></script>
+  <script src="./js/profile.js?v=484"></script>
 
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
@@ -4520,7 +4520,7 @@
           healthState = {
             ...healthState,
             ...data.healthState,
-            sleepHours: Math.max(Number(healthState.sleepHours) || 0, Number(data.healthState.sleepHours) || 0),
+            ...mergeHealthSleepReading(healthState, data.healthState),
             waterCups: Math.max(Number(healthState.waterCups) || 0, Number(data.healthState.waterCups) || 0),
             exerciseMins: Math.max(Number(healthState.exerciseMins) || 0, Number(data.healthState.exerciseMins) || 0),
             customMetrics: mergeItemListsById(healthState.customMetrics, data.healthState.customMetrics),
@@ -5883,8 +5883,10 @@
 
     function switchTab(tabId) {
       if (!TAB_TITLES[tabId]) tabId = 'dashboard';
+      const returningToDailyLog = tabId === 'dailylog' && currentActiveTab !== 'dailylog';
       markSidebarTabVisited(tabId);
       if (currentActiveTab === 'dailylog' && tabId !== 'dailylog' && typeof stopDailyLogLiveTicker === 'function') {
+        rememberDailyLogPlanPosition();
         stopDailyLogLiveTicker();
       }
       toggleMobileAcademicSheet(false);
@@ -5947,7 +5949,7 @@
       } else if (tabId === 'exams') {
         if (typeof renderExamsView === 'function') renderExamsView();
       } else if (tabId === 'dailylog') {
-        if (typeof renderDailyLogView === 'function') renderDailyLogView();
+        if (typeof renderDailyLogView === 'function') renderDailyLogView({ alignPlan: returningToDailyLog });
       } else if (tabId === 'progress') {
         if (typeof renderProgressTab === 'function') renderProgressTab();
       } else if (tabId === 'feedback') {
@@ -5985,14 +5987,14 @@
   <script src="./js/tasks.js?v=474"></script>
   <script src="./js/floating-ui.js?v=470"></script>
   <script src="./js/study.js"></script>
-  <script src="./js/daily-log.js?v=476"></script>
+  <script src="./js/daily-log.js?v=484"></script>
   <script src="./js/grades.js?v=470"></script>
   <script src="./js/exams.js?v=470"></script>
   <script src="./js/smart-reminders.js?v=470"></script>
   <script src="./js/command-palette.js?v=470"></script>
   <script src="./js/mobile-gestures.js?v=470"></script>
   <script src="./js/vietqr-assets.js?v=470"></script>
-  <script src="./js/cloud-sync.js?v=475"></script>
+  <script src="./js/cloud-sync.js?v=482"></script>
   <script src="./js/pro-plan.js?v=470"></script>
   <script src="./js/ai-advisor.js?v=470"></script>
   <script src="./js/study-flashcards.js?v=470"></script>

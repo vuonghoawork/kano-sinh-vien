@@ -4,6 +4,7 @@
 // ============================================================================
 
 const HEALTH_KEY = 'kano_sv_health_v1';
+const HEALTH_MEAL_LABELS = { sang: 'Sáng', trua: 'Trưa', toi: 'Tối' };
 const FINANCE_KEY = 'kano_sv_finance_v1';
 const MINDSET_KEY = 'kano_sv_mindset_v1';
 const TIMETABLE_KEY = 'kano_sv_timetable_v1';
@@ -23,6 +24,7 @@ let selectedTimetableDay = null; // null = auto-init (0 on desktop, -1 today on 
 let healthState = {
   date: '',
   sleepHours: 0,
+  sleepUpdatedAt: 0,
   waterCups: 0,
   waterGoal: 8,
   exerciseMins: 0,
@@ -2899,6 +2901,7 @@ function ensureHealthToday(today = getOffsetDateStr(0)) {
 
 function resetDailyHealthCounters() {
   healthState.sleepHours = 0;
+  healthState.sleepUpdatedAt = 0;
   healthState.waterCups = 0;
   healthState.exerciseMins = 0;
   healthState.energyLevel = 0;
@@ -2918,13 +2921,37 @@ function saveMindset() {
 // ============================================================================
 // MODULE 3: QUẢN LÝ SỨC KHỎE (Thể chất & Năng lượng phục hồi)
 // ============================================================================
+function mergeHealthSleepReading(local, remote) {
+  const localRevision = Number(local.sleepUpdatedAt) || 0;
+  const remoteRevision = Number(remote.sleepUpdatedAt) || 0;
+  const sleepUpdatedAt = Math.max(localRevision, remoteRevision);
+  if (!sleepUpdatedAt) {
+    return {
+      sleepHours: Math.max(Number(local.sleepHours) || 0, Number(remote.sleepHours) || 0),
+      sleepUpdatedAt,
+    };
+  }
+  const newest = localRevision > remoteRevision ? local : remote;
+  return { sleepHours: Number(newest.sleepHours) || 0, sleepUpdatedAt };
+}
+
+function getHealthJournalIntake() {
+  return typeof getDailyLogIntakeForDate === 'function'
+    ? getDailyLogIntakeForDate(getOffsetDateStr(0))
+    : { meals: new Set(), waterCups: 0 };
+}
+
+function getHealthWaterCups(journalWater = getHealthJournalIntake().waterCups) {
+  return (Number(healthState.waterCups) || 0) + journalWater;
+}
+
 function getLiveHealthNetScore() {
   const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
   const sleepH = Math.max(0, Number(healthState.sleepHours) || 0);
   const sleepIsHarmful = sleepH > 0 && sleepH < 7;
   const ratios = [
     sleepIsHarmful ? 0 : Math.min(1, sleepH / 7),
-    Math.min(1, Math.max(0, Number(healthState.waterCups) || 0) / Math.max(1, Number(healthState.waterGoal) || 8)),
+    Math.min(1, getHealthWaterCups() / Math.max(1, Number(healthState.waterGoal) || 8)),
     Math.min(1, Math.max(0, Number(healthState.exerciseMins) || 0) / Math.max(1, Number(healthState.exerciseGoal) || 30)),
   ];
   let penalty = sleepIsHarmful ? Math.min(20, Math.round((7 - sleepH) * 4)) : 0;
@@ -3031,6 +3058,7 @@ function clearHealthTrendHistory() {
   const snapshot = {
     date: healthState.date,
     sleepHours: healthState.sleepHours,
+    sleepUpdatedAt: Number(healthState.sleepUpdatedAt) || 0,
     waterCups: healthState.waterCups,
     exerciseMins: healthState.exerciseMins,
     energyLevel: healthState.energyLevel,
@@ -3040,6 +3068,7 @@ function clearHealthTrendHistory() {
   };
 
   resetDailyHealthCounters();
+  healthState.sleepUpdatedAt = Math.max(Date.now(), snapshot.sleepUpdatedAt + 1);
 
   saveHealth();
   renderHealthTab();
@@ -3049,6 +3078,7 @@ function clearHealthTrendHistory() {
     pushUndoAction('Đã xóa toàn bộ biểu đồ & dữ liệu sức khỏe hôm nay', () => {
       if (snapshot.date !== getOffsetDateStr(0)) return;
       healthState.sleepHours = snapshot.sleepHours;
+      healthState.sleepUpdatedAt = Math.max(Date.now(), (Number(healthState.sleepUpdatedAt) || 0) + 1);
       healthState.waterCups = snapshot.waterCups;
       healthState.exerciseMins = snapshot.exerciseMins;
       healthState.energyLevel = snapshot.energyLevel;
@@ -3074,7 +3104,10 @@ function updateHealthMetric(key, val, relative = false) {
   const prevScore = getLiveHealthNetScore();
   const prevVal = healthState[key];
   const num = relative ? (Number(prevVal) || 0) + Number(val) : Number(val);
-  if (key === 'sleepHours') healthState.sleepHours = Math.max(0, Math.min(14, num));
+  if (key === 'sleepHours') {
+    healthState.sleepHours = Math.max(0, Math.min(14, Math.round(num * 60) / 60));
+    healthState.sleepUpdatedAt = Math.max(Date.now(), (Number(healthState.sleepUpdatedAt) || 0) + 1);
+  }
   if (key === 'waterCups') healthState.waterCups = Math.max(0, Math.min(20, num));
   if (key === 'exerciseMins') healthState.exerciseMins = Math.max(0, Math.min(240, num));
   if (key === 'energyLevel') healthState.energyLevel = Math.max(1, Math.min(5, num));
@@ -3083,7 +3116,7 @@ function updateHealthMetric(key, val, relative = false) {
     if (key === 'sleepHours') {
       const sleepHarmful = healthState.sleepHours > 0 && healthState.sleepHours < 7;
       recordHealthHistoryEvent(
-        `Giấc ngủ (${healthState.sleepHours}h)`,
+        `Giấc ngủ (${formatDurationMinutes(Math.round(healthState.sleepHours * 60))})`,
         sleepHarmful ? 'Gây hại (< 7h)' : 'Khỏe mạnh',
         sleepHarmful ? 'harmful' : 'healthy',
         prevScore,
@@ -3091,16 +3124,24 @@ function updateHealthMetric(key, val, relative = false) {
         healthState.sleepHours
       );
     } else {
+      const waterTotal = key === 'waterCups' ? getHealthWaterCups() : 0;
       const labelMap = {
-        waterCups: `Nước uống (${healthState.waterCups} ly)`,
+        waterCups: `Nước uống (${waterTotal} ly)`,
         exerciseMins: `Vận động (${healthState.exerciseMins}p)`,
       };
-      recordHealthHistoryEvent(labelMap[key] || 'Cập nhật sức khỏe', 'Khỏe mạnh', 'healthy', prevScore, key, healthState[key]);
+      recordHealthHistoryEvent(labelMap[key] || 'Cập nhật sức khỏe', 'Khỏe mạnh', 'healthy', prevScore, key,
+        key === 'waterCups' ? waterTotal : healthState[key]);
     }
   }
 
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  checkDailyHealthGoals();
+  saveHealth();
+  renderHealthTab();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+}
 
+function checkDailyHealthGoals() {
   // Reward once per day when ALL healthy categories hit 100% and ALL harmful categories are 0
   const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
   const allCustomMet = customList.every((m) =>
@@ -3108,7 +3149,7 @@ function updateHealthMetric(key, val, relative = false) {
   );
   const allMet =
     healthState.sleepHours >= 7 &&
-    healthState.waterCups >= healthState.waterGoal &&
+    getHealthWaterCups() >= healthState.waterGoal &&
     healthState.exerciseMins >= healthState.exerciseGoal &&
     allCustomMet;
 
@@ -3118,8 +3159,17 @@ function updateHealthMetric(key, val, relative = false) {
       recordGamificationEvent('health_goal');
     }
   }
+}
 
-  saveHealth();
+function refreshHealthAfterJournalIntake(previousWater, previousScore, hasWater) {
+  if (hasWater) {
+    const waterCups = getHealthWaterCups();
+    if (waterCups !== previousWater) {
+      recordHealthHistoryEvent(`Nước uống (${waterCups} ly)`, 'Khỏe mạnh', 'healthy', previousScore, 'waterCups', waterCups);
+    }
+    checkDailyHealthGoals();
+    saveHealth();
+  }
   renderHealthTab();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
 }
@@ -3319,21 +3369,7 @@ function updateCustomHealthMetric(id, delta) {
   }
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
 
-  const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
-  const allCustomMet = customList.every((m) =>
-    m.impact === 'harmful' ? (Number(m.value) || 0) === 0 : (Number(m.value) || 0) >= Math.max(1, Number(m.goal) || 1)
-  );
-  const allMet =
-    healthState.sleepHours >= 7 &&
-    healthState.waterCups >= healthState.waterGoal &&
-    healthState.exerciseMins >= healthState.exerciseGoal &&
-    allCustomMet;
-  if (allMet && !healthState.rewardedToday) {
-    healthState.rewardedToday = true;
-    if (typeof recordGamificationEvent === 'function') {
-      recordGamificationEvent('health_goal');
-    }
-  }
+  checkDailyHealthGoals();
 
   saveHealth();
   renderHealthTab();
@@ -3383,7 +3419,9 @@ function renderHealthTab() {
   const sleepPenalty = sleepIsHarmful ? Math.min(20, Math.round((7 - healthState.sleepHours) * 4)) : 0;
   const harmfulCount = harmfulList.reduce((sum, m) => sum + (Number(m.value) || 0), 0) + (sleepIsHarmful ? 1 : 0);
   const totalHealthCats = 3 + healthyCustomCount;
-  const waterPct = Math.min(100, Math.round((healthState.waterCups / healthState.waterGoal) * 100));
+  const intake = getHealthJournalIntake();
+  const waterCups = getHealthWaterCups(intake.waterCups);
+  const waterPct = Math.min(100, Math.round((waterCups / healthState.waterGoal) * 100));
   const exPct = Math.min(100, Math.round((healthState.exerciseMins / healthState.exerciseGoal) * 100));
   const score = getLiveHealthScore();
   const netScore = getLiveHealthNetScore();
@@ -3493,7 +3531,7 @@ function renderHealthTab() {
             </span>
             ${
               hasAnyHealthDataToday()
-                ? `<button type="button" onclick="clearHealthTrendHistory()" title="Xóa toàn bộ biểu đồ, lịch sử và dữ liệu sức khỏe hôm nay"
+                ? `<button type="button" onclick="clearHealthTrendHistory()" title="Xóa biểu đồ, lịch sử và chỉ số lưu trực tiếp trong mục Sức khỏe"
                     class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[11px] font-bold transition">
                     <i data-lucide="trash-2" class="w-3 h-3"></i>
                     <span>Xóa biểu đồ</span>
@@ -3523,15 +3561,15 @@ function renderHealthTab() {
               </div>
             </div>
             <span class="text-sm font-extrabold ${sleepIsHarmful ? 'text-rose-700' : 'text-slate-900'} shrink-0 tabular-nums">
-              ${healthState.sleepHours} giờ${sleepIsHarmful ? ` (-${sleepPenalty}đ)` : ''}
+              ${healthState.sleepHours ? formatDurationMinutes(Math.round(healthState.sleepHours * 60)) : '0 giờ'}${sleepIsHarmful ? ` (-${sleepPenalty}đ)` : ''}
             </span>
           </div>
-          <input type="range" min="3" max="11" step="0.5" value="${healthState.sleepHours}"
+          <input type="range" min="0" max="14" step="0.5" value="${healthState.sleepHours}"
             onchange="updateHealthMetric('sleepHours', this.value)" class="w-full" />
           <div class="flex justify-between text-[11px] text-slate-500 font-medium">
-            <span>3h (Thiếu)</span>
+            <span>0h</span>
             <span>7–8h (Chuẩn)</span>
-            <span>11h</span>
+            <span>14h</span>
           </div>
         </div>
 
@@ -3547,17 +3585,32 @@ function renderHealthTab() {
                 <span class="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">Khỏe mạnh</span>
               </div>
             </div>
-            <span class="text-sm font-extrabold text-slate-900 shrink-0 tabular-nums">${healthState.waterCups} / ${healthState.waterGoal} ly</span>
+            <span class="text-sm font-extrabold text-slate-900 shrink-0 tabular-nums">${waterCups} / ${healthState.waterGoal} ly</span>
           </div>
           <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
             <div class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width:${waterPct}%"></div>
           </div>
           <div class="flex items-center gap-2">
-            <button type="button" onclick="updateHealthMetric('waterCups', -1, true)"
-              class="min-h-[36px] px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100">-1</button>
+            <button type="button" onclick="updateHealthMetric('waterCups', -1, true)" aria-label="Bớt một ly nhập tay"
+              ${healthState.waterCups > 0 ? '' : 'disabled'}
+              class="min-h-[36px] px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50">-1</button>
             <button type="button" onclick="updateHealthMetric('waterCups', 1, true)"
               class="flex-1 min-h-[36px] px-3 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700">+1 ly nước (250ml)</button>
           </div>
+          ${intake.waterCups ? `<p class="text-[11px] text-slate-600">${intake.waterCups} ly từ Nhật ký</p>` : ''}
+          <div class="flex items-center justify-between gap-2 border-t border-blue-200/80 pt-2 text-xs">
+            <span class="font-semibold text-slate-700">Bữa ăn hôm nay</span>
+            <strong class="text-slate-900 tabular-nums">${intake.meals.size} / 3 bữa</strong>
+          </div>
+          <ul class="flex flex-wrap gap-1.5 text-[11px]" aria-label="Các bữa ăn">
+            ${Object.entries(HEALTH_MEAL_LABELS).map(([meal, label]) => {
+              const recorded = intake.meals.has(meal);
+              return `<li class="rounded-lg border px-2 py-1 ${recorded ? 'ds-success font-semibold' : 'ds-surface'}">
+                ${recorded ? '<span aria-hidden="true">✓ </span>' : ''}${label}
+                <span class="sr-only">${recorded ? ' đã ghi' : ' chưa ghi'}</span>
+              </li>`;
+            }).join('')}
+          </ul>
         </div>
 
         <!-- Exercise Card -->

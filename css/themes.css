@@ -2674,6 +2674,14 @@ details[open] > .extra-items-toggle .extra-items-icon { transform: rotate(180deg
 #dailyLogCategorySummary,
 .daily-log-items-list { container-type: inline-size; }
 
+.daily-log-plan-scroll {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-inline-end: 0.25rem;
+}
+
+.daily-log-plan-scroll:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
+
 @media (min-width: 1024px) {
   .daily-log-overview:not(:has(#dailyLogExtraCategories[open])) {
     align-items: stretch;
