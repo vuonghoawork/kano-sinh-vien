@@ -10,6 +10,7 @@
   const DB_VERSION = 1;
   const STORE_NAME = 'kv_store';
   const KEY_PREFIX = 'kano_sv_';
+  const PENDING_MIRROR_PREFIX = 'kano:storage-pending:';
 
   const memoryCache = new Map();
   let dbInstance = null;
@@ -78,24 +79,36 @@
     });
   }
 
-  function idbPut(key, value) {
+  function idbPut(key, value, onCommit) {
     if (!dbInstance) return;
     try {
       const tx = dbInstance.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).put(String(value), key);
+      if (onCommit) tx.oncomplete = onCommit;
     } catch (err) {
       // Ignore background IDB write error
     }
   }
 
-  function idbDelete(key) {
+  function idbDelete(key, onCommit) {
     if (!dbInstance) return;
     try {
       const tx = dbInstance.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).delete(key);
+      if (onCommit) tx.oncomplete = onCommit;
     } catch (err) {
       // Ignore background IDB delete error
     }
+  }
+
+  // Keep the synchronous mirror authoritative until IndexedDB commits the same change.
+  function markPendingMirror(key) {
+    const marker = PENDING_MIRROR_PREFIX + key;
+    const revision = `${Date.now()}-${Math.random()}`;
+    try { origSetItem.call(nativeLocalStorage, marker, revision); } catch (_) { return null; }
+    return () => {
+      if (origGetItem.call(nativeLocalStorage, marker) === revision) origRemoveItem.call(nativeLocalStorage, marker);
+    };
   }
 
   // Transparently intercept localStorage for `kano_sv_*` keys so ALL modules gain IndexedDB >5MB capacity
@@ -110,14 +123,24 @@
     const strVal = String(value);
     if (this === nativeLocalStorage && isAppKey(key)) {
       memoryCache.set(key, strVal);
-      idbPut(key, strVal);
       status.syncedKeys = memoryCache.size;
+      let onCommit;
       try {
         origSetItem.call(this, key, strVal);
+        onCommit = markPendingMirror(key);
       } catch (quotaErr) {
         // Data exceeded 5MB localStorage limit — safely stored in IndexedDB + RAM cache!
         status.localStorageOverflow = true;
+        const previousMirror = origGetItem.call(this, key);
+        const marker = origGetItem.call(this, PENDING_MIRROR_PREFIX + key);
+        onCommit = () => {
+          if (memoryCache.get(key) !== strVal || origGetItem.call(this, key) !== previousMirror ||
+            origGetItem.call(this, PENDING_MIRROR_PREFIX + key) !== marker) return;
+          origRemoveItem.call(this, key);
+          origRemoveItem.call(this, PENDING_MIRROR_PREFIX + key);
+        };
       }
+      idbPut(key, strVal, onCommit);
       return;
     }
     return origSetItem.call(this, key, strVal);
@@ -126,11 +149,13 @@
   Storage.prototype.removeItem = function patchedRemoveItem(key) {
     if (this === nativeLocalStorage && isAppKey(key)) {
       memoryCache.delete(key);
-      idbDelete(key);
       status.syncedKeys = memoryCache.size;
+      let onCommit;
       try {
         origRemoveItem.call(this, key);
+        onCommit = markPendingMirror(key);
       } catch (err) {}
+      idbDelete(key, onCommit);
       return;
     }
     return origRemoveItem.call(this, key);
@@ -232,13 +257,33 @@
       if (!dbInstance) return;
       status.idbReady = true;
 
-      // 1. Load all saved keys from IndexedDB into synchronous RAM cache
       const idbEntries = await idbGetAllEntries(dbInstance);
+      const pendingKeys = [];
+      for (let i = 0; i < nativeLocalStorage.length; i++) {
+        const key = nativeLocalStorage.key(i);
+        if (key?.startsWith(PENDING_MIRROR_PREFIX)) pendingKeys.push(key);
+      }
+      const pendingMarkers = new Set(pendingKeys);
       idbEntries.forEach(([k, v]) => {
-        if (isAppKey(k)) {
+        if (isAppKey(k) && !pendingMarkers.has(PENDING_MIRROR_PREFIX + k) && !memoryCache.has(k)) {
           memoryCache.set(k, v);
         }
       });
+      for (const marker of pendingKeys) {
+        const key = marker.slice(PENDING_MIRROR_PREFIX.length);
+        const revision = origGetItem.call(nativeLocalStorage, marker);
+        const value = origGetItem.call(nativeLocalStorage, key);
+        const onCommit = () => {
+          if (origGetItem.call(nativeLocalStorage, marker) === revision) origRemoveItem.call(nativeLocalStorage, marker);
+        };
+        if (value === null) {
+          memoryCache.delete(key);
+          idbDelete(key, onCommit);
+        } else {
+          memoryCache.set(key, value);
+          idbPut(key, value, onCommit);
+        }
+      }
 
       // 2. Migrate any existing localStorage `kano_sv_*` keys not yet in IndexedDB
       try {

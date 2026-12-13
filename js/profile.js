@@ -323,22 +323,14 @@ function createEmptyDailyMetrics(todayStr) {
 
 function ensureDailyMetricsToday() {
   const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
-  if (dailyMetrics.date !== today) {
+  const metricsChanged = dailyMetrics.date !== today;
+  const healthChanged = typeof ensureHealthToday === 'function' && ensureHealthToday(today);
+  if (metricsChanged) {
     dailyMetrics = createEmptyDailyMetrics(today);
     saveDailyMetrics();
-    // Also reset daily health counters if day rolled over while tab remained open
-    if (typeof healthState !== 'undefined' && healthState.date !== today) {
-      healthState.date = today;
-      healthState.sleepHours = 0;
-      healthState.waterCups = 0;
-      healthState.exerciseMins = 0;
-      healthState.energyLevel = 0;
-      healthState.rewardedToday = false;
-      if (Array.isArray(healthState.customMetrics)) {
-        healthState.customMetrics.forEach((m) => { m.value = 0; });
-      }
-      if (typeof saveHealth === 'function') saveHealth();
-    }
+  }
+  if (healthChanged && document.getElementById('tab-health')?.classList.contains('hidden') === false) renderHealthTab();
+  if (metricsChanged || healthChanged) {
     if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   }
   return today;
@@ -355,6 +347,9 @@ let usageTrackerStarted = false;
 function startDailyUsageTracker() {
   if (usageTrackerStarted) return;
   usageTrackerStarted = true;
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) ensureDailyMetricsToday();
+  });
 
   setInterval(() => {
     if (document.visibilityState === 'visible') {

@@ -46,6 +46,10 @@
   let currentUserRole = 'member'; // 'admin' | 'member'
   let activeDbRef = null;
   let activeDbListener = null;
+  let backupConnectionRef = null;
+  let backupConnectionListener = null;
+  let backupConnected = false;
+  let backupSnapshotReady = false;
   let activeAnnRef = null;
   let activeAnnListener = null;
   let activeTplRef = null;
@@ -79,6 +83,7 @@
   ]);
 
   const LAST_CLOUD_UID_KEY = 'kano_sv_last_cloud_uid_v1';
+  const PENDING_CLOUD_BACKUP_KEY = 'kano_sv_pending_cloud_backup_v1';
   const PERSONAL_EXTRA_STORAGE_KEYS = [
     'kano_sv_bank_finance_seen_v1',
     'kano_sv_ai_chat_history_v1',
@@ -88,6 +93,7 @@
     'kano_sv_pro_sub_cache_v1',
     'kano_sv_visited_sidebar_tabs_v1',
     LOCAL_META_KEY,
+    PENDING_CLOUD_BACKUP_KEY,
   ];
   const PRESERVED_LOCAL_KEYS = new Set([
     FIREBASE_CFG_KEY,
@@ -312,6 +318,7 @@
             }
             localStorage.setItem(LAST_CLOUD_UID_KEY, user.uid);
           } catch (_) {}
+          attachRealtimeListener(user.uid);
           const [role] = await Promise.all([
             resolveUserRole(user),
             typeof window.onKanoAuthChangedForPro === 'function'
@@ -321,8 +328,6 @@
           if (currentCloudUser !== user) return;
           currentUserRole = role;
           updateMemberPresence(user);
-          attachRealtimeListener(user.uid);
-          bindAutoPushStorageHook();
         } else if (typeof window.onKanoAuthChangedForPro === 'function') {
           window.onKanoAuthChangedForPro();
         }
@@ -1899,6 +1904,11 @@
     }
     activeDbRef = null;
     activeDbListener = null;
+    if (backupConnectionRef) backupConnectionRef.off('value', backupConnectionListener);
+    backupConnectionRef = null;
+    backupConnectionListener = null;
+    backupConnected = false;
+    backupSnapshotReady = false;
     lastAppliedRemoteTs = 0;
   }
 
@@ -1912,11 +1922,13 @@
     const listenerRef = activeDbRef;
     activeDbListener = (snapshot) => {
       if (activeDbRef !== listenerRef || currentCloudUser?.uid !== uid) return;
+      backupSnapshotReady = true;
       if (!snapshot.hasChild('payload')) {
         if (isFirstSnapshot) {
           isFirstSnapshot = false;
-          if (loadCloudMeta().autoSync !== false) scheduleAutoPushToFirebase();
+          markCloudBackupPending(uid);
         }
+        scheduleAutoPushToFirebase();
         return;
       }
 
@@ -1926,16 +1938,17 @@
       const shouldApply = remoteTs > lastAppliedRemoteTs && (fromOtherDevice || isFirstSnapshot);
 
       isFirstSnapshot = false;
-      if (!shouldApply) return;
-
-      try {
-        applyCloudPayload(snapshot.child('payload').val(), remoteTs);
-        if (fromOtherDevice && typeof showToast === 'function') {
-          showToast('☁️ Đã tự động đồng bộ dữ liệu mới từ thiết bị khác!');
+      if (shouldApply) {
+        try {
+          applyCloudPayload(snapshot.child('payload').val(), remoteTs);
+          if (fromOtherDevice && typeof showToast === 'function') {
+            showToast('☁️ Đã tự động đồng bộ dữ liệu mới từ thiết bị khác!');
+          }
+        } catch (err) {
+          console.warn('[KanoCloud] Failed to apply remote payload:', err);
         }
-      } catch (err) {
-        console.warn('[KanoCloud] Failed to apply remote payload:', err);
       }
+      scheduleAutoPushToFirebase();
     };
 
     activeDbRef.on('value', activeDbListener, () => {
@@ -1944,6 +1957,13 @@
         'error'
       );
     });
+    backupConnectionRef = fbDb.ref('.info/connected');
+    backupConnectionListener = (snapshot) => {
+      if (activeDbRef !== listenerRef) return;
+      backupConnected = snapshot.val() === true;
+      if (backupConnected) scheduleAutoPushToFirebase();
+    };
+    backupConnectionRef.on('value', backupConnectionListener);
   }
 
   function applyCloudPayload(payload, remoteTs) {
@@ -1980,23 +2000,47 @@
         const shouldCheck =
           this === window.localStorage &&
           BACKUP_STORAGE_KEYS.has(key) &&
-          currentCloudUser &&
           !isApplyingRemoteSync;
         const previous = shouldCheck ? this.getItem(key) : null;
         const res = origSetItem.call(this, key, value);
         if (shouldCheck && hasBackupStorageChange(key, previous, String(value))) {
-          scheduleAutoPushToFirebase();
+          const uid = currentCloudUser?.uid || this.getItem(LAST_CLOUD_UID_KEY);
+          if (uid) {
+            markCloudBackupPending(uid);
+            scheduleAutoPushToFirebase();
+          }
         }
         return res;
       };
     } catch (e) {}
   }
 
+  function getPendingCloudBackup(uid) {
+    try {
+      const pending = JSON.parse(localStorage.getItem(PENDING_CLOUD_BACKUP_KEY));
+      return pending?.uid === uid ? pending.revision : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function markCloudBackupPending(uid) {
+    try {
+      localStorage.setItem(PENDING_CLOUD_BACKUP_KEY, JSON.stringify({
+        uid, revision: `${Date.now()}-${Math.random()}`,
+      }));
+    } catch (_) {}
+  }
+
   function scheduleAutoPushToFirebase() {
     if (autoPushTimer) clearTimeout(autoPushTimer);
+    const uid = currentCloudUser?.uid;
+    if (!uid || !backupConnected || !backupSnapshotReady || navigator.onLine === false ||
+      isApplyingRemoteSync || loadCloudMeta().autoSync === false || !getPendingCloudBackup(uid)) return;
     autoPushTimer = setTimeout(() => {
       autoPushTimer = null;
-      if (currentCloudUser && !isApplyingRemoteSync && loadCloudMeta().autoSync !== false) {
+      if (currentCloudUser?.uid === uid && backupConnected && navigator.onLine !== false &&
+        !isApplyingRemoteSync && loadCloudMeta().autoSync !== false && getPendingCloudBackup(uid)) {
         pushToFirebaseCloud(true);
       }
     }, 2500);
@@ -2005,6 +2049,10 @@
   async function pushToFirebaseCloud(isSilent = false) {
     if (!currentCloudUser || !fbDb) {
       if (!isSilent) setCloudSyncStatus('Vui lòng đăng nhập Google trước khi đồng bộ.', 'error');
+      return false;
+    }
+    if (!backupConnected || navigator.onLine === false) {
+      if (!isSilent) setCloudSyncStatus('Chưa kết nối Firebase. Dữ liệu mới được lưu trên thiết bị.', 'info');
       return false;
     }
     if (typeof buildFullBackupPayload !== 'function') return false;
@@ -2036,13 +2084,41 @@
     if (!isSilent) setCloudSyncStatus('Đang đẩy dữ liệu lên Firebase Realtime DB...', 'info');
     try {
       const nowTs = Date.now();
-      const record = {
-        updatedAt: nowTs,
-        deviceId: getDeviceId(),
-        payload: buildFullBackupPayload(),
-      };
-      await db.ref(`users/${uid}/kano_backup`).set(record);
-      if (currentCloudUser?.uid !== uid || fbDb !== db) return false;
+      const pendingRevision = getPendingCloudBackup(uid);
+      const deviceId = getDeviceId();
+      const localPayload = JSON.parse(JSON.stringify(buildFullBackupPayload()));
+      let reconcileDailyLogs = false;
+      const result = await db.ref(`users/${uid}/kano_backup`).transaction((previous) => {
+        if (currentCloudUser?.uid !== uid || fbDb !== db) return undefined;
+        reconcileDailyLogs = false;
+        const deletedIds = { ...localPayload.deletedIds };
+        for (const [id, ts] of Object.entries(previous?.payload?.deletedIds || {})) {
+          if (id.startsWith('dl_') && Number(ts) > (Number(deletedIds[id]) || 0)) {
+            deletedIds[id] = Number(ts);
+            reconcileDailyLogs = true;
+          }
+        }
+        const dailyLogs = mergeDailyLogEntries(previous?.payload?.dailyLogs, localPayload.dailyLogs, deletedIds);
+        const localLogs = new Set(localPayload.dailyLogs);
+        reconcileDailyLogs ||= dailyLogs.length !== localLogs.size || dailyLogs.some((item) => !localLogs.has(item));
+        return {
+          updatedAt: Math.max(nowTs, (Number(previous?.updatedAt) || 0) + 1),
+          deviceId,
+          payload: {
+            ...localPayload,
+            deletedIds,
+            dailyLogs,
+          },
+        };
+      }, undefined, false);
+      if (!result.committed || currentCloudUser?.uid !== uid || fbDb !== db) return false;
+      if (pendingRevision && getPendingCloudBackup(uid) === pendingRevision) {
+        localStorage.removeItem(PENDING_CLOUD_BACKUP_KEY);
+      }
+      if (reconcileDailyLogs) {
+        const committed = result.snapshot.val();
+        applyCloudPayload({ dailyLogs: committed.payload.dailyLogs || [], deletedIds: committed.payload.deletedIds }, committed.updatedAt);
+      }
       updateCloudSyncTimestamp(saveCloudMeta({ lastSyncAt: new Date(nowTs).toISOString(), lastSyncDir: 'push' }));
       if (!isSilent) {
         setCloudSyncStatus('✓ Đã đẩy dữ liệu lên Cloud — các thiết bị khác sẽ tự nhận trong 1–2 giây!', 'success');
@@ -2060,6 +2136,10 @@
   async function pullFromFirebaseCloud() {
     if (!currentCloudUser || !fbDb) {
       setCloudSyncStatus('Vui lòng đăng nhập Google trước khi tải dữ liệu.', 'error');
+      return false;
+    }
+    if (!backupConnected || navigator.onLine === false) {
+      setCloudSyncStatus('Chưa kết nối Firebase để tải dữ liệu. Dữ liệu trên thiết bị vẫn dùng được.', 'info');
       return false;
     }
     const uid = currentCloudUser.uid;
@@ -2151,6 +2231,7 @@
 
   function toggleFirebaseAutoSync(checked) {
     saveCloudMeta({ autoSync: Boolean(checked) });
+    if (checked) scheduleAutoPushToFirebase();
     setCloudSyncStatus(
       checked
         ? 'Đã bật tự động đẩy khi có thay đổi.'
@@ -3527,6 +3608,12 @@
     if (!getEffectiveFirebaseConfig()) return;
     retrySupportSettings();
   }
+
+  bindAutoPushStorageHook();
+  window.addEventListener('online', () => {
+    if (fbApp) scheduleAutoPushToFirebase();
+    else bootFirebaseCloudSyncIfConfigured();
+  });
 
   // Expose public API
   window.renderFirebaseCloudPanel = renderFirebaseCloudPanel;

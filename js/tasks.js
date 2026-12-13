@@ -694,9 +694,15 @@ function cycleTimeOfDayPreview() {
   }
 }
 
+function getClockDayPeriod(hour) {
+  const isVietnamese = /^vi(?:-|$)/i.test(navigator.language || '');
+  if (hour < 12) return isVietnamese ? 'SA' : 'AM';
+  return isVietnamese ? 'CH' : 'PM';
+}
+
 function formatTimeAmPm(dateObj = new Date()) {
   const h24 = dateObj.getHours();
-  const period = h24 >= 12 ? 'PM' : 'AM';
+  const period = getClockDayPeriod(h24);
   const h12 = h24 % 12 || 12;
   const hh = String(h12).padStart(2, '0');
   const mm = String(dateObj.getMinutes()).padStart(2, '0');
@@ -1170,6 +1176,11 @@ function renderKanbanBoard() {
   const hideCompleted = document.getElementById('hideCompletedToggle').checked;
   const searchQuery = document.getElementById('searchTaskInput') ? document.getElementById('searchTaskInput').value.trim().toLowerCase() : '';
   const isSmallScreen = window.innerWidth < 1024;
+  const scrollByCategory = new Map();
+  for (const column of board.children) {
+    const list = getKanbanColList(column);
+    if (list?.clientHeight) scrollByCategory.set(column.dataset.category, list.scrollTop);
+  }
   board.innerHTML = '';
 
   CATEGORY_ORDER.forEach((catId) => {
@@ -1381,6 +1392,10 @@ function renderKanbanBoard() {
   });
 
   lucide.createIcons();
+  for (const column of board.children) {
+    const previousTop = scrollByCategory.get(column.dataset.category);
+    if (previousTop) getKanbanColList(column).scrollTop = previousTop;
+  }
   if (openInlineFormCat) {
     const input = document.getElementById(`inline-title-${openInlineFormCat}`);
     if (input) input.focus();

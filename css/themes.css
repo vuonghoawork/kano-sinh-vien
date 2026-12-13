@@ -1281,6 +1281,18 @@ html[data-theme='default'] button.theme-accent-gradient:hover {
   background-color: color-mix(in srgb, var(--theme-accent) 20%, var(--bg-surface));
 }
 
+[data-daily-log-slot-start] { --daily-log-current-border: #2863ba; }
+html.dark [data-daily-log-slot-start] { --daily-log-current-border: #80b1f0; }
+
+[data-daily-log-slot-start][data-current-daily-log-slot] {
+  border-color: var(--daily-log-current-border) !important;
+  box-shadow: inset 0 0 0 1px var(--daily-log-current-border);
+}
+
+[data-daily-log-slot-start]:not([data-current-daily-log-slot]) [data-daily-log-slot-badge] {
+  display: none;
+}
+
 .theme-studio-active-label { background: #212121; color: #fff; }
 :root[data-theme='default'] .theme-studio-active-label {
   background: var(--theme-solid, var(--theme-accent));

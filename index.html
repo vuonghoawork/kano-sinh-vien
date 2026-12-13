@@ -39,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=470" />
+  <link rel="stylesheet" href="./css/themes.css?v=474" />
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -50,6 +50,7 @@
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script>window.lucide ??= { createIcons() {} };</script>
 
   <style>
     :root {
@@ -3689,12 +3690,12 @@
   </div>
 
   <!-- ==================== PERSISTENT STORAGE, THEME, GAMIFICATION, LIFE, WARMUP & PROFILE MODULES ==================== -->
-  <script src="./js/storage-engine.js"></script>
+  <script src="./js/storage-engine.js?v=475"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=470"></script>
+  <script src="./js/life-modules.js?v=476"></script>
   <script src="./js/warmup-games.js"></script>
-  <script src="./js/profile.js?v=470"></script>
+  <script src="./js/profile.js?v=476"></script>
 
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
@@ -4369,9 +4370,9 @@
       } catch (e) {}
     }
 
-    function recordSyncDeletion(id) {
+    function recordSyncDeletion(id, itemRevision = 0) {
       if (!id) return;
-      syncTombstones[String(id)] = Date.now();
+      syncTombstones[String(id)] = Math.max(Date.now(), itemRevision);
       saveSyncTombstones();
     }
 
@@ -4413,18 +4414,19 @@
       };
     }
 
-    function mergeItemListsById(localArr, remoteArr, tombstones = syncTombstones) {
+    function getBackupItemRevision(item) {
+      if (!item || typeof item !== 'object') return 0;
+      const raw = item.updatedAt || item.syncedAt || item.createdAt || 0;
+      if (typeof raw === 'number') return raw;
+      const parsed = Date.parse(raw);
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+
+    function mergeItemListsById(localArr, remoteArr, tombstones = syncTombstones, getTs = getBackupItemRevision) {
       const a = Array.isArray(localArr) ? localArr : [];
       const b = Array.isArray(remoteArr) ? remoteArr : [];
       const tb = tombstones && typeof tombstones === 'object' ? tombstones : {};
       const map = new Map();
-      const getTs = (item) => {
-        if (!item || typeof item !== 'object') return 0;
-        const raw = item.updatedAt || item.syncedAt || item.createdAt || 0;
-        if (typeof raw === 'number') return raw;
-        const parsed = Date.parse(raw);
-        return Number.isNaN(parsed) ? 0 : parsed;
-      };
       const isDeleted = (item) => {
         if (!item || !item.id) return false;
         const delTs = Number(tb[String(item.id)]) || 0;
@@ -4447,6 +4449,11 @@
         }
       });
       return Array.from(map.values());
+    }
+
+    function mergeDailyLogEntries(localEntries, remoteEntries, tombstones) {
+      return mergeItemListsById(localEntries, remoteEntries, tombstones, getDailyLogEntryRevision)
+        .sort((a, b) => (Number(b.startMs) || 0) - (Number(a.startMs) || 0));
     }
 
     function mergeSemesterMap(localMap, remoteMap) {
@@ -4518,9 +4525,12 @@
             exerciseMins: Math.max(Number(healthState.exerciseMins) || 0, Number(data.healthState.exerciseMins) || 0),
             customMetrics: mergeItemListsById(healthState.customMetrics, data.healthState.customMetrics),
           };
-        } else {
+        } else if (!isMerge || !localStorage.getItem(HEALTH_KEY) || !healthState.date ||
+          String(data.healthState.date || '') >= healthState.date) {
           healthState = { ...healthState, ...data.healthState };
         }
+        ensureDefaultHarmfulHealthMetrics();
+        ensureHealthToday();
         saveHealth();
       }
       if (data.financeState && typeof financeState !== 'undefined') {
@@ -4598,8 +4608,8 @@
         };
         if (typeof saveExamsState === 'function') saveExamsState();
       }
-      if (Array.isArray(data.dailyLogs) && typeof dailyLogEntries !== 'undefined') {
-        dailyLogEntries = isMerge ? mergeItemListsById(dailyLogEntries, data.dailyLogs) : data.dailyLogs;
+      if (typeof dailyLogEntries !== 'undefined' && (Array.isArray(data.dailyLogs) || (isMerge && data.deletedIds))) {
+        dailyLogEntries = isMerge ? mergeDailyLogEntries(dailyLogEntries, data.dailyLogs) : data.dailyLogs;
         if (typeof saveDailyLogs === 'function') saveDailyLogs();
       }
       if (Array.isArray(data.dailyPlans) && typeof dailyLogPlans !== 'undefined') {
@@ -5972,17 +5982,17 @@
     }
 
   </script>
-  <script src="./js/tasks.js?v=470"></script>
+  <script src="./js/tasks.js?v=474"></script>
   <script src="./js/floating-ui.js?v=470"></script>
   <script src="./js/study.js"></script>
-  <script src="./js/daily-log.js?v=470"></script>
+  <script src="./js/daily-log.js?v=476"></script>
   <script src="./js/grades.js?v=470"></script>
   <script src="./js/exams.js?v=470"></script>
   <script src="./js/smart-reminders.js?v=470"></script>
   <script src="./js/command-palette.js?v=470"></script>
   <script src="./js/mobile-gestures.js?v=470"></script>
   <script src="./js/vietqr-assets.js?v=470"></script>
-  <script src="./js/cloud-sync.js?v=472"></script>
+  <script src="./js/cloud-sync.js?v=475"></script>
   <script src="./js/pro-plan.js?v=470"></script>
   <script src="./js/ai-advisor.js?v=470"></script>
   <script src="./js/study-flashcards.js?v=470"></script>
@@ -6056,6 +6066,7 @@
     };
 
     function initKanoChart() {
+      if (typeof Chart === 'undefined') return;
       const ctx = document.getElementById('kanoChartCanvas').getContext('2d');
       const datasets = CATEGORY_ORDER.map((catId) => {
         const cat = KANO_CATEGORIES[catId];

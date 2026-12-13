@@ -1,34 +1,34 @@
-const CACHE_NAME = 'kano-sv-pwa-v472';
+const CACHE_NAME = 'kano-sv-pwa-v476';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/tailwind.css',
-  './css/themes.css',
-  './js/storage-engine.js',
+  './css/themes.css?v=474',
+  './js/storage-engine.js?v=475',
   './js/themes.js',
   './js/achievements.js',
-  './js/life-modules.js',
+  './js/life-modules.js?v=476',
   './js/warmup-games.js',
-  './js/profile.js',
-  './js/tasks.js',
-  './js/floating-ui.js',
+  './js/profile.js?v=476',
+  './js/tasks.js?v=474',
+  './js/floating-ui.js?v=470',
   './js/study.js',
-  './js/daily-log.js',
-  './js/grades.js',
-  './js/exams.js',
-  './js/smart-reminders.js',
-  './js/command-palette.js',
-  './js/mobile-gestures.js',
-  './js/vietqr-assets.js',
-  './js/cloud-sync.js?v=472',
-  './js/pro-plan.js',
-  './js/ai-advisor.js',
-  './js/study-flashcards.js',
-  './js/ai-chatbot.js',
-  './js/celestial-sky.js',
-  './js/activity-ticker.js',
-  './js/feedback.js',
+  './js/daily-log.js?v=476',
+  './js/grades.js?v=470',
+  './js/exams.js?v=470',
+  './js/smart-reminders.js?v=470',
+  './js/command-palette.js?v=470',
+  './js/mobile-gestures.js?v=470',
+  './js/vietqr-assets.js?v=470',
+  './js/cloud-sync.js?v=475',
+  './js/pro-plan.js?v=470',
+  './js/ai-advisor.js?v=470',
+  './js/study-flashcards.js?v=470',
+  './js/ai-chatbot.js?v=470',
+  './js/celestial-sky.js?v=470',
+  './js/activity-ticker.js?v=470',
+  './js/feedback.js?v=470',
   './js/seasonal-fx.js',
   './js/navigation-actions.js',
   './js/name-marquee.js',
@@ -42,13 +42,27 @@ const APP_SHELL = [
   './icons/seasons/winter-frost.svg',
 ];
 
+const EXTERNAL_SCRIPTS = [
+  'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
+  'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js',
+  'https://unpkg.com/lucide@latest',
+  ...['app', 'auth', 'database'].map((name) => `https://www.gstatic.com/firebasejs/10.12.5/firebase-${name}-compat.js`),
+];
+const appHome = new URL('./', self.registration.scope);
+const appIndex = new URL('./index.html', appHome);
+const localAssets = new Set(APP_SHELL.map((asset) => new URL(asset, appHome).href));
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(APP_SHELL);
+    await Promise.allSettled(EXTERNAL_SCRIPTS.map(async (url) => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (response.ok) await cache.put(url, response);
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
@@ -58,7 +72,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter((key) => key.startsWith('kano-sv-pwa-') && key !== CACHE_NAME)
             .map((key) => caches.delete(key))
         )
       )
@@ -93,34 +107,23 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || event.request.cache === 'no-store') return;
 
   const url = new URL(event.request.url);
-  const isSameOrigin = url.origin === self.location.origin;
-
-  if (isSameOrigin) {
-    event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match(event.request).then((res) => res || caches.match('./index.html')))
-    );
-  } else {
-    event.respondWith(
-      caches.match(event.request).then((cached) => {
-        const fetchPromise = fetch(event.request)
-          .then((response) => {
-            if (response && response.status === 200) {
-              const copy = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-            }
-            return response;
-          })
-          .catch(() => cached);
-        return cached || fetchPromise;
-      })
-    );
+  const isAppNavigation = event.request.mode === 'navigate' && url.origin === appHome.origin &&
+    (url.pathname === appHome.pathname || url.pathname === appIndex.pathname);
+  if (isAppNavigation) {
+    event.respondWith(fetch(event.request).catch(async () => {
+      const cache = await caches.open(CACHE_NAME);
+      return (await cache.match(appIndex.href)) || Response.error();
+    }));
+    return;
   }
+
+  if (!localAssets.has(url.href) && !EXTERNAL_SCRIPTS.includes(url.href)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(event.request);
+    if (cached) return cached;
+    const response = await fetch(event.request);
+    if (response.ok || response.type === 'opaque') await cache.put(event.request, response.clone());
+    return response;
+  })());
 });

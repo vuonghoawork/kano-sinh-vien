@@ -313,34 +313,7 @@ function loadLifeModules() {
     const rawH = localStorage.getItem(HEALTH_KEY);
     if (rawH) {
       const parsed = JSON.parse(rawH);
-      if (parsed.date === today) {
-        healthState = {
-          ...healthState,
-          ...parsed,
-          customMetrics: Array.isArray(parsed.customMetrics) ? parsed.customMetrics : [],
-          deletedDefaultMetrics: Array.isArray(parsed.deletedDefaultMetrics) ? parsed.deletedDefaultMetrics : [],
-          history: Array.isArray(parsed.history) ? parsed.history : [],
-        };
-      } else {
-        // New day reset for all daily counters while keeping goals & custom categories (starts from 0/100)
-        const preservedCustom = Array.isArray(parsed.customMetrics)
-          ? parsed.customMetrics.map((m) => ({ ...m, value: 0 }))
-          : [];
-        healthState = {
-          ...healthState,
-          date: today,
-          sleepHours: 0,
-          waterCups: 0,
-          exerciseMins: 0,
-          energyLevel: 0,
-          rewardedToday: false,
-          waterGoal: parsed.waterGoal || 8,
-          exerciseGoal: parsed.exerciseGoal || 30,
-          customMetrics: preservedCustom,
-          deletedDefaultMetrics: Array.isArray(parsed.deletedDefaultMetrics) ? parsed.deletedDefaultMetrics : [],
-          history: [],
-        };
-      }
+      healthState = { ...healthState, ...parsed };
     } else {
       healthState.date = today;
     }
@@ -348,6 +321,7 @@ function loadLifeModules() {
     healthState.date = today;
   }
   ensureDefaultHarmfulHealthMetrics();
+  ensureHealthToday(today);
 
   try {
     const rawF = localStorage.getItem(FINANCE_KEY);
@@ -2914,6 +2888,26 @@ function initTimetableSyncReceiver() {
 function saveHealth() {
   try { localStorage.setItem(HEALTH_KEY, JSON.stringify(healthState)); } catch (e) {}
 }
+
+function ensureHealthToday(today = getOffsetDateStr(0)) {
+  if (!today || healthState.date === today) return false;
+  healthState.date = today;
+  resetDailyHealthCounters();
+  saveHealth();
+  return true;
+}
+
+function resetDailyHealthCounters() {
+  healthState.sleepHours = 0;
+  healthState.waterCups = 0;
+  healthState.exerciseMins = 0;
+  healthState.energyLevel = 0;
+  healthState.rewardedToday = false;
+  healthState.history = [];
+  for (const metric of Array.isArray(healthState.customMetrics) ? healthState.customMetrics : []) {
+    if (metric) metric.value = 0;
+  }
+}
 function saveFinance() {
   try { localStorage.setItem(FINANCE_KEY, JSON.stringify(financeState)); } catch (e) {}
 }
@@ -3029,11 +3023,13 @@ function hasAnyHealthDataToday() {
 }
 
 function clearHealthTrendHistory() {
+  ensureHealthToday();
   if (!hasAnyHealthDataToday()) {
     showToast('Dữ liệu & biểu đồ sức khỏe hôm nay đang trống.');
     return;
   }
   const snapshot = {
+    date: healthState.date,
     sleepHours: healthState.sleepHours,
     waterCups: healthState.waterCups,
     exerciseMins: healthState.exerciseMins,
@@ -3043,15 +3039,7 @@ function clearHealthTrendHistory() {
     customValues: (Array.isArray(healthState.customMetrics) ? healthState.customMetrics : []).map((m) => ({ id: m.id, value: m.value })),
   };
 
-  healthState.sleepHours = 0;
-  healthState.waterCups = 0;
-  healthState.exerciseMins = 0;
-  healthState.energyLevel = 0;
-  healthState.rewardedToday = false;
-  healthState.history = [];
-  if (Array.isArray(healthState.customMetrics)) {
-    healthState.customMetrics.forEach((m) => { m.value = 0; });
-  }
+  resetDailyHealthCounters();
 
   saveHealth();
   renderHealthTab();
@@ -3059,6 +3047,7 @@ function clearHealthTrendHistory() {
   if (typeof triggerHaptic === 'function') triggerHaptic(12);
   if (typeof pushUndoAction === 'function') {
     pushUndoAction('Đã xóa toàn bộ biểu đồ & dữ liệu sức khỏe hôm nay', () => {
+      if (snapshot.date !== getOffsetDateStr(0)) return;
       healthState.sleepHours = snapshot.sleepHours;
       healthState.waterCups = snapshot.waterCups;
       healthState.exerciseMins = snapshot.exerciseMins;
@@ -3080,15 +3069,11 @@ function clearHealthTrendHistory() {
   }
 }
 
-function updateHealthMetric(key, val) {
-  const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
-  if (today && healthState.date !== today) {
-    healthState.date = today;
-    healthState.history = [];
-  }
+function updateHealthMetric(key, val, relative = false) {
+  ensureHealthToday();
   const prevScore = getLiveHealthNetScore();
   const prevVal = healthState[key];
-  const num = Number(val);
+  const num = relative ? (Number(prevVal) || 0) + Number(val) : Number(val);
   if (key === 'sleepHours') healthState.sleepHours = Math.max(0, Math.min(14, num));
   if (key === 'waterCups') healthState.waterCups = Math.max(0, Math.min(20, num));
   if (key === 'exerciseMins') healthState.exerciseMins = Math.max(0, Math.min(240, num));
@@ -3313,11 +3298,7 @@ function saveHealthCategory(e) {
 }
 
 function updateCustomHealthMetric(id, delta) {
-  const today = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
-  if (today && healthState.date !== today) {
-    healthState.date = today;
-    healthState.history = [];
-  }
+  ensureHealthToday();
   if (!Array.isArray(healthState.customMetrics)) return;
   const item = healthState.customMetrics.find((m) => m.id === id);
   if (!item) return;
@@ -3394,6 +3375,7 @@ function renderHealthTab() {
   if (!container) return;
 
   ensureDefaultHarmfulHealthMetrics();
+  ensureHealthToday();
   const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
   const healthyCustomCount = customList.filter((m) => m.impact !== 'harmful').length;
   const harmfulList = customList.filter((m) => m.impact === 'harmful');
@@ -3571,9 +3553,9 @@ function renderHealthTab() {
             <div class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width:${waterPct}%"></div>
           </div>
           <div class="flex items-center gap-2">
-            <button type="button" onclick="updateHealthMetric('waterCups', ${healthState.waterCups - 1})"
+            <button type="button" onclick="updateHealthMetric('waterCups', -1, true)"
               class="min-h-[36px] px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100">-1</button>
-            <button type="button" onclick="updateHealthMetric('waterCups', ${healthState.waterCups + 1})"
+            <button type="button" onclick="updateHealthMetric('waterCups', 1, true)"
               class="flex-1 min-h-[36px] px-3 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700">+1 ly nước (250ml)</button>
           </div>
         </div>
@@ -3596,9 +3578,9 @@ function renderHealthTab() {
             <div class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width:${exPct}%"></div>
           </div>
           <div class="flex items-center gap-2">
-            <button type="button" onclick="updateHealthMetric('exerciseMins', ${healthState.exerciseMins + 15})"
+            <button type="button" onclick="updateHealthMetric('exerciseMins', 15, true)"
               class="flex-1 min-h-[36px] px-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">+15p</button>
-            <button type="button" onclick="updateHealthMetric('exerciseMins', ${healthState.exerciseMins + 30})"
+            <button type="button" onclick="updateHealthMetric('exerciseMins', 30, true)"
               class="flex-1 min-h-[36px] px-2.5 rounded-xl bg-white border border-emerald-200 text-emerald-800 text-xs font-bold hover:bg-emerald-100">+30p</button>
           </div>
         </div>
@@ -4183,6 +4165,13 @@ function updateFinanceBudget() {
   }
 }
 
+function compareFinanceTransactionDates(a, b) {
+  const dateOrder = String(b.date || '').localeCompare(String(a.date || ''));
+  if (dateOrder) return dateOrder;
+  const timestamp = (tx) => Number(tx.createdAt) || Number(/^f_(\d+)$/.exec(tx.id)?.[1]) || 0;
+  return timestamp(b) - timestamp(a);
+}
+
 function renderFinanceTab() {
   const container = document.getElementById('financeModuleContainer');
   if (!container) return;
@@ -4269,8 +4258,8 @@ function renderFinanceTab() {
   const txRows =
     financeState.transactions.length === 0
       ? `<div class="py-8 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">Chưa có giao dịch nào.</div>`
-      : financeState.transactions
-          .slice(0, 12)
+      : [...financeState.transactions]
+          .sort(compareFinanceTransactionDates)
           .map((tx) => {
             const c = allCats[tx.category] || (fallbackCatId ? allCats[fallbackCatId] : null) || FINANCE_CATEGORIES.essential;
             const isInc = tx.type === 'income';
@@ -4607,7 +4596,7 @@ function initBankFinanceAutoSync() {
         category: catId,
         title: String(entry.title || (type === 'income' ? 'Nhận chuyển khoản' : 'Chi chuyển khoản')).slice(0, 80),
         amount: Math.round(Number(entry.amount) || 0),
-        date: String(entry.date || getTodayDateStr()),
+        date: String(entry.date || getOffsetDateStr(0)),
         createdAt: Number(entry.createdAt) || Date.now(),
       };
       financeState.transactions.unshift(txObj);
@@ -4694,14 +4683,7 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
   }
 
   const fallbackCatId = getFallbackFinanceCategoryId(allCats);
-  const chrono = visibleTxs
-    .map((tx, idx) => ({ tx, idx }))
-    .sort((a, b) => {
-      const da = String(a.tx.date || '');
-      const db = String(b.tx.date || '');
-      if (da !== db) return da.localeCompare(db);
-      return b.idx - a.idx;
-    });
+  const chrono = visibleTxs.sort(compareFinanceTransactionDates).reverse();
 
   const points = [
     {
@@ -4715,7 +4697,7 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
     },
   ];
   let running = 0;
-  chrono.forEach(({ tx }) => {
+  chrono.forEach((tx) => {
     const amt = Math.max(0, Number(tx.amount) || 0);
     const isInc = tx.type === 'income';
     const delta = isInc ? amt : -amt;

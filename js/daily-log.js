@@ -96,6 +96,7 @@ let dailyLogEntries = [];
 let dailyLogPlans = [];
 let dailyLogGroups = [];
 let dailyLogSelectedDate = '';
+let dailyLogLastToday = '';
 let dailyLogListTab = 'actual'; // 'actual' | 'plan'
 let dailyLogPieChart = null;
 let dailyLogChartActualSegments = [];
@@ -125,15 +126,25 @@ function formatHHMMToAmPm(hhmm) {
   if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
   const d = new Date();
   d.setHours(h, m, 0, 0);
-  if (typeof formatTimeAmPm === 'function') return formatTimeAmPm(d);
-  const suffix = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 || 12;
-  return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${suffix}`;
+  return formatTimeAmPm(d);
 }
 
 function getDayStartTimestamp(dateStr) {
   const parts = (dateStr || getDailyLogTodayStr()).split('-').map((n) => parseInt(n, 10));
   return new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1, 0, 0, 0, 0).getTime();
+}
+
+function getNextDailyLogDayStart(dateStr) {
+  const nextDay = new Date(getDayStartTimestamp(dateStr));
+  nextDay.setDate(nextDay.getDate() + 1);
+  return nextDay.getTime();
+}
+
+function updateDailyLogSelectedDay(today = getDailyLogTodayStr()) {
+  const oldDate = dailyLogSelectedDate;
+  if (!oldDate || (dailyLogLastToday && oldDate === dailyLogLastToday)) dailyLogSelectedDate = today;
+  dailyLogLastToday = today;
+  return dailyLogSelectedDate !== oldDate;
 }
 
 function hhmmToMsOnDate(dateStr, hhmm) {
@@ -152,6 +163,10 @@ function isDailyLogActive(item) {
   return Boolean(item && item.startMs && !item.endMs);
 }
 
+function getDailyLogEntryRevision(item) {
+  return Math.max(Number(item.updatedAt) || 0, Number(item.endMs) || 0, Number(item.startMs) || 0);
+}
+
 function getDailyLogElapsedSeconds(item, nowMs = Date.now()) {
   if (!item) return 0;
   if (isDailyLogActive(item)) {
@@ -162,6 +177,22 @@ function getDailyLogElapsedSeconds(item, nowMs = Date.now()) {
     return Math.max(1, Math.floor((item.endMs - item.startMs) / 1000));
   }
   return Math.max(60, Math.round((Number(item.minutes) || 0) * 60));
+}
+
+function getDailyLogActualsForDate(dateStr, nowMs = Date.now()) {
+  const dayStart = getDayStartTimestamp(dateStr);
+  const dayEnd = getNextDailyLogDayStart(dateStr);
+  return dailyLogEntries.filter((item) => {
+    if (!item.startMs) return item.date === dateStr;
+    return item.startMs < dayEnd && (item.endMs ? item.endMs > dayStart : nowMs >= dayStart);
+  });
+}
+
+function getDailyLogSecondsOnDate(item, dateStr, nowMs = Date.now()) {
+  if (!item.startMs) return getDailyLogElapsedSeconds(item, nowMs);
+  const start = Math.max(item.startMs, getDayStartTimestamp(dateStr));
+  const end = Math.min(item.endMs || nowMs, getNextDailyLogDayStart(dateStr));
+  return Math.max(0, Math.floor((end - start) / 1000));
 }
 
 function formatDurationSeconds(totalSec, includeSeconds = false) {
@@ -242,7 +273,7 @@ function loadDailyLogs() {
   } catch (e) {
     dailyLogPlans = [];
   }
-  if (!dailyLogSelectedDate) dailyLogSelectedDate = getDailyLogTodayStr();
+  updateDailyLogSelectedDay();
   ensureDailyLogAutoTrackScheduler();
   syncAutoTrackedDailyActivities(Date.now(), { skipRender: true, silent: true });
 }
@@ -432,6 +463,16 @@ function autoSyncExamsForDate(dateStr) {
   return added;
 }
 
+function isOvernightSleepActivity(item) {
+  const name = String(item.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const start = item.startTime || (item.startMs ? formatDateToHHMM(new Date(item.startMs)) : '');
+  return start >= '20:00' && /\b(ngu|sleep)\b/.test(name);
+}
+
+function getDailyLogAutoEnd(plan) {
+  return isOvernightSleepActivity(plan) && plan.endTime === '23:59' ? null : plan.endMs;
+}
+
 function syncAutoTrackedDailyActivities(nowMs = Date.now(), options = {}) {
   if (!isDailyAutoTrackGlobalEnabled()) return false;
   const todayStr = getDailyLogTodayStr();
@@ -451,7 +492,12 @@ function syncAutoTrackedDailyActivities(nowMs = Date.now(), options = {}) {
 
   // 1. Auto-finish any active entry whose scheduled autoEndMs has elapsed
   dailyLogEntries.forEach((entry) => {
-    if (isDailyLogActive(entry) && entry.autoEndMs && nowMs >= entry.autoEndMs) {
+    if (!isDailyLogActive(entry) || !entry.autoEndMs) return;
+    if (isOvernightSleepActivity(entry) && formatDateToHHMM(new Date(entry.autoEndMs)) === '23:59') {
+      delete entry.autoEndMs;
+      entry.updatedAt = Math.max(nowMs, getDailyLogEntryRevision(entry) + 1);
+      changed = true;
+    } else if (nowMs >= entry.autoEndMs) {
       finishDailyLogEntry(entry.id, entry.autoEndMs, true);
       changed = true;
       endedNames.push(entry.name);
@@ -467,9 +513,11 @@ function syncAutoTrackedDailyActivities(nowMs = Date.now(), options = {}) {
     const existing = dailyLogEntries.find(
       (e) => e && (e.id === autoId || (e.date === todayStr && e.planId === plan.id))
     );
+    const autoEnd = getDailyLogAutoEnd(plan);
 
     if (nowMs >= plan.startMs && nowMs < plan.endMs) {
       if (!existing) {
+        if (dailyLogEntries.some((item) => isDailyLogActive(item) && isOvernightSleepActivity(item))) return;
         // Finish any other currently active activity cleanly before auto-starting this scheduled one
         dailyLogEntries.forEach((entry) => {
           if (isDailyLogActive(entry)) {
@@ -492,16 +540,17 @@ function syncAutoTrackedDailyActivities(nowMs = Date.now(), options = {}) {
           category: getDailyLogHexCategory(plan.category || 'study'),
           planId: plan.id,
           autoTracked: true,
-          autoEndMs: plan.endMs,
+          autoEndMs: autoEnd,
           updatedAt: nowMs,
         });
         changed = true;
         startedNames.push(plan.name);
-      } else if (isDailyLogActive(existing) && existing.autoEndMs !== plan.endMs) {
-        existing.autoEndMs = plan.endMs;
+      } else if (isDailyLogActive(existing) && (existing.autoEndMs || null) !== autoEnd) {
+        existing.autoEndMs = autoEnd;
+        existing.updatedAt = Math.max(nowMs, getDailyLogEntryRevision(existing) + 1);
         changed = true;
       }
-    } else if (nowMs >= plan.endMs) {
+    } else if (autoEnd && nowMs >= plan.endMs) {
       if (existing && isDailyLogActive(existing)) {
         finishDailyLogEntry(existing.id, plan.endMs, true);
         changed = true;
@@ -551,16 +600,38 @@ function syncAutoTrackedDailyActivities(nowMs = Date.now(), options = {}) {
 
 function ensureDailyLogAutoTrackScheduler() {
   if (!dailyLogAutoTrackInterval) {
-    dailyLogAutoTrackInterval = setInterval(() => {
-      syncAutoTrackedDailyActivities(Date.now());
-    }, 15000);
+    dailyLogAutoTrackInterval = setInterval(updateDailyLogSchedule, 15000);
   }
   if (!dailyLogAutoTrackListenersBound && typeof document !== 'undefined') {
     dailyLogAutoTrackListenersBound = true;
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) syncAutoTrackedDailyActivities(Date.now());
+      if (!document.hidden) updateDailyLogSchedule();
     });
   }
+}
+
+function updateDailyLogSchedule() {
+  const nowMs = Date.now();
+  const dayChanged = updateDailyLogSelectedDay();
+  const activitiesChanged = syncAutoTrackedDailyActivities(nowMs);
+  if (dayChanged && !activitiesChanged && document.getElementById('tab-dailylog')?.classList.contains('hidden') === false) {
+    renderDailyLogView();
+  }
+  document.querySelectorAll('[data-daily-log-slot-start]').forEach((slot) => {
+    slot.toggleAttribute('data-current-daily-log-slot', isCurrentDailyLogSlot(
+      Number(slot.dataset.dailyLogSlotStart), Number(slot.dataset.dailyLogSlotEnd), nowMs
+    ));
+  });
+}
+
+function getDailyLogSlotBounds(plan) {
+  const start = Number(plan.startMs) || (plan.startTime ? hhmmToMsOnDate(plan.date, plan.startTime) : 0);
+  const end = Number(plan.endMs) || (plan.endTime ? hhmmToMsOnDate(plan.date, plan.endTime) : 0);
+  return { start, end };
+}
+
+function isCurrentDailyLogSlot(start, end, nowMs) {
+  return start > 0 && nowMs >= start && nowMs < end;
 }
 
 function getDismissedTkbKeys() {
@@ -662,7 +733,7 @@ function computeDailyPlanAdherence(dayPlans, dayActuals, nowMs = Date.now()) {
   const actualPoolByName = new Map();
   dayActuals.forEach((a) => {
     const k = String(a.name || '').trim().toLowerCase();
-    actualPoolByName.set(k, (actualPoolByName.get(k) || 0) + getDailyLogElapsedSeconds(a, nowMs));
+    actualPoolByName.set(k, (actualPoolByName.get(k) || 0) + getDailyLogSecondsOnDate(a, dayPlans[0].date, nowMs));
   });
 
   // Match each plan item against actual pool of the same name (capped at each plan's duration)
@@ -792,12 +863,13 @@ function renderContextualPlanPickers() {
   const list = document.getElementById('dailyLogPlanPickList');
   if (!wrap || !list) return;
 
-  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  const dateStr = getDailyLogTodayStr();
   const recordType = document.getElementById('dailyLogRecordType')?.value || 'actual';
   const editId = document.getElementById('dailyLogEditId')?.value || '';
   const dayPlans = dailyLogPlans
     .filter((p) => p.date === dateStr)
-    .sort((a, b) => (a.startMs || 0) - (b.startMs || 0));
+    .map((plan) => ({ plan, ...getDailyLogSlotBounds(plan) }))
+    .sort((a, b) => a.start - b.start);
 
   if (recordType !== 'actual' || editId || dayPlans.length === 0) {
     wrap.classList.add('hidden');
@@ -808,14 +880,12 @@ function renderContextualPlanPickers() {
   let nearestIdx = 0;
   let bestDist = Infinity;
 
-  dayPlans.forEach((p, idx) => {
-    const start = p.startMs || 0;
-    const end = p.endMs || start;
-    if (nowMs >= start && nowMs <= end) {
+  dayPlans.forEach(({ start, end }, idx) => {
+    if (isCurrentDailyLogSlot(start, end, nowMs)) {
       nearestIdx = idx;
       bestDist = 0;
     } else if (bestDist > 0) {
-      const dist = Math.min(Math.abs(nowMs - start), Math.abs(nowMs - end));
+      const dist = Math.min(Math.abs(nowMs - start), Math.abs(nowMs - (end || start)));
       if (dist < bestDist) {
         bestDist = dist;
         nearestIdx = idx;
@@ -824,14 +894,15 @@ function renderContextualPlanPickers() {
   });
 
   list.innerHTML = dayPlans
-    .map((p, idx) => {
-      const inWindow = p.startMs && p.endMs && nowMs >= p.startMs && nowMs <= p.endMs;
+    .map(({ plan: p, start, end }, idx) => {
+      const inWindow = isCurrentDailyLogSlot(start, end, nowMs);
       const isNearest = idx === nearestIdx;
       const range = `${formatHHMMToAmPm(p.startTime)} – ${formatHHMMToAmPm(p.endTime)}`;
       const catMeta = DAILY_LOG_CATEGORIES[p.category] || DAILY_LOG_CATEGORIES.other;
       return `
         <button type="button" data-plan-pick-idx="${idx}"
-          ${inWindow ? 'data-quick-pick-highlight' : isNearest ? 'data-plan-pick-nearest' : ''}
+          data-daily-log-slot-start="${start}" data-daily-log-slot-end="${end}"
+          ${inWindow ? 'data-current-daily-log-slot' : isNearest ? 'data-plan-pick-nearest' : ''}
           onclick="startActivityFromPlan('${p.id}')"
           class="theme-studio-option w-full h-[38px] px-2.5 rounded-lg border text-xs font-bold transition flex items-center justify-between gap-2">
           <span class="flex items-center gap-2 min-w-0">
@@ -1520,7 +1591,7 @@ function startActualActivityQuick(name, category = 'axis-time', planId = null, e
   const now = new Date();
   const startMs = now.getTime();
   const startTime = formatDateToHHMM(now);
-  const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
+  const dateStr = getDailyLogTodayStr();
 
   const finishedNames = [];
   dailyLogEntries.forEach((entry) => {
@@ -1544,10 +1615,12 @@ function startActualActivityQuick(name, category = 'axis-time', planId = null, e
     category: getDailyLogHexCategory(category),
     ...(planId ? { planId } : {}),
     ...(extraMeta && typeof extraMeta === 'object' ? extraMeta : {}),
+    updatedAt: startMs,
   });
 
   saveDailyLogs();
   closeDailyLogAddModal();
+  dailyLogSelectedDate = dateStr;
   dailyLogListTab = 'actual';
   renderDailyLogView();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
@@ -1567,6 +1640,7 @@ function finishDailyLogEntry(id, finishMs = Date.now(), silent = false) {
 
   const endMs = Math.max(item.startMs + 1000, finishMs);
   const elapsedSec = Math.max(1, Math.floor((endMs - item.startMs) / 1000));
+  item.updatedAt = Math.max(Date.now(), getDailyLogEntryRevision(item) + 1);
   item.endMs = endMs;
   item.endTime = formatDateToHHMM(new Date(endMs));
   item.seconds = elapsedSec;
@@ -1585,7 +1659,8 @@ function finishDailyLogEntry(id, finishMs = Date.now(), silent = false) {
 function startActivityFromPlan(planId) {
   const plan = dailyLogPlans.find((p) => p.id === planId);
   if (!plan) return;
-  const extra = isPlanAutoTrackEnabled(plan) && plan.endMs ? { autoEndMs: plan.endMs } : null;
+  const autoEndMs = isPlanAutoTrackEnabled(plan) ? getDailyLogAutoEnd(plan) : null;
+  const extra = autoEndMs ? { autoEndMs } : null;
   startActualActivityQuick(plan.name, plan.category || 'study', plan.id, extra);
 }
 
@@ -1664,6 +1739,7 @@ function addDailyLogEntry(e) {
   if (editId) {
     const item = dailyLogEntries.find((x) => x.id === editId);
     if (item) {
+      item.updatedAt = Math.max(Date.now(), getDailyLogEntryRevision(item) + 1);
       item.name = name;
       item.category = category;
       const startVal = document.getElementById('dailyLogEditStartInput')?.value || '';
@@ -1678,7 +1754,12 @@ function addDailyLogEntry(e) {
 
       if (endVal && endVal.includes(':')) {
         let nextEndMs = hhmmToMsOnDate(baseDate, endVal);
-        if (item.startMs && nextEndMs <= item.startMs) nextEndMs = item.startMs + 60000;
+        if (item.startMs && nextEndMs < item.startMs) {
+          const [hours, minutes] = endVal.split(':').map(Number);
+          nextEndMs = new Date(getNextDailyLogDayStart(baseDate)).setHours(hours, minutes);
+        } else if (item.startMs && nextEndMs === item.startMs) {
+          nextEndMs += 60000;
+        }
         item.endTime = formatDateToHHMM(new Date(nextEndMs));
         item.endMs = nextEndMs;
         const sec = item.startMs ? Math.max(60, Math.floor((nextEndMs - item.startMs) / 1000)) : 60;
@@ -1737,9 +1818,10 @@ function deleteDailyLogEntry(id, type = 'actual') {
   const idx = dailyLogEntries.findIndex((x) => x.id === id);
   if (idx < 0) return;
   const removed = dailyLogEntries[idx];
+  const removedRevision = getDailyLogEntryRevision(removed);
   const dismissedAutoPlanId = removed && removed.autoTracked && removed.planId ? removed.planId : '';
   if (dismissedAutoPlanId) setDismissedAutoPlanId(dismissedAutoPlanId, true);
-  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
+  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id, removedRevision);
   dailyLogEntries = dailyLogEntries.filter((x) => x.id !== id);
   saveDailyLogs();
   renderDailyLogView();
@@ -1748,7 +1830,7 @@ function deleteDailyLogEntry(id, type = 'actual') {
     pushUndoAction(`Đã xóa hoạt động "${removed.name || ''}"`, () => {
       if (dismissedAutoPlanId) setDismissedAutoPlanId(dismissedAutoPlanId, false);
       if (typeof clearSyncDeletion === 'function') clearSyncDeletion(id);
-      removed.updatedAt = Date.now();
+      removed.updatedAt = Math.max(Date.now(), removedRevision + 1);
       dailyLogEntries.splice(Math.min(idx, dailyLogEntries.length), 0, removed);
       saveDailyLogs();
       renderDailyLogView();
@@ -1771,13 +1853,13 @@ function buildDailyLogClockSegments(items, dateStr, nowMs = Date.now(), isPlanRi
   items.forEach((item) => {
     const catKey = DAILY_LOG_CATEGORIES[item.category] ? item.category : 'other';
     const catMeta = DAILY_LOG_CATEGORIES[catKey];
-    const active = !isPlanRing && isDailyLogActive(item);
+    const active = !isPlanRing && dateStr === getDailyLogTodayStr() && isDailyLogActive(item);
     let sSec;
     let eSec;
 
     if (item.startMs) {
       sSec = Math.max(0, Math.min(DAY_SEC - 1, (item.startMs - dayStartMs) / 1000));
-      if (active) {
+      if (!isPlanRing && isDailyLogActive(item)) {
         eSec = Math.min(DAY_SEC, Math.max(sSec + 1, (nowMs - dayStartMs) / 1000));
       } else if (item.endMs) {
         eSec = Math.min(DAY_SEC, Math.max(sSec + 1, (item.endMs - dayStartMs) / 1000));
@@ -1857,7 +1939,7 @@ const dailyLogClockDialPlugin = {
 
     ctx.save();
 
-    // 1. Draw 24-hour AM/PM clock ticks & labels around outer perimeter
+    // 1. Draw 24-hour clock ticks and localized labels around the outer edge
     for (let h = 0; h < 24; h++) {
       const angle = (h / 24) * Math.PI * 2 - Math.PI / 2;
       const isMajor = h % 3 === 0;
@@ -1875,7 +1957,7 @@ const dailyLogClockDialPlugin = {
       if (isMajor) {
         const lr = outerRadius + 22;
         const h12 = h % 12 || 12;
-        const ampm = h < 12 ? 'AM' : 'PM';
+        const ampm = getClockDayPeriod(h);
         ctx.fillStyle = dark ? '#94a3b8' : '#64748b';
         ctx.font = '700 9.5px Inter, system-ui, sans-serif';
         ctx.textAlign = 'center';
@@ -1927,7 +2009,7 @@ const dailyLogClockDialPlugin = {
 
     // 4. Center summary: Plan adherence % (when plans exist) + Actual tracked duration
     const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
-    const dayActuals = dailyLogEntries.filter((x) => x.date === dateStr);
+    const dayActuals = getDailyLogActualsForDate(dateStr);
     const dayPlans = dailyLogPlans.filter((x) => x.date === dateStr);
     const adh = computeDailyPlanAdherence(dayPlans, dayActuals);
     const totalActiveSec = dailyLogChartActualSegments.reduce((s, seg) => (seg.isGap ? s : s + seg.seconds), 0);
@@ -2091,8 +2173,13 @@ function tickDailyLogRealtime() {
     return;
   }
 
+  if (updateDailyLogSelectedDay()) {
+    renderDailyLogView();
+    return;
+  }
+  const nowMs = Date.now();
   const dateStr = dailyLogSelectedDate || getDailyLogTodayStr();
-  const dayActuals = dailyLogEntries.filter((x) => x.date === dateStr);
+  const dayActuals = getDailyLogActualsForDate(dateStr, nowMs);
   const dayPlans = dailyLogPlans.filter((x) => x.date === dateStr);
   const activeItems = dayActuals.filter(isDailyLogActive);
   if (activeItems.length === 0) {
@@ -2100,7 +2187,6 @@ function tickDailyLogRealtime() {
     return;
   }
 
-  const nowMs = Date.now();
   // Immediately handle auto-end or auto-start transitions on the exact second while viewing the clock
   if (syncAutoTrackedDailyActivities(nowMs)) return;
 
@@ -2109,7 +2195,7 @@ function tickDailyLogRealtime() {
   Object.keys(DAILY_LOG_CATEGORIES).forEach((k) => { byCatSec[k] = 0; });
 
   dayActuals.forEach((item) => {
-    const sec = getDailyLogElapsedSeconds(item, nowMs);
+    const sec = getDailyLogSecondsOnDate(item, dateStr, nowMs);
     totalSec += sec;
     const catKey = DAILY_LOG_CATEGORIES[item.category] ? item.category : 'other';
     byCatSec[catKey] += sec;
@@ -2230,7 +2316,7 @@ function renderDailyLogView() {
 
   const todayStr = getDailyLogTodayStr();
   const yesterdayStr = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(-1) : todayStr;
-  if (!dailyLogSelectedDate) dailyLogSelectedDate = todayStr;
+  updateDailyLogSelectedDay(todayStr);
   const listView = `${dailyLogSelectedDate}:${dailyLogListTab}`;
   const previousList = wrap.querySelector('#dailyLogItemsList');
   const extraItemsOpen = previousList?.dataset.view === listView &&
@@ -2243,12 +2329,12 @@ function renderDailyLogView() {
   ensureDailyLogAutoTrackScheduler();
 
   const nowMs = Date.now();
-  const dayActuals = dailyLogEntries.filter((x) => x.date === dailyLogSelectedDate);
+  const dayActuals = getDailyLogActualsForDate(dailyLogSelectedDate, nowMs);
   const dayPlans = dailyLogPlans
     .filter((x) => x.date === dailyLogSelectedDate)
     .sort((a, b) => (a.startMs || 0) - (b.startMs || 0));
 
-  const totalSec = dayActuals.reduce((s, x) => s + getDailyLogElapsedSeconds(x, nowMs), 0);
+  const totalSec = dayActuals.reduce((s, x) => s + getDailyLogSecondsOnDate(x, dailyLogSelectedDate, nowMs), 0);
   const pctOfDay = Math.min(100, Math.round((totalSec / 86400) * 100));
   const hasActive = dayActuals.some(isDailyLogActive);
   const adh = computeDailyPlanAdherence(dayPlans, dayActuals, nowMs);
@@ -2258,7 +2344,7 @@ function renderDailyLogView() {
   Object.keys(DAILY_LOG_CATEGORIES).forEach((k) => { byCatSec[k] = 0; });
   dayActuals.forEach((x) => {
     const k = DAILY_LOG_CATEGORIES[x.category] ? x.category : 'other';
-    byCatSec[k] += getDailyLogElapsedSeconds(x, nowMs);
+    byCatSec[k] += getDailyLogSecondsOnDate(x, dailyLogSelectedDate, nowMs);
   });
 
   const categoryCards = Object.keys(dailyLogHexGroups)
@@ -2296,11 +2382,15 @@ function renderDailyLogView() {
           .map((item) => {
             const meta = DAILY_LOG_CATEGORIES[item.category] || DAILY_LOG_CATEGORIES.other;
             const active = isDailyLogActive(item);
-            const sec = getDailyLogElapsedSeconds(item, nowMs);
-            const startLabel = item.startTime ? formatHHMMToAmPm(item.startTime) : escapeHtml(item.time || '');
+            const sec = getDailyLogSecondsOnDate(item, dailyLogSelectedDate, nowMs);
+            const startedEarlier = item.startMs && item.startMs < getDayStartTimestamp(dailyLogSelectedDate);
+            const continuesNextDay = item.endMs && item.endMs > getNextDailyLogDayStart(dailyLogSelectedDate);
+            const startLabel = startedEarlier ? formatHHMMToAmPm('00:00') : item.startTime ? formatHHMMToAmPm(item.startTime) :
+              escapeHtml(String(item.time || '').replace(/\b(?:AM|PM|SA|CH)\s*$/i, (period) =>
+                getClockDayPeriod(/^(AM|SA)/i.test(period) ? 0 : 12)));
             const timeRangeLabel = active
               ? `Từ ${startLabel} → Đang diễn ra`
-              : item.endTime
+              : continuesNextDay ? `${startLabel} → Sang ngày sau` : item.endTime
                 ? `${startLabel} – ${formatHHMMToAmPm(item.endTime)}`
                 : startLabel;
 
@@ -2315,7 +2405,7 @@ function renderDailyLogView() {
                       ${item.autoTracked ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 whitespace-nowrap" title="Tự động ghi nhận theo khung giờ mặc định">⚡ Tự động</span>' : ''}
                       ${active ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500 text-white whitespace-nowrap">Đang chạy</span>' : ''}
                     </div>
-                    <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">${timeRangeLabel}</div>
+                    <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">${timeRangeLabel}${startedEarlier ? ' · Tiếp nối từ ngày trước' : ''}</div>
                   </div>
                 </div>
                 <div class="flex items-center justify-end gap-1.5 shrink-0 pt-2 border-t border-slate-200/60 sm:pt-0 sm:border-t-0">
@@ -2382,24 +2472,23 @@ function renderDailyLogView() {
             const meta = DAILY_LOG_CATEGORIES[p.category] || DAILY_LOG_CATEGORIES.other;
             const prog = adh.byPlanId.get(p.id) || { doneSec: 0, planSec: getDailyLogElapsedSeconds(p, nowMs), pct: 0 };
             const range = `${formatHHMMToAmPm(p.startTime)} – ${formatHHMMToAmPm(p.endTime)}`;
-            const isNowSlot = isViewingToday && p.startMs && p.endMs && nowMs >= p.startMs && nowMs <= p.endMs;
+            const { start, end } = getDailyLogSlotBounds(p);
+            const isNowSlot = isViewingToday && isCurrentDailyLogSlot(start, end, nowMs);
             return `
               <div class="min-w-0">
               ${renderDailyLogPlanGap(dayPlans[idx - 1], p)}
               <div
-                class="hover-card p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition ${
-                  isNowSlot
-                    ? 'bg-blue-50 border-2 border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
-                    : 'bg-indigo-50 border border-indigo-200'
-                }">
+                ${isViewingToday ? `data-daily-log-slot-start="${start}" data-daily-log-slot-end="${end}"` : ''}
+                ${isNowSlot ? 'data-current-daily-log-slot' : ''}
+                class="hover-card p-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition bg-indigo-50 border border-indigo-200">
                 <div class="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
-                  <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1 sm:mt-0 ${isNowSlot ? 'animate-pulse' : ''}" style="background-color:${meta.color}"></span>
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0 mt-1 sm:mt-0" style="background-color:${meta.color}"></span>
                   <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span data-scroll-name class="min-w-0 max-w-full text-xs sm:text-sm font-bold text-slate-900 break-words">${escapeHtml(p.name)}</span>
                       <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${meta.badge}">${escapeHtml(meta.label)}</span>
                       ${isPlanAutoTrackEnabled(p) ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 whitespace-nowrap" title="Tự động bắt đầu & kết thúc vào Thực tế theo khung giờ">⚡ Tự ghi</span>' : ''}
-                      ${isNowSlot ? '<span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white whitespace-nowrap">● Khung giờ này</span>' : ''}
+                      <span data-daily-log-slot-badge class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white whitespace-nowrap">● Khung giờ này</span>
                       <span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold whitespace-nowrap ${
                         prog.pct >= 80 ? 'bg-emerald-100 text-emerald-800' : prog.pct > 0 ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-600'
                       }">Đạt ${prog.pct}%</span>
