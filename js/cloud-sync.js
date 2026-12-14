@@ -305,6 +305,7 @@
         supportDonationConfirmed = false;
         supportDonationLastPaidAt = 0;
         currentCloudUser = user || null;
+        primaryAuthResolved = true;
         currentUserRole = 'member';
         if (currentCloudUser) {
           // Strict account isolation: if browser previously held a different Gmail UID, wipe stale local data and reload cleanly
@@ -415,6 +416,8 @@
   }
 
   let visitorOnlineUid = '';
+  let primaryAuthResolved = false;
+  let visitorRegisterInFlight = false;
 
   async function clearOnlineVisitorRef() {
     const prevRef = visitorOnlineRef;
@@ -427,27 +430,35 @@
   }
 
   async function registerOnlineVisitor() {
+    if (!primaryAuthResolved || visitorRegisterInFlight) return;
     const ctx = getActiveVisitorContext();
     const uid = ctx.user?.uid;
     if (!uid || !ctx.db) return;
     if (visitorOnlineRef && visitorOnlineUid === uid) return;
-    if (visitorOnlineRef && visitorOnlineUid !== uid) {
-      await clearOnlineVisitorRef();
-    }
-    // Every connection gets its own record so closing one tab leaves other tabs online.
-    const connection = ctx.db.ref(`site_stats/online/${uid}`).push();
-    visitorOnlineRef = connection;
-    visitorOnlineUid = uid;
+    visitorRegisterInFlight = true;
     try {
+      if (visitorOnlineRef && visitorOnlineUid !== uid) {
+        await clearOnlineVisitorRef();
+      }
+      // If signed in with a real account, also remove any stale anonymous presence from this same browser
+      if (ctx.isPrimary && visitorMetricsAuth?.currentUser?.uid && visitorMetricsAuth.currentUser.uid !== uid && visitorMetricsDb) {
+        try {
+          await visitorMetricsDb.ref(`site_stats/online/${visitorMetricsAuth.currentUser.uid}`).remove();
+        } catch (_) {}
+      }
+      // Every connection gets its own record so closing one tab leaves other tabs online.
+      const connection = ctx.db.ref(`site_stats/online/${uid}`).push();
+      visitorOnlineRef = connection;
+      visitorOnlineUid = uid;
       await connection.onDisconnect().remove();
       if (visitorOnlineRef !== connection) return;
       await connection.set(true);
       if (visitorOnlineRef !== connection) await connection.remove();
     } catch (_) {
-      if (visitorOnlineRef === connection) {
-        visitorOnlineRef = null;
-        visitorOnlineUid = '';
-      }
+      visitorOnlineRef = null;
+      visitorOnlineUid = '';
+    } finally {
+      visitorRegisterInFlight = false;
     }
   }
 
@@ -557,6 +568,7 @@
         }
       });
       visitorMetricsAuth.onAuthStateChanged((user) => {
+        if (!primaryAuthResolved) return; // Wait for primary fbAuth session restore first
         if (fbAuth && fbAuth.currentUser) return; // Primary signed-in user takes priority
         if (user) {
           attachOnlineVisitorListener();
