@@ -556,13 +556,16 @@
       <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-              <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i>
-              Luyện thẻ Flashcard AI (Lật thẻ Active Recall)
-            </h3>
-            <p class="text-xs text-slate-500 mt-0.5">
-              Nhập chủ đề hoặc tên chương học — AI tự tạo bộ thẻ 2 mặt kèm gợi ý, chấm nhớ/chưa nhớ và lưu thẳng vào lịch ôn 1–3–7–14 ngày.
-            </p>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i>
+                Luyện thẻ Flashcard AI (Lật thẻ Active Recall)
+              </h3>
+              <span class="kano-help-tip">
+                <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả flashcard AI" aria-expanded="false">?</button>
+                <span class="kano-help-tip-popover" role="tooltip">Nhập chủ đề hoặc tên chương học — AI tự tạo bộ thẻ 2 mặt kèm gợi ý, chấm nhớ/chưa nhớ và lưu thẳng vào lịch ôn 1–3–7–14 ngày.</span>
+              </span>
+            </div>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">${countPills}</div>
         </div>

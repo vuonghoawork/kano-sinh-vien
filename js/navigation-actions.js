@@ -32,9 +32,7 @@ function initNavigationActions() {
     },
     'Thanh dưới': {
       'mnav-dashboard': 'Thời gian', 'mnav-study': 'Tự học', 'mnav-health': 'Sức khỏe',
-      'mnav-finance': 'Tài chính', 'mnav-mindset': 'Tư duy', 'mnav-academic': 'Học vụ',
-      mobileAcademicTimetableBtn: 'Thời khóa biểu', mobileAcademicExamsBtn: 'Lịch thi',
-      mobileAcademicGradesBtn: 'Bảng điểm', mobileAcademicDailyLogBtn: 'Nhật ký sinh hoạt',
+      'mnav-finance': 'Tài chính',
     },
   };
   const actions = new Map();

@@ -468,6 +468,51 @@
             ts: 0,
           });
         }
+
+        // Sync Smart Dashboard Alerts (overloaded budget, wasted hours, perfectionism trap) into ticker
+        const byCat = { must: 0, perf: 0, excite: 0, indiff: 0, rev: 0 };
+        let totalHrs = 0;
+        tasks.forEach((t) => {
+          if (!t) return;
+          const h = Number(t.hours) || 0;
+          if (byCat[t.category] !== undefined) byCat[t.category] += h;
+          totalHrs += h;
+        });
+        const roundedTotal = Math.round(totalHrs * 10) / 10;
+        const budget = typeof weeklyBudget !== 'undefined' && Number(weeklyBudget) > 0 ? Number(weeklyBudget) : 35;
+        if (totalHrs > budget) {
+          mergedFeed.push({
+            id: 'budget_overload',
+            type: 'bank_out',
+            icon: '🔥',
+            text: `Bạn đang xếp ${roundedTotal}h/tuần, vượt hạn mức ${budget}h — nên cắt bớt việc không thiết yếu`,
+            targetTab: 'dashboard',
+            ts: 0,
+          });
+        }
+        const wastedHrs = Math.round((byCat.indiff + byCat.rev) * 10) / 10;
+        if (wastedHrs > 0 && totalHrs > 0) {
+          const wastedPct = Math.round(((byCat.indiff + byCat.rev) / totalHrs) * 100);
+          mergedFeed.push({
+            id: 'wasted_hours',
+            type: 'pro',
+            icon: '✂️',
+            text: `Đang tốn ${wastedHrs}h (${wastedPct}%) cho Bận rộn ảo / Phản tác dụng — hãy cắt bỏ để tập trung`,
+            targetTab: 'dashboard',
+            ts: 0,
+          });
+        }
+        const mustPct = totalHrs > 0 ? Math.round((byCat.must / totalHrs) * 100) : 0;
+        if (totalHrs > 0 && mustPct > 55) {
+          mergedFeed.push({
+            id: 'must_overload',
+            type: 'pro',
+            icon: '⚠️',
+            text: `Nhóm Sống còn chiếm ${mustPct}% (khuyến nghị ~40%) — tránh bẫy cầu toàn`,
+            targetTab: 'dashboard',
+            ts: 0,
+          });
+        }
       }
     }
 
@@ -644,6 +689,7 @@
   }
 
   window.refreshKanoActivityTicker = refreshKanoActivityTicker;
+  window.renderKanoActivityTickerNow = renderTickerItems;
   window.getKanoActivityTickerConfig = () => ({ ...tickerConfig });
   window.dismissKanoTickerItem = dismissTickerItem;
 

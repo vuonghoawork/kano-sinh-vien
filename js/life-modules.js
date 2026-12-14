@@ -11,7 +11,7 @@ const TIMETABLE_KEY = 'kano_sv_timetable_v1';
 const TIMETABLE_WEEKS_KEY = 'kano_sv_timetable_weeks_v1';
 const TIMETABLE_SEMESTER_KEY = 'kano_sv_timetable_semester_v1';
 const TIMETABLE_DAY_SELECT_ORDER = [2, 3, 4, 5, 6, 7, 8];
-const TIMETABLE_WEEK_DISPLAY_ORDER = [8, 2, 3, 4, 5, 6, 7];
+const TIMETABLE_WEEK_DISPLAY_ORDER = [2, 3, 4, 5, 6, 7, 8];
 
 // Default States
 let timetableState = [];
@@ -984,10 +984,30 @@ function openEditTimetableModal(id) {
 }
 
 function deleteTimetableClass(id) {
+  const idx = timetableState.findIndex((c) => c.id === id);
+  if (idx < 0) return;
+  const removed = { ...timetableState[idx] };
+  const removedWeekKey = selectedTimetableWeekStart || getMondayIso(new Date());
+  if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
   timetableState = timetableState.filter((c) => c.id !== id);
   saveTimetable();
   renderTimetableView();
-  showToast('Đã xóa tiết học khỏi thời khóa biểu');
+  if (typeof pushUndoAction === 'function') {
+    pushUndoAction(`Đã xóa "${removed.subject || 'ca học'}"`, () => {
+      if (typeof clearSyncDeletion === 'function') clearSyncDeletion(id);
+      if (removedWeekKey && selectedTimetableWeekStart !== removedWeekKey && typeof selectTimetableWeek === 'function') {
+        selectTimetableWeek(removedWeekKey);
+      }
+      if (!timetableState.some((c) => c.id === removed.id)) {
+        removed.updatedAt = Date.now();
+        timetableState.splice(Math.min(idx, timetableState.length), 0, removed);
+        saveTimetable();
+        renderTimetableView();
+      }
+    });
+  } else {
+    showToast('Đã xóa tiết học khỏi thời khóa biểu');
+  }
 }
 
 function pushClassToKanban(id) {
@@ -1246,14 +1266,16 @@ function renderTimetableView() {
     .map(renderDayPillBtn)
     .join('');
 
+  const isDesktopTimetableGrid = typeof window !== 'undefined' && window.innerWidth >= 768;
+  const effectiveTimetableDay = isDesktopTimetableGrid ? 0 : selectedTimetableDay;
   const daysToShow =
-    selectedTimetableDay === 0 || (!isViewingCurrentWeek && (selectedTimetableDay === -1 || selectedTimetableDay === -2))
+    effectiveTimetableDay === 0 || (!isViewingCurrentWeek && (effectiveTimetableDay === -1 || effectiveTimetableDay === -2))
       ? TIMETABLE_WEEK_DISPLAY_ORDER
-      : selectedTimetableDay === -1
+      : effectiveTimetableDay === -1
       ? [todayNum]
-      : selectedTimetableDay === -2
+      : effectiveTimetableDay === -2
       ? [tomorrowNum]
-      : [selectedTimetableDay];
+      : [effectiveTimetableDay];
 
   const columnsHtml = daysToShow
     .map((d) => {
@@ -1265,17 +1287,14 @@ function renderTimetableView() {
         .filter((c) => Number(c.day) === d)
         .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
 
-      const cards =
-        items.length === 0
-          ? `<div class="py-4 px-3 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50 space-y-2">
-              <div class="text-xs text-slate-500">Trống lịch — thích hợp để tự học</div>
-              <button type="button" onclick="openTimetableAddModal(${d})"
-                class="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-xl bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-xs font-bold transition">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                <span>Tự thêm lịch học</span>
-              </button>
-            </div>`
-          : items
+      const isEmptyDay = items.length === 0;
+      const cards = isEmptyDay
+        ? `<button type="button" onclick="openTimetableAddModal(${d})"
+            class="w-full py-1.5 px-2.5 rounded-xl bg-white/80 hover:bg-blue-50 text-slate-500 hover:text-blue-700 border border-slate-200/80 text-[11px] font-semibold flex items-center justify-center gap-1 transition">
+            <i data-lucide="plus" class="w-3 h-3"></i>
+            <span>Thêm</span>
+          </button>`
+        : items
               .map((c) => {
                 const startM = toMin(c.start);
                 const endM = toMin(c.end);
@@ -1327,7 +1346,7 @@ function renderTimetableView() {
               .join('');
 
       return `
-        <div class="rounded-2xl border p-3.5 space-y-2.5 ${
+        <div class="rounded-2xl border ${isEmptyDay ? 'p-2.5 space-y-2' : 'p-3.5 space-y-2.5'} ${
           isToday
             ? 'bg-blue-50/40 border-blue-200'
             : isTomorrow
@@ -1350,11 +1369,58 @@ function renderTimetableView() {
               </button>
             </div>
           </div>
-          <div data-smart-scroll class="study-scroll vp-scroll-main space-y-2">${cards}</div>
+          ${isEmptyDay ? cards : `<div data-smart-scroll class="study-scroll vp-scroll-main space-y-2">${cards}</div>`}
         </div>
       `;
     })
     .join('');
+
+  // 8th slot card for full-week 4x2 balanced grid: Weekly Summary (Ca học · Số tiết · Ngày trống)
+  let weekSummaryCardHtml = '';
+  if (daysToShow.length === 7) {
+    const weekClassesCount = timetableState.length;
+    const busyDaysSet = new Set(timetableState.map((c) => Number(c.day)));
+    const busyDaysCount = busyDaysSet.size;
+    const freeDaysCount = Math.max(0, 7 - busyDaysCount);
+    let weekTotalPeriods = 0;
+    timetableState.forEach((c) => {
+      const sp = Number(c.startPeriod);
+      const ep = Number(c.endPeriod);
+      if (sp > 0 && ep >= sp) {
+        weekTotalPeriods += ep - sp + 1;
+      } else {
+        const sm = toMin(c.start);
+        const em = toMin(c.end);
+        weekTotalPeriods += sm >= 0 && em > sm ? Math.max(1, Math.round((em - sm) / 45)) : 3;
+      }
+    });
+    weekSummaryCardHtml = `
+      <div class="rounded-2xl border border-indigo-200/80 bg-indigo-50/50 p-3.5 space-y-2.5 flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 text-xs font-extrabold text-indigo-800">
+            <i data-lucide="bar-chart-2" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+            <span>Tóm tắt tuần</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-100 text-indigo-700 tabular-nums">${weekClassesCount} ca · ${weekTotalPeriods} tiết</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-center">
+          <div class="p-2 rounded-xl bg-white/85 border border-indigo-100">
+            <div class="text-sm font-extrabold text-slate-900 tabular-nums">${busyDaysCount}/7</div>
+            <div class="text-[10px] font-semibold text-slate-500">Ngày có lịch</div>
+          </div>
+          <div class="p-2 rounded-xl bg-white/85 border border-indigo-100">
+            <div class="text-sm font-extrabold text-emerald-700 tabular-nums">${freeDaysCount} ngày</div>
+            <div class="text-[10px] font-semibold text-slate-500">Trống tự học</div>
+          </div>
+        </div>
+        <button type="button" onclick="openTimetableAddModal()"
+          class="w-full py-1.5 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center justify-center gap-1 transition">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span>Thêm lịch học</span>
+        </button>
+      </div>
+    `;
+  }
 
   let hutechSyncBadge = '';
   try {
@@ -1371,8 +1437,9 @@ function renderTimetableView() {
   const isSemesterMode = timetableViewMode === 'semester';
   const mainContentHtml = isSemesterMode
     ? renderTimetableSemesterCardHtml()
-    : `<div class="grid grid-cols-1 ${selectedTimetableDay === 0 ? 'md:grid-cols-2 xl:grid-cols-3' : ''} gap-4 items-start">
+    : `<div class="grid gap-3 items-start ${daysToShow.length === 7 ? 'timetable-week-grid' : 'grid-cols-1'}">
         ${columnsHtml}
+        ${weekSummaryCardHtml}
       </div>`;
 
   wrap.innerHTML = `
@@ -1386,23 +1453,49 @@ function renderTimetableView() {
                 <i data-lucide="calendar-clock" class="w-4 h-4 text-blue-600"></i>
                 ${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('timetable') : 'Thời khóa biểu sinh viên trong tuần')}
               </h3>
+              <span class="kano-help-tip">
+                <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả thời khóa biểu" aria-expanded="false">?</button>
+                <span class="kano-help-tip-popover" role="tooltip">Hỗ trợ nhiều tuần, xem TKB học kỳ 12 cột, tự đánh dấu tiết đang học &amp; đồng bộ sang Kanban / Tự học.</span>
+              </span>
               ${hutechSyncBadge}
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">Hỗ trợ nhiều tuần, xem TKB học kỳ 12 cột, tự đánh dấu tiết đang học &amp; đồng bộ sang Kanban / Tự học.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
-            <button type="button" onclick="openTimetableQrSyncModal()"
-              title="Tạo Mã QR, bật Camera quét QR hoặc dán link để đồng bộ TKB giữa máy tính và điện thoại"
-              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-xs font-bold transition">
-              <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
-              <span>Đồng bộ QR</span>
-            </button>
-            <button type="button" onclick="openSchoolPortalSyncModal('timetable')"
-              title="Chọn trường để đồng bộ Thời khóa biểu trực tiếp từ cổng sinh viên"
-              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold transition">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-              <span>Đồng bộ tại web trường</span>
-            </button>
+            <div class="relative" id="timetableSyncDropdownWrap">
+              <button type="button" id="timetableSyncDropdownBtn" onclick="toggleTimetableSyncDropdown(event)"
+                aria-haspopup="menu" aria-expanded="false"
+                title="Đồng bộ Thời khóa biểu từ web trường hoặc qua mã QR"
+                class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/80 text-xs font-bold transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-indigo-600"></i>
+                <span>Đồng bộ</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-70"></i>
+              </button>
+              <div id="timetableSyncDropdownMenu" role="menu"
+                class="hidden absolute right-0 mt-1.5 w-60 rounded-2xl bg-white border border-slate-200/90 shadow-xl p-1.5 z-40 space-y-1">
+                <button type="button" role="menuitem"
+                  onclick="closeTimetableSyncDropdown(); openSchoolPortalSyncModal('timetable');"
+                  class="w-full flex items-start gap-2.5 px-3 py-2 rounded-xl hover:bg-indigo-50 text-left transition">
+                  <span class="mt-0.5 w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                  </span>
+                  <span class="min-w-0">
+                    <span class="block text-xs font-bold text-slate-800">Đồng bộ tại web trường</span>
+                    <span class="block text-[11px] text-slate-500 leading-snug">Lấy TKB trực tiếp từ cổng sinh viên</span>
+                  </span>
+                </button>
+                <button type="button" role="menuitem"
+                  onclick="closeTimetableSyncDropdown(); openTimetableQrSyncModal();"
+                  class="w-full flex items-start gap-2.5 px-3 py-2 rounded-xl hover:bg-emerald-50 text-left transition">
+                  <span class="mt-0.5 w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+                  </span>
+                  <span class="min-w-0">
+                    <span class="block text-xs font-bold text-slate-800">Đồng bộ QR</span>
+                    <span class="block text-[11px] text-slate-500 leading-snug">Quét QR hoặc dán link giữa các máy</span>
+                  </span>
+                </button>
+              </div>
+            </div>
             <button type="button" onclick="openTimetableAddModal()"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition">
               <i data-lucide="plus" class="w-4 h-4"></i>
@@ -1436,18 +1529,17 @@ function renderTimetableView() {
 
           ${
             !isSemesterMode
-              ? `<div class="flex items-center gap-1.5 w-full lg:w-auto justify-end shrink-0">
-                  <button type="button" onclick="goToCurrentTimetableWeek()"
-                    ${isViewingCurrentWeek ? 'disabled' : ''}
-                    title="Quay về tuần hiện tại"
-                    class="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-extrabold transition shrink-0 ${
-                      isViewingCurrentWeek
-                        ? 'bg-slate-100 text-slate-400 cursor-default'
-                        : 'bg-purple-600 hover:bg-purple-700 text-white shadow-xs shadow-purple-600/20 active:scale-[0.98]'
-                    }">
-                    <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
-                    <span>Tuần hiện tại</span>
-                  </button>
+              ? `<div class="flex items-center gap-1.5 w-full md:w-auto justify-end shrink-0">
+                  ${
+                    !isViewingCurrentWeek
+                      ? `<button type="button" onclick="goToCurrentTimetableWeek()"
+                          title="Quay về tuần hiện tại"
+                          class="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-extrabold transition shrink-0 bg-purple-600 hover:bg-purple-700 text-white shadow-xs shadow-purple-600/20 active:scale-[0.98]">
+                          <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+                          <span>Tuần hiện tại</span>
+                        </button>`
+                      : ''
+                  }
                   <button type="button" onclick="shiftTimetableWeek(-1)" aria-label="Tuần trước" title="Tuần trước"
                     class="w-9 h-9 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white flex items-center justify-center shadow-xs shrink-0 transition">
                     <i data-lucide="chevron-left" class="w-4 h-4"></i>
@@ -1467,8 +1559,8 @@ function renderTimetableView() {
 
         ${
           !isSemesterMode
-            ? `<!-- Two rows: quick filters, then weekday filters. -->
-              <div class="space-y-1.5 pt-2 border-t border-slate-100">
+            ? `<!-- Mobile-only day filters (hidden on desktop grid >= 768px) -->
+              <div class="timetable-mobile-day-filters space-y-1.5 pt-2 border-t border-slate-100">
                 <div class="flex items-center gap-1.5 flex-wrap">${quickDayPillsHtml}</div>
                 <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">${weekdayPillsHtml}</div>
               </div>`
@@ -1482,6 +1574,47 @@ function renderTimetableView() {
   `;
 
   lucide.createIcons();
+}
+
+function toggleTimetableSyncDropdown(event) {
+  if (event) event.stopPropagation();
+  const menu = document.getElementById('timetableSyncDropdownMenu');
+  const btn = document.getElementById('timetableSyncDropdownBtn');
+  if (!menu) return;
+  const willOpen = menu.classList.contains('hidden');
+  menu.classList.toggle('hidden', !willOpen);
+  if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+}
+
+function closeTimetableSyncDropdown() {
+  const menu = document.getElementById('timetableSyncDropdownMenu');
+  const btn = document.getElementById('timetableSyncDropdownBtn');
+  if (menu) menu.classList.add('hidden');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+if (!window.__timetableUiListenersBound) {
+  window.__timetableUiListenersBound = true;
+  document.addEventListener('click', (e) => {
+    const wrap = document.getElementById('timetableSyncDropdownWrap');
+    if (wrap && !wrap.contains(e.target)) {
+      closeTimetableSyncDropdown();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeTimetableSyncDropdown();
+  });
+  let lastTimetableWasDesktop = window.innerWidth >= 768;
+  window.addEventListener('resize', () => {
+    const nowDesktop = window.innerWidth >= 768;
+    if (nowDesktop !== lastTimetableWasDesktop) {
+      lastTimetableWasDesktop = nowDesktop;
+      const tab = document.getElementById('tab-timetable');
+      if (tab && !tab.classList.contains('hidden') && typeof renderTimetableTab === 'function') {
+        renderTimetableTab();
+      }
+    }
+  });
 }
 
 const TIMETABLE_SYNC_META_KEY = 'kano_sv_timetable_sync_v1';
@@ -3515,10 +3648,13 @@ function renderHealthTab() {
             <i data-lucide="activity" class="w-3.5 h-3.5"></i>
             ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('healthBadge') : 'Phân hệ 3 · Thể chất & Năng lượng')}
           </span>
-          <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('healthTitle') : 'Quản lý Sức khỏe & Phục hồi')}</h2>
-          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Sức khỏe là nhóm <strong>Sống còn</strong> gốc rễ — giữ năng lượng ổn định giúp hiệu suất học tập tăng gấp đôi.
-          </p>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('healthTitle') : 'Quản lý Sức khỏe & Phục hồi')}</h2>
+            <span class="kano-help-tip">
+              <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả sức khỏe" aria-expanded="false">?</button>
+              <span class="kano-help-tip-popover" role="tooltip">Sức khỏe là nhóm <strong>Sống còn</strong> gốc rễ — giữ năng lượng ổn định giúp hiệu suất học tập tăng gấp đôi.</span>
+            </span>
+          </div>
         </div>
         <div class="flex items-center gap-2.5 flex-wrap self-start sm:self-auto shrink-0">
           <button type="button" onclick="openAiAdvisorModal('health')" title="Trợ lý AI phân tích nhịp sinh học & gợi ý thói quen sức khỏe"
@@ -3547,12 +3683,15 @@ function renderHealthTab() {
       <!-- Health Variation Chart (Healthy increases, Harmful decreases) -->
       <div class="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
+          <div class="flex items-center gap-2 flex-wrap">
             <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
               <i data-lucide="${score >= 50 ? 'trending-up' : 'trending-down'}" class="w-4 h-4 ${score >= 50 ? 'text-emerald-600' : 'text-rose-600'}"></i>
               Biểu đồ biến động sức khỏe hôm nay
             </h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">Tự động đi lên khi bạn thực hiện mục <strong>Khỏe mạnh (+)</strong> và đi xuống khi phát sinh mục <strong>Gây hại (-)</strong>.</p>
+            <span class="kano-help-tip">
+              <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả biểu đồ sức khỏe" aria-expanded="false">?</button>
+              <span class="kano-help-tip-popover" role="tooltip">Tự động đi lên khi bạn thực hiện mục <strong>Khỏe mạnh (+)</strong> và đi xuống khi phát sinh mục <strong>Gây hại (-)</strong>.</span>
+            </span>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
@@ -3894,8 +4033,11 @@ function renderHealthTrendChart(currentScore) {
           ticks: {
             color: dark ? '#94a3b8' : '#64748b',
             font: { size: 10, weight: '600' },
-            maxTicksLimit: 7,
-            autoSkip: true,
+            autoSkip: false,
+            maxRotation: 0,
+            callback: function (_val, index) {
+              return points[index]?.label || '';
+            },
           },
         },
         y: {
@@ -4314,6 +4456,20 @@ function renderFinanceTab() {
   const budgetLeft = financeState.monthlyBudget - totalExpense;
   const impulsePct = allCats.impulse && totalExpense > 0 ? Math.round(((byCat.impulse || 0) / totalExpense) * 100) : 0;
 
+  // Today's income & expense summary
+  const todayIso = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : new Date().toISOString().slice(0, 10);
+  let todayIncome = 0;
+  let todayExpense = 0;
+  let todayTxCount = 0;
+  financeState.transactions.forEach((tx) => {
+    if (!tx || String(tx.date || '').slice(0, 10) !== todayIso) return;
+    const amt = Number(tx.amount) || 0;
+    todayTxCount += 1;
+    if (tx.type === 'income') todayIncome += amt;
+    else todayExpense += amt;
+  });
+  const todayNet = todayIncome - todayExpense;
+
   const barSegs = Object.keys(allCats)
     .map((cid) => {
       const pct = totalExpense > 0 ? Math.round(((byCat[cid] || 0) / totalExpense) * 100) : 0;
@@ -4428,8 +4584,13 @@ function renderFinanceTab() {
               <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
               ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('financeBadge') : 'Phân hệ 4 · Nguồn lực tài chính')}
             </span>
-            <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('financeTitle') : 'Quản lý Tài chính Sinh viên')}</h2>
-            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Kiểm soát dòng tiền theo chuẩn <strong>50% Thiết yếu · 20% Học tập · 20% Dự phòng · ≤10% Cảm tính</strong>.</p>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('financeTitle') : 'Quản lý Tài chính Sinh viên')}</h2>
+              <span class="kano-help-tip">
+                <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả quản lý tài chính" aria-expanded="false">?</button>
+                <span class="kano-help-tip-popover" role="tooltip">Kiểm soát dòng tiền theo chuẩn <strong>50% Thiết yếu · 20% Học tập · 20% Dự phòng · ≤10% Cảm tính</strong>.</span>
+              </span>
+            </div>
           </div>
           <div class="flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
             <button type="button" onclick="openAiAdvisorModal('finance')" title="Trợ lý AI tính hạn mức chi an toàn mỗi ngày & phát hiện chi tiêu cảm tính"
@@ -4459,12 +4620,15 @@ function renderFinanceTab() {
         <!-- Running Balance Chart (First, synced with Health tab layout) -->
         <div class="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
+            <div class="flex items-center gap-2 flex-wrap">
               <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="${balance >= 0 ? 'trending-up' : 'trending-down'}" class="w-4 h-4 ${balance >= 0 ? 'text-emerald-600' : 'text-rose-600'}"></i>
                 Biểu đồ biến động số dư
               </h3>
-              <p class="text-[11px] text-slate-500 mt-0.5">Tự động tăng khi thêm khoản thu và giảm khi thêm khoản chi theo trình tự giao dịch.</p>
+              <span class="kano-help-tip">
+                <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả biểu đồ số dư" aria-expanded="false">?</button>
+                <span class="kano-help-tip-popover" role="tooltip">Tự động tăng khi thêm khoản thu và giảm khi thêm khoản chi theo trình tự giao dịch.</span>
+              </span>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
               <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
@@ -4520,18 +4684,39 @@ function renderFinanceTab() {
           }
         </div>
 
-        <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
-          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-            <div class="text-[11px] font-semibold text-emerald-700">Tổng thu</div>
-            <div class="privacy-sensitive text-sm sm:text-lg font-extrabold text-emerald-800 mt-0.5 truncate">${formatVnd(totalIncome)}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] font-semibold text-emerald-700">Tổng thu</span>
+              <span class="text-[10px] font-bold text-emerald-700/75">${formatShortDate(todayIso)}</span>
+            </div>
+            <div class="privacy-sensitive text-base sm:text-lg font-extrabold text-emerald-800 leading-tight truncate tabular-nums">${formatVnd(totalIncome)}</div>
+            <div class="pt-1.5 border-t border-emerald-200/70 flex items-center justify-between gap-1 text-[11px]">
+              <span class="font-semibold text-emerald-700/90">Thu hôm nay</span>
+              <strong class="privacy-sensitive font-extrabold text-emerald-700 tabular-nums">+${formatVnd(todayIncome)}</strong>
+            </div>
           </div>
-          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200">
-            <div class="text-[11px] font-semibold text-rose-700">Tổng chi</div>
-            <div class="privacy-sensitive text-sm sm:text-lg font-extrabold text-rose-800 mt-0.5 truncate">${formatVnd(totalExpense)}</div>
+          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] font-semibold text-rose-700">Tổng chi</span>
+              <span class="text-[10px] font-bold text-rose-700/75">${formatShortDate(todayIso)}</span>
+            </div>
+            <div class="privacy-sensitive text-base sm:text-lg font-extrabold text-rose-800 leading-tight truncate tabular-nums">${formatVnd(totalExpense)}</div>
+            <div class="pt-1.5 border-t border-rose-200/70 flex items-center justify-between gap-1 text-[11px]">
+              <span class="font-semibold text-rose-700/90">Chi hôm nay</span>
+              <strong class="privacy-sensitive font-extrabold text-rose-700 tabular-nums">-${formatVnd(todayExpense)}</strong>
+            </div>
           </div>
-          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200">
-            <div class="text-[11px] font-semibold text-blue-700">Số dư hiện có</div>
-            <div class="privacy-sensitive text-sm sm:text-lg font-extrabold ${balance >= 0 ? 'text-blue-900' : 'text-rose-700'} mt-0.5 truncate">${formatVnd(balance)}</div>
+          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-[11px] font-semibold text-blue-700">Số dư hiện có</span>
+              <span class="text-[10px] font-bold text-blue-700/80">${todayTxCount} GD hôm nay</span>
+            </div>
+            <div class="privacy-sensitive text-base sm:text-lg font-extrabold ${balance >= 0 ? 'text-blue-900' : 'text-rose-700'} leading-tight truncate tabular-nums">${formatVnd(balance)}</div>
+            <div class="pt-1.5 border-t border-blue-200/70 flex items-center justify-between gap-1 text-[11px]">
+              <span class="font-semibold text-blue-700/90">Chênh lệch hôm nay</span>
+              <strong class="privacy-sensitive font-extrabold ${todayNet >= 0 ? 'text-emerald-700' : 'text-rose-700'} tabular-nums">${todayNet >= 0 ? '+' : '-'}${formatVnd(Math.abs(todayNet))}</strong>
+            </div>
           </div>
         </div>
 
@@ -4795,9 +4980,28 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
   const chrono = visibleTxs.sort(compareFinanceTransactionDates).reverse();
   const today = getOffsetDateStr(0);
 
+  const formatFullFinanceDateTime = (isoDate, tsVal) => {
+    const datePart = isoDate ? String(isoDate).slice(0, 10).split('-').reverse().join('/') : '';
+    const tsNum = Number(tsVal);
+    if (tsNum && !Number.isNaN(tsNum)) {
+      const d = new Date(tsNum);
+      if (!Number.isNaN(d.getTime())) {
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mo = String(d.getMonth() + 1).padStart(2, '0');
+        const yyyy = d.getFullYear();
+        return `${datePart || `${dd}/${mo}/${yyyy}`} · ${hh}:${mm}`;
+      }
+    }
+    return datePart;
+  };
+
+  const seenXDates = new Set();
   const points = [
     {
       label: 'Khởi đầu',
+      fullDateTime: '',
       balance: 0,
       delta: 0,
       title: 'Mốc khởi đầu',
@@ -4814,8 +5018,11 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
     running += delta;
     if (tx.date && tx.date < today) {
       if (chrono[index + 1]?.date !== tx.date) {
+        const xLbl = seenXDates.has(tx.date) ? '' : formatShortDate(tx.date);
+        seenXDates.add(tx.date);
         points.push({
-          label: formatShortDate(tx.date),
+          label: xLbl,
+          fullDateTime: formatFullFinanceDateTime(tx.date, tx.createdAt || tx.updatedAt),
           balance: running,
           title: 'Cuối ngày',
           type: 'closing',
@@ -4825,8 +5032,18 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
       return;
     }
     const cat = allCats[tx.category] || (fallbackCatId ? allCats[fallbackCatId] : null);
+    let xLbl = '';
+    if (tx.date) {
+      if (!seenXDates.has(tx.date)) {
+        seenXDates.add(tx.date);
+        xLbl = formatShortDate(tx.date);
+      }
+    } else {
+      xLbl = `#${points.length}`;
+    }
     points.push({
-      label: tx.date ? formatShortDate(tx.date) : `#${points.length}`,
+      label: xLbl,
+      fullDateTime: formatFullFinanceDateTime(tx.date, tx.createdAt || tx.updatedAt),
       balance: running,
       delta,
       title: tx.title || (isInc ? 'Khoản thu' : 'Khoản chi'),
@@ -4892,7 +5109,9 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
             title: (items) => {
               const p = points[items[0]?.dataIndex ?? 0];
               if (!p) return '';
-              return p.type === 'start' ? 'Mốc khởi đầu' : `${p.title}${p.date ? ` (${formatShortDate(p.date)})` : ''}`;
+              if (p.type === 'start') return 'Mốc khởi đầu';
+              const dt = p.fullDateTime || (p.date ? formatShortDate(p.date) : '');
+              return `${p.title}${dt ? ` (${dt})` : ''}`;
             },
             label: (item) => {
               if (typeof isPrivacyModeEnabled === 'function' && isPrivacyModeEnabled()) {
@@ -4917,8 +5136,11 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
           ticks: {
             color: dark ? '#94a3b8' : '#64748b',
             font: { size: 10, weight: '600' },
-            maxTicksLimit: 7,
-            autoSkip: true,
+            autoSkip: false,
+            maxRotation: 0,
+            callback: function (_val, index) {
+              return points[index]?.label || '';
+            },
           },
         },
         y: {

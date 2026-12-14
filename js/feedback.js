@@ -1342,9 +1342,12 @@ function renderFeedbackView() {
               <div class="w-10 h-10 rounded-xl theme-accent-gradient flex items-center justify-center text-white shadow-xs shrink-0">
                 <i data-lucide="star" class="w-5 h-5"></i>
               </div>
-              <div class="min-w-0">
+              <div class="min-w-0 flex items-center gap-2 flex-wrap">
                 <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Xếp hạng &amp; Đánh giá</h2>
-                <p class="text-xs text-slate-500 mt-0.5">Tổng hợp đánh giá thực tế từ cộng đồng sinh viên Kano.</p>
+                <span class="kano-help-tip">
+                  <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả xếp hạng và đánh giá" aria-expanded="false">?</button>
+                  <span class="kano-help-tip-popover" role="tooltip">Tổng hợp đánh giá thực tế từ cộng đồng sinh viên Kano.</span>
+                </span>
               </div>
             </div>
 

@@ -77,7 +77,7 @@
     'kano_sv_health_v1', 'kano_sv_finance_v1', 'kano_sv_mindset_v1',
     'kano_sv_timetable_v1', 'kano_sv_timetable_weeks_v1', 'kano_sv_timetable_semester_v1',
     'kano_sv_grades_v1', 'kano_sv_exams_v1', 'kano_sv_daily_log_v1',
-    'kano_sv_daily_plan_v1', 'kano_sv_daily_log_groups_v1', 'kano_sv_profile_v1',
+    'kano_sv_daily_plan_v1', 'kano_sv_daily_log_groups_v1', 'kano_sv_profile_v1', 'kano_sv_profile_progress_v1',
     'kano_sv_daily_metrics_v1', 'kano_sv_theme_pack_v1', 'kano_sv_theme_prefs_v1',
     'kano_sv_gamification_v1',
   ]);

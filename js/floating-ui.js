@@ -643,3 +643,111 @@ function completeFocusedTask() {
   }
   closeFocusWidget();
 }
+
+// ==========================================
+// COMPACT (?) SECTION DESCRIPTION POPOVERS
+// ==========================================
+(function initKanoHelpTips() {
+  if (window.__kanoHelpTipsInitialized) return;
+  window.__kanoHelpTipsInitialized = true;
+
+  let activeTip = null;
+  let hoverCloseTimer = null;
+
+  function positionHelpPopover(tip) {
+    const btn = tip.querySelector('.kano-help-tip-btn');
+    const pop = tip.querySelector('.kano-help-tip-popover');
+    if (!btn || !pop) return;
+    const rect = btn.getBoundingClientRect();
+    const vw = window.innerWidth || 360;
+    const vh = window.innerHeight || 640;
+    const margin = 12;
+    const popWidth = Math.min(350, vw - margin * 2);
+    pop.style.width = `${popWidth}px`;
+
+    const popHeight = pop.offsetHeight || 96;
+    let left = rect.left;
+    if (left + popWidth > vw - margin) {
+      left = vw - margin - popWidth;
+    }
+    if (left < margin) left = margin;
+
+    let top = rect.bottom + 8;
+    if (top + popHeight > vh - margin && rect.top - popHeight - 8 > margin) {
+      top = rect.top - popHeight - 8;
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function closeActiveTip() {
+    if (!activeTip) return;
+    activeTip.classList.remove('is-open');
+    const btn = activeTip.querySelector('.kano-help-tip-btn');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    activeTip = null;
+  }
+
+  function openTip(tip) {
+    if (hoverCloseTimer) {
+      clearTimeout(hoverCloseTimer);
+      hoverCloseTimer = null;
+    }
+    if (activeTip && activeTip !== tip) {
+      closeActiveTip();
+    }
+    activeTip = tip;
+    tip.classList.add('is-open');
+    const btn = tip.querySelector('.kano-help-tip-btn');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    positionHelpPopover(tip);
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.kano-help-tip-btn');
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const tip = btn.closest('.kano-help-tip');
+      if (!tip) return;
+      if (activeTip === tip && tip.classList.contains('is-open')) {
+        closeActiveTip();
+      } else {
+        openTip(tip);
+      }
+      return;
+    }
+    if (!e.target.closest('.kano-help-tip-popover')) {
+      closeActiveTip();
+    }
+  });
+
+  document.addEventListener('mouseover', (e) => {
+    const tip = e.target.closest('.kano-help-tip');
+    if (tip) {
+      openTip(tip);
+    }
+  });
+
+  document.addEventListener('mouseout', (e) => {
+    const tip = e.target.closest('.kano-help-tip');
+    if (!tip || tip !== activeTip) return;
+    if (e.relatedTarget && tip.contains(e.relatedTarget)) return;
+    if (hoverCloseTimer) clearTimeout(hoverCloseTimer);
+    hoverCloseTimer = setTimeout(() => {
+      if (activeTip === tip) closeActiveTip();
+    }, 160);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeActiveTip();
+  });
+
+  window.addEventListener('scroll', () => {
+    if (activeTip) positionHelpPopover(activeTip);
+  }, true);
+
+  window.addEventListener('resize', () => {
+    if (activeTip) positionHelpPopover(activeTip);
+  });
+})();

@@ -2646,10 +2646,13 @@ function renderDailyLogView({ alignPlan = false } = {}) {
             <i data-lucide="pie-chart" class="w-3.5 h-3.5"></i>
             ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('dailyLogBadge') : 'Theo dõi 24 giờ thực tế')}
           </span>
-          <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('dailylog') : 'Nhật ký sinh hoạt trong ngày')}</h2>
-          <p class="text-xs text-slate-500 mt-0.5">
-            Đồng hồ 2 vòng 24h: <strong>Vòng trong = Kế hoạch</strong> · <strong>Vòng ngoài = Thực tế</strong> — tự đo % hoàn thành theo kế hoạch.
-          </p>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="text-base sm:text-xl font-bold text-slate-900">${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('dailylog') : 'Nhật ký sinh hoạt trong ngày')}</h2>
+            <span class="kano-help-tip">
+              <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả nhật ký sinh hoạt" aria-expanded="false">?</button>
+              <span class="kano-help-tip-popover" role="tooltip">Đồng hồ 2 vòng 24h: <strong>Vòng trong = Kế hoạch</strong> · <strong>Vòng ngoài = Thực tế</strong> — tự đo % hoàn thành theo kế hoạch.</span>
+            </span>
+          </div>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100">

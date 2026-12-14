@@ -759,7 +759,7 @@ function recordProfileProgress(scores) {
     const days = JSON.parse(saved) || {};
     days[today] = { start: days[today]?.start || scores, end: scores };
     const dates = Object.keys(days).sort();
-    const keptDates = new Set([dates[0], ...dates.slice(-3)]);
+    const keptDates = new Set([dates[0], ...dates.slice(-30)]);
     const next = JSON.stringify(Object.fromEntries([...keptDates].map((date) => [date, days[date]])));
     if (saved !== next) localStorage.setItem(PROFILE_PROGRESS_KEY, next);
     return days;
@@ -768,17 +768,107 @@ function recordProfileProgress(scores) {
   }
 }
 
-function getRecentProfileProgress(days) {
-  const firstDate = getOffsetDateStr(-2);
-  const lastDate = getOffsetDateStr(-1);
-  const firstScores = days[firstDate]?.end ?? days[firstDate]?.start;
-  const lastScores = days[lastDate]?.end ?? days[lastDate]?.start;
-  const missing = [!firstScores && 'hôm kia', !lastScores && 'hôm qua'].filter(Boolean);
+let progressCompareMode = 'recent'; // 'recent' | 'week' | 'all'
+
+function setProgressCompareMode(mode) {
+  if (!['recent', 'week', 'all'].includes(mode)) return;
+  progressCompareMode = mode;
+  renderProgressTab();
+}
+
+function formatProgressDateShort(dateStr) {
+  if (!dateStr || typeof dateStr !== 'string') return '';
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}/${parts[1]}`;
+}
+
+function getRelativeDayLabel(dateStr, todayStr, yesterdayStr) {
+  const short = formatProgressDateShort(dateStr);
+  if (dateStr === todayStr) return `Hôm nay (${short})`;
+  if (dateStr === yesterdayStr) return `Hôm qua (${short})`;
+  return short;
+}
+
+function resolveProfileProgressComparison(days, mode = 'recent') {
+  const todayStr = getOffsetDateStr(0);
+  const yesterdayStr = getOffsetDateStr(-1);
+  const weekAgoStr = getOffsetDateStr(-7);
+  const dates = Object.keys(days || {})
+    .filter((d) => days[d] && (days[d].end || days[d].start))
+    .sort();
+
+  if (!dates.length) {
+    return {
+      firstScores: null,
+      lastScores: null,
+      firstLabel: 'Mốc trước',
+      lastLabel: 'Hiện tại',
+      trackedDays: 0,
+      isSameDayFallback: false,
+      missingSummary: 'Chưa có dữ liệu điểm nào được ghi nhận.',
+    };
+  }
+
+  const latestDate = dates[dates.length - 1];
+  const latestEntry = days[latestDate];
+  const lastScores = latestEntry?.end ?? latestEntry?.start ?? null;
+  const lastLabel = getRelativeDayLabel(latestDate, todayStr, yesterdayStr);
+
+  // Only 1 recorded day so far -> compare start of day vs current live scores
+  if (dates.length === 1) {
+    const startScores = latestEntry?.start ?? lastScores;
+    return {
+      firstScores: startScores,
+      lastScores,
+      firstLabel: `Đầu ngày (${formatProgressDateShort(latestDate)})`,
+      lastLabel: `Hiện tại (${formatProgressDateShort(latestDate)})`,
+      trackedDays: 1,
+      isSameDayFallback: true,
+      missingSummary: '',
+    };
+  }
+
+  let baselineDate = dates[dates.length - 2];
+  if (mode === 'all') {
+    baselineDate = dates[0];
+  } else if (mode === 'week') {
+    const inWeek = dates.filter((d) => d >= weekAgoStr && d < latestDate);
+    baselineDate = inWeek.length ? inWeek[0] : dates[0];
+  }
+
+  const baseEntry = days[baselineDate];
+  const firstScores = baseEntry?.end ?? baseEntry?.start ?? null;
+  const firstLabel = getRelativeDayLabel(baselineDate, todayStr, yesterdayStr);
+
   return {
     firstScores,
     lastScores,
-    missingSummary: missing.length ? `Chưa có điểm được lưu cho ${missing.join(' và ')}.` : '',
+    firstLabel,
+    lastLabel,
+    trackedDays: dates.length,
+    isSameDayFallback: false,
+    missingSummary: '',
   };
+}
+
+function createPreviousComparisonDataset(data, label = 'Mốc trước') {
+  return {
+    label,
+    data,
+    fill: false,
+    borderColor: 'rgba(148, 163, 184, 0.85)',
+    borderWidth: 1.6,
+    borderDash: [4, 4],
+    pointBackgroundColor: 'rgba(148, 163, 184, 0.9)',
+    pointBorderColor: '#ffffff',
+    pointBorderWidth: 1,
+    pointRadius: 2.2,
+  };
+}
+
+function getRecentProfileProgress(days) {
+  return resolveProfileProgressComparison(days, 'recent');
 }
 
 let supportProgressObservers = [];
@@ -875,7 +965,8 @@ function renderSupportProgress(section) {
   }
 
   const { axes, byKey } = computeHexagonStats();
-  const { firstScores, lastScores, missingSummary } = getRecentProfileProgress(recordProfileProgress(byKey));
+  const { firstScores, lastScores, firstLabel, lastLabel, isSameDayFallback, missingSummary } =
+    resolveProfileProgressComparison(recordProfileProgress(byKey), 'recent');
   const comparable = axes.filter(({ key }) => Number.isFinite(firstScores?.[key]) && Number.isFinite(lastScores?.[key]));
   const shown = comparable.length ? comparable : axes;
   if (!shown.length) {
@@ -885,10 +976,15 @@ function renderSupportProgress(section) {
 
   const initial = shown.map(({ key }) => firstScores?.[key] ?? null);
   const previous = shown.map(({ key }) => lastScores?.[key] ?? null);
-  const changes = comparable.map(({ key }) => lastScores[key] - firstScores[key]);
+  const changes = shown.map(({ key }) =>
+    Number.isFinite(firstScores?.[key]) && Number.isFinite(lastScores?.[key])
+      ? lastScores[key] - firstScores[key]
+      : null
+  );
+  const validChanges = changes.filter(Number.isFinite);
   const average = (values) => Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
   const signed = (score) => score > 0 ? `+${score}` : String(score);
-  const canCompare = comparable.length > 0;
+  const canCompare = validChanges.length > 0;
   const canDraw = shown.length >= 3 && typeof Chart !== 'undefined';
   const weakest = axes.filter(({ key }) => Number.isFinite(lastScores?.[key]))
     .sort((a, b) => lastScores[a.key] - lastScores[b.key])[0];
@@ -899,18 +995,24 @@ function renderSupportProgress(section) {
     const goal = target > score ? target : Math.min(100, score + 10);
     goalText = `${weakest.label} · ${score === 100 ? 'Duy trì 100/100.' : `Từ ${score} lên ${goal}/100. ${weakest.tip}`}`;
   }
-  let summary = missingSummary || 'Chưa có đủ chỉ số ở cả hai ngày để đánh giá thay đổi.';
+  let summary = missingSummary || 'Chưa có đủ chỉ số ở cả hai mốc để đánh giá thay đổi.';
   if (canCompare) {
-    const up = changes.filter((change) => change > 0).length;
-    const down = changes.filter((change) => change < 0).length;
-    summary = `${up} tăng, ${down} giảm, ${changes.length - up - down} giữ nguyên. Điểm trung bình thay đổi ${signed(average(changes))} điểm.`;
+    const up = validChanges.filter((change) => change > 0).length;
+    const down = validChanges.filter((change) => change < 0).length;
+    summary = `${up} tăng, ${down} giảm, ${validChanges.length - up - down} giữ nguyên. Điểm trung bình thay đổi ${signed(average(validChanges))} điểm.`;
   }
 
-  const chartData = [];
-  const renderFigure = (label, values) => {
+  const chartDatasets = [];
+  const renderFigure = (label, values, compareOverlay = null) => {
     const recorded = values.filter(Number.isFinite);
     const draw = canDraw && recorded.length >= 3;
-    if (draw) chartData.push(values);
+    if (draw) {
+      const ds = [createProfileRadarScoreDataset(values)];
+      if (compareOverlay && compareOverlay.filter(Number.isFinite).length >= 3) {
+        ds.push(createPreviousComparisonDataset(compareOverlay, firstLabel));
+      }
+      chartDatasets.push(ds);
+    }
     return `<figure>
       <figcaption>${escapeHtml(label)}</figcaption>
       <strong>${recorded.length ? `<span data-count-target="${average(recorded)}" data-count-suffix="/100">0/100</span>` : 'Chưa có điểm'}</strong>
@@ -918,15 +1020,15 @@ function renderSupportProgress(section) {
     </figure>`;
   };
   content.innerHTML = `
-    <p class="support-dialog-copy">So sánh điểm cuối ngày hôm kia và hôm qua.</p>
+    <p class="support-dialog-copy">${isSameDayFallback ? `So sánh tiến bộ trong ngày hôm nay (${escapeHtml(firstLabel)} → ${escapeHtml(lastLabel)}).` : `So sánh ${escapeHtml(firstLabel)} và ${escapeHtml(lastLabel)}.`}</p>
     <div class="support-progress-charts">
-      ${renderFigure('Hôm kia', initial)}
-      ${renderFigure('Hôm qua', previous)}
+      ${renderFigure(firstLabel, initial)}
+      ${renderFigure(lastLabel, previous, initial)}
     </div>
-    <p><strong>Thay đổi</strong> ${summary}</p>
+    <p><strong>Thay đổi</strong> ${escapeHtml(summary)}</p>
     ${comparable.length && comparable.length < axes.length ? '<p class="support-dialog-copy">So sánh các chỉ số có điểm ở cả hai mốc.</p>' : ''}
     <table class="support-progress-scores">
-      <thead><tr><th scope="col">Chỉ số</th><th scope="col">Hôm kia</th><th scope="col">Hôm qua</th><th scope="col">Đổi</th></tr></thead>
+      <thead><tr><th scope="col">Chỉ số</th><th scope="col">${escapeHtml(firstLabel)}</th><th scope="col">${escapeHtml(lastLabel)}</th><th scope="col">Đổi</th></tr></thead>
       <tbody>${shown.map(({ label }, index) => {
         const delta = changes[index];
         const deltaCls = !Number.isFinite(delta)
@@ -955,9 +1057,9 @@ function renderSupportProgress(section) {
     observeScrollReveal(
       fig,
       () => {
-        if (canvas && dataIdx >= 0 && chartData[dataIdx]) {
+        if (canvas && dataIdx >= 0 && chartDatasets[dataIdx]) {
           supportProgressCharts.push(
-            createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[dataIdx])], {
+            createProfileRadarChart(canvas, labels, chartDatasets[dataIdx], {
               compact: true,
               animate: true,
             })
@@ -989,7 +1091,16 @@ function renderProgressTab() {
   if (!content) return;
 
   const { axes, byKey } = computeHexagonStats();
-  const { firstScores, lastScores, missingSummary } = getRecentProfileProgress(recordProfileProgress(byKey));
+  const recordedDays = recordProfileProgress(byKey);
+  const {
+    firstScores,
+    lastScores,
+    firstLabel,
+    lastLabel,
+    trackedDays,
+    isSameDayFallback,
+    missingSummary,
+  } = resolveProfileProgressComparison(recordedDays, progressCompareMode);
 
   const comparable = axes.filter(({ key }) => Number.isFinite(firstScores?.[key]) && Number.isFinite(lastScores?.[key]));
   const shown = comparable.length ? comparable : axes;
@@ -1027,14 +1138,21 @@ function renderProgressTab() {
   if (canCompare) {
     const up = validChanges.filter((change) => change > 0).length;
     const down = validChanges.filter((change) => change < 0).length;
-    summary = `${up} tăng, ${down} giảm, ${validChanges.length - up - down} giữ nguyên. Điểm trung bình thay đổi ${signed(average(validChanges))} điểm.`;
+    const avgDelta = average(validChanges);
+    summary = `${up} tăng, ${down} giảm, ${validChanges.length - up - down} giữ nguyên. Điểm trung bình thay đổi ${signed(avgDelta)} điểm.`;
   }
 
-  const chartData = [];
-  const renderFigure = (label, values) => {
+  const chartDatasets = [];
+  const renderFigure = (label, values, compareOverlay = null) => {
     const recorded = values.filter(Number.isFinite);
     const draw = canDraw && recorded.length >= 3;
-    if (draw) chartData.push(values);
+    if (draw) {
+      const ds = [createProfileRadarScoreDataset(values)];
+      if (compareOverlay && compareOverlay.filter(Number.isFinite).length >= 3) {
+        ds.push(createPreviousComparisonDataset(compareOverlay, firstLabel));
+      }
+      chartDatasets.push(ds);
+    }
     return `<figure>
       <figcaption>${escapeHtml(label)}</figcaption>
       <strong>${recorded.length ? `<span data-count-target="${average(recorded)}" data-count-suffix="/100">0/100</span>` : 'Chưa có điểm'}</strong>
@@ -1053,20 +1171,52 @@ function renderProgressTab() {
     return `<span class="${cls}" data-count-target="${delta}" data-count-signed="1">0</span>`;
   };
 
+  const modeButtons = [
+    { id: 'recent', label: 'Gần nhất' },
+    { id: 'week', label: '7 ngày qua' },
+    { id: 'all', label: 'Từ đầu' },
+  ]
+    .map(
+      (m) => `<button type="button" onclick="setProgressCompareMode('${m.id}')"
+        class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+          progressCompareMode === m.id
+            ? 'bg-white text-blue-700 shadow-xs'
+            : 'text-slate-600 hover:text-slate-900'
+        }">${m.label}</button>`
+    )
+    .join('');
+
+  const actionBtnHtml = weakest
+    ? `<button type="button" onclick="navigateFromProfileAxis('${escapeHtml(weakest.target || weakest.key)}')"
+        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs shrink-0 transition">
+        <span>Cải thiện ngay</span>
+        <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+      </button>`
+    : '';
+
   content.innerHTML = `
-    <div class="support-progress-charts">
-      ${renderFigure('Hôm kia', initial)}
-      ${renderFigure('Hôm qua', previous)}
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+      <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/70 gap-1">
+        ${modeButtons}
+      </div>
+      <div class="flex items-center gap-2 flex-wrap text-[11px] font-semibold text-slate-500">
+        <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">Đã ghi nhận ${trackedDays} ngày</span>
+        ${isSameDayFallback ? '<span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">So sánh trong ngày hôm nay</span>' : '<span class="inline-flex items-center gap-1.5"><span class="w-3 border-t-2 border-dashed border-slate-400"></span>Viền đứt = mốc trước</span>'}
+      </div>
     </div>
-    <p class="text-xs sm:text-sm"><strong>Thay đổi:</strong> ${escapeHtml(summary)}</p>
+    <div class="support-progress-charts">
+      ${renderFigure(firstLabel, initial)}
+      ${renderFigure(lastLabel, previous, initial)}
+    </div>
+    <p class="text-xs sm:text-sm"><strong>Thay đổi (${escapeHtml(firstLabel)} → ${escapeHtml(lastLabel)}):</strong> ${escapeHtml(summary)}</p>
     ${comparable.length && comparable.length < axes.length ? '<p class="support-dialog-copy text-xs">So sánh các chỉ số có điểm ở cả hai mốc.</p>' : ''}
     <div class="overflow-x-auto">
       <table class="support-progress-scores">
         <thead>
           <tr>
             <th scope="col">Chỉ số</th>
-            <th scope="col">Hôm kia</th>
-            <th scope="col">Hôm qua</th>
+            <th scope="col">${escapeHtml(firstLabel)}</th>
+            <th scope="col">${escapeHtml(lastLabel)}</th>
             <th scope="col">Đổi</th>
           </tr>
         </thead>
@@ -1084,9 +1234,17 @@ function renderProgressTab() {
         </tbody>
       </table>
     </div>
-    <p class="support-progress-goal"><strong>Mục tiêu tiếp theo</strong><br>
-      ${escapeHtml(goalText)}
-    </p>`;
+    <div class="support-progress-goal flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div>
+        <strong>Mục tiêu tiếp theo</strong><br>
+        ${escapeHtml(goalText)}
+      </div>
+      ${actionBtnHtml}
+    </div>`;
+
+  if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+    lucide.createIcons();
+  }
 
   const labels = shown.map(({ label }) => label);
   const figures = Array.from(content.querySelectorAll('.support-progress-charts figure'));
@@ -1097,9 +1255,9 @@ function renderProgressTab() {
     observeScrollReveal(
       fig,
       () => {
-        if (canvas && dataIdx >= 0 && chartData[dataIdx]) {
+        if (canvas && dataIdx >= 0 && chartDatasets[dataIdx]) {
           progressTabCharts.push(
-            createProfileRadarChart(canvas, labels, [createProfileRadarScoreDataset(chartData[dataIdx])], {
+            createProfileRadarChart(canvas, labels, chartDatasets[dataIdx], {
               compact: true,
               animate: true,
             })

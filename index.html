@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi" data-theme="default">
 
 <head>
@@ -39,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=480" />
+  <link rel="stylesheet" href="./css/themes.css?v=501" />
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -845,6 +845,16 @@
         </button>
 
         <div class="space-y-1.5">
+          <button type="button" id="sidebarUserProfileBtn" onclick="openProfileModal()"
+            class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/70 transition text-left">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <span id="headerProfileAvatar" class="w-5 h-5 inline-flex items-center justify-center text-base leading-none shrink-0">🎓</span>
+              <span class="truncate">Hồ sơ cá nhân</span>
+            </span>
+            <span id="sidebarUserProfileBadge"
+              class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white shrink-0">Hồ sơ</span>
+          </button>
+
           <button type="button" id="sidebarThemeBtn" onclick="openThemeStudioModal('themes')"
             class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 transition text-left">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -853,6 +863,19 @@
             </span>
             <span id="sidebarThemeName"
               class="max-w-[52%] shrink-0 break-words rounded-md bg-indigo-600 px-1.5 py-0.5 text-right text-[10px] font-extrabold text-white">Mặc định</span>
+          </button>
+
+          <button type="button" id="headerAutoSkyBtn" onclick="toggleAutoSkyMode()"
+            title="Tự động điều chỉnh Sáng/Tối & quỹ đạo Mặt Trời/Mặt Trăng 24h theo thời gian hiện tại"
+            aria-label="Tự động điều chỉnh quỹ đạo Mặt Trời/Mặt Trăng 24h"
+            aria-pressed="false"
+            class="header-auto-sky-btn w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/80 transition text-left">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="sun-moon" class="w-4 h-4 text-amber-600 shrink-0"></i>
+              <span class="truncate">Quỹ đạo Trời / Trăng</span>
+            </span>
+            <span id="sidebarAutoSkyBadge"
+              class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-500 text-white shrink-0">Tắt</span>
           </button>
 
           <button type="button" id="sidebarSeasonBtn" onclick="if(typeof cycleSeasonalMode==='function') cycleSeasonalMode();"
@@ -983,60 +1006,23 @@
                 <span id="liveClockTime" class="font-extrabold text-slate-800">--:--</span>
                 <span class="opacity-40">·</span>
                 <span id="liveClockDate" class="truncate">Đang tải...</span>
-                <button type="button" id="timeOfDayBadge" onclick="cycleTimeOfDayPreview()" data-tod="morning"
-                  title="Hiển thị theo khung giờ thực tế · Bấm để xem thử Sáng / Trưa / Tối / Khuya"
-                  class="tod-pill shrink-0 hidden sm:inline-flex">
-                  <span id="timeOfDayIcon">☀️</span>
-                  <span id="timeOfDayLabel">Sáng</span>
-                </button>
               </div>
             </div>
           </div>
 
-          <!-- Right: Theme Studio, Install App Button, Budget Pill & Theme Toggle -->
+          <!-- Right: Color Mode, Quick Search, Floating Hex HUD & Smart Reminders -->
           <div class="flex items-center gap-1 sm:gap-2 shrink-0">
-            <button type="button" id="headerThemeBtn" onclick="cycleNextThemePack()"
-              title="Bấm để chuyển nhanh sang giao diện tiếp theo (xoay vòng)"
-              class="hidden sm:inline-flex items-center justify-center gap-1.5 min-w-[34px] h-9 sm:h-10 px-2 sm:px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 active:scale-[0.97] text-indigo-700 border border-indigo-200/70 text-xs font-bold transition shrink-0">
-              <i data-lucide="palette" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
-              <span id="headerThemeName" class="hidden md:inline">Mặc định</span>
-            </button>
-
             <button type="button" id="headerColorModeBtn" onclick="toggleTheme()" title="Chuyển chế độ sáng / tối"
               aria-label="Chuyển chế độ sáng/tối"
               class="theme-toggle-btn inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0">
               <i data-lucide="moon" class="w-4 h-4"></i>
             </button>
 
-            <button type="button" id="headerAutoSkyBtn" onclick="toggleAutoSkyMode()"
-              title="Tự động điều chỉnh Sáng/Tối & quỹ đạo Mặt Trời/Mặt Trăng 24h theo thời gian hiện tại"
-              aria-label="Tự động điều chỉnh giao diện theo thời gian"
-              aria-pressed="false"
-              class="header-auto-sky-btn inline-flex items-center justify-center gap-1.5 h-8 sm:h-10 px-2 sm:px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-transparent text-xs font-bold transition shrink-0">
-              <i data-lucide="sun-moon" class="w-4 h-4 shrink-0"></i>
-              <span class="hidden md:inline">Tự động</span>
-            </button>
-
-            <button type="button" onclick="openInstallModal()" id="headerInstallBtn"
-              title="Cài đặt Web/App lên màn hình chính hoặc tải bản offline"
-              class="hidden sm:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs font-bold shadow-sm shadow-blue-600/20 transition shrink-0">
-              <i data-lucide="download" class="w-3.5 h-3.5"></i>
-              <span>Tải App</span>
-            </button>
-
-            <button type="button" id="headerBudgetBtn" onclick="openBudgetModal()" title="Xem hoặc chỉnh định mức quỹ giờ tuần"
-              class="hidden md:flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold text-slate-700 transition shrink-0">
-              <i data-lucide="clock" class="w-3.5 h-3.5 text-blue-600"></i>
-              <span id="headerTotalHours">0/35h</span>
-            </button>
-
             <button type="button" onclick="openCommandPalette()" id="headerCmdKBtn"
               title="Tìm nhanh công việc, lịch thi, bảng điểm & lệnh (Ctrl + K)"
               aria-label="Tìm nhanh (Ctrl + K)"
-              class="hidden sm:inline-flex items-center gap-1.5 h-8 sm:h-10 px-2 sm:px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition shrink-0">
+              class="inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition shrink-0">
               <i data-lucide="search" class="w-4 h-4"></i>
-              <span class="hidden lg:inline">Tìm nhanh</span>
-              <kbd class="hidden lg:inline-block px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-extrabold text-slate-500">Ctrl K</kbd>
             </button>
 
             <button type="button" onclick="toggleFloatingHexHud()" id="headerHexHudToggle"
@@ -1053,12 +1039,6 @@
               class="smart-reminder-control relative inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border transition shrink-0">
               <i data-lucide="bell-ring" class="w-4 h-4"></i>
               <span id="headerReminderDot" class="hidden absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-2 h-2 rounded-full" aria-hidden="true"></span>
-            </button>
-
-            <button type="button" id="headerProfileBtn" onclick="openProfileModal()" title="Hồ sơ cá nhân & Sơ đồ mạng nhện"
-              aria-label="Mở hồ sơ cá nhân"
-              class="inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl theme-accent-gradient text-sm sm:text-base shadow-xs transition shrink-0">
-              <span id="headerProfileAvatar">🎓</span>
             </button>
           </div>
         </div>
@@ -1098,17 +1078,6 @@
       <!-- TAB 1: DASHBOARD QUẢN LÝ CÔNG VIỆC & TỶ LỆ 40-40-20        -->
       <!-- ========================================================== -->
       <section id="tab-dashboard" class="tab-panel space-y-4 sm:space-y-5">
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-xs font-extrabold text-slate-700">Life Pulse</h2>
-            <button type="button" onclick="openProfileModal('axes')"
-              class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-blue-600 hover:bg-blue-50">
-              <i data-lucide="settings-2" class="h-3.5 w-3.5"></i> Chỉnh chỉ số
-            </button>
-          </div>
-          <div id="lifePulseStrip" class="grid grid-cols-3 gap-2 sm:gap-2.5"></div>
-        </div>
-
         <!-- Top Summary & 40-40-20 Ratio Card -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 sm:mb-5">
@@ -1118,14 +1087,19 @@
                 <i data-lucide="clock" class="w-3.5 h-3.5"></i>
                 <span id="timeHeroBadgeText">Phân hệ 1 · Quản lý thời gian</span>
               </span>
-              <h2 class="text-base sm:text-xl font-bold text-slate-900">Phân bổ quỹ thời gian 40 – 40 – 20</h2>
-              <p id="dashboardTargetLegend" class="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed">
-                Mục tiêu lý tưởng: <strong class="text-orange-600">40% Sống còn</strong> ·
-                <strong class="text-blue-600">40% Tích lũy</strong> ·
-                <strong class="text-emerald-600">20% Đột phá</strong> ·
-                <strong class="text-slate-500">0% Bận rộn ảo</strong> ·
-                <strong class="text-rose-600">0% Phản tác dụng</strong>
-              </p>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base sm:text-xl font-bold text-slate-900">Phân bổ quỹ thời gian 40 – 40 – 20</h2>
+                <span class="kano-help-tip">
+                  <button type="button" class="kano-help-tip-btn" aria-label="Xem mục tiêu lý tưởng" aria-expanded="false">?</button>
+                  <span id="dashboardTargetLegend" class="kano-help-tip-popover" role="tooltip">
+                    Mục tiêu lý tưởng: <strong class="text-orange-600">40% Sống còn</strong> ·
+                    <strong class="text-blue-600">40% Tích lũy</strong> ·
+                    <strong class="text-emerald-600">20% Đột phá</strong> ·
+                    <strong class="text-slate-500">0% Bận rộn ảo</strong> ·
+                    <strong class="text-rose-600">0% Phản tác dụng</strong>
+                  </span>
+                </span>
+              </div>
             </div>
             <div class="flex items-center gap-2.5 flex-wrap shrink-0">
               <button type="button" onclick="openScoreGuideModal('time')"
@@ -1172,55 +1146,19 @@
               class="w-full h-4 sm:h-5 bg-slate-100 rounded-full overflow-hidden flex shadow-inner">
               <!-- Segments injected by JS -->
             </div>
-            <!-- Ideal marker legend -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-2.5 pt-2.5" id="ratioLegendGrid">
-              <!-- Cards injected by JS -->
-            </div>
-          </div>
-
-          <!-- Smart Alerts Container -->
-          <div id="smartAlertsContainer" class="mt-4 sm:mt-5 space-y-2">
-            <!-- Alerts injected by JS -->
           </div>
         </div>
 
         <!-- Kanban Toolbar -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3 sm:px-4 sm:py-3.5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2.5">
-            <div data-season-buttons class="flex items-center gap-2 flex-wrap">
-              <button type="button" onclick="openQuickAddModal()"
-                class="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm shadow-blue-600/20 flex items-center gap-1.5 transition">
-                <i data-lucide="plus" class="w-4 h-4"></i>
-                <span id="toolbarAddTaskLabel">Thêm việc nhanh</span>
-              </button>
-              <button type="button" onclick="openFocusWidget()"
-                class="min-h-[40px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
-                <i data-lucide="timer" class="w-4 h-4"></i>
-                <span id="toolbarDeepWorkLabel">Deep Work</span>
-              </button>
-              <button type="button" onclick="openBrainWarmupModal('schulte')"
-                title="Khởi động não 30 giây tăng tập trung trước khi làm việc"
-                class="min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
-                <i data-lucide="zap" class="w-4 h-4"></i>
-                <span>Khởi động não</span>
-              </button>
-              <button type="button" onclick="openQuickClassifierModal()" title="Phân vân việc này thuộc nhóm Kano nào?"
-                class="min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
-                <i data-lucide="sparkles" class="w-4 h-4"></i>
-                <span class="hidden sm:inline">Test 2 câu</span>
-              </button>
-              <button type="button" onclick="openAiAdvisorModal('kanban')" title="Gõ nhanh mọi việc để AI tự tách & xếp chuẩn Kanban 40-40-20"
-                class="min-h-[40px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
-                <i data-lucide="wand-2" class="w-4 h-4"></i>
-                <span>AI Xếp Kanban</span>
-              </button>
-              <button type="button" onclick="openWeeklyReviewModal()"
-                title="Chốt tuần, lưu lịch sử 40-40-20 & dọn việc đã xong"
-                class="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
-                <i data-lucide="calendar-check-2" class="w-4 h-4"></i>
-                <span>Chốt tuần</span>
-              </button>
-            </div>
+            <button type="button" id="kanbanToolsToggleBtn" aria-expanded="false" aria-controls="kanbanToolsPanel"
+              onclick="(function(btn){var p=document.getElementById('kanbanToolsPanel');if(!p)return;var open=p.classList.toggle('hidden')===false;btn.setAttribute('aria-expanded',open?'true':'false');var ic=document.getElementById('kanbanToolsChevron');if(ic)ic.style.transform=open?'rotate(180deg)':'';})(this)"
+              class="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm shadow-blue-600/20 flex items-center gap-2 transition">
+              <i data-lucide="layout-grid" class="w-4 h-4"></i>
+              <span>Công cụ &amp; Thao tác</span>
+              <i id="kanbanToolsChevron" data-lucide="chevron-down" class="w-4 h-4 transition-transform duration-200"></i>
+            </button>
 
             <div class="flex items-center gap-2 flex-wrap">
               <button type="button" onclick="confirmResetSample()"
@@ -1234,6 +1172,41 @@
                 <span>Xóa hết</span>
               </button>
             </div>
+          </div>
+
+          <div id="kanbanToolsPanel" data-season-buttons class="hidden flex items-center gap-2 flex-wrap pt-2.5 border-t border-slate-100">
+            <button type="button" onclick="openQuickAddModal()"
+              class="min-h-[40px] px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm shadow-blue-600/20 flex items-center gap-1.5 transition">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span id="toolbarAddTaskLabel">Thêm việc nhanh</span>
+            </button>
+            <button type="button" onclick="openFocusWidget()"
+              class="min-h-[40px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="timer" class="w-4 h-4"></i>
+              <span id="toolbarDeepWorkLabel">Deep Work</span>
+            </button>
+            <button type="button" onclick="openBrainWarmupModal('schulte')"
+              title="Khởi động não 30 giây tăng tập trung trước khi làm việc"
+              class="min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="zap" class="w-4 h-4"></i>
+              <span>Khởi động não</span>
+            </button>
+            <button type="button" onclick="openQuickClassifierModal()" title="Phân vân việc này thuộc nhóm Kano nào?"
+              class="min-h-[40px] px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              <span>Test 2 câu</span>
+            </button>
+            <button type="button" onclick="openAiAdvisorModal('kanban')" title="Gõ nhanh mọi việc để AI tự tách & xếp chuẩn Kanban 40-40-20"
+              class="min-h-[40px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="wand-2" class="w-4 h-4"></i>
+              <span>AI Xếp Kanban</span>
+            </button>
+            <button type="button" onclick="openWeeklyReviewModal()"
+              title="Chốt tuần, lưu lịch sử 40-40-20 & dọn việc đã xong"
+              class="min-h-[40px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="calendar-check-2" class="w-4 h-4"></i>
+              <span>Chốt tuần</span>
+            </button>
           </div>
 
           <!-- View Mode Switcher (Kanban | Hôm nay | Theo hạn) + Search & Sort -->
@@ -1343,16 +1316,18 @@
                   <i data-lucide="brain" class="w-3.5 h-3.5"></i>
                   <span id="studyHeroBadgeText">Phân hệ 2 · Tự học thông minh</span>
                 </span>
-                <h2 class="text-base sm:text-xl font-bold text-slate-900">
-                  Biến thời gian tự học thành <span class="text-blue-600">Tích lũy</span> &amp; <span
-                    class="text-emerald-600">Đột phá</span>
-                </h2>
-                <p class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">
-                  Nhiều sinh viên dành 4–5 tiếng ngồi bàn học nhưng vẫn rơi vào bẫy <strong>Bận rộn ảo</strong> (chỉ đọc
-                  lại slide, tô màu highlight).
-                  Hãy chuyển sang <strong>Active Recall</strong>, <strong>Feynman</strong> và <strong>Lặp lại ngắt quãng
-                    (1–3–7–14 ngày)</strong> để đồng bộ trực tiếp vào lịch tuần của bạn.
-                </p>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h2 class="text-base sm:text-xl font-bold text-slate-900">
+                    Biến thời gian tự học thành <span class="text-blue-600">Tích lũy</span> &amp; <span
+                      class="text-emerald-600">Đột phá</span>
+                  </h2>
+                  <span class="kano-help-tip">
+                    <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả tự học thông minh" aria-expanded="false">?</button>
+                    <span class="kano-help-tip-popover" role="tooltip">
+                      Nhiều sinh viên dành 4–5 tiếng ngồi bàn học nhưng vẫn rơi vào bẫy <strong>Bận rộn ảo</strong> (chỉ đọc lại slide, tô màu highlight). Hãy chuyển sang <strong>Active Recall</strong>, <strong>Feynman</strong> và <strong>Lặp lại ngắt quãng (1–3–7–14 ngày)</strong> để đồng bộ trực tiếp vào lịch tuần của bạn.
+                    </span>
+                  </span>
+                </div>
               </div>
               <button type="button" onclick="openScoreGuideModal('study')"
                 title="Ấn để xem các hành động giúp tăng điểm Tự học"
@@ -1451,14 +1426,18 @@
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 sm:mb-5">
             <div>
-              <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                <i data-lucide="compass" class="w-5 h-5 text-blue-600"></i>
-                Bản đồ Phương pháp Tự học theo Mô hình Kano
-              </h3>
-              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Phân biệt rõ kỹ thuật giúp nhớ lâu với những thói quen gây ảo giác chăm chỉ. Bấm <strong>+ Đưa vào
-                  Kanban</strong> để xếp lịch ngay.
-              </p>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <i data-lucide="compass" class="w-5 h-5 text-blue-600"></i>
+                  Bản đồ Phương pháp Tự học theo Mô hình Kano
+                </h3>
+                <span class="kano-help-tip">
+                  <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả phương pháp tự học" aria-expanded="false">?</button>
+                  <span class="kano-help-tip-popover" role="tooltip">
+                    Phân biệt rõ kỹ thuật giúp nhớ lâu với những thói quen gây ảo giác chăm chỉ. Bấm <strong>+ Đưa vào Kanban</strong> để xếp lịch ngay.
+                  </span>
+                </span>
+              </div>
             </div>
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" id="studyMethodsFilter">
               <!-- Filter buttons injected by JS -->
@@ -1476,13 +1455,18 @@
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
-              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                <i data-lucide="repeat" class="w-4 h-4 text-emerald-600"></i>
-                Lịch ôn tập ngắt quãng (1 → 3 → 7 → 14 ngày)
-              </h3>
-              <p class="text-xs text-slate-500 mt-0.5">
-                Ôn đúng điểm rơi quên lãng giúp giữ kiến thức dài hạn mà tốn ít thời gian nhất.
-              </p>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <i data-lucide="repeat" class="w-4 h-4 text-emerald-600"></i>
+                  Lịch ôn tập ngắt quãng (1 → 3 → 7 → 14 ngày)
+                </h3>
+                <span class="kano-help-tip">
+                  <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả lịch ôn tập ngắt quãng" aria-expanded="false">?</button>
+                  <span class="kano-help-tip-popover" role="tooltip">
+                    Ôn đúng điểm rơi quên lãng giúp giữ kiến thức dài hạn mà tốn ít thời gian nhất.
+                  </span>
+                </span>
+              </div>
             </div>
             <div class="flex items-center gap-2 flex-wrap self-start sm:self-auto shrink-0">
               <label
@@ -1545,11 +1529,15 @@
                   <i data-lucide="calendar-check-2" class="w-3.5 h-3.5"></i>
                   Chu kỳ cải tiến mỗi tuần
                 </span>
-                <h2 class="text-base sm:text-xl font-bold text-slate-900">Tổng kết tuần &amp; Lịch sử 40-40-20</h2>
-                <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                  Cuối mỗi tuần hãy bấm <strong>Chốt tuần</strong> để lưu lại kỷ lục phân bổ thời gian, nhận <strong>+50
-                    điểm</strong> và dọn việc đã xong cho tuần mới.
-                </p>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h2 class="text-base sm:text-xl font-bold text-slate-900">Tổng kết tuần &amp; Lịch sử 40-40-20</h2>
+                  <span class="kano-help-tip">
+                    <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả tổng kết tuần" aria-expanded="false">?</button>
+                    <span class="kano-help-tip-popover" role="tooltip">
+                      Cuối mỗi tuần hãy bấm <strong>Chốt tuần</strong> để lưu lại kỷ lục phân bổ thời gian, nhận <strong>+50 điểm</strong> và dọn việc đã xong cho tuần mới.
+                    </span>
+                  </span>
+                </div>
               </div>
               <button type="button" onclick="openWeeklyReviewModal()"
                 class="min-h-[44px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 shrink-0 transition">
@@ -1609,11 +1597,15 @@
         <div id="guide-panel-chart" class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
             <div>
-              <h2 class="text-base sm:text-xl font-bold text-slate-900">Biểu đồ Mô phỏng Đường cong Kano Sinh Viên</h2>
-              <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                Quan sát mối quan hệ phi tuyến giữa <strong>Công sức đầu tư (0% → 100%)</strong> và <strong>Giá trị bản
-                  thân (-100 → +100)</strong>.
-              </p>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base sm:text-xl font-bold text-slate-900">Biểu đồ Mô phỏng Đường cong Kano Sinh Viên</h2>
+                <span class="kano-help-tip">
+                  <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả đường cong Kano" aria-expanded="false">?</button>
+                  <span class="kano-help-tip-popover" role="tooltip">
+                    Quan sát mối quan hệ phi tuyến giữa <strong>Công sức đầu tư (0% → 100%)</strong> và <strong>Giá trị bản thân (-100 → +100)</strong>.
+                  </span>
+                </span>
+              </div>
             </div>
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 md:flex-wrap"
               id="chartToggleButtons"></div>
@@ -1670,12 +1662,15 @@
                   class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 mb-1">
                   Quy luật trượt cấp Kano
                 </span>
-                <h2 class="text-base sm:text-xl font-bold text-slate-900">Sự dịch chuyển công việc qua 4 năm Đại học
-                </h2>
-                <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                  Tính năng <strong>Đột phá</strong> ở Năm 1 sẽ dần trượt xuống thành <strong>Tích lũy</strong> và trở
-                  thành <strong>Sống còn</strong> vào Năm 4.
-                </p>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h2 class="text-base sm:text-xl font-bold text-slate-900">Sự dịch chuyển công việc qua 4 năm Đại học</h2>
+                  <span class="kano-help-tip">
+                    <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả quy luật trượt cấp Kano" aria-expanded="false">?</button>
+                    <span class="kano-help-tip-popover" role="tooltip">
+                      Tính năng <strong>Đột phá</strong> ở Năm 1 sẽ dần trượt xuống thành <strong>Tích lũy</strong> và trở thành <strong>Sống còn</strong> vào Năm 4.
+                    </span>
+                  </span>
+                </div>
               </div>
               <div class="grid grid-cols-4 bg-slate-100 p-1 rounded-xl w-full md:w-auto">
                 <button onclick="selectYear(1)" id="year-btn-1"
@@ -1712,13 +1707,18 @@
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 class="text-base sm:text-xl font-bold text-slate-900 flex items-center gap-2">
-                <i data-lucide="trending-up" class="w-5 h-5 text-blue-600"></i>
-                <span>Tiến bộ của bạn</span>
-              </h2>
-              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-                So sánh điểm cuối ngày hôm kia và hôm qua.
-              </p>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base sm:text-xl font-bold text-slate-900 flex items-center gap-2">
+                  <i data-lucide="trending-up" class="w-5 h-5 text-blue-600"></i>
+                  <span>Tiến bộ của bạn</span>
+                </h2>
+                <span class="kano-help-tip">
+                  <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả tiến bộ của bạn" aria-expanded="false">?</button>
+                  <span class="kano-help-tip-popover" role="tooltip">
+                    Theo dõi mức tăng/giảm các chỉ số năng lực theo thời gian (Gần nhất · 7 ngày · Từ đầu) và gợi ý chỉ số cần ưu tiên cải thiện.
+                  </span>
+                </span>
+              </div>
             </div>
             <button type="button" onclick="openProfileModal('view', 'profileRadarSection')"
               class="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition shrink-0">
@@ -1796,50 +1796,37 @@
     </div>
   </div>
 
-  <!-- ==================== MOBILE BOTTOM NAVIGATION BAR (5 MODULES + HỌC VỤ QUICK MENU) ==================== -->
+  <!-- ==================== MOBILE BOTTOM NAVIGATION BAR (4 CORE MODULES) ==================== -->
   <nav data-season-surface
     class="mobile-bottom-nav fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] pb-safe"
     aria-label="Điều hướng điện thoại">
-    <div id="mobileNavActions" class="flex h-16 max-w-lg mx-auto px-0.5">
+    <div id="mobileNavActions" class="flex h-16 max-w-md mx-auto px-2.5 py-1.5">
       <button type="button" onclick="switchTab('dashboard')" id="mnav-dashboard"
-        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
+        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-2xl transition min-w-0">
         <i data-lucide="clock" class="w-5 h-5 shrink-0"></i>
-        <span id="mnav-label-dashboard" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Thời gian</span>
+        <span id="mnav-label-dashboard" class="text-[11px] font-bold leading-none truncate max-w-full px-1">Thời gian</span>
       </button>
 
       <button type="button" onclick="switchTab('study')" id="mnav-study"
-        class="mnav-btn relative flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
+        class="mnav-btn relative flex flex-col items-center justify-center gap-1 rounded-2xl transition min-w-0">
         <span class="relative">
           <i data-lucide="brain" class="w-5 h-5 shrink-0"></i>
           <span id="mnavStudyDueBadge"
             class="hidden absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-extrabold bg-amber-400 text-slate-900 flex items-center justify-center">0</span>
         </span>
-        <span id="mnav-label-study" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Tự học</span>
+        <span id="mnav-label-study" class="text-[11px] font-bold leading-none truncate max-w-full px-1">Tự học</span>
       </button>
 
       <button type="button" onclick="switchTab('health')" id="mnav-health"
-        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
+        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-2xl transition min-w-0">
         <i data-lucide="heart-pulse" class="w-5 h-5 shrink-0"></i>
-        <span id="mnav-label-health" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Sức khỏe</span>
+        <span id="mnav-label-health" class="text-[11px] font-bold leading-none truncate max-w-full px-1">Sức khỏe</span>
       </button>
 
       <button type="button" onclick="switchTab('finance')" id="mnav-finance"
-        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
+        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-2xl transition min-w-0">
         <i data-lucide="wallet" class="w-5 h-5 shrink-0"></i>
-        <span id="mnav-label-finance" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Tài chính</span>
-      </button>
-
-      <button type="button" onclick="switchTab('mindset')" id="mnav-mindset"
-        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0">
-        <i data-lucide="award" class="w-5 h-5 shrink-0"></i>
-        <span id="mnav-label-mindset" class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Tư duy</span>
-      </button>
-
-      <button type="button" onclick="toggleMobileAcademicSheet()" id="mnav-academic"
-        aria-controls="mobileAcademicSheet" aria-expanded="false"
-        class="mnav-btn flex flex-col items-center justify-center gap-1 rounded-xl transition min-w-0 text-slate-500">
-        <i data-lucide="graduation-cap" class="w-5 h-5 shrink-0"></i>
-        <span class="text-[10px] font-bold leading-none truncate max-w-full px-0.5">Học vụ</span>
+        <span id="mnav-label-finance" class="text-[11px] font-bold leading-none truncate max-w-full px-1">Tài chính</span>
       </button>
     </div>
   </nav>
@@ -3690,12 +3677,12 @@
   </div>
 
   <!-- ==================== PERSISTENT STORAGE, THEME, GAMIFICATION, LIFE, WARMUP & PROFILE MODULES ==================== -->
-  <script src="./js/storage-engine.js?v=475"></script>
+  <script src="./js/storage-engine.js?v=501"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=487"></script>
-  <script src="./js/warmup-games.js"></script>
-  <script src="./js/profile.js?v=484"></script>
+  <script src="./js/life-modules.js?v=501"></script>
+  <script src="./js/warmup-games.js?v=501"></script>
+  <script src="./js/profile.js?v=501"></script>
 
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
@@ -5780,7 +5767,9 @@
     ];
     const SIDEBAR_TRACKED_EXTRAS = [
       { key: 'level', btnId: 'sidebarProfileBtn', beforeSelector: '#sidebarStreakText' },
+      { key: 'userprofile', btnId: 'sidebarUserProfileBtn', beforeSelector: '#sidebarUserProfileBadge' },
       { key: 'theme', btnId: 'sidebarThemeBtn', beforeSelector: '#sidebarThemeName' },
+      { key: 'autosky', btnId: 'headerAutoSkyBtn', beforeSelector: '#sidebarAutoSkyBadge' },
       { key: 'season', btnId: 'sidebarSeasonBtn', beforeSelector: '#sidebarSeasonBadge' },
       { key: 'pro', btnId: 'sidebarProBtn', beforeSelector: '#sidebarProBadge' },
       { key: 'support', btnId: 'sidebarSupportBtn', beforeSelector: '#sidebarSupportBadge' },
@@ -5995,26 +5984,26 @@
     }
 
   </script>
-  <script src="./js/tasks.js?v=474"></script>
-  <script src="./js/floating-ui.js?v=470"></script>
+  <script src="./js/tasks.js?v=501"></script>
+  <script src="./js/floating-ui.js?v=501"></script>
   <script src="./js/study.js"></script>
-  <script src="./js/daily-log.js?v=484"></script>
-  <script src="./js/grades.js?v=470"></script>
-  <script src="./js/exams.js?v=470"></script>
-  <script src="./js/smart-reminders.js?v=470"></script>
-  <script src="./js/command-palette.js?v=470"></script>
-  <script src="./js/mobile-gestures.js?v=470"></script>
-  <script src="./js/vietqr-assets.js?v=470"></script>
-  <script src="./js/cloud-sync.js?v=487"></script>
-  <script src="./js/pro-plan.js?v=470"></script>
-  <script src="./js/ai-advisor.js?v=470"></script>
-  <script src="./js/study-flashcards.js?v=470"></script>
-  <script src="./js/ai-chatbot.js?v=470"></script>
-  <script src="./js/celestial-sky.js?v=470"></script>
-  <script src="./js/activity-ticker.js?v=470"></script>
-  <script src="./js/feedback.js?v=470"></script>
+  <script src="./js/daily-log.js?v=501"></script>
+  <script src="./js/grades.js?v=501"></script>
+  <script src="./js/exams.js?v=501"></script>
+  <script src="./js/smart-reminders.js?v=501"></script>
+  <script src="./js/command-palette.js?v=501"></script>
+  <script src="./js/mobile-gestures.js?v=501"></script>
+  <script src="./js/vietqr-assets.js?v=501"></script>
+  <script src="./js/cloud-sync.js?v=501"></script>
+  <script src="./js/pro-plan.js?v=501"></script>
+  <script src="./js/ai-advisor.js?v=501"></script>
+  <script src="./js/study-flashcards.js?v=501"></script>
+  <script src="./js/ai-chatbot.js?v=501"></script>
+  <script src="./js/celestial-sky.js?v=501"></script>
+  <script src="./js/activity-ticker.js?v=501"></script>
+  <script src="./js/feedback.js?v=501"></script>
   <script src="./js/seasonal-fx.js"></script>
-  <script src="./js/navigation-actions.js"></script>
+  <script src="./js/navigation-actions.js?v=501"></script>
   <script src="./js/name-marquee.js"></script>
   <script>
     // =========================================================================

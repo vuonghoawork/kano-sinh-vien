@@ -21,6 +21,7 @@
       name: 'Học kỳ',
       durationLabel: '4 tháng',
       amount: 48000,
+      newcomerDiscount: 75,
       badge: 'Tiết kiệm',
       sub: 'Khớp trọn 1 học kỳ ĐH (~12k/tháng)',
     },
@@ -29,6 +30,7 @@
       name: 'Năm học',
       durationLabel: '12 tháng',
       amount: 88000,
+      newcomerDiscount: 80,
       badge: 'Siêu hời',
       sub: 'Trọn 2 học kỳ (~7.3k/tháng)',
     },
@@ -37,6 +39,7 @@
       name: 'Trọn đời',
       durationLabel: '1 lần duy nhất',
       amount: 288000,
+      newcomerDiscount: 85,
       badge: 'Phổ biến nhất',
       sub: 'Dùng suốt 4 năm đại học',
     },
@@ -651,6 +654,15 @@
     return fallback;
   }
 
+  function renderProPlanOffer(plan) {
+    const referenceAmount = Math.round(plan.amount * 100 / (100 - plan.newcomerDiscount));
+    return `
+      <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-1 text-[11px] font-semibold tabular-nums">
+        <span class="text-slate-500"><span class="sr-only">Giá tham chiếu </span><s>${referenceAmount.toLocaleString('vi-VN')}đ</s></span>
+        <span class="pro-plan-mini-badge rounded px-1.5 py-0.5 font-extrabold"><span class="sr-only">Giảm </span>−${plan.newcomerDiscount}%</span>
+      </div>`;
+  }
+
   function renderProUpgradeModalContent() {
     const body = document.getElementById('proUpgradeModalBody');
     if (!body) return;
@@ -680,16 +692,18 @@
         const active = p.id === selectedPlan.id;
         return `
           <button type="button" onclick="selectProPlanOption('${p.id}')"
+            aria-pressed="${active}"
             class="flex-1 p-2.5 rounded-xl border text-left transition ${
               active
                 ? 'bg-amber-50 border-amber-400 text-slate-900 shadow-xs'
                 : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
             }">
-            <div class="flex items-center justify-between gap-1">
+            <div class="flex flex-wrap items-center justify-between gap-1">
               <span class="text-xs font-extrabold">${p.name}</span>
               <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">${p.durationLabel}</span>
             </div>
             <div class="text-sm font-extrabold text-amber-700 mt-1 tabular-nums">${p.amount.toLocaleString('vi-VN')}đ</div>
+            ${renderProPlanOffer(p)}
           </button>`;
       }).join('');
 
@@ -719,7 +733,10 @@
                  </div>`
           }
 
-          <div class="pro-plan-switch-grid">${planSwitchHtml}</div>
+          <div class="space-y-1.5">
+            <p class="text-xs font-bold text-slate-700">Ưu đãi người mới</p>
+            <div class="pro-plan-switch-grid">${planSwitchHtml}</div>
+          </div>
 
           <div class="pro-payment-grid p-3.5 sm:p-4 rounded-2xl border border-slate-200 bg-slate-50/70">
             <div class="pro-payment-qr-col">
@@ -827,16 +844,18 @@
       const active = p.id === selectedPlan.id;
       return `
         <button type="button" onclick="selectProPlanOption('${p.id}')"
+          aria-pressed="${active}"
           class="flex-1 p-2.5 rounded-xl border text-left transition ${
             active
               ? 'bg-amber-50 border-amber-400 shadow-xs'
               : 'bg-white border-slate-200 hover:bg-slate-50'
           }">
-          <div class="flex items-center justify-between gap-1">
+          <div class="flex flex-wrap items-center justify-between gap-1">
             <span class="text-[11px] font-extrabold text-slate-900">${p.name}</span>
             <span class="pro-plan-mini-badge text-[9px] font-extrabold px-1.5 py-0.5 rounded">${p.badge}</span>
           </div>
           <div class="text-base font-extrabold text-amber-700 mt-0.5 tabular-nums">${p.amount.toLocaleString('vi-VN')}đ</div>
+          ${renderProPlanOffer(p)}
           <div class="text-[10px] text-slate-500">${p.durationLabel}</div>
         </button>`;
     }).join('');
@@ -945,7 +964,10 @@
 
               ${
                 canUpgradeHigher
-                  ? `<div class="grid gap-1.5 pt-1" style="grid-template-columns:repeat(${upgradePlans.length},minmax(0,1fr));">${planPillsHtml}</div>`
+                  ? `<div class="space-y-1.5 pt-1">
+                       <p class="text-xs font-bold text-slate-700">Ưu đãi người mới</p>
+                       <div class="pro-plan-switch-grid" style="--pro-plan-count:${upgradePlans.length};">${planPillsHtml}</div>
+                     </div>`
                   : ''
               }
             </div>

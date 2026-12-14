@@ -625,9 +625,12 @@ function renderGradesView() {
                 <i data-lucide="bar-chart-3" class="w-4 h-4 text-blue-600"></i>
                 ${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('grades') : 'Bảng điểm sinh viên')}
               </h3>
+              <span class="kano-help-tip">
+                <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả bảng điểm" aria-expanded="false">?</button>
+                <span class="kano-help-tip-popover" role="tooltip">Theo dõi điểm từng học phần (12 cột), GPA hệ 4 &amp; tín chỉ tích lũy — đồng bộ 1 chạm từ HUTECH.</span>
+              </span>
               ${syncBadgeHtml}
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">Theo dõi điểm từng học phần (12 cột), GPA hệ 4 &amp; tín chỉ tích lũy — đồng bộ 1 chạm từ HUTECH.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
             <button type="button" onclick="openAiAdvisorModal()"

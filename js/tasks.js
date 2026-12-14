@@ -126,8 +126,8 @@ function renderDashboard() {
 
   const barEl = document.getElementById('ratioProgressBar');
   const legendEl = document.getElementById('ratioLegendGrid');
-  barEl.innerHTML = '';
-  legendEl.innerHTML = '';
+  if (barEl) barEl.innerHTML = '';
+  if (legendEl) legendEl.innerHTML = '';
 
   const pcts = {};
   CATEGORY_ORDER.forEach((catId) => {
@@ -136,7 +136,7 @@ function renderDashboard() {
     const pct = totalHours > 0 ? Math.round((byCat[catId] / totalHours) * 100) : 0;
     pcts[catId] = pct;
 
-    if (pct > 0) {
+    if (barEl && pct > 0) {
       const seg = document.createElement('div');
       seg.className = `${cat.barBg} h-full transition-all duration-300 cursor-pointer hover:brightness-110`;
       seg.style.width = `${pct}%`;
@@ -145,109 +145,118 @@ function renderDashboard() {
       barEl.appendChild(seg);
     }
 
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.onclick = () => jumpToKanbanCategory(catId);
-    card.title = `Bấm để đi tới cột ${cat.name} trên bảng Kanban`;
-    card.className = `text-left p-2.5 rounded-xl border ${cat.borderSoft} ${cat.bgSoft} hover:shadow-sm hover:-translate-y-0.5 active:scale-[0.98] flex flex-col justify-between transition cursor-pointer`;
-    card.innerHTML = `
-      <div class="flex items-center justify-between gap-1 w-full">
-        <span class="text-xs font-bold ${cat.textDark} truncate">${cat.name}</span>
-        <span class="text-[10px] font-semibold text-slate-500">MT ${cat.targetRatio}%</span>
-      </div>
-      <div class="mt-1 flex items-baseline justify-between w-full">
-        <span class="text-base font-extrabold text-slate-900">${pct}%</span>
-        <span class="text-xs font-semibold text-slate-600">${hrs}h</span>
-      </div>
-    `;
-    legendEl.appendChild(card);
+    if (legendEl) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.onclick = () => jumpToKanbanCategory(catId);
+      card.title = `Bấm để đi tới cột ${cat.name} trên bảng Kanban`;
+      card.className = `text-left p-2.5 rounded-xl border ${cat.borderSoft} ${cat.bgSoft} hover:shadow-sm hover:-translate-y-0.5 active:scale-[0.98] flex flex-col justify-between transition cursor-pointer`;
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-1 w-full">
+          <span class="text-xs font-bold ${cat.textDark} truncate">${cat.name}</span>
+          <span class="text-[10px] font-semibold text-slate-500">MT ${cat.targetRatio}%</span>
+        </div>
+        <div class="mt-1 flex items-baseline justify-between w-full">
+          <span class="text-base font-extrabold text-slate-900">${pct}%</span>
+          <span class="text-xs font-semibold text-slate-600">${hrs}h</span>
+        </div>
+      `;
+      legendEl.appendChild(card);
+    }
   });
 
   // 6th shortcut card: Distinct utility button to jump to Cẩm nang Kano
-  const guideCard = document.createElement('button');
-  guideCard.type = 'button';
-  guideCard.onclick = () => switchTab('guide');
-  guideCard.title = 'Mở Cẩm nang Kano & biểu đồ phân tích';
-  guideCard.className = 'theme-accent-gradient text-left p-2.5 rounded-xl shadow-sm hover:-translate-y-0.5 active:scale-[0.98] flex flex-col justify-between transition cursor-pointer';
-  const guideLabel = typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('guide') : 'Cẩm nang Kano';
-  guideCard.innerHTML = `
-    <div class="flex items-center justify-between gap-1 w-full">
-      <span class="text-[10px] font-bold uppercase tracking-wider truncate">Hướng dẫn</span>
-      <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 shrink-0"></i>
-    </div>
-    <div class="mt-1 flex items-center gap-1.5 w-full">
-      <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i>
-      <span class="text-xs font-extrabold truncate">${escapeHtml(guideLabel)}</span>
-    </div>
-  `;
-  legendEl.appendChild(guideCard);
-
-  // Smart Alerts
-  const alertsEl = document.getElementById('smartAlertsContainer');
-  const alerts = [];
-
-  if (totalHours > weeklyBudget) {
-    alerts.push({
-      type: 'danger',
-      icon: 'flame',
-      text: `Bạn đang xếp <strong>${roundedTotal} giờ/tuần</strong>, vượt hạn mức <strong>${weeklyBudget} giờ</strong>. Hãy cắt giảm bớt việc không thiết yếu hoặc dời sang tuần sau để tránh kiệt sức.`,
-    });
-  }
-  if (overdueCount > 0) {
-    alerts.push({
-      type: 'danger',
-      icon: 'calendar-x',
-      text: `Có <strong>${overdueCount} công việc đã trễ hạn</strong>. Hãy xử lý dứt điểm hoặc cập nhật lại hạn chót thực tế.`,
-    });
-  }
-  if (byCat.indiff + byCat.rev > 0) {
-    const wastedHrs = Math.round((byCat.indiff + byCat.rev) * 10) / 10;
-    alerts.push({
-      type: 'warning',
-      icon: 'scissors',
-      text: `Bạn đang tốn <strong>${wastedHrs} giờ (${pcts.indiff + pcts.rev}%)</strong> cho nhóm <strong>Bận rộn ảo / Phản tác dụng</strong>. Cắt bỏ ngay để chuyển sang Tích lũy hoặc nghỉ ngơi thực sự.`,
-    });
-  }
-  if (totalHours > 0 && pcts.must > 55) {
-    alerts.push({
-      type: 'warning',
-      icon: 'alert-triangle',
-      text: `Nhóm <strong>Sống còn</strong> đang chiếm <strong>${pcts.must}%</strong> (khuyến nghị ~40%). Coi chừng bẫy cầu toàn — chỉ cần làm ở mức "Đủ chuẩn" (70% công sức).`,
-    });
-  }
-  const dueStudy = getDueStudyCount();
-  if (dueStudy > 0) {
-    alerts.push({
-      type: 'info',
-      icon: 'brain',
-      text: `Bạn có <strong>${dueStudy} chủ đề tự học đến hạn ôn tập hôm nay</strong> theo chu kỳ 1–3–7–14 ngày. <button type="button" onclick="switchTab('study')" class="underline font-bold ml-1 hover:opacity-80">Mở tab Tự học ngay →</button>`,
-    });
-  }
-  if (alerts.length === 0 && totalHours > 0) {
-    alerts.push({
-      type: 'success',
-      icon: 'check-circle-2',
-      text: `Phân bổ quỹ thời gian của bạn rất cân bằng và bám sát quy tắc <strong>40 – 40 – 20</strong>. Hãy bắt đầu một phiên <strong>Deep Work</strong> ngay!`,
-    });
-  }
-
-  const alertStyles = {
-    danger: 'bg-rose-50 border-rose-200 text-rose-900',
-    warning: 'bg-amber-50 border-amber-200 text-amber-900',
-    info: 'bg-indigo-50 border-indigo-200 text-indigo-800',
-    success: 'bg-emerald-50 border-emerald-200 text-emerald-900',
-  };
-
-  alertsEl.innerHTML = alerts
-    .map(
-      (a) => `
-      <div class="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm ${alertStyles[a.type]}">
-        <i data-lucide="${a.icon}" class="w-4 h-4 shrink-0 mt-0.5"></i>
-        <div>${a.text}</div>
+  if (legendEl) {
+    const guideCard = document.createElement('button');
+    guideCard.type = 'button';
+    guideCard.onclick = () => switchTab('guide');
+    guideCard.title = 'Mở Cẩm nang Kano & biểu đồ phân tích';
+    guideCard.className = 'theme-accent-gradient text-left p-2.5 rounded-xl shadow-sm hover:-translate-y-0.5 active:scale-[0.98] flex flex-col justify-between transition cursor-pointer';
+    const guideLabel = typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('guide') : 'Cẩm nang Kano';
+    guideCard.innerHTML = `
+      <div class="flex items-center justify-between gap-1 w-full">
+        <span class="text-[10px] font-bold uppercase tracking-wider truncate">Hướng dẫn</span>
+        <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 shrink-0"></i>
       </div>
-    `
-    )
-    .join('');
+      <div class="mt-1 flex items-center gap-1.5 w-full">
+        <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i>
+        <span class="text-xs font-extrabold truncate">${escapeHtml(guideLabel)}</span>
+      </div>
+    `;
+    legendEl.appendChild(guideCard);
+  }
+
+  // Smart Alerts (rendered in #smartAlertsContainer only if present; also synced to kanoActivityTickerBar)
+  const alertsEl = document.getElementById('smartAlertsContainer');
+  if (alertsEl) {
+    const alerts = [];
+
+    if (totalHours > weeklyBudget) {
+      alerts.push({
+        type: 'danger',
+        icon: 'flame',
+        text: `Bạn đang xếp <strong>${roundedTotal} giờ/tuần</strong>, vượt hạn mức <strong>${weeklyBudget} giờ</strong>. Hãy cắt giảm bớt việc không thiết yếu hoặc dời sang tuần sau để tránh kiệt sức.`,
+      });
+    }
+    if (overdueCount > 0) {
+      alerts.push({
+        type: 'danger',
+        icon: 'calendar-x',
+        text: `Có <strong>${overdueCount} công việc đã trễ hạn</strong>. Hãy xử lý dứt điểm hoặc cập nhật lại hạn chót thực tế.`,
+      });
+    }
+    if (byCat.indiff + byCat.rev > 0) {
+      const wastedHrs = Math.round((byCat.indiff + byCat.rev) * 10) / 10;
+      alerts.push({
+        type: 'warning',
+        icon: 'scissors',
+        text: `Bạn đang tốn <strong>${wastedHrs} giờ (${pcts.indiff + pcts.rev}%)</strong> cho nhóm <strong>Bận rộn ảo / Phản tác dụng</strong>. Cắt bỏ ngay để chuyển sang Tích lũy hoặc nghỉ ngơi thực sự.`,
+      });
+    }
+    if (totalHours > 0 && pcts.must > 55) {
+      alerts.push({
+        type: 'warning',
+        icon: 'alert-triangle',
+        text: `Nhóm <strong>Sống còn</strong> đang chiếm <strong>${pcts.must}%</strong> (khuyến nghị ~40%). Coi chừng bẫy cầu toàn — chỉ cần làm ở mức "Đủ chuẩn" (70% công sức).`,
+      });
+    }
+    const dueStudy = getDueStudyCount();
+    if (dueStudy > 0) {
+      alerts.push({
+        type: 'info',
+        icon: 'brain',
+        text: `Bạn có <strong>${dueStudy} chủ đề tự học đến hạn ôn tập hôm nay</strong> theo chu kỳ 1–3–7–14 ngày. <button type="button" onclick="switchTab('study')" class="underline font-bold ml-1 hover:opacity-80">Mở tab Tự học ngay →</button>`,
+      });
+    }
+    if (alerts.length === 0 && totalHours > 0) {
+      alerts.push({
+        type: 'success',
+        icon: 'check-circle-2',
+        text: `Phân bổ quỹ thời gian của bạn rất cân bằng và bám sát quy tắc <strong>40 – 40 – 20</strong>. Hãy bắt đầu một phiên <strong>Deep Work</strong> ngay!`,
+      });
+    }
+
+    const alertStyles = {
+      danger: 'bg-rose-50 border-rose-200 text-rose-900',
+      warning: 'bg-amber-50 border-amber-200 text-amber-900',
+      info: 'bg-indigo-50 border-indigo-200 text-indigo-800',
+      success: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+    };
+
+    alertsEl.innerHTML = alerts
+      .map(
+        (a) => `
+        <div class="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm ${alertStyles[a.type]}">
+          <i data-lucide="${a.icon}" class="w-4 h-4 shrink-0 mt-0.5"></i>
+          <div>${a.text}</div>
+        </div>
+      `
+      )
+      .join('');
+  }
+  if (typeof window.renderKanoActivityTickerNow === 'function') {
+    window.renderKanoActivityTickerNow();
+  }
 
   updateStudyNavBadge();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();

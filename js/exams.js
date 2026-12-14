@@ -467,9 +467,12 @@ function renderExamsView() {
                 <i data-lucide="calendar-clock" class="w-4 h-4 text-blue-600"></i>
                 ${escapeHtml(typeof getTabDisplayTitle === 'function' ? getTabDisplayTitle('exams') : 'Lịch thi sinh viên')}
               </h3>
+              <span class="kano-help-tip">
+                <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả lịch thi" aria-expanded="false">?</button>
+                <span class="kano-help-tip-popover" role="tooltip">Theo dõi ngày giờ thi, phòng thi, hình thức thi &amp; đếm ngược — đồng bộ 1 chạm từ HUTECH.</span>
+              </span>
               ${syncBadgeHtml}
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">Theo dõi ngày giờ thi, phòng thi, hình thức thi &amp; đếm ngược — đồng bộ 1 chạm từ HUTECH.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
             ${

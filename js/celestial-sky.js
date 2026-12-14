@@ -150,6 +150,13 @@
 
   function syncAutoSkyButtonUi(info = null) {
     const btn = document.getElementById('headerAutoSkyBtn');
+    const badge = document.getElementById('sidebarAutoSkyBadge');
+    if (badge) {
+      badge.textContent = autoSkyEnabled ? 'Đang bật' : 'Tắt';
+      badge.className = autoSkyEnabled
+        ? 'px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-600 text-white shrink-0'
+        : 'px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-500 text-white shrink-0';
+    }
     if (!btn) return;
     btn.setAttribute('aria-pressed', autoSkyEnabled ? 'true' : 'false');
     btn.classList.toggle('is-active', autoSkyEnabled);
