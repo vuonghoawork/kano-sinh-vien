@@ -456,11 +456,12 @@ function renderGradesView() {
           <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center">
             <i data-lucide="graduation-cap" class="w-6 h-6"></i>
           </div>
-          <div class="space-y-1">
+          <div class="flex items-center justify-center gap-1.5 flex-wrap">
             <h4 class="text-sm font-extrabold text-slate-900">Chưa có dữ liệu Bảng điểm</h4>
-            <p class="text-xs text-slate-500 max-w-md mx-auto">
-              Bấm <strong>Đồng bộ tại web trường</strong> để chọn trường khu vực Miền Nam và mở cổng sinh viên (hiện đã hỗ trợ HUTECH với nút nổi <strong>📊 Đồng bộ Bảng điểm → Kano</strong>), hoặc tự thêm môn học thủ công.
-            </p>
+            <span class="kano-help-tip">
+              <button type="button" class="kano-help-tip-btn" aria-label="Xem hướng dẫn đồng bộ bảng điểm" aria-expanded="false">?</button>
+              <span class="kano-help-tip-popover" role="tooltip">Bấm <strong>Đồng bộ tại web trường</strong> để chọn trường khu vực Miền Nam và mở cổng sinh viên (hiện đã hỗ trợ HUTECH với nút nổi <strong>📊 Đồng bộ Bảng điểm → Kano</strong>), hoặc tự thêm môn học thủ công.</span>
+            </span>
           </div>
           <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
             <button type="button" onclick="openSchoolPortalSyncModal('grades')"

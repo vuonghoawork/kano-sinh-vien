@@ -2309,7 +2309,11 @@
     }
   }
 
+  let googleSignInInFlight = false;
+
   async function signInFirebaseGoogle() {
+    if (googleSignInInFlight) return;
+    googleSignInInFlight = true;
     try {
       setCloudSyncStatus('Đang mở cửa sổ đăng nhập Google...', 'info');
       const { auth } = await ensureFirebaseInitialized();
@@ -2340,8 +2344,12 @@
           'Domain hiện tại chưa được thêm vào Authorized domains trong Firebase Auth (Authentication → Settings → Authorized domains).';
       } else if (err && err.code === 'auth/popup-closed-by-user') {
         msg = 'Bạn đã đóng cửa sổ đăng nhập Google.';
+      } else if (err && err.code === 'auth/cancelled-popup-request') {
+        msg = 'Cửa sổ đăng nhập Google trước đó đã được thay thế. Vui lòng hoàn tất ở cửa sổ đang mở.';
       }
       setCloudSyncStatus(msg, 'error');
+    } finally {
+      googleSignInInFlight = false;
     }
   }
 

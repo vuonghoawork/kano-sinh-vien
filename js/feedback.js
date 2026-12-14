@@ -1363,12 +1363,15 @@ function renderFeedbackView() {
             </div>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/70 text-xs text-slate-600 leading-relaxed space-y-1">
-            <div class="font-bold text-slate-800 flex items-center gap-1.5">
+          <div class="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/70 text-xs text-slate-600 leading-relaxed">
+            <div class="font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
               <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 shrink-0"></i>
               <span>Đánh giá công khai &amp; minh bạch</span>
+              <span class="kano-help-tip">
+                <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả đánh giá công khai" aria-expanded="false">?</button>
+                <span class="kano-help-tip-popover" role="tooltip">Mọi góp ý giúp hoàn thiện tốc độ, giao diện và tính năng học tập cho sinh viên mỗi tuần.</span>
+              </span>
             </div>
-            <p class="text-[11px] text-slate-500">Mọi góp ý giúp hoàn thiện tốc độ, giao diện và tính năng học tập cho sinh viên mỗi tuần.</p>
           </div>
         </div>
 
