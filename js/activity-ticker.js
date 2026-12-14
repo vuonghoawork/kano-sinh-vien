@@ -147,6 +147,44 @@
     return null;
   }
 
+  const TICKER_COLLAPSED_KEY = 'kano_sv_ticker_collapsed_v1';
+  let isTickerCollapsed = false;
+  try {
+    isTickerCollapsed = localStorage.getItem(TICKER_COLLAPSED_KEY) === '1';
+  } catch (_) {}
+
+  function syncTickerCollapsedUi() {
+    const bar = document.getElementById('kanoActivityTickerBar');
+    const restoreWrap = document.getElementById('kanoTickerRestoreWrap');
+    const restoreCount = document.getElementById('kanoTickerRestoreCount');
+    const hasItems = Array.isArray(lastRenderedItems) && lastRenderedItems.length > 0;
+    if (restoreCount) restoreCount.textContent = String(lastRenderedItems.length || 0);
+    if (!hasItems) {
+      if (bar) bar.classList.add('hidden');
+      if (restoreWrap) restoreWrap.classList.add('hidden');
+      return;
+    }
+    if (bar) {
+      bar.classList.remove('hidden');
+      bar.classList.toggle('is-collapsed', isTickerCollapsed);
+    }
+    if (restoreWrap) {
+      restoreWrap.classList.toggle('hidden', !isTickerCollapsed);
+    }
+  }
+
+  function setTickerCollapsed(collapsed) {
+    isTickerCollapsed = Boolean(collapsed);
+    try {
+      localStorage.setItem(TICKER_COLLAPSED_KEY, isTickerCollapsed ? '1' : '0');
+    } catch (_) {}
+    syncTickerCollapsedUi();
+    if (!isTickerCollapsed) {
+      lastFrameTs = 0;
+      ensureAnimationRunning();
+    }
+  }
+
   function ensureTickerDom() {
     let bar = document.getElementById('kanoActivityTickerBar');
     if (bar) return bar;
@@ -169,15 +207,43 @@
           title="Kéo trái/phải để xem · Bấm vào thông báo để mở mục tương ứng">
           <div id="kanoTickerTrack" class="kano-ticker-track"></div>
         </div>
+        <button type="button" id="kanoTickerCollapseBtn" class="kano-ticker-collapse-btn"
+          aria-label="Thu gọn thanh thông báo" title="Thu gọn thanh thông báo">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+        </button>
       </div>
     `;
     header.appendChild(bar);
+
+    let restoreWrap = document.getElementById('kanoTickerRestoreWrap');
+    if (!restoreWrap) {
+      restoreWrap = document.createElement('div');
+      restoreWrap.id = 'kanoTickerRestoreWrap';
+      restoreWrap.className = 'kano-ticker-restore-wrap hidden';
+      restoreWrap.innerHTML = `
+        <button type="button" id="kanoTickerRestoreBtn" class="kano-ticker-restore-btn"
+          aria-label="Mở thanh thông báo" title="Mở thanh thông báo">
+          <span class="kano-ticker-live-dot" aria-hidden="true"></span>
+          <span>Thông báo</span>
+          <span id="kanoTickerRestoreCount" class="kano-ticker-restore-count">0</span>
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+      `;
+      header.insertAdjacentElement('afterend', restoreWrap);
+      const restoreBtn = restoreWrap.querySelector('#kanoTickerRestoreBtn');
+      if (restoreBtn) restoreBtn.addEventListener('click', () => setTickerCollapsed(false));
+    }
+
     const badgeBtn = bar.querySelector('#kanoTickerBadgeBtn');
     const viewport = bar.querySelector('#kanoTickerViewport');
+    const collapseBtn = bar.querySelector('#kanoTickerCollapseBtn');
     if (badgeBtn && viewport) {
       badgeBtn.addEventListener('click', () => {
         if (isUserInteracting) resumeToSavedPositionNow(viewport);
       });
+    }
+    if (collapseBtn) {
+      collapseBtn.addEventListener('click', () => setTickerCollapsed(true));
     }
     bindTickerInteractions(viewport);
     return bar;
@@ -315,7 +381,7 @@
   function stepMarquee(ts) {
     const bar = document.getElementById('kanoActivityTickerBar');
     const viewport = document.getElementById('kanoTickerViewport');
-    if (!bar || bar.classList.contains('hidden') || !viewport) {
+    if (!bar || bar.classList.contains('hidden') || bar.classList.contains('is-collapsed') || !viewport) {
       rafId = null;
       return;
     }
@@ -533,7 +599,7 @@
     const items = buildCombinedTickerItems();
     lastRenderedItems = items;
     if (items.length === 0) {
-      bar.classList.add('hidden');
+      syncTickerCollapsedUi();
       return;
     }
 
@@ -567,14 +633,16 @@
 
     // Single non-duplicated track with subtle leading gap + clear trailing gap; jumps immediately back to start
     track.innerHTML = `<div class="kano-ticker-group"><span class="kano-ticker-start-gap" aria-hidden="true"></span>${groupHtml}<span class="kano-ticker-end-gap" aria-hidden="true"></span></div>`;
-    bar.classList.remove('hidden');
+    syncTickerCollapsedUi();
 
-    if (!isUserInteracting && !isDragging) {
-      const maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
-      if (floatScrollPos > maxScroll) floatScrollPos = 0;
-      viewport.scrollLeft = floatScrollPos;
+    if (!isTickerCollapsed) {
+      if (!isUserInteracting && !isDragging) {
+        const maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+        if (floatScrollPos > maxScroll) floatScrollPos = 0;
+        viewport.scrollLeft = floatScrollPos;
+      }
+      ensureAnimationRunning();
     }
-    ensureAnimationRunning();
   }
 
   function detachBankFeed() {
