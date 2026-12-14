@@ -752,16 +752,160 @@ function syncProfileScoresLive() {
   }
 }
 
+function isValidProgressDateKey(key) {
+  return typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key);
+}
+
+function areProgressScoresEqual(a, b) {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((k) => Number(a[k]) === Number(b[k]));
+}
+
+function sanitizeProgressScoreMap(map) {
+  if (!map || typeof map !== 'object') return null;
+  const clean = {};
+  Object.entries(map).forEach(([k, v]) => {
+    const num = Number(v);
+    if (Number.isFinite(num)) clean[k] = Math.max(0, Math.min(100, Math.round(num)));
+  });
+  return Object.keys(clean).length ? clean : null;
+}
+
+function pruneProfileProgressDays(days) {
+  if (!days || typeof days !== 'object') return {};
+  const validDates = Object.keys(days)
+    .filter((d) => isValidProgressDateKey(d) && days[d] && typeof days[d] === 'object')
+    .sort();
+  if (!validDates.length) return {};
+  const kept = new Set([validDates[0], ...validDates.slice(-30)]);
+  const out = {};
+  [...kept].sort().forEach((date) => {
+    const entry = days[date];
+    const start = sanitizeProgressScoreMap(entry.start) || sanitizeProgressScoreMap(entry.end);
+    const end = sanitizeProgressScoreMap(entry.end) || start;
+    if (!start && !end) return;
+    const updatedAt = Number(entry.updatedAt) || 0;
+    const startUpdatedAt = Number(entry.startUpdatedAt) || updatedAt;
+    out[date] = { start, end, startUpdatedAt, updatedAt };
+  });
+  return out;
+}
+
+function getProfileProgressHistory() {
+  try {
+    const raw = localStorage.getItem(PROFILE_PROGRESS_KEY);
+    if (!raw) return {};
+    return pruneProfileProgressDays(JSON.parse(raw));
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveProfileProgressHistory(days) {
+  try {
+    const pruned = pruneProfileProgressDays(days);
+    const next = JSON.stringify(pruned);
+    const prev = localStorage.getItem(PROFILE_PROGRESS_KEY);
+    if (prev !== next) localStorage.setItem(PROFILE_PROGRESS_KEY, next);
+    return pruned;
+  } catch (_) {
+    return {};
+  }
+}
+
+function mergeProfileProgressHistory(localDays, incomingDays) {
+  const a = pruneProfileProgressDays(localDays);
+  const b = pruneProfileProgressDays(incomingDays);
+  const allDates = new Set([...Object.keys(a), ...Object.keys(b)]);
+  const merged = {};
+
+  allDates.forEach((date) => {
+    const loc = a[date];
+    const inc = b[date];
+    if (loc && !inc) {
+      merged[date] = loc;
+      return;
+    }
+    if (!loc && inc) {
+      merged[date] = inc;
+      return;
+    }
+
+    const locStartTs = Number(loc.startUpdatedAt) || 0;
+    const incStartTs = Number(inc.startUpdatedAt) || 0;
+    let start = loc.start;
+    let startUpdatedAt = locStartTs;
+    if (incStartTs > 0 && (locStartTs === 0 || incStartTs < locStartTs)) {
+      start = inc.start;
+      startUpdatedAt = incStartTs;
+    } else if (!start && inc.start) {
+      start = inc.start;
+      startUpdatedAt = incStartTs;
+    }
+
+    const locEndTs = Number(loc.updatedAt) || 0;
+    const incEndTs = Number(inc.updatedAt) || 0;
+    let end = loc.end;
+    let updatedAt = Math.max(locEndTs, incEndTs);
+    if (incEndTs > locEndTs) {
+      end = inc.end;
+    } else if (incEndTs === locEndTs && loc.end && inc.end) {
+      // Same/legacy timestamp: merge per-axis keeping higher score so progress isn't lost
+      const combinedEnd = { ...loc.end };
+      Object.entries(inc.end).forEach(([k, v]) => {
+        combinedEnd[k] = Math.max(Number(combinedEnd[k]) || 0, Number(v) || 0);
+      });
+      end = combinedEnd;
+    }
+
+    merged[date] = {
+      start: start || end,
+      end: end || start,
+      startUpdatedAt,
+      updatedAt,
+    };
+  });
+
+  return pruneProfileProgressDays(merged);
+}
+
+function applyProfileProgressBackup(incomingDays, isMerge = true) {
+  if (!incomingDays || typeof incomingDays !== 'object') return getProfileProgressHistory();
+  const next = isMerge
+    ? mergeProfileProgressHistory(getProfileProgressHistory(), incomingDays)
+    : pruneProfileProgressDays(incomingDays);
+  return saveProfileProgressHistory(next);
+}
+
 function recordProfileProgress(scores) {
   const today = getOffsetDateStr(0);
+  const cleanScores = sanitizeProgressScoreMap(scores);
+  if (!cleanScores) return getProfileProgressHistory();
   try {
-    const saved = localStorage.getItem(PROFILE_PROGRESS_KEY);
-    const days = JSON.parse(saved) || {};
-    days[today] = { start: days[today]?.start || scores, end: scores };
-    const dates = Object.keys(days).sort();
-    const keptDates = new Set([dates[0], ...dates.slice(-30)]);
-    const next = JSON.stringify(Object.fromEntries([...keptDates].map((date) => [date, days[date]])));
-    if (saved !== next) localStorage.setItem(PROFILE_PROGRESS_KEY, next);
+    const days = getProfileProgressHistory();
+    const existing = days[today];
+    const now = Date.now();
+    if (!existing) {
+      days[today] = {
+        start: cleanScores,
+        end: cleanScores,
+        startUpdatedAt: now,
+        updatedAt: now,
+      };
+      return saveProfileProgressHistory(days);
+    }
+    if (!areProgressScoresEqual(existing.end, cleanScores) || !existing.updatedAt) {
+      days[today] = {
+        start: existing.start || cleanScores,
+        end: cleanScores,
+        startUpdatedAt: existing.startUpdatedAt || existing.updatedAt || now,
+        updatedAt: now,
+      };
+      return saveProfileProgressHistory(days);
+    }
     return days;
   } catch (error) {
     return {};

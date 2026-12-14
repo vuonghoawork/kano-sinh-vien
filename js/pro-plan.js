@@ -157,6 +157,9 @@
     } else if (typeof window.renderSidebarAccountCard === 'function') {
       window.renderSidebarAccountCard();
     }
+    if (typeof window.onKanoAuthChangedForBankFinance === 'function') {
+      window.onKanoAuthChangedForBankFinance();
+    }
 
     // If user is no longer Pro and currently on a Pro-only theme, revert cleanly to default
     if (!active && typeof activeThemePack !== 'undefined' && isKanoProTheme(activeThemePack)) {

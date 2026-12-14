@@ -312,6 +312,203 @@ async function logBankTransactionToFinanceFeed(env, authQuery, tx, now, labelOve
   return { txKey, title, category, date };
 }
 
+function extractTransactionFromNotificationText(rawText, gatewayHint = '') {
+  const text = String(rawText || '').replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+
+  // Detect direction from explicit +/- or Vietnamese bank/wallet keywords
+  let direction = '';
+  const signedMatch = text.match(/([+-])\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:vnd|vnđ|đ|d\b)?/i);
+  let amount = 0;
+  if (signedMatch) {
+    direction = signedMatch[1] === '+' ? 'in' : 'out';
+    amount = Number(signedMatch[2].replace(/[.,]/g, '')) || 0;
+  } else {
+    const amtMatch = text.match(/(?:so tien|số tiền|gd|giao dich|giao dịch|chuyen|chuyển|nhan|nhận|thanh toan|thanh toán|tru|trừ)?\s*[: ]*(\d{1,3}(?:[.,]\d{3})+|\d{4,})\s*(?:vnd|vnđ|đ|d\b)/i);
+    if (amtMatch) {
+      amount = Number(amtMatch[1].replace(/[.,]/g, '')) || 0;
+    }
+    if (/(?:nhan duoc|nhận được|cong|cộng|tien vao|tiền vào|\+|chuyen den|chuyển đến)/i.test(text)) {
+      direction = 'in';
+    } else if (/(?:tru|trừ|thanh toan|thanh toán|chuyen di|chuyển đi|rut|rút|chi|mua|-)/i.test(text)) {
+      direction = 'out';
+    }
+  }
+  if (!amount || amount <= 0) return null;
+  if (!direction) direction = 'out';
+
+  // Extract content/memo if present (e.g. "ND: ..." or "Noi dung: ...")
+  const ndMatch = text.match(/(?:nd|noi dung|nội dung|loi nhan|lời nhắn)\s*[:\-]\s*(.+)$/i);
+  const description = (ndMatch ? ndMatch[1] : text).trim().slice(0, 200);
+  const gateway =
+    String(gatewayHint || '').trim() ||
+    (/momo/i.test(text)
+      ? 'MoMo'
+      : /zalopay/i.test(text)
+      ? 'ZaloPay'
+      : /vcb|vietcombank/i.test(text)
+      ? 'Vietcombank'
+      : /mb\s*bank|mbbank/i.test(text)
+      ? 'MBBank'
+      : /tcb|techcombank/i.test(text)
+      ? 'Techcombank'
+      : /acb/i.test(text)
+      ? 'ACB'
+      : /bidv/i.test(text)
+      ? 'BIDV'
+      : /tpbank/i.test(text)
+      ? 'TPBank'
+      : /vpbank/i.test(text)
+      ? 'VPBank'
+      : 'Thông báo ĐT');
+
+  return {
+    direction,
+    amount,
+    description,
+    bankRef: '',
+    gateway,
+    txDateRaw: '',
+  };
+}
+
+function extractMultiTenantBankTransactions(payload) {
+  // 1. Standard SePay / Casso extractor first
+  const standard = extractBankTransactions(payload);
+  if (standard.length > 0) return standard;
+
+  if (!payload || typeof payload !== 'object') return [];
+
+  // 2. Simple Shortcut / MacroDroid JSON: { type: "in"|"out"|"income"|"expense", amount, content/title/description, gateway }
+  const rawAmt = Number(String(payload.amount ?? payload.transferAmount ?? '').replace(/[.,\s]/g, '')) || 0;
+  if (rawAmt !== 0) {
+    const rawType = String(payload.type || payload.direction || payload.transferType || '').toLowerCase();
+    const isOut = rawType === 'out' || rawType === 'expense' || rawType === 'chi' || rawAmt < 0;
+    return [
+      {
+        direction: isOut ? 'out' : 'in',
+        amount: Math.abs(rawAmt),
+        description: String(payload.content || payload.title || payload.description || payload.note || '').trim(),
+        bankRef: String(payload.referenceCode || payload.ref || payload.id || '').trim(),
+        gateway: String(payload.gateway || payload.bank || payload.source || 'Shortcut').trim(),
+        txDateRaw: String(payload.date || payload.transactionDate || '').trim(),
+      },
+    ];
+  }
+
+  // 3. Raw notification text from iOS Shortcut / Android MacroDroid: { text / message / notification }
+  const rawNotif = payload.text || payload.message || payload.notification || payload.body || '';
+  if (rawNotif) {
+    const parsed = extractTransactionFromNotificationText(rawNotif, payload.gateway || payload.bank || payload.app || '');
+    if (parsed) return [parsed];
+  }
+
+  return [];
+}
+
+function safeTokenCompare(a, b) {
+  const sa = String(a || '');
+  const sb = String(b || '');
+  if (!sa || sa.length !== sb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function handleUserBankWebhookRequest(request, env, uid, token) {
+  if (!/^[a-zA-Z0-9_-]{6,128}$/.test(uid) || !/^[a-zA-Z0-9_-]{12,128}$/.test(token)) {
+    return jsonResponse({ ok: false, error: 'Invalid uid or token format' }, 400);
+  }
+
+  let payload;
+  try {
+    const contentType = String(request.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('application/json')) {
+      payload = await request.json();
+    } else {
+      const textBody = await request.text();
+      try {
+        payload = JSON.parse(textBody);
+      } catch (_) {
+        payload = { text: textBody };
+      }
+    }
+  } catch (_) {
+    return jsonResponse({ ok: false, error: 'Invalid request body' }, 400);
+  }
+
+  try {
+    const authQuery = await getFirebaseAuthQuery(env);
+    const [cfg, adminVal, subVal] = await Promise.all([
+      rtdbRequest(env, authQuery, `user_bank_configs/${uid}`, 'GET'),
+      rtdbRequest(env, authQuery, `admins/${uid}`, 'GET').catch(() => false),
+      rtdbRequest(env, authQuery, `subscriptions/${uid}`, 'GET').catch(() => null),
+    ]);
+    if (!cfg || typeof cfg !== 'object' || !cfg.webhookToken) {
+      return jsonResponse({ ok: false, error: 'User bank webhook not configured' }, 401);
+    }
+    if (!safeTokenCompare(cfg.webhookToken, token)) {
+      return jsonResponse({ ok: false, error: 'Invalid webhook token' }, 401);
+    }
+    const isAdmin = adminVal === true || adminVal === 'sub';
+    const isPro =
+      isAdmin ||
+      Boolean(
+        subVal &&
+          subVal.tier === 'pro' &&
+          subVal.active !== false &&
+          (!subVal.expiresAt || Number(subVal.expiresAt) > Date.now())
+      );
+    if (!isPro) {
+      return jsonResponse({ ok: false, error: 'Tính năng Tự ghi ngân hàng chỉ dành cho thành viên Kano Pro.' }, 403);
+    }
+    if (cfg.enabled === false) {
+      return jsonResponse({ ok: false, error: 'User bank webhook is paused' }, 403);
+    }
+
+    const txs = extractMultiTenantBankTransactions(payload);
+    if (txs.length === 0) {
+      return jsonResponse({ ok: true, count: 0, message: 'No transaction detected in payload' }, 200);
+    }
+
+    const now = Date.now();
+    const logged = [];
+    for (let i = 0; i < txs.length; i++) {
+      const tx = txs[i];
+      const txKey = buildSafeBankTxKey(tx, now + i);
+      const cleanDesc = String(tx.description || '').replace(/\s+/g, ' ').trim();
+      const fallbackTitle =
+        tx.direction === 'in'
+          ? `Nhận tiền (${tx.gateway || 'Ngân hàng'})`
+          : `Chi tiêu (${tx.gateway || 'Ngân hàng'})`;
+      const title = (cleanDesc || fallbackTitle).slice(0, 80);
+      const category = guessFinanceCategory(cleanDesc, tx.direction);
+      const date = getVietnamDateStr(tx.txDateRaw);
+
+      const record = {
+        id: txKey,
+        type: tx.direction === 'in' ? 'income' : 'expense',
+        amount: Math.round(Number(tx.amount) || 0),
+        title,
+        description: cleanDesc.slice(0, 200),
+        category,
+        date,
+        gateway: String(tx.gateway || 'Ngân hàng').slice(0, 40),
+        bankRef: String(tx.bankRef || '').slice(0, 60),
+        createdAt: now + i,
+      };
+      await rtdbRequest(env, authQuery, `user_bank_feeds/${uid}/${txKey}`, 'PUT', record);
+      logged.push({ id: txKey, type: record.type, amount: record.amount, title: record.title, category: record.category, date: record.date });
+    }
+
+    return jsonResponse({ ok: true, count: logged.length, transactions: logged }, 200);
+  } catch (err) {
+    return jsonResponse({ ok: false, error: String(err?.message || err) }, 500);
+  }
+}
+
 async function pushPublicActivityEvent(env, authQuery, eventObj) {
   try {
     const now = Number(eventObj?.createdAt) || Date.now();
@@ -2392,6 +2589,14 @@ export default {
     // Route 6: Admin / Sub-Admin Manage Public Ticker Feed (Add / Edit / Delete)
     if (path === '/admin-ticker-feed') {
       return handleAdminTickerFeedRequest(request, env);
+    }
+
+    // Route 7: Multi-Tenant Personal Bank Webhook (BYO-SePay / iOS Shortcut / Android MacroDroid)
+    const userBankMatch = path.match(/^\/user-bank-webhook\/([^/]+)\/([^/]+)$/);
+    if (userBankMatch) {
+      const targetUid = decodeURIComponent(userBankMatch[1]);
+      const targetToken = decodeURIComponent(userBankMatch[2]);
+      return handleUserBankWebhookRequest(request, env, targetUid, targetToken);
     }
 
     // Route 3 (Default): SePay / Casso Bank Webhook

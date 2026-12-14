@@ -39,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=503" />
+  <link rel="stylesheet" href="./css/themes.css?v=509" />
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -1739,8 +1739,8 @@
 
     </main>
 
-    <!-- ==================== FOOTER (DESKTOP) ==================== -->
-    <footer data-season-surface class="border-t border-slate-200/80 bg-white mt-auto">
+    <!-- ==================== FOOTER ==================== -->
+    <footer data-season-surface class="relative z-10 border-t border-slate-200/80 bg-white mt-auto pb-20 lg:pb-0">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs text-slate-500">
         <span><strong>Kano Sinh Viên</strong> — Hỗ trợ cài đặt Web/App (PWA) &amp; lưu dữ liệu tự động trên thiết
           bị.</span>
@@ -3677,12 +3677,12 @@
   </div>
 
   <!-- ==================== PERSISTENT STORAGE, THEME, GAMIFICATION, LIFE, WARMUP & PROFILE MODULES ==================== -->
-  <script src="./js/storage-engine.js?v=503"></script>
+  <script src="./js/storage-engine.js?v=509"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=503"></script>
-  <script src="./js/warmup-games.js?v=503"></script>
-  <script src="./js/profile.js?v=503"></script>
+  <script src="./js/life-modules.js?v=509"></script>
+  <script src="./js/warmup-games.js?v=509"></script>
+  <script src="./js/profile.js?v=509"></script>
 
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
@@ -4399,6 +4399,7 @@
         dailyPlans: typeof dailyLogPlans !== 'undefined' ? dailyLogPlans : [],
         dailyLogGroups: typeof dailyLogGroups !== 'undefined' ? dailyLogGroups : [],
         userProfile: typeof userProfile !== 'undefined' ? userProfile : null,
+        profileProgress: typeof getProfileProgressHistory === 'function' ? getProfileProgressHistory() : null,
         dailyMetrics: typeof dailyMetrics !== 'undefined' ? dailyMetrics : null,
         activeThemePack: typeof activeThemePack !== 'undefined' ? activeThemePack : 'default',
         themePrefs: typeof themePrefs !== 'undefined' ? themePrefs : {},
@@ -4642,6 +4643,9 @@
           if (typeof saveDailyMetrics === 'function') saveDailyMetrics();
         }
       }
+      if (data.profileProgress && typeof data.profileProgress === 'object' && typeof applyProfileProgressBackup === 'function') {
+        applyProfileProgressBackup(data.profileProgress, isMerge);
+      }
       if (data.gamificationState && typeof gamificationState !== 'undefined') {
         gamificationState = { ...gamificationState, ...data.gamificationState };
         saveGamification();
@@ -4707,6 +4711,9 @@
           break;
         case 'guide':
           if (currentGuideSubTab === 'chart' && kanoChart) syncChartWithStudentData(false);
+          break;
+        case 'progress':
+          if (typeof renderProgressTab === 'function') renderProgressTab();
           break;
       }
       updateStudyNavBadge();
@@ -5984,26 +5991,26 @@
     }
 
   </script>
-  <script src="./js/tasks.js?v=503"></script>
-  <script src="./js/floating-ui.js?v=503"></script>
+  <script src="./js/tasks.js?v=509"></script>
+  <script src="./js/floating-ui.js?v=509"></script>
   <script src="./js/study.js"></script>
-  <script src="./js/daily-log.js?v=503"></script>
-  <script src="./js/grades.js?v=503"></script>
-  <script src="./js/exams.js?v=503"></script>
-  <script src="./js/smart-reminders.js?v=503"></script>
-  <script src="./js/command-palette.js?v=503"></script>
-  <script src="./js/mobile-gestures.js?v=503"></script>
-  <script src="./js/vietqr-assets.js?v=503"></script>
-  <script src="./js/cloud-sync.js?v=503"></script>
-  <script src="./js/pro-plan.js?v=503"></script>
-  <script src="./js/ai-advisor.js?v=503"></script>
-  <script src="./js/study-flashcards.js?v=503"></script>
-  <script src="./js/ai-chatbot.js?v=503"></script>
-  <script src="./js/celestial-sky.js?v=503"></script>
-  <script src="./js/activity-ticker.js?v=503"></script>
-  <script src="./js/feedback.js?v=503"></script>
+  <script src="./js/daily-log.js?v=509"></script>
+  <script src="./js/grades.js?v=509"></script>
+  <script src="./js/exams.js?v=509"></script>
+  <script src="./js/smart-reminders.js?v=509"></script>
+  <script src="./js/command-palette.js?v=509"></script>
+  <script src="./js/mobile-gestures.js?v=509"></script>
+  <script src="./js/vietqr-assets.js?v=509"></script>
+  <script src="./js/cloud-sync.js?v=509"></script>
+  <script src="./js/pro-plan.js?v=509"></script>
+  <script src="./js/ai-advisor.js?v=509"></script>
+  <script src="./js/study-flashcards.js?v=509"></script>
+  <script src="./js/ai-chatbot.js?v=509"></script>
+  <script src="./js/celestial-sky.js?v=509"></script>
+  <script src="./js/activity-ticker.js?v=509"></script>
+  <script src="./js/feedback.js?v=509"></script>
   <script src="./js/seasonal-fx.js"></script>
-  <script src="./js/navigation-actions.js?v=503"></script>
+  <script src="./js/navigation-actions.js?v=509"></script>
   <script src="./js/name-marquee.js"></script>
   <script>
     // =========================================================================

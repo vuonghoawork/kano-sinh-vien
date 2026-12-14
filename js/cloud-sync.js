@@ -342,6 +342,7 @@
         if (typeof window.refreshKanoActivityTicker === 'function') {
           window.refreshKanoActivityTicker();
         }
+        refreshVisitorMetricsForAuthChange();
       });
     }
 
@@ -353,45 +354,100 @@
     if (element) element.textContent = Number.isFinite(value) ? value.toLocaleString('vi-VN') : '—';
   }
 
-  async function loadVisitorCounts(date) {
-    const dbUrl = visitorMetricsDb?.ref().toString();
-    if (!dbUrl) return;
+  function getActiveVisitorContext() {
+    if (fbAuth && fbAuth.currentUser && fbDb) {
+      return { auth: fbAuth, db: fbDb, user: fbAuth.currentUser, isPrimary: true };
+    }
+    if (visitorMetricsAuth && visitorMetricsAuth.currentUser && visitorMetricsDb) {
+      return { auth: visitorMetricsAuth, db: visitorMetricsDb, user: visitorMetricsAuth.currentUser, isPrimary: false };
+    }
+    return {
+      auth: visitorMetricsAuth || fbAuth,
+      db: visitorMetricsDb || fbDb,
+      user: null,
+      isPrimary: false,
+    };
+  }
+
+  async function loadVisitorCounts(date, includeOnline = false) {
+    const ctx = getActiveVisitorContext();
+    const activeDb = ctx.db;
+    const dbUrl = activeDb?.ref().toString();
+    if (!dbUrl || !activeDb) return;
     const baseUrl = dbUrl.replace(/\/$/, '');
+    let idToken = '';
+    try {
+      if (ctx.user && typeof ctx.user.getIdToken === 'function') {
+        idToken = await ctx.user.getIdToken();
+      }
+    } catch (_) {}
+
     const paths = [
       ['siteVisitorsToday', `daily/${date}`],
       ['siteVisitorsTotal', 'total'],
     ];
+    if (includeOnline) {
+      paths.unshift(['siteVisitorsActive', 'online']);
+    }
     await Promise.all(paths.map(async ([elementId, path]) => {
       let count = NaN;
       try {
-        const response = await fetch(`${baseUrl}/site_stats/${path}.json?shallow=true`, { cache: 'no-store' });
+        const authParam = idToken ? `&auth=${encodeURIComponent(idToken)}` : '';
+        const response = await fetch(`${baseUrl}/site_stats/${path}.json?shallow=true${authParam}`, { cache: 'no-store' });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const value = await response.json();
         if (value === null) count = 0;
         else if (typeof value === 'object' && !Array.isArray(value)) count = Object.keys(value).length;
-      } catch (_) {}
-      setVisitorCount(elementId, count);
+      } catch (_) {
+        try {
+          const snap = await activeDb.ref(`site_stats/${path}`).once('value');
+          count = snap && snap.exists() ? snap.numChildren() : 0;
+        } catch (__) {}
+      }
+      if (elementId === 'siteVisitorsActive') renderOnlineVisitorCount(count);
+      else setVisitorCount(elementId, count);
     }));
   }
 
   function renderOnlineVisitorCount(count) {
     setVisitorCount('siteVisitorsActive', count);
-    document.getElementById('siteVisitorStats')?.setAttribute('data-live', String(count > 0));
+    document.getElementById('siteVisitorStats')?.setAttribute('data-live', String(Number.isFinite(count) && count > 0));
+  }
+
+  let visitorOnlineUid = '';
+
+  async function clearOnlineVisitorRef() {
+    const prevRef = visitorOnlineRef;
+    visitorOnlineRef = null;
+    visitorOnlineUid = '';
+    if (prevRef) {
+      try { await prevRef.onDisconnect().cancel(); } catch (_) {}
+      try { await prevRef.remove(); } catch (_) {}
+    }
   }
 
   async function registerOnlineVisitor() {
-    const uid = visitorMetricsAuth.currentUser?.uid;
-    if (!uid || !visitorConnected || visitorOnlineRef) return;
+    const ctx = getActiveVisitorContext();
+    const uid = ctx.user?.uid;
+    if (!uid || !ctx.db) return;
+    if (visitorOnlineRef && visitorOnlineUid === uid) return;
+    if (visitorOnlineRef && visitorOnlineUid !== uid) {
+      await clearOnlineVisitorRef();
+    }
     // Every connection gets its own record so closing one tab leaves other tabs online.
-    const connection = visitorMetricsDb.ref(`site_stats/online/${uid}`).push();
+    const connection = ctx.db.ref(`site_stats/online/${uid}`).push();
     visitorOnlineRef = connection;
+    visitorOnlineUid = uid;
     try {
       await connection.onDisconnect().remove();
       if (visitorOnlineRef !== connection) return;
       await connection.set(true);
       if (visitorOnlineRef !== connection) await connection.remove();
     } catch (_) {
-      if (visitorOnlineRef === connection) visitorOnlineRef = null;
+      if (visitorOnlineRef === connection) {
+        visitorOnlineRef = null;
+        visitorOnlineUid = '';
+      }
     }
   }
 
@@ -406,13 +462,14 @@
   }
 
   async function syncVisitorStats() {
-    if (!visitorMetricsDb || visitorSyncPending || document.hidden || !navigator.onLine) return;
+    const ctx = getActiveVisitorContext();
+    if (!ctx.db || visitorSyncPending || document.hidden || !navigator.onLine) return;
     visitorSyncPending = true;
     const date = VISITOR_DATE.format(Date.now() + visitorServerTimeOffset);
     try {
-      const uid = visitorMetricsAuth.currentUser?.uid;
-      if (uid && visitorConnected) {
-        const analytics = visitorMetricsDb.ref('site_stats');
+      const uid = ctx.user?.uid;
+      if (uid) {
+        const analytics = ctx.db.ref('site_stats');
         const writes = [];
         if (visitorRegisteredUid !== uid) {
           visitorRegisteredDate = '';
@@ -431,6 +488,46 @@
     }
   }
 
+  let visitorOnlineListenerDb = null;
+  let visitorOnlineListenerCb = null;
+
+  function attachOnlineVisitorListener() {
+    const ctx = getActiveVisitorContext();
+    const targetDb = ctx.db;
+    if (!targetDb) return;
+    if (visitorOnlineListenerDb === targetDb && visitorOnlineListenerCb) return;
+    if (visitorOnlineListenerDb && visitorOnlineListenerCb) {
+      try {
+        visitorOnlineListenerDb.ref('site_stats/online').off('value', visitorOnlineListenerCb);
+      } catch (_) {}
+    }
+    visitorOnlineListenerDb = targetDb;
+    visitorOnlineListenerCb = (snapshot) => {
+      renderOnlineVisitorCount(snapshot && snapshot.exists() ? snapshot.numChildren() : 0);
+    };
+    targetDb.ref('site_stats/online').on('value', visitorOnlineListenerCb, () => {
+      // Fallback: if listener denied, keep current count or retry on auth change
+    });
+  }
+
+  async function refreshVisitorMetricsForAuthChange() {
+    if (!visitorStatsStarted) return;
+    attachOnlineVisitorListener();
+    const ctx = getActiveVisitorContext();
+    const date = VISITOR_DATE.format(Date.now() + visitorServerTimeOffset);
+    if (ctx.user) {
+      await registerOnlineVisitor();
+      await syncVisitorStats();
+    } else {
+      await clearOnlineVisitorRef();
+      if (visitorMetricsAuth && navigator.onLine) {
+        visitorMetricsAuth.signInAnonymously().catch(() => loadVisitorCounts(date, true));
+      } else {
+        await loadVisitorCounts(date, true);
+      }
+    }
+  }
+
   function startVisitorMetrics(cfg) {
     if (visitorStatsStarted) return;
     visitorStatsStarted = true;
@@ -445,37 +542,47 @@
         }, 'kano-visitor-metrics');
       visitorMetricsAuth = visitorMetricsApp.auth();
       visitorMetricsDb = visitorMetricsApp.database();
-      visitorMetricsDb.ref('.info/serverTimeOffset').on('value', (snapshot) => {
+      (fbDb || visitorMetricsDb).ref('.info/serverTimeOffset').on('value', (snapshot) => {
         visitorServerTimeOffset = Number(snapshot.val()) || 0;
       });
-      visitorMetricsDb.ref('site_stats/online').on('value', (snapshot) => {
-        const hasFlatSession = snapshot.forEach((visitor) => !visitor.hasChildren());
-        renderOnlineVisitorCount(hasFlatSession ? NaN : snapshot.numChildren());
-      }, () => renderOnlineVisitorCount(NaN));
-      visitorMetricsDb.ref('.info/connected').on('value', (snapshot) => {
+      attachOnlineVisitorListener();
+      (fbDb || visitorMetricsDb).ref('.info/connected').on('value', (snapshot) => {
         visitorConnected = snapshot.val() === true;
         if (visitorConnected) {
           registerOnlineVisitor();
-          if (visitorMetricsAuth.currentUser) syncVisitorStats();
+          syncVisitorStats();
         } else {
           visitorOnlineRef = null;
-          renderOnlineVisitorCount(NaN);
+          visitorOnlineUid = '';
         }
       });
       visitorMetricsAuth.onAuthStateChanged((user) => {
+        if (fbAuth && fbAuth.currentUser) return; // Primary signed-in user takes priority
         if (user) {
+          attachOnlineVisitorListener();
           registerOnlineVisitor();
           syncVisitorStats();
-        } else if (navigator.onLine) visitorMetricsAuth.signInAnonymously().catch(syncVisitorStats);
+        } else if (navigator.onLine) {
+          visitorMetricsAuth.signInAnonymously().catch(() => syncVisitorStats());
+        }
       });
       setInterval(() => {
         registerOnlineVisitor();
         syncVisitorStats();
       }, 60_000);
-      document.addEventListener('visibilitychange', syncVisitorStats);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          registerOnlineVisitor();
+          syncVisitorStats();
+        }
+      });
       window.addEventListener('online', () => {
-        if (visitorMetricsAuth.currentUser) syncVisitorStats();
-        else visitorMetricsAuth.signInAnonymously().catch(syncVisitorStats);
+        refreshVisitorMetricsForAuthChange();
+      });
+      window.addEventListener('beforeunload', () => {
+        if (visitorOnlineRef) {
+          try { visitorOnlineRef.remove(); } catch (_) {}
+        }
       });
     } catch (error) {
       visitorStatsStarted = false;
@@ -2238,6 +2345,8 @@
       if (typeof window.onKanoAuthChangedForBankFinance === 'function') {
         try { window.onKanoAuthChangedForBankFinance(); } catch (_) {}
       }
+      // Remove online visitor presence BEFORE signOut while auth.uid is still valid
+      await clearOnlineVisitorRef();
       if (fbAuth) await fbAuth.signOut();
       currentCloudUser = null;
       currentUserRole = 'member';

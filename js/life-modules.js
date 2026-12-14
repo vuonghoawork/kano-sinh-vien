@@ -4593,6 +4593,18 @@ function renderFinanceTab() {
             </div>
           </div>
           <div class="flex items-center gap-2.5 flex-wrap self-start sm:self-auto">
+            <button type="button" onclick="openUserBankWebhookModal()" title="Đặc quyền Kano Pro: Kết nối SePay hoặc Shortcut điện thoại để tự động ghi biến động ngân hàng vào Tài chính"
+              class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-xs font-bold shrink-0 transition">
+              <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
+              <span>Tự ghi ngân hàng</span>
+              ${
+                !isUserEligibleForBankAutoSync()
+                  ? '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200/80 leading-none">PRO</span>'
+                  : userBankWebhookConfig && userBankWebhookConfig.webhookToken && userBankWebhookConfig.enabled !== false
+                  ? '<span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="Đang bật tự động ghi"></span>'
+                  : ''
+              }
+            </button>
             <button type="button" onclick="openAiAdvisorModal('finance')" title="Trợ lý AI tính hạn mức chi an toàn mỗi ngày & phát hiện chi tiêu cảm tính"
               class="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-xs font-bold shrink-0 transition">
               <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
@@ -4758,13 +4770,27 @@ function renderFinanceTab() {
 }
 
 // ============================================================================
-// AUTO BANK FINANCE SYNC (SePay / Casso Webhook -> bank_finance_feed -> Finance)
-// Admin-only private feed so owner's bank transactions auto-log to Finance tab
+// MULTI-TENANT AUTO BANK FINANCE SYNC
+// - Personal feed: user_bank_feeds/{uid} (BYO-SePay + iOS Shortcut / MacroDroid)
+// - Admin legacy feed: bank_finance_feed (Admin SePay)
 // ============================================================================
 const BANK_FINANCE_AUTO_KEY = 'kano_sv_bank_auto_finance_v1';
 const BANK_FINANCE_SEEN_KEY = 'kano_sv_bank_finance_seen_v1';
+const USER_BANK_WEBHOOK_BASE = 'https://kano-sinh-vien-webhook.kanosinhvien.workers.dev/user-bank-webhook';
 let bankFinanceFeedRef = null;
 let bankFinanceFeedListener = null;
+let userBankFeedRef = null;
+let userBankFeedListener = null;
+let userBankConfigRef = null;
+let userBankConfigListener = null;
+let userBankWebhookConfig = null; // { enabled, webhookToken, updatedAt }
+let userBankGuideTab = 'sepay'; // 'sepay' | 'shortcut'
+
+function isUserEligibleForBankAutoSync() {
+  if (typeof window.isCurrentUserSuperAdmin === 'function' && window.isCurrentUserSuperAdmin()) return true;
+  if (typeof window.isKanoProActive === 'function' && window.isKanoProActive()) return true;
+  return false;
+}
 
 function isBankFinanceAutoSyncEnabled() {
   try {
@@ -4775,36 +4801,127 @@ function isBankFinanceAutoSyncEnabled() {
   }
 }
 
-function loadSeenBankFinanceIds() {
+function getKanoBankSyncDbAndUser() {
+  let db = null;
+  let user = null;
+  if (typeof window.getKanoFirebaseDb === 'function') {
+    db = window.getKanoFirebaseDb();
+  }
+  if (typeof window.getKanoFirebaseUser === 'function') {
+    user = window.getKanoFirebaseUser();
+  }
   try {
-    const raw = localStorage.getItem(BANK_FINANCE_SEEN_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(arr) ? arr : []);
+    if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) {
+      const app = firebase.apps.find((a) => a.name === 'kano-cloud') || firebase.apps[0];
+      if (!db && app && typeof app.database === 'function') db = app.database();
+      if (!user && app && typeof app.auth === 'function') user = app.auth().currentUser;
+    }
+  } catch (_) {}
+  return { db, user };
+}
+
+function generateSecureWebhookToken(len = 28) {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  let out = '';
+  try {
+    const bytes = new Uint8Array(len);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < len; i++) out += alphabet[bytes[i] % alphabet.length];
+    return out;
   } catch (_) {
-    return new Set();
+    for (let i = 0; i < len; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
+    return out;
   }
 }
 
-function saveSeenBankFinanceIds(seenSet) {
-  try {
-    const arr = Array.from(seenSet).slice(-500);
-    localStorage.setItem(BANK_FINANCE_SEEN_KEY, JSON.stringify(arr));
-  } catch (_) {}
+function buildUserBankWebhookUrl(uid, token) {
+  if (!uid || !token) return '';
+  return `${USER_BANK_WEBHOOK_BASE}/${encodeURIComponent(uid)}/${encodeURIComponent(token)}`;
 }
 
 function detachBankFinanceAutoSync() {
   if (bankFinanceFeedRef && bankFinanceFeedListener) {
     try { bankFinanceFeedRef.off('value', bankFinanceFeedListener); } catch (_) {}
   }
+  if (userBankFeedRef && userBankFeedListener) {
+    try { userBankFeedRef.off('value', userBankFeedListener); } catch (_) {}
+  }
+  if (userBankConfigRef && userBankConfigListener) {
+    try { userBankConfigRef.off('value', userBankConfigListener); } catch (_) {}
+  }
   bankFinanceFeedRef = null;
   bankFinanceFeedListener = null;
+  userBankFeedRef = null;
+  userBankFeedListener = null;
+  userBankConfigRef = null;
+  userBankConfigListener = null;
+}
+
+function applyBankFeedSnapshotToFinance(val, isInitialBatch) {
+  if (!val || typeof val !== 'object') return;
+
+  const txList = Array.isArray(financeState.transactions) ? financeState.transactions : [];
+  const existingIds = new Set(txList.map((t) => t && t.id).filter(Boolean));
+  const existingBankIds = new Set(txList.map((t) => t && t.bankTxId).filter(Boolean));
+  const allCats = typeof getAllFinanceCategories === 'function' ? getAllFinanceCategories() : FINANCE_CATEGORIES;
+  const fallbackCat = Object.keys(allCats)[0] || 'essential';
+
+  const items = Object.entries(val)
+    .map(([k, v]) => ({ ...(v || {}), id: String(v?.id || k) }))
+    .filter((x) => x.id && Number(x.amount) > 0)
+    .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+
+  let addedCount = 0;
+  let lastAdded = null;
+
+  items.forEach((entry) => {
+    const detId = `fin_bk_${entry.id}`;
+    if (
+      existingIds.has(detId) ||
+      existingBankIds.has(entry.id) ||
+      isSyncDeleted(detId) ||
+      isSyncDeleted(entry.id)
+    ) {
+      return;
+    }
+    const type = entry.type === 'income' ? 'income' : 'expense';
+    const catId = allCats[entry.category] ? entry.category : fallbackCat;
+    const txObj = {
+      id: detId,
+      bankTxId: entry.id,
+      source: 'bank_webhook',
+      type,
+      category: catId,
+      title: String(entry.title || (type === 'income' ? 'Nhận chuyển khoản' : 'Chi chuyển khoản')).slice(0, 80),
+      amount: Math.round(Number(entry.amount) || 0),
+      date: String(entry.date || getOffsetDateStr(0)),
+      createdAt: Number(entry.createdAt) || Date.now(),
+    };
+    financeState.transactions.unshift(txObj);
+    existingIds.add(detId);
+    existingBankIds.add(entry.id);
+    addedCount += 1;
+    lastAdded = txObj;
+  });
+
+  if (addedCount > 0) {
+    saveFinance();
+    renderFinanceTab();
+    if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+    if (typeof window.refreshKanoActivityTicker === 'function') window.refreshKanoActivityTicker();
+    if (!isInitialBatch && lastAdded && typeof showToast === 'function') {
+      const sign = lastAdded.type === 'income' ? '+' : '-';
+      const label = lastAdded.type === 'income' ? 'thu nhập' : 'chi tiêu';
+      showToast(
+        addedCount === 1
+          ? `🏦 Tự ghi ${label}: ${sign}${formatVnd(lastAdded.amount)} · ${lastAdded.title}`
+          : `🏦 Đã tự động ghi ${addedCount} giao dịch ngân hàng vào Tài chính!`
+      );
+    }
+  }
 }
 
 function toggleBankFinanceAutoSync() {
-  if (typeof window.isCurrentUserSuperAdmin !== 'function' || !window.isCurrentUserSuperAdmin()) {
-    detachBankFinanceAutoSync();
-    return;
-  }
   const next = !isBankFinanceAutoSyncEnabled();
   try {
     localStorage.setItem(BANK_FINANCE_AUTO_KEY, next ? '1' : '0');
@@ -4816,123 +4933,407 @@ function toggleBankFinanceAutoSync() {
   if (typeof showToast === 'function') {
     showToast(
       next
-        ? '🏦 Đã bật tự động ghi giao dịch ngân hàng (Tiền vào & Tiền ra) vào Tài chính'
+        ? '🏦 Đã bật tự động ghi giao dịch ngân hàng vào Tài chính'
         : 'Đã tạm tắt tự động ghi giao dịch ngân hàng'
     );
   }
 }
 
 function initBankFinanceAutoSync() {
-  if (!isBankFinanceAutoSyncEnabled()) {
+  if (!isBankFinanceAutoSyncEnabled() || !isUserEligibleForBankAutoSync()) {
+    userBankWebhookConfig = null;
     detachBankFinanceAutoSync();
     return;
   }
+  const { db, user } = getKanoBankSyncDbAndUser();
+  if (!db || !user || !user.uid) {
+    userBankWebhookConfig = null;
+    detachBankFinanceAutoSync();
+    return;
+  }
+
+  // 1. Subscribe to personal user_bank_configs/{uid}
+  if (!userBankConfigRef) {
+    const cfgRef = db.ref(`user_bank_configs/${user.uid}`);
+    const cfgListener = (snap) => {
+      if (userBankConfigRef !== cfgRef) return;
+      const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+      userBankWebhookConfig = val && typeof val === 'object' ? val : null;
+      if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'finance') {
+        renderFinanceTab();
+      }
+      const modal = document.getElementById('userBankWebhookModal');
+      if (modal && !modal.classList.contains('hidden')) {
+        renderUserBankWebhookModalBody();
+      }
+    };
+    userBankConfigRef = cfgRef;
+    userBankConfigListener = cfgListener;
+    cfgRef.on('value', cfgListener, () => {});
+  }
+
+  // 2. Subscribe to personal multi-tenant feed: user_bank_feeds/{uid}
+  if (!userBankFeedRef) {
+    const uRef = db.ref(`user_bank_feeds/${user.uid}`);
+    let isInitialUserBatch = true;
+    const uListener = (snap) => {
+      if (userBankFeedRef !== uRef) return;
+      if (!isBankFinanceAutoSyncEnabled()) return;
+      const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+      applyBankFeedSnapshotToFinance(val, isInitialUserBatch);
+      isInitialUserBatch = false;
+    };
+    userBankFeedRef = uRef;
+    userBankFeedListener = uListener;
+    uRef.on('value', uListener, () => {});
+  }
+
+  // 3. Super Admin also keeps listening to owner's legacy bank_finance_feed
   const isSuperAdmin = typeof window.isCurrentUserSuperAdmin === 'function' && window.isCurrentUserSuperAdmin();
-  if (!isSuperAdmin) {
-    detachBankFinanceAutoSync();
-    return;
-  }
-  const db = (() => {
-    if (typeof window.getKanoFirebaseDb === 'function') {
-      const d = window.getKanoFirebaseDb();
-      if (d) return d;
-    }
-    try {
-      if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) {
-        const app = firebase.apps.find((a) => a.name === 'kano-cloud') || firebase.apps[0];
-        if (app && typeof app.database === 'function') return app.database();
-      }
-    } catch (_) {}
-    return null;
-  })();
-  if (!db) return;
-  if (bankFinanceFeedRef) return;
-
-  const ref = db.ref('bank_finance_feed');
-  let isInitialBatch = true;
-  const listener = (snap) => {
-    if (bankFinanceFeedRef !== ref) return;
-    if (!isBankFinanceAutoSyncEnabled()) return;
-    const val = snap && typeof snap.val === 'function' ? snap.val() : null;
-    if (!val || typeof val !== 'object') {
+  if (isSuperAdmin && !bankFinanceFeedRef) {
+    const ref = db.ref('bank_finance_feed');
+    let isInitialBatch = true;
+    const listener = (snap) => {
+      if (bankFinanceFeedRef !== ref) return;
+      if (!isBankFinanceAutoSyncEnabled()) return;
+      const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+      applyBankFeedSnapshotToFinance(val, isInitialBatch);
       isInitialBatch = false;
-      return;
-    }
-
-    const txList = Array.isArray(financeState.transactions) ? financeState.transactions : [];
-    const existingIds = new Set(txList.map((t) => t && t.id).filter(Boolean));
-    const existingBankIds = new Set(txList.map((t) => t && t.bankTxId).filter(Boolean));
-    const allCats = typeof getAllFinanceCategories === 'function' ? getAllFinanceCategories() : FINANCE_CATEGORIES;
-    const fallbackCat = Object.keys(allCats)[0] || 'essential';
-
-    const items = Object.entries(val)
-      .map(([k, v]) => ({ ...(v || {}), id: String(v?.id || k) }))
-      .filter((x) => x.id && Number(x.amount) > 0)
-      .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
-
-    let addedCount = 0;
-    let lastAdded = null;
-
-    items.forEach((entry) => {
-      const detId = `fin_bk_${entry.id}`;
-      if (
-        existingIds.has(detId) ||
-        existingBankIds.has(entry.id) ||
-        isSyncDeleted(detId) || isSyncDeleted(entry.id)
-      ) {
-        return;
-      }
-      const type = entry.type === 'income' ? 'income' : 'expense';
-      const catId = allCats[entry.category] ? entry.category : fallbackCat;
-      const txObj = {
-        id: detId,
-        bankTxId: entry.id,
-        source: 'bank_webhook',
-        type,
-        category: catId,
-        title: String(entry.title || (type === 'income' ? 'Nhận chuyển khoản' : 'Chi chuyển khoản')).slice(0, 80),
-        amount: Math.round(Number(entry.amount) || 0),
-        date: String(entry.date || getOffsetDateStr(0)),
-        createdAt: Number(entry.createdAt) || Date.now(),
-      };
-      financeState.transactions.unshift(txObj);
-      existingIds.add(detId);
-      existingBankIds.add(entry.id);
-      addedCount += 1;
-      lastAdded = txObj;
-    });
-
-    if (addedCount > 0) {
-      saveFinance();
-      renderFinanceTab();
-      if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
-      if (typeof window.refreshKanoActivityTicker === 'function') window.refreshKanoActivityTicker();
-      if (!isInitialBatch && lastAdded && typeof showToast === 'function') {
-        const sign = lastAdded.type === 'income' ? '+' : '-';
-        const label = lastAdded.type === 'income' ? 'thu nhập' : 'chi tiêu';
-        showToast(
-          addedCount === 1
-            ? `🏦 Tự ghi ${label}: ${sign}${formatVnd(lastAdded.amount)} · ${lastAdded.title}`
-            : `🏦 Đã tự động ghi ${addedCount} giao dịch ngân hàng vào Tài chính!`
-        );
-      }
-    }
-    isInitialBatch = false;
-  };
-
-  bankFinanceFeedRef = ref;
-  bankFinanceFeedListener = listener;
-  ref.on('value', listener, () => {});
+    };
+    bankFinanceFeedRef = ref;
+    bankFinanceFeedListener = listener;
+    ref.on('value', listener, () => {});
+  }
 }
 
 function refreshBankFinanceFeedNow() {
-  const ref = bankFinanceFeedRef;
-  const listener = bankFinanceFeedListener;
-  if (!ref || !listener || !isBankFinanceAutoSyncEnabled()) return;
-  return ref.once('value').then((snap) => {
-    if (bankFinanceFeedRef === ref && bankFinanceFeedListener === listener) listener(snap);
-  }).catch(() => {});
+  if (!isBankFinanceAutoSyncEnabled()) return;
+  if (userBankFeedRef && userBankFeedListener) {
+    const r = userBankFeedRef;
+    const l = userBankFeedListener;
+    r.once('value').then((snap) => {
+      if (userBankFeedRef === r && userBankFeedListener === l) l(snap);
+    }).catch(() => {});
+  }
+  if (bankFinanceFeedRef && bankFinanceFeedListener) {
+    const r = bankFinanceFeedRef;
+    const l = bankFinanceFeedListener;
+    r.once('value').then((snap) => {
+      if (bankFinanceFeedRef === r && bankFinanceFeedListener === l) l(snap);
+    }).catch(() => {});
+  }
 }
+
+// ============================================================================
+// PERSONAL BANK WEBHOOK SETUP MODAL (BYO-SePay + iOS Shortcut / MacroDroid)
+// ============================================================================
+async function ensureUserBankWebhookConfig() {
+  if (!isUserEligibleForBankAutoSync()) return null;
+  const { db, user } = getKanoBankSyncDbAndUser();
+  if (!db || !user || !user.uid) return null;
+  if (userBankWebhookConfig && userBankWebhookConfig.webhookToken) {
+    return userBankWebhookConfig;
+  }
+  const ref = db.ref(`user_bank_configs/${user.uid}`);
+  try {
+    const snap = await ref.once('value');
+    const existing = snap && typeof snap.val === 'function' ? snap.val() : null;
+    if (existing && existing.webhookToken) {
+      userBankWebhookConfig = existing;
+      return existing;
+    }
+    const fresh = {
+      enabled: true,
+      webhookToken: generateSecureWebhookToken(28),
+      updatedAt: Date.now(),
+    };
+    await ref.set(fresh);
+    userBankWebhookConfig = fresh;
+    return fresh;
+  } catch (err) {
+    if (typeof showToast === 'function') {
+      showToast('Chưa thể tạo cấu hình Webhook (hãy kiểm tra Firebase Rules cho user_bank_configs).', 'error');
+    }
+    return null;
+  }
+}
+
+async function toggleUserBankWebhookEnabled() {
+  const { db, user } = getKanoBankSyncDbAndUser();
+  if (!db || !user || !user.uid) return;
+  const current = await ensureUserBankWebhookConfig();
+  if (!current) return;
+  const nextEnabled = current.enabled === false;
+  const updated = { ...current, enabled: nextEnabled, updatedAt: Date.now() };
+  try {
+    await db.ref(`user_bank_configs/${user.uid}`).set(updated);
+    userBankWebhookConfig = updated;
+    renderUserBankWebhookModalBody();
+    renderFinanceTab();
+    if (typeof showToast === 'function') {
+      showToast(nextEnabled ? '✅ Đã bật nhận biến động ngân hàng tự động' : '⏸ Đã tạm tắt nhận biến động ngân hàng');
+    }
+  } catch (_) {
+    if (typeof showToast === 'function') showToast('Không thể cập nhật trạng thái Webhook.', 'error');
+  }
+}
+
+async function rotateUserBankWebhookToken() {
+  const { db, user } = getKanoBankSyncDbAndUser();
+  if (!db || !user || !user.uid) return;
+  const confirmed = window.confirm('Đổi mã bảo mật sẽ vô hiệu hóa đường link Webhook cũ (bạn cần dán link mới vào SePay / Shortcut). Tiếp tục?');
+  if (!confirmed) return;
+  const updated = {
+    enabled: userBankWebhookConfig ? userBankWebhookConfig.enabled !== false : true,
+    webhookToken: generateSecureWebhookToken(28),
+    updatedAt: Date.now(),
+  };
+  try {
+    await db.ref(`user_bank_configs/${user.uid}`).set(updated);
+    userBankWebhookConfig = updated;
+    renderUserBankWebhookModalBody();
+    if (typeof showToast === 'function') showToast('🔑 Đã tạo mã bảo mật Webhook mới!');
+  } catch (_) {
+    if (typeof showToast === 'function') showToast('Không thể đổi mã bảo mật.', 'error');
+  }
+}
+
+async function copyUserBankWebhookUrl() {
+  const { user } = getKanoBankSyncDbAndUser();
+  const url = buildUserBankWebhookUrl(user?.uid, userBankWebhookConfig?.webhookToken);
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    if (typeof showToast === 'function') showToast('📋 Đã sao chép Link Webhook cá nhân!');
+  } catch (_) {
+    const input = document.getElementById('userBankWebhookUrlInput');
+    if (input) {
+      input.select();
+      document.execCommand('copy');
+      if (typeof showToast === 'function') showToast('📋 Đã sao chép Link Webhook cá nhân!');
+    }
+  }
+}
+
+async function testUserBankWebhook() {
+  const { user } = getKanoBankSyncDbAndUser();
+  const url = buildUserBankWebhookUrl(user?.uid, userBankWebhookConfig?.webhookToken);
+  if (!url) return;
+  const btn = document.getElementById('userBankWebhookTestBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Đang gửi thử...';
+  }
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transferType: 'in',
+        transferAmount: 50000,
+        content: 'Test tự ghi ngân hàng Kano Sinh Viên',
+        gateway: 'Kano Test',
+        referenceCode: `TEST_${Date.now()}`,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      refreshBankFinanceFeedNow();
+      if (typeof showToast === 'function') {
+        showToast('🎉 Gửi thử thành công! Giao dịch +50.000đ đã tự đổ vào Tài chính.');
+      }
+    } else {
+      if (typeof showToast === 'function') {
+        showToast(`Lỗi gửi thử: ${data.error || `HTTP ${res.status}`}`, 'error');
+      }
+    }
+  } catch (err) {
+    if (typeof showToast === 'function') showToast(`Không thể kết nối Webhook: ${err.message}`, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Gửi thử giao dịch mẫu';
+    }
+  }
+}
+
+function setUserBankGuideTab(tab) {
+  userBankGuideTab = tab === 'shortcut' ? 'shortcut' : 'sepay';
+  renderUserBankWebhookModalBody();
+}
+
+function closeUserBankWebhookModal() {
+  const modal = document.getElementById('userBankWebhookModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function renderUserBankWebhookModalBody() {
+  const body = document.getElementById('userBankWebhookModalBody');
+  if (!body) return;
+  const { user } = getKanoBankSyncDbAndUser();
+
+  if (!user || !user.uid) {
+    body.innerHTML = `
+      <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 space-y-3 text-center">
+        <p class="text-xs sm:text-sm font-semibold">Bạn cần đăng nhập tài khoản Kano Pro để cấp đường link Webhook ngân hàng riêng và đồng bộ Realtime.</p>
+        <button type="button" onclick="closeUserBankWebhookModal(); if (typeof openFirebaseCloudModal === 'function') openFirebaseCloudModal();"
+          class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition">
+          <i data-lucide="log-in" class="w-3.5 h-3.5"></i>
+          <span>Đăng nhập ngay</span>
+        </button>
+      </div>
+    `;
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+    return;
+  }
+
+  if (!isUserEligibleForBankAutoSync()) {
+    body.innerHTML = `
+      <div class="p-5 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200/90 text-amber-950 space-y-3.5 text-center">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-extrabold">
+          <span>👑 Đặc quyền Kano Pro</span>
+        </div>
+        <h4 class="text-sm sm:text-base font-extrabold text-slate-900">Tự động ghi biến động ngân hàng 24/7</h4>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Cấp <strong>Link Webhook cá nhân riêng biệt</strong> để tự động đổ mọi giao dịch <strong>Thu / Chi</strong> từ <strong>SePay</strong>, <strong>iOS Shortcut</strong> hoặc <strong>Android MacroDroid</strong> (Ngân hàng · MoMo · ZaloPay) thẳng vào biểu đồ Tài chính theo thời gian thực.
+        </p>
+        <div class="pt-1 flex items-center justify-center gap-2">
+          <button type="button" onclick="closeUserBankWebhookModal(); if (typeof openProUpgradeModal === 'function') openProUpgradeModal({ reason: 'bank_auto_sync' });"
+            class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shadow-sm transition">
+            <span>👑 Nâng cấp Kano Pro ngay</span>
+          </button>
+        </div>
+      </div>
+    `;
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+    return;
+  }
+
+  const cfg = userBankWebhookConfig;
+  const url = buildUserBankWebhookUrl(user.uid, cfg?.webhookToken);
+  const isEnabled = cfg ? cfg.enabled !== false : true;
+  const shortcutJson = JSON.stringify({ text: '[Nội dung thông báo ngân hàng / MoMo / ZaloPay]' }, null, 2);
+
+  body.innerHTML = `
+    <div class="space-y-4">
+      <!-- Status Row -->
+      <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full ${isEnabled && url ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+            <span class="text-xs sm:text-sm font-bold text-slate-900">${isEnabled ? 'Đang bật tự động ghi giao dịch' : 'Đang tạm tắt Webhook'}</span>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-0.5">Dữ liệu lưu riêng theo tài khoản của bạn, không ai khác xem được.</p>
+        </div>
+        <button type="button" onclick="toggleUserBankWebhookEnabled()"
+          class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${isEnabled ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}">
+          ${isEnabled ? 'Tạm tắt' : 'Bật lại'}
+        </button>
+      </div>
+
+      <!-- Personal Webhook URL -->
+      <div class="space-y-1.5">
+        <label class="text-xs font-bold text-slate-700 flex items-center justify-between gap-2">
+          <span>Link Webhook cá nhân của bạn</span>
+          <span class="text-[10px] font-semibold text-rose-600">Giữ bí mật link này</span>
+        </label>
+        <div class="flex items-center gap-2">
+          <input id="userBankWebhookUrlInput" type="text" readonly value="${escapeHtml(url || 'Đang khởi tạo mã bảo mật...')}"
+            class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-mono text-slate-700 select-all" />
+          <button type="button" onclick="copyUserBankWebhookUrl()" ${url ? '' : 'disabled'}
+            class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 transition">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>Sao chép</span>
+          </button>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
+          <button type="button" onclick="rotateUserBankWebhookToken()"
+            class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-rose-600 transition">
+            <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+            <span>Đổi mã bảo mật mới</span>
+          </button>
+          <button type="button" id="userBankWebhookTestBtn" onclick="testUserBankWebhook()" ${url && isEnabled ? '' : 'disabled'}
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold transition disabled:opacity-50">
+            <i data-lucide="send" class="w-3 h-3"></i>
+            <span>Gửi thử giao dịch mẫu</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2-Method Setup Guide -->
+      <div class="space-y-2.5 pt-2 border-t border-slate-100">
+        <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/70 gap-1">
+          <button type="button" onclick="setUserBankGuideTab('sepay')"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${userBankGuideTab === 'sepay' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+            Cách 1 · SePay (Chuẩn nhất)
+          </button>
+          <button type="button" onclick="setUserBankGuideTab('shortcut')"
+            class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${userBankGuideTab === 'shortcut' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+            Cách 2 · Shortcut / MacroDroid
+          </button>
+        </div>
+
+        ${
+          userBankGuideTab === 'sepay'
+            ? `<ol class="text-xs text-slate-600 space-y-1.5 list-decimal pl-4 leading-relaxed">
+                <li>Tạo tài khoản miễn phí tại <strong>my.sepay.vn</strong> và liên kết tài khoản ngân hàng của bạn (MBBank, Vietcombank, ACB, TPBank, BIDV, Techcombank...).</li>
+                <li>Vào mục <strong>Tích hợp Webhooks → Thêm Webhook</strong>, chọn sự kiện <strong>Có tiền vào &amp; Có tiền ra</strong>.</li>
+                <li>Dán <strong>Link Webhook cá nhân</strong> ở trên vào ô <em>Gọi đến URL</em>, chọn <em>Kiểu chứng thực: Không cần chứng thực</em> (vì link đã có mã bảo mật riêng) rồi bấm <strong>Lưu</strong>.</li>
+              </ol>`
+            : `<div class="space-y-2 text-xs text-slate-600 leading-relaxed">
+                <p>Không cần đăng ký SePay — dùng <strong>Phím tắt (iOS)</strong> hoặc <strong>MacroDroid (Android)</strong> tự bắt thông báo từ app Ngân hàng / MoMo / ZaloPay và gửi <code>POST</code> JSON về Link Webhook ở trên:</p>
+                <pre class="p-2.5 rounded-xl bg-slate-900 text-emerald-300 text-[11px] overflow-x-auto font-mono">${escapeHtml(shortcutJson)}</pre>
+                <p class="text-[11px] text-slate-500">Hệ thống sẽ tự nhận diện dấu <strong>+/-</strong>, số tiền VNĐ, tên ngân hàng/ví và tự phân loại vào 4 nhóm (Thiết yếu · Học tập · Dự phòng · Cảm tính).</p>
+              </div>`
+        }
+      </div>
+    </div>
+  `;
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+async function openUserBankWebhookModal() {
+  let modal = document.getElementById('userBankWebhookModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'userBankWebhookModal';
+    modal.className = 'hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs items-end sm:items-center justify-center p-0 sm:p-4';
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeUserBankWebhookModal();
+    });
+    modal.innerHTML = `
+      <div class="modal-sheet w-full sm:max-w-lg max-h-[90vh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200/80 shadow-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <i data-lucide="landmark" class="w-4 h-4"></i>
+            </span>
+            <h3 class="text-base font-extrabold text-slate-900 truncate">Tự ghi biến động ngân hàng</h3>
+          </div>
+          <button type="button" onclick="closeUserBankWebhookModal()" aria-label="Đóng"
+            class="w-8 h-8 rounded-xl hover:bg-slate-100 text-slate-500 flex items-center justify-center transition">✕</button>
+        </div>
+        <div id="userBankWebhookModalBody"></div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  renderUserBankWebhookModalBody();
+  await ensureUserBankWebhookConfig();
+  renderUserBankWebhookModalBody();
+}
+
+window.openUserBankWebhookModal = openUserBankWebhookModal;
+window.closeUserBankWebhookModal = closeUserBankWebhookModal;
+window.toggleUserBankWebhookEnabled = toggleUserBankWebhookEnabled;
+window.rotateUserBankWebhookToken = rotateUserBankWebhookToken;
+window.copyUserBankWebhookUrl = copyUserBankWebhookUrl;
+window.testUserBankWebhook = testUserBankWebhook;
+window.setUserBankGuideTab = setUserBankGuideTab;
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
@@ -4943,6 +5344,7 @@ if (typeof document !== 'undefined') {
 
 window.toggleBankFinanceAutoSync = toggleBankFinanceAutoSync;
 window.onKanoAuthChangedForBankFinance = function () {
+  userBankWebhookConfig = null;
   detachBankFinanceAutoSync();
   initBankFinanceAutoSync();
   if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'finance') {
