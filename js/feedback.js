@@ -224,7 +224,7 @@ function initGlobalFeedbackSync(dbInstance, pathIdx = 0) {
 
   detachGlobalFeedbackSync();
   feedbackCloudPath = path;
-  const ref = db.ref(path);
+  const ref = db.ref(path).limitToLast(100);
   let isFirstSnapshot = true;
 
   const listener = (snap) => {
@@ -296,7 +296,65 @@ function initGlobalFeedbackSync(dbInstance, pathIdx = 0) {
   });
 }
 
+const FEEDBACK_PREFETCH_TS_KEY = 'kano_sv_feedback_prefetch_ts_v1';
+let feedbackPrefetchInFlight = false;
+
+function prefetchFeedbackBadgeOnce(dbInstance, pathIdx = 0) {
+  if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'feedback') {
+    initGlobalFeedbackSync(dbInstance, pathIdx);
+    return;
+  }
+  if (feedbackCloudRef || feedbackPrefetchInFlight) return;
+  try {
+    const lastTs = Number(localStorage.getItem(FEEDBACK_PREFETCH_TS_KEY)) || 0;
+    if (lastTs && Date.now() - lastTs < 5 * 60_000 && feedbackEntries.length > 0) return;
+  } catch (_) {}
+
+  const db =
+    dbInstance ||
+    (typeof window.getKanoFirebaseDb === 'function' ? window.getKanoFirebaseDb() : null) ||
+    (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length && typeof firebase.database === 'function'
+      ? firebase.database()
+      : null);
+  if (!db) return;
+
+  const path = FEEDBACK_CLOUD_PATHS[pathIdx] || FEEDBACK_CLOUD_PATHS[0];
+  feedbackPrefetchInFlight = true;
+  db.ref(path)
+    .limitToLast(100)
+    .once('value')
+    .then((snap) => {
+      feedbackPrefetchInFlight = false;
+      const val = snap && typeof snap.val === 'function' ? snap.val() : null;
+      const remoteList = [];
+      if (val && typeof val === 'object') {
+        Object.entries(val).forEach(([key, item]) => {
+          const norm = normalizeFeedbackEntry({ ...(item || {}), syncedToCloud: true }, key);
+          if (norm) remoteList.push(norm);
+        });
+      }
+      if (remoteList.length > 0) {
+        const remoteIds = new Set(remoteList.map((x) => x.id));
+        const localUnsynced = feedbackEntries.filter((x) => x && !x.syncedToCloud && !remoteIds.has(x.id));
+        feedbackEntries = [...remoteList, ...localUnsynced].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        feedbackKnownIds = new Set(feedbackEntries.map((x) => x.id));
+        feedbackCloudInitialized = true;
+        saveFeedbackEntries();
+      }
+      try { localStorage.setItem(FEEDBACK_PREFETCH_TS_KEY, String(Date.now())); } catch (_) {}
+    })
+    .catch((err) => {
+      feedbackPrefetchInFlight = false;
+      const denied = String(err?.code || '').toUpperCase() === 'PERMISSION_DENIED';
+      if (denied && pathIdx + 1 < FEEDBACK_CLOUD_PATHS.length) {
+        prefetchFeedbackBadgeOnce(db, pathIdx + 1);
+      }
+    });
+}
+
 window.initGlobalFeedbackSync = initGlobalFeedbackSync;
+window.detachGlobalFeedbackSync = detachGlobalFeedbackSync;
+window.prefetchFeedbackBadgeOnce = prefetchFeedbackBadgeOnce;
 
 function copyFeedbackFirebaseRules(btnEl) {
   const snippet = `"app_feedback": {\n  ".read": true,\n  "$fbId": {\n    ".write": "auth != null && ((!data.exists() && newData.exists()) || root.child('admins').child(auth.uid).val() === true)",\n    ".validate": "newData.hasChildren(['id', 'rating', 'createdAt']) && newData.child('rating').isNumber() && newData.child('rating').val() >= 1 && newData.child('rating').val() <= 5",\n    "likes": { ".write": "auth != null", ".validate": "newData.isNumber() && newData.val() >= 0" },\n    "dislikes": { ".write": "auth != null", ".validate": "newData.isNumber() && newData.val() >= 0" },\n    "voters": {\n      "$uid": {\n        ".write": "auth != null && auth.uid == $uid",\n        ".validate": "newData.val() === 'up' || newData.val() === 'down'"\n      }\n    },\n    "comments": {\n      "$cmtId": {\n        ".write": "auth != null && ((!data.exists() && newData.exists()) || root.child('admins').child(auth.uid).val() === true)",\n        ".validate": "newData.hasChildren(['id', 'author', 'text', 'createdAt'])",\n        "likes": { ".write": "auth != null", ".validate": "newData.isNumber() && newData.val() >= 0" },\n        "dislikes": { ".write": "auth != null", ".validate": "newData.isNumber() && newData.val() >= 0" },\n        "voters": {\n          "$uid": {\n            ".write": "auth != null && auth.uid == $uid",\n            ".validate": "newData.val() === 'up' || newData.val() === 'down'"\n          }\n        }\n      }\n    }\n  }\n}`;

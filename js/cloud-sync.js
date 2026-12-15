@@ -373,11 +373,61 @@
     };
   }
 
-  async function loadVisitorCounts(date, includeOnline = false) {
+  let visitorMetricsCfg = null;
+  let lastOnlineCountFetchAt = 0;
+  let lastDailyTotalFetchAt = 0;
+
+  function ensureGuestVisitorMetricsApp() {
+    if (visitorMetricsAuth && visitorMetricsDb) return true;
+    if (!visitorMetricsCfg || !window.firebase) return false;
+    try {
+      const visitorMetricsApp = window.firebase.apps.find((app) => app.name === 'kano-visitor-metrics') ||
+        window.firebase.initializeApp({
+          apiKey: visitorMetricsCfg.apiKey,
+          authDomain: visitorMetricsCfg.authDomain,
+          databaseURL: visitorMetricsCfg.databaseURL,
+          projectId: visitorMetricsCfg.projectId,
+          appId: visitorMetricsCfg.appId || undefined,
+        }, 'kano-visitor-metrics');
+      visitorMetricsAuth = visitorMetricsApp.auth();
+      visitorMetricsDb = visitorMetricsApp.database();
+      visitorMetricsDb.ref('.info/connected').on('value', (snapshot) => {
+        if (fbAuth && fbAuth.currentUser) return;
+        visitorConnected = snapshot.val() === true;
+        if (visitorConnected) {
+          registerOnlineVisitor();
+          syncVisitorStats();
+        } else {
+          visitorOnlineRef = null;
+          visitorOnlineUid = '';
+        }
+      });
+      visitorMetricsAuth.onAuthStateChanged((user) => {
+        if (!primaryAuthResolved) return;
+        if (fbAuth && fbAuth.currentUser) return;
+        if (user) {
+          registerOnlineVisitor();
+          syncVisitorStats(true);
+        } else if (navigator.onLine) {
+          visitorMetricsAuth.signInAnonymously().catch(() => syncVisitorStats());
+        }
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function loadVisitorCounts(date, includeOnline = true, forceRefresh = false) {
     const ctx = getActiveVisitorContext();
     const activeDb = ctx.db;
     const dbUrl = activeDb?.ref().toString();
     if (!dbUrl || !activeDb) return;
+    const now = Date.now();
+    const wantOnline = includeOnline && (forceRefresh || now - lastOnlineCountFetchAt >= 60_000);
+    const wantDailyTotal = forceRefresh || now - lastDailyTotalFetchAt >= 300_000;
+    if (!wantOnline && !wantDailyTotal) return;
+
     const baseUrl = dbUrl.replace(/\/$/, '');
     let idToken = '';
     try {
@@ -386,12 +436,14 @@
       }
     } catch (_) {}
 
-    const paths = [
-      ['siteVisitorsToday', `daily/${date}`],
-      ['siteVisitorsTotal', 'total'],
-    ];
-    if (includeOnline) {
-      paths.unshift(['siteVisitorsActive', 'online']);
+    const paths = [];
+    if (wantOnline) {
+      lastOnlineCountFetchAt = now;
+      paths.push(['siteVisitorsActive', 'online']);
+    }
+    if (wantDailyTotal) {
+      lastDailyTotalFetchAt = now;
+      paths.push(['siteVisitorsToday', `daily/${date}`], ['siteVisitorsTotal', 'total']);
     }
     await Promise.all(paths.map(async ([elementId, path]) => {
       let count = NaN;
@@ -403,11 +455,9 @@
         if (value === null) count = 0;
         else if (typeof value === 'object' && !Array.isArray(value)) count = Object.keys(value).length;
       } catch (_) {
-        try {
-          const snap = await activeDb.ref(`site_stats/${path}`).once('value');
-          count = snap && snap.exists() ? snap.numChildren() : 0;
-        } catch (__) {}
+        // Avoid falling back to full-tree .once('value') downloads at scale; keep previous count on transient failure.
       }
+      if (!Number.isFinite(count)) return;
       if (elementId === 'siteVisitorsActive') renderOnlineVisitorCount(count);
       else setVisitorCount(elementId, count);
     }));
@@ -475,7 +525,7 @@
     }
   }
 
-  async function syncVisitorStats() {
+  async function syncVisitorStats(forceCountRefresh = false) {
     const ctx = getActiveVisitorContext();
     if (!ctx.db || visitorSyncPending || document.hidden || !navigator.onLine) return;
     visitorSyncPending = true;
@@ -496,48 +546,33 @@
         }
         await Promise.allSettled(writes);
       }
-      await loadVisitorCounts(date);
+      await loadVisitorCounts(date, true, forceCountRefresh);
     } finally {
       visitorSyncPending = false;
     }
   }
 
-  let visitorOnlineListenerDb = null;
-  let visitorOnlineListenerCb = null;
-
-  function attachOnlineVisitorListener() {
-    const ctx = getActiveVisitorContext();
-    const targetDb = ctx.db;
-    if (!targetDb) return;
-    if (visitorOnlineListenerDb === targetDb && visitorOnlineListenerCb) return;
-    if (visitorOnlineListenerDb && visitorOnlineListenerCb) {
-      try {
-        visitorOnlineListenerDb.ref('site_stats/online').off('value', visitorOnlineListenerCb);
-      } catch (_) {}
-    }
-    visitorOnlineListenerDb = targetDb;
-    visitorOnlineListenerCb = (snapshot) => {
-      renderOnlineVisitorCount(snapshot && snapshot.exists() ? snapshot.numChildren() : 0);
-    };
-    targetDb.ref('site_stats/online').on('value', visitorOnlineListenerCb, () => {
-      // Fallback: if listener denied, keep current count or retry on auth change
-    });
-  }
-
   async function refreshVisitorMetricsForAuthChange() {
     if (!visitorStatsStarted) return;
-    attachOnlineVisitorListener();
     const ctx = getActiveVisitorContext();
     const date = VISITOR_DATE.format(Date.now() + visitorServerTimeOffset);
-    if (ctx.user) {
+    if (ctx.isPrimary && ctx.user) {
+      // Primary signed-in user reuses fbDb — close any guest RTDB WebSocket to avoid 2x concurrent connections
+      if (visitorMetricsDb) {
+        try { visitorMetricsDb.goOffline(); } catch (_) {}
+      }
       await registerOnlineVisitor();
-      await syncVisitorStats();
+      await syncVisitorStats(true);
+    } else if (ctx.user) {
+      await registerOnlineVisitor();
+      await syncVisitorStats(true);
     } else {
       await clearOnlineVisitorRef();
-      if (visitorMetricsAuth && navigator.onLine) {
-        visitorMetricsAuth.signInAnonymously().catch(() => loadVisitorCounts(date, true));
+      if (ensureGuestVisitorMetricsApp() && visitorMetricsAuth && navigator.onLine) {
+        try { visitorMetricsDb?.goOnline(); } catch (_) {}
+        visitorMetricsAuth.signInAnonymously().catch(() => loadVisitorCounts(date, true, true));
       } else {
-        await loadVisitorCounts(date, true);
+        await loadVisitorCounts(date, true, true);
       }
     }
   }
@@ -545,46 +580,31 @@
   function startVisitorMetrics(cfg) {
     if (visitorStatsStarted) return;
     visitorStatsStarted = true;
+    visitorMetricsCfg = cfg;
     try {
-      const visitorMetricsApp = window.firebase.apps.find((app) => app.name === 'kano-visitor-metrics') ||
-        window.firebase.initializeApp({
-          apiKey: cfg.apiKey,
-          authDomain: cfg.authDomain,
-          databaseURL: cfg.databaseURL,
-          projectId: cfg.projectId,
-          appId: cfg.appId || undefined,
-        }, 'kano-visitor-metrics');
-      visitorMetricsAuth = visitorMetricsApp.auth();
-      visitorMetricsDb = visitorMetricsApp.database();
-      (fbDb || visitorMetricsDb).ref('.info/serverTimeOffset').on('value', (snapshot) => {
-        visitorServerTimeOffset = Number(snapshot.val()) || 0;
-      });
-      attachOnlineVisitorListener();
-      (fbDb || visitorMetricsDb).ref('.info/connected').on('value', (snapshot) => {
-        visitorConnected = snapshot.val() === true;
-        if (visitorConnected) {
-          registerOnlineVisitor();
-          syncVisitorStats();
-        } else {
-          visitorOnlineRef = null;
-          visitorOnlineUid = '';
-        }
-      });
-      visitorMetricsAuth.onAuthStateChanged((user) => {
-        if (!primaryAuthResolved) return; // Wait for primary fbAuth session restore first
-        if (fbAuth && fbAuth.currentUser) return; // Primary signed-in user takes priority
-        if (user) {
-          attachOnlineVisitorListener();
-          registerOnlineVisitor();
-          syncVisitorStats();
-        } else if (navigator.onLine) {
-          visitorMetricsAuth.signInAnonymously().catch(() => syncVisitorStats());
-        }
-      });
+      const primaryDb = fbDb;
+      if (primaryDb) {
+        primaryDb.ref('.info/serverTimeOffset').on('value', (snapshot) => {
+          visitorServerTimeOffset = Number(snapshot.val()) || 0;
+        });
+        primaryDb.ref('.info/connected').on('value', (snapshot) => {
+          visitorConnected = snapshot.val() === true;
+          if (visitorConnected) {
+            registerOnlineVisitor();
+            syncVisitorStats();
+          } else {
+            visitorOnlineRef = null;
+            visitorOnlineUid = '';
+          }
+        });
+      }
+      // Jittered 90–135s polling via ?shallow=true instead of O(N^2) realtime site_stats/online.on('value')
+      const pollIntervalMs = 90_000 + Math.floor(Math.random() * 45_000);
       setInterval(() => {
+        if (document.hidden || !navigator.onLine) return;
         registerOnlineVisitor();
         syncVisitorStats();
-      }, 60_000);
+      }, pollIntervalMs);
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
           registerOnlineVisitor();
@@ -621,8 +641,21 @@
     return 'member';
   }
 
+  const MEMBER_PRESENCE_TS_KEY = 'kano_sv_member_presence_ts_v1';
+
   function updateMemberPresence(user) {
     if (!fbDb || !user || !user.uid) return;
+    try {
+      const cacheKey = `${user.uid}:${currentUserRole}`;
+      const raw = localStorage.getItem(MEMBER_PRESENCE_TS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.key === cacheKey && Date.now() - Number(parsed.ts || 0) < 15 * 60_000) {
+          return;
+        }
+      }
+      localStorage.setItem(MEMBER_PRESENCE_TS_KEY, JSON.stringify({ key: cacheKey, ts: Date.now() }));
+    } catch (_) {}
     try {
       fbDb
         .ref(`user_directory/${user.uid}`)
@@ -760,7 +793,9 @@
         console.warn('[KanoCloud] Không đọc được shared_templates/featured:', err);
       });
     }
-    if (typeof window.initGlobalFeedbackSync === 'function') {
+    if (typeof window.prefetchFeedbackBadgeOnce === 'function') {
+      window.prefetchFeedbackBadgeOnce(fbDb);
+    } else if (typeof window.initGlobalFeedbackSync === 'function' && typeof currentActiveTab !== 'undefined' && currentActiveTab === 'feedback') {
       window.initGlobalFeedbackSync(fbDb);
     }
   }
@@ -2165,7 +2200,7 @@
         !isApplyingRemoteSync && loadCloudMeta().autoSync !== false && getPendingCloudBackup(uid)) {
         pushToFirebaseCloud(true);
       }
-    }, 2500);
+    }, 3500 + Math.floor(Math.random() * 700));
   }
 
   async function pushToFirebaseCloud(isSilent = false) {

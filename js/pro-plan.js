@@ -543,14 +543,16 @@
     proOrderListener = handleSnap;
     ref.on('value', handleSnap, () => {});
     if (proOrderFastPollTimer) clearInterval(proOrderFastPollTimer);
+    const pollStartedAt = Date.now();
     proOrderFastPollTimer = setInterval(() => {
-      if (!proOrderRef || !proActiveOrder || proActiveOrder.status === 'paid') {
+      if (!proOrderRef || !proActiveOrder || proActiveOrder.status === 'paid' || Date.now() - pollStartedAt > 15 * 60_000) {
         clearInterval(proOrderFastPollTimer);
         proOrderFastPollTimer = null;
         return;
       }
+      if (document.hidden || !navigator.onLine) return;
       refreshActiveProOrderNow();
-    }, 2500);
+    }, 5000);
   }
 
   function refreshActiveProOrderNow() {

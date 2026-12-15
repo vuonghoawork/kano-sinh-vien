@@ -28,6 +28,40 @@ const SEMESTER_MS = 120 * 24 * 60 * 60 * 1000; // 4 months (120 days)
 const PENDING_ORDER_TTL_MS = 48 * 60 * 60 * 1000; // 48 hours for unpaid QR orders
 const YEARLY_MS = 365 * 24 * 60 * 60 * 1000; // 12 months (365 days)
 const LARGE_EXPENSE_ALERT_VND = 200000;
+const DEFAULT_UPSTREAM_TIMEOUT_MS = 10000;
+
+// Bounded per-isolate burst rate limiter (protects Telegram & Workers AI under 1,000+ CCU)
+const burstRateBuckets = new Map();
+function checkBurstRateLimit(bucketName, key, maxHits, windowMs) {
+  const now = Date.now();
+  const compositeKey = `${bucketName}:${key}`;
+  if (burstRateBuckets.size > 4000) {
+    for (const [k, entry] of burstRateBuckets) {
+      if (now >= entry.resetAt) burstRateBuckets.delete(k);
+    }
+    if (burstRateBuckets.size > 4000) burstRateBuckets.clear();
+  }
+  const existing = burstRateBuckets.get(compositeKey);
+  if (!existing || now >= existing.resetAt) {
+    burstRateBuckets.set(compositeKey, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  existing.count += 1;
+  if (existing.count > maxHits) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_UPSTREAM_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function stripViDiacritics(str) {
   return String(str || '')
@@ -84,7 +118,7 @@ async function sendTelegramMessage(env, htmlText, chatIdOverride = '') {
   const chatId = String(chatIdOverride || env.TELEGRAM_CHAT_ID || '').trim();
   if (!token || !chatId || !htmlText) return false;
   try {
-    const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const resp = await fetchWithTimeout(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -93,7 +127,7 @@ async function sendTelegramMessage(env, htmlText, chatIdOverride = '') {
         parse_mode: 'HTML',
         disable_web_page_preview: true,
       }),
-    });
+    }, 8000);
     return resp.ok;
   } catch (_) {
     return false;
@@ -185,11 +219,11 @@ async function rtdbRequest(env, authQuery, path, method = 'GET', body = null) {
   const base = String(env.FIREBASE_RTDB_URL || '').replace(/\/+$/, '');
   const cleanPath = String(path || '').replace(/^\/+/, '');
   const url = `${base}/${cleanPath}.json?${authQuery}`;
-  const resp = await fetch(url, {
+  const resp = await fetchWithTimeout(url, {
     method,
     headers: body !== null ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== null ? JSON.stringify(body) : undefined,
-  });
+  }, 10000);
   const text = await resp.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch (_) {}
@@ -1624,6 +1658,11 @@ async function handleTelegramUpdate(request, env) {
 // FEEDBACK REALTIME NOTIFICATION (POST /notify-feedback)
 // ============================================================================
 async function handleFeedbackNotification(request, env) {
+  const clientIp = String(request.headers.get('CF-Connecting-IP') || 'unknown').trim();
+  const rl = checkBurstRateLimit('feedback_notify', clientIp, 5, 60_000);
+  if (!rl.allowed) {
+    return jsonResponse({ ok: false, error: 'Bạn gửi quá nhanh, vui lòng thử lại sau ít phút.' }, 429);
+  }
   let body;
   try {
     body = await request.json();
@@ -1682,7 +1721,11 @@ async function verifyFirebaseUserIdToken(env, uid, idToken) {
   if (!uid || !idToken) return false;
   const base = String(env.FIREBASE_RTDB_URL || '').replace(/\/+$/, '');
   try {
-    const resp = await fetch(`${base}/users/${encodeURIComponent(uid)}/__ai_auth_ping.json?auth=${encodeURIComponent(idToken)}`);
+    const resp = await fetchWithTimeout(
+      `${base}/users/${encodeURIComponent(uid)}/__ai_auth_ping.json?auth=${encodeURIComponent(idToken)}`,
+      {},
+      6000
+    );
     return resp.ok;
   } catch (_) {
     return false;
@@ -2191,6 +2234,13 @@ async function handleAiAdvisorRequest(request, env) {
 
   if (!uid || !idToken) {
     return jsonResponse({ ok: false, error: 'Vui lòng đăng nhập Google để sử dụng Trợ lý AI.' }, 401);
+  }
+  const aiBurst = checkBurstRateLimit('ai_advisor', uid, 12, 60_000);
+  if (!aiBurst.allowed) {
+    return jsonResponse(
+      { ok: false, code: 'RATE_LIMITED', error: `Bạn thao tác quá nhanh, vui lòng đợi ${aiBurst.retryAfterSec} giây rồi thử lại.` },
+      429
+    );
   }
   if (!snapshot || typeof snapshot !== 'object') {
     return jsonResponse({ ok: false, error: 'Thiếu dữ liệu học tập để phân tích.' }, 400);
