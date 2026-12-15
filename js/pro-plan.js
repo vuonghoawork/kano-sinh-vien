@@ -173,6 +173,9 @@
     if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'dailylog' && typeof renderDailyLogView === 'function') {
       renderDailyLogView();
     }
+    if (typeof window.renderStudyFlashcardsSection === 'function') {
+      window.renderStudyFlashcardsSection();
+    }
     const proModal = document.getElementById('proUpgradeModal');
     if (proModal && !proModal.classList.contains('hidden')) {
       renderProUpgradeModalContent();
@@ -1152,6 +1155,7 @@
   window.copyProPaymentText = copyProPaymentText;
   window.snoozeProNudge = snoozeProNudge;
   window.onKanoAuthChangedForPro = onKanoAuthChangedForPro;
+  window.syncProUiAcrossApp = syncProUiAcrossApp;
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeProUpgradeModal();

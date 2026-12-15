@@ -60,6 +60,9 @@ function renderStudyTab() {
   renderStudyMethods();
   populateStudySyncSelect();
   renderStudyLogs();
+  if (typeof window.renderStudyFlashcardsSection === 'function') {
+    window.renderStudyFlashcardsSection();
+  }
   updateStudyNavBadge();
   updatePreStudyProgress();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
@@ -68,20 +71,64 @@ function renderStudyTab() {
 
 const expandedStudyMethodIds = new Set();
 
-function toggleStudyMethodExpand(methodId) {
-  if (expandedStudyMethodIds.has(methodId)) {
-    expandedStudyMethodIds.delete(methodId);
-  } else {
-    expandedStudyMethodIds.add(methodId);
-  }
+let studyMethodPageIndex = 0;
+let studyMethodTurnDir = ''; // 'next' | 'prev' | ''
+let studyBookTouchStartX = 0;
+
+function getFilteredStudyMethods() {
+  return STUDY_METHODS.filter((m) => {
+    if (studyMethodFilter === 'all') return true;
+    if (studyMethodFilter === 'avoid') return m.cat === 'indiff' || m.cat === 'rev';
+    return m.cat === studyMethodFilter;
+  });
+}
+
+function stepStudyMethodPage(delta) {
+  const list = getFilteredStudyMethods();
+  if (list.length <= 1) return;
+  // Circular wrap-around: last -> first, first -> last
+  studyMethodPageIndex = (studyMethodPageIndex + delta + list.length) % list.length;
+  studyMethodTurnDir = delta > 0 ? 'next' : 'prev';
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
   renderStudyMethods();
   lucide.createIcons();
 }
 
+function goToStudyMethodPage(idx) {
+  const list = getFilteredStudyMethods();
+  if (!list.length) return;
+  const clamped = Math.max(0, Math.min(list.length - 1, Number(idx) || 0));
+  if (clamped === studyMethodPageIndex) return;
+  studyMethodTurnDir = clamped > studyMethodPageIndex ? 'next' : 'prev';
+  studyMethodPageIndex = clamped;
+  if (typeof triggerHaptic === 'function') triggerHaptic(6);
+  renderStudyMethods();
+  lucide.createIcons();
+}
+
+function handleStudyBookTouchStart(e) {
+  if (!e.touches || !e.touches.length) return;
+  studyBookTouchStartX = e.touches[0].clientX;
+}
+
+function handleStudyBookTouchEnd(e) {
+  if (!e.changedTouches || !e.changedTouches.length) return;
+  const dx = e.changedTouches[0].clientX - studyBookTouchStartX;
+  if (Math.abs(dx) < 42) return;
+  if (dx < 0) stepStudyMethodPage(1);
+  else stepStudyMethodPage(-1);
+}
+
+function toggleStudyMethodExpand(methodId) {
+  const list = getFilteredStudyMethods();
+  const idx = list.findIndex((m) => m.id === methodId);
+  if (idx >= 0) goToStudyMethodPage(idx);
+}
+
 function renderStudyMethods() {
   const filterWrap = document.getElementById('studyMethodsFilter');
-  const grid = document.getElementById('studyMethodsGrid');
+  const host = document.getElementById('studyMethodsGrid');
+  if (!filterWrap || !host) return;
 
   const filters = [
     { id: 'all', label: 'Tất cả' },
@@ -96,73 +143,147 @@ function renderStudyMethods() {
       const active = studyMethodFilter === f.id;
       return `
         <button type="button" onclick="setStudyMethodFilter('${f.id}')"
-          class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition ${active
-          ? 'bg-blue-600 text-white shadow-sm'
-          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-        }">
+          class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+            active
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }">
           ${f.label}
         </button>
       `;
     })
     .join('');
 
-  const list = STUDY_METHODS.filter((m) => {
-    if (studyMethodFilter === 'all') return true;
-    if (studyMethodFilter === 'avoid') return m.cat === 'indiff' || m.cat === 'rev';
-    return m.cat === studyMethodFilter;
-  });
+  const list = getFilteredStudyMethods();
+  if (!list.length) {
+    host.innerHTML = `<div class="py-8 text-center text-xs text-slate-400">Chưa có bài học nào trong mục này.</div>`;
+    return;
+  }
 
-  grid.innerHTML = list
-    .map((m) => {
-      const cat = KANO_CATEGORIES[m.cat];
-      const isAvoid = m.cat === 'indiff' || m.cat === 'rev';
-      const isOpen = expandedStudyMethodIds.has(m.id);
+  if (studyMethodPageIndex >= list.length) studyMethodPageIndex = list.length - 1;
+  if (studyMethodPageIndex < 0) studyMethodPageIndex = 0;
+
+  const m = list[studyMethodPageIndex];
+  const cat = KANO_CATEGORIES[m.cat];
+  const isAvoid = m.cat === 'indiff' || m.cat === 'rev';
+  const pageNum = String(studyMethodPageIndex + 1).padStart(2, '0');
+  const totalStr = String(list.length).padStart(2, '0');
+  const turnDir = studyMethodTurnDir;
+  const turnCls =
+    turnDir === 'next'
+      ? 'is-turn-next'
+      : turnDir === 'prev'
+      ? 'is-turn-prev'
+      : '';
+  studyMethodTurnDir = '';
+
+  const flipLeafHtml =
+    turnDir === 'next'
+      ? '<div class="study-book-flip-leaf is-leaf-next" aria-hidden="true"></div>'
+      : turnDir === 'prev'
+      ? '<div class="study-book-flip-leaf is-leaf-prev" aria-hidden="true"></div>'
+      : '';
+
+  const dotsHtml = list
+    .map((item, idx) => {
+      const isCur = idx === studyMethodPageIndex;
       return `
-        <div class="rounded-2xl border ${cat.borderSoft} ${cat.bgSoft} p-4 flex flex-col justify-between gap-2 self-start">
-          <div>
-            <div class="flex items-center justify-between gap-2 mb-2">
-              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${cat.badgeBg}">${cat.name}</span>
-              <span class="text-[11px] font-semibold text-slate-500">~${m.hours}h/phiên</span>
-            </div>
-            <h4 data-scroll-name class="text-sm font-bold text-slate-900 leading-snug break-words">${escapeHtml(m.name)}</h4>
-            ${
-              isOpen
-                ? `<div class="mt-2 space-y-2.5">
-                    <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(m.desc)}</p>
-                    <p class="text-[11px] text-slate-700 pt-2 border-t border-slate-200/70">
-                      <strong>Mẹo:</strong> ${escapeHtml(m.tip)}
-                    </p>
-                    ${
-                      !isAvoid
-                        ? `<button type="button" onclick="addStudyMethodToKanban('${m.id}')"
-                            class="w-full min-h-[38px] py-2 px-3 rounded-xl bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition">
-                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                            <span>Đưa vào Kanban (${cat.name})</span>
-                          </button>`
-                        : `<div class="text-[11px] font-bold text-rose-700 flex items-center gap-1.5">
-                            <i data-lucide="ban" class="w-3.5 h-3.5"></i>
-                            <span>Không xếp vào lịch tuần — hãy loại bỏ</span>
-                          </div>`
-                    }
-                  </div>`
-                : `<div class="study-method-peek mt-1.5 select-none">
-                    <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(m.desc)}</p>
-                  </div>`
-            }
-          </div>
-          <button type="button" onclick="toggleStudyMethodExpand('${m.id}')"
-            class="w-full py-1 px-2 rounded-lg text-xs font-bold text-slate-600 hover:text-blue-700 flex items-center justify-center gap-1 transition">
-            <span>${isOpen ? 'Thu gọn' : 'Xem thêm'}</span>
-            <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
-          </button>
-        </div>
+        <button type="button" onclick="goToStudyMethodPage(${idx})"
+          title="Bài ${idx + 1}: ${escapeHtml(item.name)}"
+          aria-label="Mở bài ${idx + 1}: ${escapeHtml(item.name)}"
+          class="study-book-dot ${isCur ? 'is-active' : ''}"></button>
       `;
     })
     .join('');
+
+  host.innerHTML = `
+    <div class="study-book-shell" ontouchstart="handleStudyBookTouchStart(event)" ontouchend="handleStudyBookTouchEnd(event)">
+      <div class="study-book-spread ${turnCls}">
+        ${flipLeafHtml}
+        <!-- Left Page: Lesson Concept -->
+        <article class="study-book-page study-book-page-left">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+              <i data-lucide="book-open" class="w-3.5 h-3.5 text-blue-600"></i>
+              <span>Bài ${pageNum} / ${totalStr}</span>
+            </span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${cat.badgeBg}">${cat.name}</span>
+          </div>
+
+          <div class="mt-3 space-y-2.5 flex-1">
+            <h4 class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">${escapeHtml(m.name)}</h4>
+            <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">${escapeHtml(m.desc)}</p>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between text-[11px] font-semibold text-slate-500">
+            <span class="inline-flex items-center gap-1">
+              <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+              Thời lượng gợi ý: <strong class="text-slate-800">~${m.hours}h / phiên</strong>
+            </span>
+            <span class="tabular-nums opacity-75">Trang ${studyMethodPageIndex * 2 + 1}</span>
+          </div>
+        </article>
+
+        <!-- Center Spine -->
+        <div class="study-book-spine" aria-hidden="true"></div>
+
+        <!-- Right Page: Practical Tip & Action -->
+        <article class="study-book-page study-book-page-right">
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-700">
+              <i data-lucide="lightbulb" class="w-3.5 h-3.5 text-amber-500"></i>
+              <span>Mẹo áp dụng thực chiến</span>
+            </span>
+            <span class="text-[11px] font-semibold text-slate-400 tabular-nums">Trang ${studyMethodPageIndex * 2 + 2}</span>
+          </div>
+
+          <div class="mt-3 p-3.5 rounded-xl border ${cat.borderSoft} ${cat.bgSoft} text-xs sm:text-sm text-slate-700 leading-relaxed flex-1">
+            ${escapeHtml(m.tip)}
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-200/70">
+            ${
+              !isAvoid
+                ? `<button type="button" onclick="addStudyMethodToKanban('${m.id}')"
+                    class="w-full min-h-[40px] py-2 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span>Đưa vào Kanban (${cat.name})</span>
+                  </button>`
+                : `<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200/80 text-xs font-bold text-rose-700 flex items-center justify-center gap-1.5">
+                    <i data-lucide="ban" class="w-4 h-4 shrink-0"></i>
+                    <span>Bẫy cần tránh — không xếp vào lịch tuần</span>
+                  </div>`
+            }
+          </div>
+        </article>
+      </div>
+
+      <!-- Book Page Controls -->
+      <div class="study-book-controls">
+        <button type="button" onclick="stepStudyMethodPage(-1)" ${list.length <= 1 ? 'disabled' : ''}
+          class="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 text-xs font-bold transition">
+          <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          <span>Trang trước</span>
+        </button>
+
+        <div class="flex items-center gap-1.5 flex-wrap justify-center px-2" role="tablist" aria-label="Chọn trang bài học">
+          ${dotsHtml}
+        </div>
+
+        <button type="button" onclick="stepStudyMethodPage(1)" ${list.length <= 1 ? 'disabled' : ''}
+          class="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 text-xs font-bold transition">
+          <span>Trang sau</span>
+          <i data-lucide="chevron-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  `;
 }
 
 function setStudyMethodFilter(filterId) {
   studyMethodFilter = filterId;
+  studyMethodPageIndex = 0;
+  studyMethodTurnDir = '';
   renderStudyMethods();
   lucide.createIcons();
 }
@@ -449,34 +570,36 @@ function renderStudyLogs() {
         }
           </div>
 
-          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+          <div class="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
             <div class="flex items-center gap-1.5">
               <button type="button" onclick="startPreStudyDeepWork('Ôn tập: ${escapeHtml(log.topic)}')"
-                class="px-2.5 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center gap-1 transition">
-                <i data-lucide="play" class="w-3 h-3"></i>
-                <span>Deep Work</span>
+                title="Bắt đầu Deep Work cho chủ đề này" aria-label="Deep Work"
+                class="w-8 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 flex items-center justify-center transition">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i>
               </button>
               <button type="button" onclick="pushStudyToKanban('${log.id}')"
-                class="px-2.5 py-2 rounded-lg bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 text-[11px] font-bold flex items-center gap-1 transition">
-                <i data-lucide="calendar-plus" class="w-3 h-3"></i>
-                <span>Đẩy Kanban</span>
+                title="Đẩy lịch ôn vào Kanban" aria-label="Đẩy Kanban"
+                class="w-8 h-8 rounded-lg bg-white hover:bg-blue-50 text-blue-700 border border-slate-200 flex items-center justify-center transition">
+                <i data-lucide="calendar-plus" class="w-3.5 h-3.5"></i>
               </button>
             </div>
             ${!log.mastered
           ? `<div class="flex items-center gap-1.5">
                     <button type="button" onclick="resetStudyStage('${log.id}')"
-                      class="px-2.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition">
-                      Quên (1d)
+                      title="Quên — đặt lại ôn sau 1 ngày" aria-label="Quên (1d)"
+                      class="w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 flex items-center justify-center transition">
+                      <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
                     </button>
                     <button type="button" onclick="advanceStudyStage('${log.id}')"
-                      class="px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 transition">
-                      <i data-lucide="check" class="w-3 h-3"></i>
-                      <span>Nhớ tốt</span>
+                      title="Nhớ tốt — chuyển sang mốc ôn tiếp theo" aria-label="Nhớ tốt"
+                      class="w-8 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center transition">
+                      <i data-lucide="check" class="w-4 h-4"></i>
                     </button>
                   </div>`
           : `<button type="button" onclick="resetStudyStage('${log.id}')"
-                    class="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 text-[11px] font-semibold transition">
-                    Ôn lại từ đầu
+                    title="Ôn lại từ đầu (Mốc 1 ngày)" aria-label="Ôn lại từ đầu"
+                    class="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 flex items-center justify-center transition">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
                   </button>`
         }
           </div>

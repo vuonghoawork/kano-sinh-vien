@@ -328,6 +328,9 @@
           ]);
           if (currentCloudUser !== user) return;
           currentUserRole = role;
+          if (typeof window.syncProUiAcrossApp === 'function') {
+            window.syncProUiAcrossApp();
+          }
           updateMemberPresence(user);
         } else if (typeof window.onKanoAuthChangedForPro === 'function') {
           window.onKanoAuthChangedForPro();

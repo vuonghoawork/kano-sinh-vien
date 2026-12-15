@@ -1,7 +1,7 @@
 /* ==========================================================================
    KANO SINH VIÊN — UNIFIED THEME DESIGN TOKEN ENGINE
    Fixed layout & muscle memory across all themes:
-   default | bento | glass | clay | skeuo | brutal | pixel | wuxia | retro
+   default | glass | clay | skeuo | brutal | pixel | wuxia | retro
    ========================================================================== */
 
 :root {
@@ -18,8 +18,8 @@
   --bg-muted: #f1f5f9;
   --text-primary: #0f172a;
   --text-secondary: #334155;
-  --text-muted: #64748b;
-  --border-default: rgba(226, 232, 240, 0.9);
+  --text-muted: #475569;
+  --border-default: rgba(203, 213, 225, 0.72);
 
   --info-bg: #eff6ff;
   --info-bg-strong: #dbeafe;
@@ -118,9 +118,9 @@ html.dark {
   --bg-subtle: #1e293b;
   --bg-muted: rgba(30, 41, 59, 0.75);
   --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --border-default: rgba(148, 163, 184, 0.25);
+  --text-secondary: #d5e0ee;
+  --text-muted: #b4c2d4;
+  --border-default: rgba(148, 163, 184, 0.16);
 
   --info-bg: rgba(37, 99, 235, 0.16);
   --info-bg-strong: rgba(37, 99, 235, 0.28);
@@ -965,13 +965,13 @@ h1, h2, h3, .theme-display-font {
 }
 
 /* Shared Theme-Synchronized Accent Elements */
-#floatingHexHud .hex-hud-close {
+:is(#floatingHexHud, #kanoAiChatFab) .hex-hud-close {
   background-color: var(--bg-surface);
   border-color: var(--border-default);
   color: var(--text-secondary);
 }
 
-#floatingHexHud .hex-hud-close:is(:hover, :focus-visible) {
+:is(#floatingHexHud, #kanoAiChatFab) .hex-hud-close:is(:hover, :focus-visible) {
   background-color: #b91c1c;
   border-color: #b91c1c;
   color: #fff;
@@ -1122,12 +1122,13 @@ h1, h2, h3, .theme-display-font {
   color: var(--theme-solid-text, var(--theme-accent-contrast)) !important;
 }
 
-/* Keep action gradients readable while using each theme's accent hues. */
+/* Keep action gradients vivid, clean, and high-contrast across all themes. */
 button.theme-accent-gradient {
   background: linear-gradient(135deg,
-    color-mix(in srgb, var(--theme-button-accent, var(--theme-accent)) 82%, #7b7b7b),
-    color-mix(in srgb, var(--theme-button-accent-2, var(--theme-accent-2)) 82%, #7b7b7b)) !important;
-  color: var(--theme-solid-text, var(--theme-accent-contrast)) !important;
+    var(--theme-button-accent, var(--theme-accent)),
+    var(--theme-button-accent-2, var(--theme-accent-2))) !important;
+  color: var(--theme-solid-text, var(--theme-accent-contrast, #ffffff)) !important;
+  box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--theme-accent, #2563eb) 45%, transparent);
 }
 
 button.theme-accent-gradient :where(span, div, svg) {
@@ -1135,54 +1136,73 @@ button.theme-accent-gradient :where(span, div, svg) {
 }
 
 .theme-accent-button-inset {
-  background-color: color-mix(in srgb, currentColor 5%, transparent);
+  background-color: color-mix(in srgb, currentColor 6%, transparent);
 }
 
+/* Commercial Light Default: crisp white elevated cards on cool slate canvas + vivid primary CTA */
 html[data-theme='default'] {
-  --theme-accent: #36393d;
-  --theme-accent-2: #494d51;
-  --theme-accent-contrast: #f4f4ef;
-  --theme-accent-soft: #36393d16;
-  --theme-solid-hover: #484c50;
-  --bg-surface: #f4f4ef;
-  --bg-subtle: #ebece7;
-  --bg-muted: #e3e5e0;
-  --text-primary: #34373a;
-  --text-secondary: #4b5054;
-  --text-muted: #585e61;
-  --border-default: #d4d8d2;
-  --info-bg: #e9ebe6;
-  --info-bg-strong: #dfe3dd;
-  --info-border: #cfd4ce;
-  --info-text: #41464a;
-  --indigo-bg: var(--info-bg);
-  --indigo-bg-strong: var(--info-bg-strong);
-  --indigo-border: var(--info-border);
-  --indigo-text: var(--info-text);
-}
-
-html[data-theme='default'].dark {
-  --theme-accent: #b8b8b8;
-  --theme-accent-2: #a4a4a4;
-  --theme-accent-contrast: #303030;
-  --theme-accent-soft: #b8b8b81a;
-  --theme-solid: #484848;
-  --theme-solid-end: #414141;
-  --theme-solid-hover: #555555;
-  --theme-solid-text: #e5e5e5;
+  --theme-accent: #2563eb;
+  --theme-accent-2: #4f46e5;
+  --theme-accent-contrast: #ffffff;
+  --theme-accent-soft: rgba(37, 99, 235, 0.11);
+  --theme-solid: #2563eb;
+  --theme-solid-end: #4f46e5;
+  --theme-solid-hover: #1d4ed8;
+  --theme-solid-text: #ffffff;
   --theme-button-accent: var(--theme-solid);
   --theme-button-accent-2: var(--theme-solid-end);
-  --bg-surface: #323232;
-  --bg-subtle: #2b2b2b;
-  --bg-muted: #3b3b3b;
-  --text-primary: #e2e2e2;
-  --text-secondary: #cacaca;
-  --text-muted: #b0b0b0;
-  --border-default: #494949;
-  --info-bg: #373737;
-  --info-bg-strong: #434343;
-  --info-border: #555555;
-  --info-text: #d2d2d2;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-muted: #e8eef6;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --border-default: rgba(203, 213, 225, 0.72);
+  --info-bg: #eff6ff;
+  --info-bg-strong: #dbeafe;
+  --info-border: #bfdbfe;
+  --info-text: #1d4ed8;
+  --indigo-bg: #eef2ff;
+  --indigo-bg-strong: #e0e7ff;
+  --indigo-border: #c7d2fe;
+  --indigo-text: #4338ca;
+}
+
+/* Commercial Dark Default: deep navy-slate canvas + elevated surface cards + crisp text & blue CTA */
+html[data-theme='default'].dark {
+  --theme-accent: #3b82f6;
+  --theme-accent-2: #6366f1;
+  --theme-accent-contrast: #ffffff;
+  --theme-accent-soft: rgba(59, 130, 246, 0.16);
+  --theme-solid: #2563eb;
+  --theme-solid-end: #4f46e5;
+  --theme-solid-hover: #3b82f6;
+  --theme-solid-text: #ffffff;
+  --theme-button-accent: var(--theme-solid);
+  --theme-button-accent-2: var(--theme-solid-end);
+  --bg-surface: #131c2e;
+  --bg-subtle: #0b1120;
+  --bg-muted: #1c273d;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #9fb0c7;
+  --border-default: rgba(148, 163, 184, 0.15);
+  --info-bg: rgba(37, 99, 235, 0.16);
+  --info-bg-strong: rgba(37, 99, 235, 0.28);
+  --info-border: rgba(96, 165, 250, 0.32);
+  --info-text: #93c5fd;
+  --indigo-bg: rgba(99, 102, 241, 0.16);
+  --indigo-bg-strong: rgba(99, 102, 241, 0.28);
+  --indigo-border: rgba(129, 140, 248, 0.34);
+  --indigo-text: #a5b4fc;
+}
+
+/* Subtle commercial card elevation so surfaces separate cleanly from page canvas */
+html[data-theme='default'] .shadow-xs {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.045), 0 4px 14px -6px rgba(15, 23, 42, 0.07) !important;
+}
+html[data-theme='default'].dark .shadow-xs {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 8px 24px -12px rgba(2, 6, 23, 0.65) !important;
 }
 
 html[data-theme='default'] body,
@@ -1343,10 +1363,14 @@ html.dark [data-daily-log-slot-start] { --daily-log-current-border: #80b1f0; }
 .mobile-bottom-nav[hidden],
 .nav-action-vault [hidden] { display: none !important; }
 
-.nav-action-vault > summary { list-style: none; }
-.nav-action-vault > summary::-webkit-details-marker { display: none; }
-.nav-action-vault[open] > summary .nav-action-vault-arrow { transform: rotate(180deg); }
+.nav-action-vault > summary,
+.sidebar-app-group > summary { list-style: none; }
+.nav-action-vault > summary::-webkit-details-marker,
+.sidebar-app-group > summary::-webkit-details-marker { display: none; }
+.nav-action-vault[open] > summary .nav-action-vault-arrow,
+.sidebar-app-group[open] > summary .sidebar-app-group-arrow { transform: rotate(180deg); }
 .nav-action-vault > summary:focus-visible,
+.sidebar-app-group > summary:focus-visible,
 .nav-action-remove:focus-visible {
   outline: 2px solid var(--theme-accent);
   outline-offset: -2px;
@@ -1462,10 +1486,6 @@ html[data-theme='wuxia'] {
 html[data-theme='brutal'] {
   --theme-button-accent: color-mix(in srgb, var(--theme-accent) 62%, #271126);
   --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 50%, #301718);
-}
-
-html[data-theme='bento'] {
-  --theme-button-accent-2: color-mix(in srgb, var(--theme-accent-2) 49%, #12294a);
 }
 
 html[data-theme='skeuo'] {
@@ -1988,72 +2008,6 @@ html[data-theme='brutal'].dark .task-card:hover {
   box-shadow: 4px 4px 0px #09090b !important;
 }
 
-/* ==========================================================================
-   10. BENTO GRID LAYOUT (Khối Mô-đun Apple / Linear — Gọn gàng, sắc sảo)
-   ========================================================================== */
-html[data-theme='bento'] {
-  --theme-font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  --theme-font-body: 'Inter', 'Be Vietnam Pro', sans-serif;
-  --theme-accent: #2563eb;
-  --theme-accent-2: #0ea5e9;
-  --theme-accent-contrast: #ffffff;
-}
-
-html[data-theme='bento'] body {
-  background-color: #eef2f6;
-  color: #0f172a;
-}
-html[data-theme='bento'].dark body {
-  background-color: #090c14;
-  color: #f1f5f9;
-}
-
-html[data-theme='bento'] header,
-html[data-theme='bento'] aside {
-  background-color: rgba(255, 255, 255, 0.9) !important;
-  backdrop-filter: blur(16px);
-  border-color: rgba(15, 23, 42, 0.07) !important;
-}
-html[data-theme='bento'].dark header,
-html[data-theme='bento'].dark aside {
-  background-color: rgba(17, 22, 34, 0.9) !important;
-  border-color: rgba(148, 163, 184, 0.12) !important;
-}
-
-html[data-theme='bento'] .rounded-2xl {
-  border-radius: 1.5rem !important;
-}
-html[data-theme='bento'] .rounded-xl {
-  border-radius: 1rem !important;
-}
-
-html[data-theme='bento'] .bg-white,
-html[data-theme='bento'] .bg-white\/95 {
-  background-color: #ffffff !important;
-  border: 1px solid rgba(15, 23, 42, 0.06) !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -10px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
-}
-html[data-theme='bento'].dark .bg-white,
-html[data-theme='bento'].dark .bg-white\/95 {
-  background-color: #121826 !important;
-  border: 1px solid rgba(148, 163, 184, 0.12) !important;
-  box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
-}
-
-html[data-theme='bento'] .kanban-col {
-  border-radius: 1.5rem !important;
-  border: 1px solid rgba(15, 23, 42, 0.07) !important;
-  box-shadow: 0 6px 20px -10px rgba(15, 23, 42, 0.1) !important;
-}
-html[data-theme='bento'] .task-card {
-  border-radius: 1.15rem !important;
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease !important;
-}
-html[data-theme='bento'] .task-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 24px -12px rgba(37, 99, 235, 0.22) !important;
-}
-
 /* The swipe cue is independent of the theme's card shadow. */
 html .task-card[data-task-swipe] {
   position: relative;
@@ -2071,12 +2025,6 @@ html .task-card[data-task-swipe] {
 
 .task-card[data-task-swipe='complete']::after { box-shadow: inset 4px 0 var(--success-text); }
 .task-card[data-task-swipe='delete']::after { box-shadow: inset -4px 0 var(--danger-text); }
-
-html[data-theme='bento'] .bg-blue-600 {
-  background: linear-gradient(135deg, #2563eb, #0284c7) !important;
-  border-radius: 0.9rem !important;
-  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.5) !important;
-}
 
 /* ==========================================================================
    11. SKEUOMORPHISM (Giả lập Vật lý — Giấy nhám, nút nổi 3D, ánh sáng chân thực)
@@ -2896,7 +2844,10 @@ html[data-season]:where(.dark) nav.mobile-bottom-nav .mnav-btn.text-blue-600 {
   }
 
   &:where(.nav-btn:not(.bg-blue-600), .mnav-btn:not(.text-blue-600, [aria-expanded='true'])) {
-    --season-button-level: calc(.42 * var(--season-button-balance, 1));
+    --season-button-level: calc(.18 * var(--season-button-balance, 1));
+  }
+  &:where(#appSidebar button:not(.bg-blue-600):not(.theme-accent-gradient))::before {
+    box-shadow: none;
   }
 
   &:where(#lifePulseStrip button:not(.theme-accent-gradient), .profile-axis-card, .daily-log-axis-picker, #dailyLogModeTabs button, #dailyLogPlanPickList button, #cmdPaletteResults button, .smart-reminder-rule) {
@@ -2977,20 +2928,6 @@ html[data-season]:where(.dark) nav.mobile-bottom-nav .mnav-btn.text-blue-600 {
 
     &:focus-visible { outline-color: Highlight; }
   }
-}
-
-/* Subtle page-level atmospheric glow for the Bento light theme */
-html[data-theme='bento']:not(.dark)[data-time-of-day='morning'] body {
-  background-image: radial-gradient(circle at 12% 0%, rgba(251, 191, 36, 0.11), transparent 42%);
-}
-html[data-theme='bento']:not(.dark)[data-time-of-day='noon'] body {
-  background-image: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.09), transparent 45%);
-}
-html[data-theme='bento']:not(.dark)[data-time-of-day='evening'] body {
-  background-image: radial-gradient(circle at 85% 0%, rgba(168, 85, 247, 0.1), transparent 44%), radial-gradient(circle at 15% 0%, rgba(251, 146, 60, 0.08), transparent 38%);
-}
-html[data-theme='bento']:not(.dark)[data-time-of-day='late'] body {
-  background-image: radial-gradient(circle at 80% 0%, rgba(99, 102, 241, 0.13), transparent 48%);
 }
 
 /* Time-of-Day Header Pill */
@@ -3703,6 +3640,7 @@ html.dark .ai-fc-face--back {
   right: 22px;
   bottom: 22px;
   z-index: 40;
+  overflow: visible;
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
@@ -4575,4 +4513,182 @@ html.dark .kano-help-tip-popover {
   visibility: visible;
   pointer-events: auto;
   transform: translateY(0);
+}
+
+/* Improved placeholder & muted helper text legibility across Light & Dark modes */
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted, #475569);
+  opacity: 0.9;
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #a8b7cc;
+  opacity: 0.92;
+}
+/* Soften non-active sidebar item borders so main content stays primary focus */
+#appSidebar .nav-btn:not(.bg-blue-600),
+#appSidebar button:not(.bg-blue-600):not(.theme-accent-gradient) {
+  border-color: color-mix(in srgb, var(--border-default, rgba(148, 163, 184, 0.2)) 65%, transparent) !important;
+}
+html.dark #appSidebar .nav-btn:not(.bg-blue-600),
+html.dark #appSidebar button:not(.bg-blue-600):not(.theme-accent-gradient) {
+  border-color: rgba(148, 163, 184, 0.12) !important;
+}
+
+/* ==========================================================================
+   INTERACTIVE LESSON FLIP-BOOK (Bản đồ Phương pháp Tự học Kano)
+   ========================================================================== */
+.study-book-shell {
+  perspective: 1400px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.study-book-spread {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  border-radius: 1.15rem;
+  border: 1px solid var(--border-default, rgba(203, 213, 225, 0.8));
+  background: var(--bg-subtle, #f8fafc);
+  box-shadow:
+    0 12px 28px -14px rgba(15, 23, 42, 0.18),
+    0 3px 0 -1px var(--bg-surface, #ffffff),
+    0 4px 0 -1px var(--border-default, rgba(203, 213, 225, 0.8));
+  overflow: hidden;
+  transform-style: preserve-3d;
+}
+@media (min-width: 768px) {
+  .study-book-spread {
+    grid-template-columns: minmax(0, 1fr) 2px minmax(0, 1fr);
+    min-height: 248px;
+  }
+}
+.study-book-page {
+  display: flex;
+  flex-direction: column;
+  padding: 1.15rem 1.25rem;
+  background: var(--bg-surface, #ffffff);
+}
+@media (min-width: 768px) {
+  .study-book-page-left {
+    background: linear-gradient(90deg, var(--bg-surface, #ffffff) 92%, color-mix(in srgb, var(--text-primary, #0f172a) 4%, var(--bg-surface, #ffffff)) 100%);
+  }
+  .study-book-page-right {
+    background: linear-gradient(270deg, var(--bg-surface, #ffffff) 92%, color-mix(in srgb, var(--text-primary, #0f172a) 5%, var(--bg-surface, #ffffff)) 100%);
+  }
+}
+.study-book-spine {
+  display: none;
+}
+@media (min-width: 768px) {
+  .study-book-spine {
+    display: block;
+    width: 2px;
+    background: linear-gradient(180deg, transparent, var(--border-default, rgba(148, 163, 184, 0.5)) 18%, var(--border-default, rgba(148, 163, 184, 0.5)) 82%, transparent);
+    box-shadow: 0 0 12px rgba(15, 23, 42, 0.14);
+  }
+}
+.study-book-spread.is-turn-next .study-book-page {
+  animation: studyBookPageRevealNext 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.study-book-spread.is-turn-prev .study-book-page {
+  animation: studyBookPageRevealPrev 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.study-book-flip-leaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  z-index: 6;
+  pointer-events: none;
+  backface-visibility: visible;
+  transform-style: preserve-3d;
+  border-radius: 0.75rem;
+}
+.study-book-flip-leaf.is-leaf-next {
+  right: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--text-primary, #0f172a) 10%, var(--bg-surface, #ffffff)), var(--bg-surface, #ffffff) 26%, color-mix(in srgb, var(--bg-subtle, #f1f5f9) 85%, #ffffff));
+  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.22);
+  animation: studyBookLeafNext 0.52s cubic-bezier(0.32, 0.72, 0.2, 1) forwards;
+}
+.study-book-flip-leaf.is-leaf-prev {
+  left: 0;
+  transform-origin: right center;
+  background: linear-gradient(270deg, color-mix(in srgb, var(--text-primary, #0f172a) 10%, var(--bg-surface, #ffffff)), var(--bg-surface, #ffffff) 26%, color-mix(in srgb, var(--bg-subtle, #f1f5f9) 85%, #ffffff));
+  box-shadow: 8px 0 24px rgba(15, 23, 42, 0.22);
+  animation: studyBookLeafPrev 0.52s cubic-bezier(0.32, 0.72, 0.2, 1) forwards;
+}
+@media (max-width: 767.98px) {
+  .study-book-flip-leaf {
+    width: 100%;
+  }
+}
+@keyframes studyBookLeafNext {
+  0% { opacity: 0.96; transform: rotateY(0deg); }
+  48% { opacity: 0.92; transform: rotateY(-92deg); box-shadow: -16px 0 30px rgba(15, 23, 42, 0.28); }
+  100% { opacity: 0; transform: rotateY(-178deg); }
+}
+@keyframes studyBookLeafPrev {
+  0% { opacity: 0.96; transform: rotateY(0deg); }
+  48% { opacity: 0.92; transform: rotateY(92deg); box-shadow: 16px 0 30px rgba(15, 23, 42, 0.28); }
+  100% { opacity: 0; transform: rotateY(178deg); }
+}
+@keyframes studyBookPageRevealNext {
+  0% { opacity: 0.35; transform: translateX(10px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+@keyframes studyBookPageRevealPrev {
+  0% { opacity: 0.35; transform: translateX(-10px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+.study-book-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.study-book-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--text-muted, #64748b) 35%, transparent);
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  transition: width 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+}
+.study-book-dot:hover {
+  background: color-mix(in srgb, var(--theme-accent, #2563eb) 65%, transparent);
+  transform: scale(1.15);
+}
+.study-book-dot.is-active {
+  width: 22px;
+  background: var(--theme-accent, #2563eb);
+}
+
+/* Synchronized icon-only checkbox toggles (Ẩn đã xong, Che đáp án) */
+.kano-icon-toggle {
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.14s ease, box-shadow 0.18s ease;
+}
+.kano-icon-toggle:active {
+  transform: scale(0.94);
+}
+.kano-icon-toggle .kano-eye-closed {
+  display: none;
+}
+.kano-icon-toggle:has(input:checked) {
+  background-color: var(--theme-solid, var(--theme-accent, #2563eb)) !important;
+  border-color: var(--theme-solid, var(--theme-accent, #2563eb)) !important;
+  color: var(--theme-solid-text, var(--theme-accent-contrast, #ffffff)) !important;
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--theme-accent, #2563eb) 55%, transparent);
+}
+.kano-icon-toggle:has(input:checked) .kano-eye-open {
+  display: none;
+}
+.kano-icon-toggle:has(input:checked) .kano-eye-closed {
+  display: block;
+  transform: scale(1.06);
 }

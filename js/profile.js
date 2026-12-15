@@ -183,19 +183,35 @@ function getProfileRadarPalette() {
 function renderFloatingHexHud() {
   const hud = document.getElementById('floatingHexHud');
   const headerToggle = document.getElementById('headerHexHudToggle');
+  const sidebarToggle = document.getElementById('sidebarHexHudToggleBtn');
+  const sidebarBadge = document.getElementById('sidebarHexHudBadge');
 
   const expanded = String(isHexHudEnabled);
-  if (headerToggle && headerToggle.getAttribute('aria-expanded') !== expanded) {
-    const action = isHexHudEnabled ? 'Tắt sơ đồ lục giác nổi' : 'Bật sơ đồ lục giác nổi';
+  const action = isHexHudEnabled ? 'Tắt sơ đồ lục giác nổi' : 'Bật sơ đồ lục giác nổi';
+  if (headerToggle) {
     headerToggle.title = action;
     headerToggle.setAttribute('aria-label', action);
     headerToggle.setAttribute('aria-expanded', expanded);
-    for (const className of ['bg-blue-50', 'hover:bg-blue-100', 'text-blue-600', 'border', 'border-blue-200/80']) {
-      headerToggle.classList.toggle(className, !isHexHudEnabled);
-    }
-    for (const className of ['bg-slate-100', 'hover:bg-slate-200', 'text-slate-600']) {
+    for (const className of ['bg-blue-600', 'hover:bg-blue-700', 'text-white', 'shadow-sm']) {
       headerToggle.classList.toggle(className, isHexHudEnabled);
     }
+    for (const className of ['bg-slate-100', 'hover:bg-slate-200', 'text-slate-600']) {
+      headerToggle.classList.toggle(className, !isHexHudEnabled);
+    }
+    for (const className of ['bg-blue-50', 'hover:bg-blue-100', 'text-blue-600', 'border', 'border-blue-200/80']) {
+      headerToggle.classList.remove(className);
+    }
+  }
+  if (sidebarToggle) {
+    sidebarToggle.title = action;
+    sidebarToggle.setAttribute('aria-label', action);
+    sidebarToggle.setAttribute('aria-expanded', expanded);
+  }
+  if (sidebarBadge) {
+    sidebarBadge.textContent = isHexHudEnabled ? 'Đang bật' : 'Đang tắt';
+    sidebarBadge.className = isHexHudEnabled
+      ? 'px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-blue-600 text-white shrink-0'
+      : 'px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-200 text-slate-600 shrink-0';
   }
 
   if (!hud) return;

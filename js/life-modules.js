@@ -3348,7 +3348,7 @@ function refreshHealthAfterJournalIntake(previousWater, previousScore, hasWater)
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
 }
 
-function openHealthCategoryModal(editId = '') {
+function openHealthCategoryModal(editId = '', defaultImpact = 'healthy') {
   const modal = document.getElementById('healthCategoryModal');
   const form = document.getElementById('healthCategoryForm');
   if (!modal) return;
@@ -3382,12 +3382,13 @@ function openHealthCategoryModal(editId = '') {
     if (editEl) editEl.value = '';
     if (titleEl) titleEl.textContent = 'Thêm danh mục Sức khỏe';
     if (submitEl) submitEl.textContent = 'Thêm danh mục';
-    document.getElementById('healthCatUnitInput').value = 'phút';
-    document.getElementById('healthCatGoalInput').value = 15;
-    document.getElementById('healthCatStepInput').value = 5;
-    document.getElementById('healthCatColorSelect').value = 'emerald';
-    if (impactEl) impactEl.value = 'healthy';
-    if (penaltyEl) penaltyEl.value = 10;
+    const isHarmfulDef = defaultImpact === 'harmful';
+    document.getElementById('healthCatUnitInput').value = isHarmfulDef ? 'lần' : 'phút';
+    document.getElementById('healthCatGoalInput').value = isHarmfulDef ? 1 : 15;
+    document.getElementById('healthCatStepInput').value = isHarmfulDef ? 1 : 5;
+    document.getElementById('healthCatColorSelect').value = isHarmfulDef ? 'rose' : 'emerald';
+    if (impactEl) impactEl.value = isHarmfulDef ? 'harmful' : 'healthy';
+    if (penaltyEl) penaltyEl.value = isHarmfulDef ? 12 : 10;
   }
   syncHealthCatImpactFields();
 
@@ -3631,14 +3632,64 @@ function renderHealthTab() {
         <div><strong>Thể chất sung mãn (${score}/100):</strong> Nền tảng năng lượng hôm nay rất tốt để bạn giải quyết các nhiệm vụ <strong>Tích lũy &amp; Đột phá</strong>.</div>
       </div>
     `;
-  } else {
-    alertHtml = `
-      <div class="flex items-start gap-2.5 p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs sm:text-sm">
-        <i data-lucide="heart-pulse" class="w-4 h-4 shrink-0 mt-0.5"></i>
-        <div><strong>Điểm thể chất hôm nay: ${score}/100.</strong> Chia đều trên <strong>${totalHealthCats} danh mục</strong> hiện có — hoàn thành đủ mục tiêu tất cả các mục để đạt <strong>100/100 điểm</strong> (+25 điểm thưởng)!</div>
+  }
+
+  const renderCustomHealthCardHtml = (m) => {
+    const isHarmful = m.impact === 'harmful';
+    const pal = CUSTOM_MODULE_COLOR_PALETTE[m.color] || (isHarmful ? CUSTOM_MODULE_COLOR_PALETTE.rose : CUSTOM_MODULE_COLOR_PALETTE.emerald);
+    const curVal = Number(m.value) || 0;
+    const goalVal = Math.max(1, Number(m.goal) || 1);
+    const stepVal = Math.max(1, Number(m.step) || 1);
+    const pct = Math.min(100, Math.round((curVal / goalVal) * 100));
+    const unitPen = Math.max(1, Math.min(50, Number(m.penalty) || 12));
+    const unitPts = !isHarmful && Number(m.points) > 0 ? Math.max(1, Math.min(50, Number(m.points))) : 0;
+    const penaltyPts = isHarmful && curVal > 0 ? Math.min(60, Math.round((curVal / stepVal) * unitPen)) : 0;
+    const bonusPts = !isHarmful && unitPts > 0 && curVal > 0 ? Math.min(60, Math.round((curVal / stepVal) * unitPts)) : 0;
+    const iconName = m.icon || (isHarmful ? 'alert-triangle' : 'sparkles');
+    return `
+      <div class="hover-card p-4 rounded-2xl ${pal.bgSoft} border ${pal.borderSoft} space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0 space-y-1">
+            <div class="text-xs font-extrabold ${pal.textDark} flex items-center gap-1.5">
+              <i data-lucide="${iconName}" class="w-4 h-4 shrink-0"></i>
+              <span class="truncate">${escapeHtml(m.name)}</span>
+            </div>
+            <div>
+              <span class="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${
+                isHarmful ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
+              }">${isHarmful ? `Gây hại · -${unitPen}đ` : unitPts > 0 ? `Khỏe mạnh · +${unitPts}đ` : 'Khỏe mạnh'}</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <span class="text-sm font-extrabold ${isHarmful && curVal > 0 ? 'text-rose-700' : bonusPts > 0 ? 'text-emerald-700' : 'text-slate-900'} mr-0.5 tabular-nums">
+              ${isHarmful
+                ? (curVal > 0 ? `${curVal} ${escapeHtml(m.unit)} (-${penaltyPts}đ)` : `0 ${escapeHtml(m.unit)}`)
+                : `${curVal} / ${goalVal} ${escapeHtml(m.unit)}${bonusPts > 0 ? ` (+${bonusPts}đ)` : ''}`}
+            </span>
+            <button type="button" onclick="openHealthCategoryModal('${m.id}')" title="Sửa danh mục"
+              class="hover-reveal-inline p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white/80 transition">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" onclick="deleteHealthCategory('${m.id}')" title="Xóa danh mục"
+              class="hover-reveal-inline p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white/80 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+          <div class="h-full ${isHarmful ? 'bg-rose-500' : pal.barBg} rounded-full transition-all duration-300" style="width:${pct}%"></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="updateCustomHealthMetric('${m.id}', ${-stepVal})"
+            class="min-h-[36px] px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100">-${stepVal}</button>
+          <button type="button" onclick="updateCustomHealthMetric('${m.id}', ${stepVal})"
+            class="flex-1 min-h-[36px] px-3 rounded-xl ${pal.btnBg} text-white text-xs font-bold">+${stepVal} ${escapeHtml(m.unit)}</button>
+        </div>
       </div>
     `;
-  }
+  };
+  const healthyCustomList = customList.filter((m) => m && m.impact !== 'harmful');
+  const harmfulCustomList = customList.filter((m) => m && m.impact === 'harmful');
 
   container.innerHTML = `
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-5">
@@ -3694,12 +3745,6 @@ function renderHealthTab() {
             </span>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>Khỏe mạnh (+)
-            </span>
-            <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700">
-              <span class="w-2 h-2 rounded-full bg-rose-500"></span>Gây hại (-)
-            </span>
             <span id="healthChartCurrentScoreBadge" class="px-2.5 py-1 rounded-xl text-xs font-extrabold tabular-nums border ${
               netScore >= 60
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
@@ -3725,7 +3770,16 @@ function renderHealthTab() {
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <!-- Nhóm 1: Khỏe mạnh (+) -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+            <h3 class="text-sm font-extrabold text-slate-900">Nhóm Khỏe mạnh (+)</h3>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 tabular-nums">${3 + healthyCustomList.length} mục</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <!-- Sleep Card -->
         <div class="p-4 rounded-2xl ${sleepIsHarmful ? 'bg-rose-50/70 border-rose-200' : 'bg-indigo-50/50 border-indigo-200/80'} border space-y-3">
           <div class="flex items-start justify-between gap-2">
@@ -3778,19 +3832,6 @@ function renderHealthTab() {
               class="flex-1 min-h-[36px] px-3 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700">+1 ly nước (250ml)</button>
           </div>
           ${intake.waterCups ? `<p class="text-[11px] text-slate-600">${intake.waterCups} ly từ Nhật ký</p>` : ''}
-          <div class="flex items-center justify-between gap-2 border-t border-blue-200/80 pt-2 text-xs">
-            <span class="font-semibold text-slate-700">Bữa ăn hôm nay</span>
-            <strong class="text-slate-900 tabular-nums">${intake.meals.size} / 3 bữa</strong>
-          </div>
-          <ul class="flex flex-wrap gap-1.5 text-[11px]" aria-label="Các bữa ăn">
-            ${Object.entries(HEALTH_MEAL_LABELS).map(([meal, label]) => {
-              const recorded = intake.meals.has(meal);
-              return `<li class="rounded-lg border px-2 py-1 ${recorded ? 'ds-success font-semibold' : 'ds-surface'}">
-                ${recorded ? '<span aria-hidden="true">✓ </span>' : ''}${label}
-                <span class="sr-only">${recorded ? ' đã ghi' : ' chưa ghi'}</span>
-              </li>`;
-            }).join('')}
-          </ul>
         </div>
 
         <!-- Exercise Card -->
@@ -3818,62 +3859,34 @@ function renderHealthTab() {
           </div>
         </div>
 
-        ${customList
-          .map((m) => {
-            const isHarmful = m.impact === 'harmful';
-            const pal = CUSTOM_MODULE_COLOR_PALETTE[m.color] || (isHarmful ? CUSTOM_MODULE_COLOR_PALETTE.rose : CUSTOM_MODULE_COLOR_PALETTE.emerald);
-            const curVal = Number(m.value) || 0;
-            const goalVal = Math.max(1, Number(m.goal) || 1);
-            const stepVal = Math.max(1, Number(m.step) || 1);
-            const pct = Math.min(100, Math.round((curVal / goalVal) * 100));
-            const unitPen = Math.max(1, Math.min(50, Number(m.penalty) || 12));
-            const unitPts = !isHarmful && Number(m.points) > 0 ? Math.max(1, Math.min(50, Number(m.points))) : 0;
-            const penaltyPts = isHarmful && curVal > 0 ? Math.min(60, Math.round((curVal / stepVal) * unitPen)) : 0;
-            const bonusPts = !isHarmful && unitPts > 0 && curVal > 0 ? Math.min(60, Math.round((curVal / stepVal) * unitPts)) : 0;
-            const iconName = m.icon || (isHarmful ? 'alert-triangle' : 'sparkles');
-            return `
-              <div class="hover-card p-4 rounded-2xl ${pal.bgSoft} border ${pal.borderSoft} space-y-3">
-                <div class="flex items-start justify-between gap-2">
-                  <div class="min-w-0 space-y-1">
-                    <div class="text-xs font-extrabold ${pal.textDark} flex items-center gap-1.5">
-                      <i data-lucide="${iconName}" class="w-4 h-4 shrink-0"></i>
-                      <span class="truncate">${escapeHtml(m.name)}</span>
-                    </div>
-                    <div>
-                      <span class="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap ${
-                        isHarmful ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
-                      }">${isHarmful ? `Gây hại · -${unitPen}đ` : unitPts > 0 ? `Khỏe mạnh · +${unitPts}đ` : 'Khỏe mạnh'}</span>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-1 shrink-0">
-                    <span class="text-sm font-extrabold ${isHarmful && curVal > 0 ? 'text-rose-700' : bonusPts > 0 ? 'text-emerald-700' : 'text-slate-900'} mr-0.5 tabular-nums">
-                      ${isHarmful
-                        ? (curVal > 0 ? `${curVal} ${escapeHtml(m.unit)} (-${penaltyPts}đ)` : `0 ${escapeHtml(m.unit)}`)
-                        : `${curVal} / ${goalVal} ${escapeHtml(m.unit)}${bonusPts > 0 ? ` (+${bonusPts}đ)` : ''}`}
-                    </span>
-                    <button type="button" onclick="openHealthCategoryModal('${m.id}')" title="Sửa danh mục"
-                      class="hover-reveal-inline p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white/80 transition">
-                      <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                    </button>
-                    <button type="button" onclick="deleteHealthCategory('${m.id}')" title="Xóa danh mục"
-                      class="hover-reveal-inline p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white/80 transition">
-                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                    </button>
-                  </div>
-                </div>
-                <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
-                  <div class="h-full ${isHarmful ? 'bg-rose-500' : pal.barBg} rounded-full transition-all duration-300" style="width:${pct}%"></div>
-                </div>
-                <div class="flex items-center gap-2">
-                  <button type="button" onclick="updateCustomHealthMetric('${m.id}', ${-stepVal})"
-                    class="min-h-[36px] px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100">-${stepVal}</button>
-                  <button type="button" onclick="updateCustomHealthMetric('${m.id}', ${stepVal})"
-                    class="flex-1 min-h-[36px] px-3 rounded-xl ${pal.btnBg} text-white text-xs font-bold">+${stepVal} ${escapeHtml(m.unit)}</button>
-                </div>
-              </div>
-            `;
-          })
-          .join('')}
+        ${healthyCustomList.map(renderCustomHealthCardHtml).join('')}
+        <!-- Add Healthy Category Card -->
+        <button type="button" onclick="openHealthCategoryModal('', 'healthy')"
+          class="p-4 rounded-2xl border-2 border-dashed border-emerald-300/80 hover:border-emerald-500 hover:bg-emerald-50/40 text-emerald-700 flex flex-col items-center justify-center gap-1 min-h-[144px] transition">
+          <span class="text-xs sm:text-sm font-bold flex items-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i> Thêm mục Khỏe mạnh</span>
+          <span class="text-[11px] text-slate-500">Thói quen tốt cộng điểm (+)</span>
+        </button>
+        </div>
+      </div>
+
+      <!-- Nhóm 2: Gây hại (-) -->
+      <div class="space-y-3 pt-2 border-t border-slate-100">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+            <h3 class="text-sm font-extrabold text-slate-900">Nhóm Gây hại (-)</h3>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 tabular-nums">${harmfulCustomList.length} mục</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          ${harmfulCustomList.map(renderCustomHealthCardHtml).join('')}
+          <!-- Add Harmful Category Card -->
+          <button type="button" onclick="openHealthCategoryModal('', 'harmful')"
+            class="p-4 rounded-2xl border-2 border-dashed border-rose-300/80 hover:border-rose-500 hover:bg-rose-50/40 text-rose-700 flex flex-col items-center justify-center gap-1 min-h-[144px] transition">
+            <span class="text-xs sm:text-sm font-bold flex items-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i> Thêm mục Gây hại</span>
+            <span class="text-[11px] text-slate-500">Thói quen cần hạn chế (-)</span>
+          </button>
+        </div>
       </div>
 
       <!-- Energy Level + Quick Push to Kanban -->
@@ -4643,12 +4656,6 @@ function renderFinanceTab() {
               </span>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>Thu (+)
-              </span>
-              <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700">
-                <span class="w-2 h-2 rounded-full bg-rose-500"></span>Chi (-)
-              </span>
               <span id="financeChartCurrentBalanceBadge" class="px-2.5 py-1 rounded-xl text-xs font-extrabold tabular-nums border ${
                 balance >= 0
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
@@ -4663,19 +4670,6 @@ function renderFinanceTab() {
                   <i data-lucide="${document.documentElement.classList.contains('privacy-mode') ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>
                 </button>
               </span>
-              ${
-                typeof window.isCurrentUserSuperAdmin === 'function' && window.isCurrentUserSuperAdmin()
-                  ? `<button type="button" onclick="toggleBankFinanceAutoSync()" title="Tự động ghi giao dịch Tiền vào & Tiền ra từ SePay vào Tài chính"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition ${
-                        isBankFinanceAutoSyncEnabled()
-                          ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200/90'
-                          : 'bg-white hover:bg-slate-100 text-slate-500 border-slate-200'
-                      }">
-                      <i data-lucide="landmark" class="w-3 h-3"></i>
-                      <span>Tự ghi NH: ${isBankFinanceAutoSyncEnabled() ? 'Bật' : 'Tắt'}</span>
-                    </button>`
-                  : ''
-              }
               ${
                 financeState.transactions.length > 0
                   ? `<button type="button" onclick="clearFinanceBalanceChart()" title="Xóa toàn bộ biểu đồ, dòng tiền gần đây và số liệu thu chi"
@@ -5656,9 +5650,86 @@ function deleteHabit(habitId) {
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
 }
 
+let mindsetReflectionExpanded = false;
+let mindsetHubTab = 'weekly'; // 'weekly' | 'badges'
+let mindsetHubExpanded = false;
+
+function toggleMindsetReflectionPanel(forceVal) {
+  mindsetReflectionExpanded = typeof forceVal === 'boolean' ? forceVal : !mindsetReflectionExpanded;
+  renderMindsetModule();
+  if (mindsetReflectionExpanded) {
+    requestAnimationFrame(() => {
+      const inp = document.getElementById('reflectWinInput');
+      if (inp) inp.focus();
+    });
+  }
+}
+
+function syncMindsetHubUi() {
+  const body = document.getElementById('mindsetHubBody');
+  const weeklyBtn = document.getElementById('mindsetHubTabWeekly');
+  const badgesBtn = document.getElementById('mindsetHubTabBadges');
+  const weeklyPanel = document.getElementById('mindsetHubPanelWeekly');
+  const badgesPanel = document.getElementById('mindsetHubPanelBadges');
+  const expandBtn = document.getElementById('mindsetHubExpandBtn');
+  const expandLabel = document.getElementById('mindsetHubExpandLabel');
+  const expandIcon = document.getElementById('mindsetHubExpandIcon');
+  const summaryEl = document.getElementById('mindsetHubSummaryText');
+
+  if (body) body.classList.toggle('hidden', !mindsetHubExpanded);
+  if (weeklyPanel) weeklyPanel.classList.toggle('hidden', mindsetHubTab !== 'weekly');
+  if (badgesPanel) badgesPanel.classList.toggle('hidden', mindsetHubTab !== 'badges');
+  if (expandBtn) expandBtn.setAttribute('aria-expanded', mindsetHubExpanded ? 'true' : 'false');
+  if (expandLabel) expandLabel.textContent = mindsetHubExpanded ? 'Thu gọn' : 'Mở rộng';
+  if (expandIcon) expandIcon.classList.toggle('rotate-180', mindsetHubExpanded);
+
+  if (weeklyBtn) {
+    weeklyBtn.className = `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
+      mindsetHubTab === 'weekly' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+    }`;
+  }
+  if (badgesBtn) {
+    badgesBtn.className = `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
+      mindsetHubTab === 'badges' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+    }`;
+  }
+  if (summaryEl) {
+    const weeksCount = typeof weeklyHistory !== 'undefined' && Array.isArray(weeklyHistory) ? weeklyHistory.length : 0;
+    const unlockedCount =
+      typeof gamificationState !== 'undefined' && Array.isArray(gamificationState?.unlockedAchievements)
+        ? gamificationState.unlockedAchievements.length
+        : 0;
+    summaryEl.textContent = `${weeksCount} tuần đã chốt · ${unlockedCount} huy hiệu`;
+  }
+}
+
+function selectMindsetHubTab(tab) {
+  const nextTab = tab === 'badges' ? 'badges' : 'weekly';
+  if (mindsetHubTab === nextTab && mindsetHubExpanded) {
+    mindsetHubExpanded = false;
+  } else {
+    mindsetHubTab = nextTab;
+    mindsetHubExpanded = true;
+  }
+  syncMindsetHubUi();
+}
+
+function toggleMindsetHubExpanded(forceVal) {
+  mindsetHubExpanded = typeof forceVal === 'boolean' ? forceVal : !mindsetHubExpanded;
+  syncMindsetHubUi();
+}
+
+window.toggleMindsetReflectionPanel = toggleMindsetReflectionPanel;
+window.selectMindsetHubTab = selectMindsetHubTab;
+window.toggleMindsetHubExpanded = toggleMindsetHubExpanded;
+
 function openEditDailyReflection(reflId) {
   const r = mindsetState.reflections.find((item) => item.id === reflId);
   if (!r) return;
+  if (!mindsetReflectionExpanded) {
+    mindsetReflectionExpanded = true;
+    renderMindsetModule();
+  }
   const editEl = document.getElementById('reflectEditId');
   const winEl = document.getElementById('reflectWinInput');
   const impEl = document.getElementById('reflectImproveInput');
@@ -5792,15 +5863,23 @@ function renderMindsetModule() {
           )
           .join('');
 
+  const totalHabits = mindsetState.habits.length;
+  const habitPct = totalHabits > 0 ? Math.round((doneToday / totalHabits) * 100) : 0;
+  const latestRefl = mindsetState.reflections[0] || null;
+  const reflectedToday = Boolean(latestRefl && latestRefl.date === today);
+  const reflPreviewLine = latestRefl
+    ? `${formatShortDate(latestRefl.date)}: ${escapeHtml((latestRefl.win || latestRefl.improve || '').slice(0, 88))}`
+    : 'Hôm nay chưa ghi phản tư · Ghi 2 dòng cuối ngày để nhận +10 điểm';
+
   el.innerHTML = `
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-      <div class="vp-card-primary lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
-        <div class="flex items-center justify-between gap-2 shrink-0">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 mb-1">
               ${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('mindsetBadge') : 'Phân hệ 5 · Phẩm chất & Kỷ luật')}
             </span>
-            <h3 class="text-base font-bold text-slate-900">${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('mindsetTitle') : 'Thói quen thành công hàng ngày')}</h3>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">${escapeHtml(typeof getThemeModuleText === 'function' ? getThemeModuleText('mindsetTitle') : 'Thói quen thành công hàng ngày')}</h3>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button type="button" onclick="openScoreGuideModal('discipline')" title="Ấn để xem các hành động giúp tăng điểm Kỷ luật"
@@ -5811,7 +5890,7 @@ function renderMindsetModule() {
               </div>
               <div id="mindsetModuleScoreVal" class="text-sm font-extrabold text-blue-600 leading-tight">${discScore}<span class="text-[10px] text-slate-400">/100</span></div>
             </button>
-            <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800">${doneToday}/${mindsetState.habits.length}</span>
+            <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 tabular-nums">${doneToday}/${totalHabits}</span>
             <button type="button" onclick="openHabitAddModal()"
               class="inline-flex items-center gap-1 min-h-[34px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
@@ -5820,33 +5899,58 @@ function renderMindsetModule() {
           </div>
         </div>
 
-        <div data-smart-scroll class="study-scroll vp-scroll-fill vp-scroll-main space-y-2">${habitsHtml}</div>
+        <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+          <div class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width:${habitPct}%"></div>
+        </div>
+
+        <div data-smart-scroll class="study-scroll max-h-[360px] overflow-y-auto space-y-2 pr-1">${habitsHtml}</div>
       </div>
 
-      <div class="vp-card-primary lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
-        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2 shrink-0">
-          <i data-lucide="feather" class="w-4 h-4 text-blue-600"></i>
-          Phản tư 2 phút cuối ngày
-        </h3>
-        <form onsubmit="saveDailyReflection(event)" class="space-y-2.5 shrink-0">
-          <input type="hidden" id="reflectEditId" value="" />
-          <input type="text" id="reflectWinInput" placeholder="1 việc làm tốt nhất hôm nay..."
-            class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
-          <input type="text" id="reflectImproveInput" placeholder="1 điều nhỏ cần cải thiện ngày mai..."
-            class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
-          <div class="flex items-center gap-2">
-            <button type="submit" id="reflectSubmitBtn" class="flex-1 min-h-[40px] py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
-              Lưu phản tư (+10 điểm)
-            </button>
-            <button type="button" id="reflectCancelEditBtn" onclick="cancelEditDailyReflection()"
-              class="hidden min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">
-              Hủy
-            </button>
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="feather" class="w-4 h-4 text-blue-600 shrink-0"></i>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 truncate">Phản tư 2 phút cuối ngày</h3>
+            ${reflectedToday ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-700 shrink-0">Đã ghi ✓</span>' : ''}
           </div>
-        </form>
-        <div data-smart-scroll class="study-scroll vp-scroll-fill space-y-2 pt-1">${reflHtml}</div>
+          <button type="button" onclick="toggleMindsetReflectionPanel()"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${
+              mindsetReflectionExpanded
+                ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80'
+            }">
+            <span>${mindsetReflectionExpanded ? 'Thu gọn' : reflectedToday ? 'Xem / Ghi thêm' : 'Viết phản tư'}</span>
+            <i data-lucide="${mindsetReflectionExpanded ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        ${
+          !mindsetReflectionExpanded
+            ? `<div onclick="toggleMindsetReflectionPanel(true)" class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex items-center justify-between gap-2 cursor-pointer hover:border-blue-300 transition">
+                <span class="truncate">${reflPreviewLine}</span>
+                <span class="text-[11px] font-bold text-blue-600 shrink-0">${mindsetState.reflections.length > 0 ? `${mindsetState.reflections.length} mục` : '+10đ'}</span>
+              </div>`
+            : `<form onsubmit="saveDailyReflection(event)" class="space-y-2.5 pt-1">
+                <input type="hidden" id="reflectEditId" value="" />
+                <input type="text" id="reflectWinInput" placeholder="1 việc làm tốt nhất hôm nay..."
+                  class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
+                <input type="text" id="reflectImproveInput" placeholder="1 điều nhỏ cần cải thiện ngày mai..."
+                  class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
+                <div class="flex items-center gap-2">
+                  <button type="submit" id="reflectSubmitBtn" class="flex-1 min-h-[40px] py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
+                    Lưu phản tư (+10 điểm)
+                  </button>
+                  <button type="button" id="reflectCancelEditBtn" onclick="cancelEditDailyReflection()"
+                    class="hidden min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">
+                    Hủy
+                  </button>
+                </div>
+              </form>
+              ${mindsetState.reflections.length > 0 ? `<div data-smart-scroll class="study-scroll max-h-[220px] overflow-y-auto space-y-2 pt-1 pr-1">${reflHtml}</div>` : ''}`
+        }
       </div>
     </div>
   `;
+  syncMindsetHubUi();
   lucide.createIcons();
 }

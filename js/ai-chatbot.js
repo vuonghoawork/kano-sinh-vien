@@ -276,24 +276,82 @@
     }
   }
 
+  const AI_FAB_VISIBLE_KEY = 'kano_sv_ai_fab_visible_v1';
+  let isAiFabEnabled = true;
+  try {
+    const savedFabVis = localStorage.getItem(AI_FAB_VISIBLE_KEY);
+    if (savedFabVis === '0') isAiFabEnabled = false;
+  } catch (_) {}
+
+  function syncKanoAiFabVisibilityUi() {
+    const fab = document.getElementById('kanoAiChatFab');
+    if (fab) {
+      fab.classList.toggle('hidden', !isAiFabEnabled || chatOpen);
+    }
+    const toggleBtn = document.getElementById('sidebarAiFabToggleBtn');
+    const badge = document.getElementById('sidebarAiFabBadge');
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', String(isAiFabEnabled));
+      toggleBtn.title = isAiFabEnabled ? 'Tắt nút nổi Trợ lý Kano AI' : 'Bật nút nổi Trợ lý Kano AI';
+    }
+    if (badge) {
+      badge.textContent = isAiFabEnabled ? 'Đang bật' : 'Đang tắt';
+      badge.className = isAiFabEnabled
+        ? 'px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-indigo-600 text-white shrink-0'
+        : 'px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-200 text-slate-600 shrink-0';
+    }
+  }
+
+  function toggleKanoAiFabVisible(forceVal) {
+    isAiFabEnabled = typeof forceVal === 'boolean' ? forceVal : !isAiFabEnabled;
+    try {
+      localStorage.setItem(AI_FAB_VISIBLE_KEY, isAiFabEnabled ? '1' : '0');
+    } catch (_) {}
+    if (!isAiFabEnabled && chatOpen) {
+      closeKanoAiChatbot();
+    }
+    syncKanoAiFabVisibilityUi();
+    if (isAiFabEnabled && typeof repositionFloatingWidgetsForBell === 'function') {
+      requestAnimationFrame(() => repositionFloatingWidgetsForBell(false));
+    }
+    if (typeof triggerHaptic === 'function') triggerHaptic(10);
+    if (typeof showToast === 'function') {
+      showToast(isAiFabEnabled ? 'Đã bật nút nổi Kano AI' : 'Đã tắt nút nổi Kano AI (bật lại trong Menu trái)');
+    }
+  }
+
   function ensureChatbotDom() {
     if (document.getElementById('kanoAiChatFab')) return;
 
-    const fab = document.createElement('button');
+    const fab = document.createElement('div');
     fab.id = 'kanoAiChatFab';
-    fab.type = 'button';
-    fab.className = 'kano-ai-chat-fab';
+    fab.setAttribute('role', 'button');
+    fab.setAttribute('tabindex', '0');
+    fab.className = 'kano-ai-chat-fab hover-card';
     fab.setAttribute('aria-label', 'Mở Trợ lý Chat Kano AI (kéo để di chuyển)');
     fab.setAttribute('title', 'Chat với Trợ lý AI Kano · Kéo để di chuyển');
-    fab.onclick = () => {
+    fab.onclick = (e) => {
+      if (e.target && e.target.closest && e.target.closest('.hex-hud-close')) return;
       if (fab.dataset.justDragged === '1') return;
       toggleKanoAiChatbot();
     };
+    fab.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleKanoAiChatbot();
+      }
+    };
     fab.innerHTML = `
+      <button type="button" onclick="event.stopPropagation(); if (typeof toggleKanoAiFabVisible === 'function') toggleKanoAiFabVisible(false);"
+        title="Tắt nút nổi Kano AI" aria-label="Tắt nút nổi Kano AI"
+        class="hover-reveal-inline hex-hud-close absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full border text-[10px] font-bold flex items-center justify-center shadow-xs transition">
+        ×
+      </button>
       <span class="kano-ai-chat-fab-icon"><i data-lucide="sparkles" class="w-4 h-4"></i></span>
       <span class="kano-ai-chat-fab-label">Kano AI</span>
     `;
     document.body.appendChild(fab);
+    syncKanoAiFabVisibilityUi();
     if (typeof initDraggableAiFab === 'function') {
       initDraggableAiFab();
     }
@@ -578,8 +636,9 @@
     }
     if (fab) {
       fab.classList.remove('is-active');
-      fab.classList.remove('hidden');
+      fab.classList.toggle('hidden', !isAiFabEnabled);
     }
+    syncKanoAiFabVisibilityUi();
     if (typeof repositionFloatingWidgetsForBell === 'function') {
       repositionFloatingWidgetsForBell(true);
     }
@@ -600,6 +659,8 @@
   window.openKanoAiChatbot = openKanoAiChatbot;
   window.closeKanoAiChatbot = closeKanoAiChatbot;
   window.toggleKanoAiChatbot = toggleKanoAiChatbot;
+  window.toggleKanoAiFabVisible = toggleKanoAiFabVisible;
+  window.isKanoAiFabEnabled = () => isAiFabEnabled;
   window.sendKanoAiChatMessage = sendKanoAiChatMessage;
   window.handleKanoAiChatSubmit = handleKanoAiChatSubmit;
   window.handleKanoAiChatKeydown = handleKanoAiChatKeydown;

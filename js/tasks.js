@@ -122,7 +122,11 @@ function renderDashboard() {
     budgetIconWrap.className = 'w-9 h-9 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0';
   }
 
-  document.getElementById('completedStatsText').textContent = `${completedCount}/${tasks.length} việc đã xong`;
+  const completedStatsEl = document.getElementById('completedStatsText');
+  if (completedStatsEl) {
+    completedStatsEl.textContent = `${completedCount}/${tasks.length}`;
+    completedStatsEl.title = `${completedCount}/${tasks.length} việc đã xong`;
+  }
 
   const barEl = document.getElementById('ratioProgressBar');
   const legendEl = document.getElementById('ratioLegendGrid');
@@ -138,9 +142,11 @@ function renderDashboard() {
 
     if (barEl && pct > 0) {
       const seg = document.createElement('div');
-      seg.className = `${cat.barBg} h-full transition-all duration-300 cursor-pointer hover:brightness-110`;
+      seg.className = `${cat.barBg} h-full flex items-center justify-center text-[11px] font-extrabold text-white tabular-nums select-none overflow-hidden whitespace-nowrap transition-all duration-300 cursor-pointer hover:brightness-110`;
       seg.style.width = `${pct}%`;
+      seg.style.textShadow = '0 1px 2px rgba(15, 23, 42, 0.28)';
       seg.title = `${cat.name}: ${hrs}h (${pct}%) — Bấm để đi tới cột Kanban`;
+      if (pct >= 8) seg.textContent = `${pct}%`;
       seg.onclick = () => jumpToKanbanCategory(catId);
       barEl.appendChild(seg);
     }

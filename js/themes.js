@@ -255,41 +255,6 @@ const THEME_PACKS = {
     particles: ['#ec4899', '#facc15', '#06b6d4', '#09090b'],
   },
 
-  bento: {
-    id: 'bento',
-    name: 'Bento Grid Layout',
-    tagline: 'Bố cục khối hộp mô-đun kiểu Apple/Linear bo tròn sắc sảo, tối ưu tập trung',
-    unlockXp: 0,
-    previewBg: 'linear-gradient(135deg, #e2e8f0, #dbeafe)',
-    previewAccent: '#2563eb',
-    metaColor: '#eef2f6',
-    chartColors: { must: '#ea580c', perf: '#2563eb', attr: '#059669', indiff: '#64748b', rev: '#e11d48' },
-    ranks: ['Module 01', 'Grid Planner', 'Flow Architect', 'System Pro', 'Bento Master'],
-    lexicon: {
-      brandSubtitle: 'Modular Student Bento OS',
-      addTaskBtn: '+ Thêm khối việc',
-      deepWorkBtn: 'Focus Block',
-      deepWorkTitle: 'Bento Focus Block',
-      doneBanner: 'Hoàn tất khối mục tiêu!',
-      categories: {
-        must: 'Sống còn',
-        perf: 'Tích lũy',
-        attr: 'Đột phá',
-        indiff: 'Bận rộn ảo',
-        rev: 'Phản tác dụng',
-      },
-      tabs: {
-        dashboard: 'Bento Thời gian',
-        study: 'Tự học Mô-đun',
-        health: 'Thể chất & Năng lượng',
-        finance: 'Tài chính Cá nhân',
-        mindset: 'Tư duy & Thói quen',
-        guide: 'Cẩm nang Kano',
-      },
-    },
-    particles: ['#2563eb', '#0ea5e9', '#10b981', '#6366f1'],
-  },
-
   skeuo: {
     id: 'skeuo',
     name: 'Skeuomorphism',
@@ -327,7 +292,7 @@ const THEME_PACKS = {
 
 };
 
-const THEME_ORDER = ['default', 'bento', 'glass', 'clay', 'skeuo', 'brutal', 'pixel', 'wuxia', 'retro'];
+const THEME_ORDER = ['default', 'glass', 'clay', 'skeuo', 'brutal', 'pixel', 'wuxia', 'retro'];
 
 // Theme User Preferences
 let activeThemePack = 'default';
@@ -397,14 +362,6 @@ function getThemeBrandIconSvg(themeId) {
       <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
     </svg>`;
   }
-  if (themeId === 'bento') {
-    return `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="3" y="3" width="8" height="10" rx="2.5" />
-      <rect x="13" y="3" width="8" height="6" rx="2.5" />
-      <rect x="13" y="11" width="8" height="10" rx="2.5" />
-      <rect x="3" y="15" width="8" height="6" rx="2.5" />
-    </svg>`;
-  }
   if (themeId === 'skeuo') {
     return `<svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
@@ -461,7 +418,7 @@ function playThemeSfx(kind = 'complete') {
         osc.start(now + i * 0.11);
         osc.stop(now + i * 0.11 + 0.58);
       });
-    } else if (activeThemePack === 'clay' || activeThemePack === 'glass' || activeThemePack === 'bento') {
+    } else if (activeThemePack === 'clay' || activeThemePack === 'glass') {
       // Soft bubbly marimba chime
       const notes = kind === 'achievement' ? [587, 740, 880] : [587, 880];
       notes.forEach((freq, i) => {
@@ -702,23 +659,6 @@ const THEME_EXTENDED_LEXICON = {
       testBtn: '6Q AUDIT',
     },
   },
-  bento: {
-    tabs: { timetable: 'Lịch Học Mô-đun', dailylog: 'Nhật ký 24h' },
-    axes: { time: 'Thời gian', study: 'Tự học', health: 'Thể chất', finance: 'Tài chính', discipline: 'Kỷ luật', focus: 'Tập trung' },
-    shortAxes: ['TG', 'TH', 'TC', 'TCh', 'KL', 'TT'],
-    profile: {
-      modalTitle: 'Hồ sơ Bento & 6 Mô-đun Năng lực',
-      modalSub: 'Đồng bộ trực tiếp theo ngày từ toàn bộ phân hệ',
-      hexShortName: 'Bento Lục giác',
-      sidebarLink: 'Hồ sơ & Bento →',
-      dailyMetricsTitle: 'Mô-đun đo lường hôm nay',
-      radarTitle: 'Sơ đồ 6 mô-đun năng lực',
-      radarName: 'Sơ đồ mô-đun năng lực',
-      assessmentTitle: 'Tự đánh giá mô-đun năng lực',
-      overallLabel: 'Toàn diện',
-      testBtn: 'Test 6 câu',
-    },
-  },
   skeuo: {
     tabs: { timetable: 'Sổ Lịch Học', dailylog: 'Sổ Nhật Ký Ngày' },
     axes: { time: 'Thời gian', study: 'Tự học', health: 'Thể chất', finance: 'Ngân sách', discipline: 'Nếp sống', focus: 'Tập trung' },
@@ -810,15 +750,6 @@ const THEME_ASSESSMENT_COPY = {
     finance: 'CASH: Bạn có bám hạn mức và để dành cho học tập, dự phòng không?',
     discipline: 'GRIT: Ngày mệt, bạn có làm đủ các thói quen đã chọn không?',
     focus: 'FOCUS: Bạn có làm liên tục 25–50 phút mà không mở điện thoại hay mạng xã hội không?',
-  },
-  bento: {
-    maxLabel: 'Hoàn thiện',
-    time: 'Mô-đun thời gian của bạn có phân bổ 40–40–20 và theo sát hạn hoàn thành không?',
-    study: 'Trong mô-đun tự học, bạn có tự nhớ lại hoặc giải thích kiến thức sau mỗi buổi không?',
-    health: 'Mô-đun thể chất mỗi ngày có đủ 7–8 giờ ngủ, nước uống và vận động không?',
-    finance: 'Mô-đun tài chính có giữ chi tiêu trong hạn mức và dành phần cho học tập, dự phòng không?',
-    discipline: 'Bạn có duy trì các thói quen trong mô-đun kỷ luật ngay cả khi mệt không?',
-    focus: 'Bạn có hoàn thành một phiên tập trung 25–50 phút mà không mở điện thoại hay mạng xã hội không?',
   },
   skeuo: {
     maxLabel: 'Rất tốt',
@@ -914,17 +845,6 @@ const THEME_MODULE_TEXTS = {
     mindsetTitle: 'DAILY DISCIPLINE CHECKLIST',
     dailyLogBadge: '24H RAW TIME TRACKER',
   },
-  bento: {
-    timeBadge: 'Mô-đun 1 · Quản lý Thời gian',
-    studyBadge: 'Mô-đun 2 · Tự học Thông minh',
-    healthBadge: 'Mô-đun 3 · Thể chất & Năng lượng',
-    healthTitle: 'Quản lý Thể chất & Phục hồi',
-    financeBadge: 'Mô-đun 4 · Nguồn lực Tài chính',
-    financeTitle: 'Quản lý Tài chính Cá nhân',
-    mindsetBadge: 'Mô-đun 5 · Tư duy & Kỷ luật',
-    mindsetTitle: 'Thói quen Thành công Mỗi ngày',
-    dailyLogBadge: 'Theo dõi 24 giờ Mô-đun',
-  },
   skeuo: {
     timeBadge: 'Mục 1 · Sổ Quản Lý Thời Gian',
     studyBadge: 'Mục 2 · Vở Tự Học Feynman',
@@ -946,7 +866,6 @@ const THEME_DAILY_METRICS_LABELS = {
   wuxia: { study: 'Tu Luyện', focus: 'Định Lực', water: 'Linh Tuyền', sleep: 'Tọa Thiền', exercise: 'Luyện Thể', app: 'Tại Tông Môn' },
   retro: { study: 'Học tập', focus: 'Tập trung', water: 'Nước uống', sleep: 'Giấc ngủ', exercise: 'Thể lực', app: 'Thời lượng' },
   brutal: { study: 'STUDY HRS', focus: 'FOCUS %', water: 'WATER', sleep: 'SLEEP', exercise: 'WORKOUT', app: 'ACTIVE TIME' },
-  bento: { study: 'Học tập', focus: 'Tập trung', water: 'Uống nước', sleep: 'Giấc ngủ', exercise: 'Vận động', app: 'Dùng app' },
   skeuo: { study: 'Giờ học', focus: 'Tập trung', water: 'Uống nước', sleep: 'Giấc ngủ', exercise: 'Rèn thể chất', app: 'Mở sổ tay' },
 };
 

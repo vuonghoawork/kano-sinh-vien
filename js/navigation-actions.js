@@ -13,6 +13,7 @@ function initNavigationActions() {
   const timetableItems = document.getElementById('timetableSubmenuItems');
   const timetableToggle = document.getElementById('timetableSubmenuToggleBtn');
   const groups = document.querySelectorAll('[data-nav-action-group]');
+  const appGroups = document.querySelectorAll('.sidebar-app-group');
   const definitions = {
     'Sidebar': {
       'nav-dashboard': 'Thời gian', 'nav-study': 'Tự học', 'nav-health': 'Sức khỏe',
@@ -20,7 +21,10 @@ function initNavigationActions() {
       'nav-timetable': 'Thời khóa biểu',
       'nav-exams': 'Lịch thi', 'nav-grades': 'Bảng điểm', 'nav-dailylog': 'Nhật ký sinh hoạt',
       'nav-progress': 'Tiến bộ của bạn', 'nav-guide': 'Cẩm nang Kano', sidebarProfileBtn: 'Cấp độ & Level',
-      sidebarThemeBtn: 'Đổi giao diện', sidebarSeasonBtn: 'Hiệu ứng 4 Mùa',
+      sidebarUserProfileBtn: 'Hồ sơ cá nhân', sidebarThemeBtn: 'Đổi giao diện',
+      headerAutoSkyBtn: 'Quỹ đạo Trời / Trăng', sidebarHexHudToggleBtn: 'Sơ đồ lục giác nổi',
+      sidebarAiFabToggleBtn: 'Nút nổi Kano AI', sidebarSeasonBtn: 'Hiệu ứng 4 Mùa',
+      sidebarProBtn: 'Nâng cấp Kano Pro',
       sidebarInstallBtn: 'Tải Web / App', 'nav-feedback': 'Phản hồi', sidebarSupportBtn: 'Ủng hộ nhà phát triển', sidebarHoursText: 'Quỹ giờ tuần',
     },
     'Header': {
@@ -38,6 +42,7 @@ function initNavigationActions() {
   const actions = new Map();
   let hidden = new Set();
   let timetableWasOpen = false;
+  const appGroupsWasOpen = new Map();
 
   function createIcon(name, size) {
     const icon = document.createElement('i');
@@ -82,6 +87,10 @@ function initNavigationActions() {
   function render() {
     for (const [id, { slot }] of actions) slot.hidden = hidden.has(id);
     for (const group of groups) group.hidden = !group.querySelector('.nav-action-slot:not([hidden])');
+    for (const appGroup of appGroups) {
+      const countEl = appGroup.querySelector('.sidebar-app-group-count');
+      if (countEl) countEl.textContent = String(appGroup.querySelectorAll('.nav-action-slot:not([hidden])').length);
+    }
     const timetableJustRestored = timetableToggle.hidden && !timetableItems.hidden;
     timetableToggle.hidden = timetableItems.hidden;
     if (timetableItems.hidden) toggleTimetableSubmenu(false);
@@ -135,8 +144,15 @@ function initNavigationActions() {
     if (editing) {
       timetableWasOpen = timetableToggle.getAttribute('aria-expanded') === 'true';
       toggleTimetableSubmenu(true);
+      for (const appGroup of appGroups) {
+        appGroupsWasOpen.set(appGroup, appGroup.open);
+        appGroup.open = true;
+      }
     } else {
       toggleTimetableSubmenu(timetableWasOpen);
+      for (const appGroup of appGroups) {
+        appGroup.open = Boolean(appGroupsWasOpen.get(appGroup));
+      }
       vault.open = false;
       vaultSummary.focus({ preventScroll: true });
     }

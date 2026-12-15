@@ -302,13 +302,15 @@
     if (!host) return;
     const esc = typeof escapeHtml === 'function' ? escapeHtml : (s) => String(s || '');
 
-    const isProFc = typeof window.isKanoProActive === 'function' && window.isKanoProActive();
+    const isProFc =
+      (typeof window.isKanoProActive === 'function' && window.isKanoProActive()) ||
+      (typeof window.isCurrentUserSuperAdmin === 'function' && window.isCurrentUserSuperAdmin());
     if (!isProFc && fcCount > 5) fcCount = 5;
     const countPills = [5, 8, 12]
       .map((n) => {
         const locked = !isProFc && n > 5;
         return `
-        <button type="button" onclick="${locked ? `window.openProUpgradeModal && window.openProUpgradeModal({ reason: 'flashcards_pro' })` : `setStudyFcCount(${n})`}"
+        <button type="button" onclick="setStudyFcCount(${n})"
           class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition ${
             fcCount === n && !locked
               ? 'bg-blue-600 text-white border-blue-600'
@@ -592,7 +594,9 @@
   window.generateStudyAiFlashcards = generateStudyAiFlashcards;
   window.setStudyFcTopicInput = (v) => { fcTopicInput = String(v || '').slice(0, 400); };
   window.setStudyFcCount = (n) => {
-    const isProFc = typeof window.isKanoProActive === 'function' && window.isKanoProActive();
+    const isProFc =
+      (typeof window.isKanoProActive === 'function' && window.isKanoProActive()) ||
+      (typeof window.isCurrentUserSuperAdmin === 'function' && window.isCurrentUserSuperAdmin());
     const num = Number(n);
     if (!isProFc && num > 5) {
       if (typeof window.openProUpgradeModal === 'function') window.openProUpgradeModal({ reason: 'flashcards_pro' });
@@ -601,6 +605,7 @@
     fcCount = [5, 8, 12].includes(num) ? num : 5;
     renderStudyFlashcardsSection();
   };
+  window.renderStudyFlashcardsSection = renderStudyFlashcardsSection;
   window.flipStudyFlashcard = flipStudyFlashcard;
   window.handleStudyFcPointerMove = handleStudyFcPointerMove;
   window.handleStudyFcPointerLeave = handleStudyFcPointerLeave;
