@@ -418,6 +418,23 @@
     }
   }
 
+  const lastVisitorCounts = { active: NaN, today: NaN, total: NaN };
+
+  function renderConsistentVisitorCounts() {
+    const active = lastVisitorCounts.active;
+    const today =
+      Number.isFinite(lastVisitorCounts.today) && Number.isFinite(active)
+        ? Math.max(lastVisitorCounts.today, active)
+        : lastVisitorCounts.today;
+    const total =
+      Number.isFinite(lastVisitorCounts.total) && Number.isFinite(today)
+        ? Math.max(lastVisitorCounts.total, today)
+        : lastVisitorCounts.total;
+    if (Number.isFinite(active)) renderOnlineVisitorCount(active);
+    if (Number.isFinite(today)) setVisitorCount('siteVisitorsToday', today);
+    if (Number.isFinite(total)) setVisitorCount('siteVisitorsTotal', total);
+  }
+
   async function loadVisitorCounts(date, includeOnline = true, forceRefresh = false) {
     const ctx = getActiveVisitorContext();
     const activeDb = ctx.db;
@@ -458,9 +475,11 @@
         // Avoid falling back to full-tree .once('value') downloads at scale; keep previous count on transient failure.
       }
       if (!Number.isFinite(count)) return;
-      if (elementId === 'siteVisitorsActive') renderOnlineVisitorCount(count);
-      else setVisitorCount(elementId, count);
+      if (elementId === 'siteVisitorsActive') lastVisitorCounts.active = count;
+      else if (elementId === 'siteVisitorsToday') lastVisitorCounts.today = count;
+      else if (elementId === 'siteVisitorsTotal') lastVisitorCounts.total = count;
     }));
+    renderConsistentVisitorCounts();
   }
 
   function renderOnlineVisitorCount(count) {
@@ -525,9 +544,15 @@
     }
   }
 
+  let visitorSyncQueuedForce = false;
+
   async function syncVisitorStats(forceCountRefresh = false) {
     const ctx = getActiveVisitorContext();
-    if (!ctx.db || visitorSyncPending || document.hidden || !navigator.onLine) return;
+    if (!ctx.db || document.hidden || !navigator.onLine) return;
+    if (visitorSyncPending) {
+      if (forceCountRefresh) visitorSyncQueuedForce = true;
+      return;
+    }
     visitorSyncPending = true;
     const date = VISITOR_DATE.format(Date.now() + visitorServerTimeOffset);
     try {
@@ -549,6 +574,10 @@
       await loadVisitorCounts(date, true, forceCountRefresh);
     } finally {
       visitorSyncPending = false;
+      if (visitorSyncQueuedForce) {
+        visitorSyncQueuedForce = false;
+        syncVisitorStats(true);
+      }
     }
   }
 
