@@ -68,6 +68,12 @@ let financeState = {
 let financeBalanceChart = null;
 let financeTxListExpanded = false;
 
+window._financeKpiStripExpanded = false;
+window.toggleFinanceKpiStrip = function () {
+  window._financeKpiStripExpanded = !window._financeKpiStripExpanded;
+  if (typeof renderFinanceModule === 'function') renderFinanceModule();
+};
+
 function toggleFinanceTxList() {
   financeTxListExpanded = !financeTxListExpanded;
   const body = document.getElementById('financeTxListBody');
@@ -4173,6 +4179,7 @@ function saveFinanceCategory(e) {
   populateFinanceCategorySelect();
   closeFinanceCategoryModal();
   renderFinanceTab();
+  if (typeof window.kanoNotifyOsEvent === 'function') window.kanoNotifyOsEvent('finance_action');
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
 }
@@ -4219,6 +4226,7 @@ function deleteFinanceCategory(id) {
   saveFinance();
   populateFinanceCategorySelect();
   renderFinanceTab();
+  if (typeof window.kanoNotifyOsEvent === 'function') window.kanoNotifyOsEvent('finance_action');
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
 
   if (typeof pushUndoAction === 'function') {
@@ -4257,6 +4265,7 @@ function restoreDefaultFinanceCategories() {
   saveFinance();
   populateFinanceCategorySelect();
   renderFinanceTab();
+  if (typeof window.kanoNotifyOsEvent === 'function') window.kanoNotifyOsEvent('finance_action');
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
   showToast('Đã khôi phục 4 danh mục tài chính gốc!');
@@ -4331,6 +4340,7 @@ function addFinanceTransaction(e) {
   e.target.reset();
   if (typeof closeFinanceAddModal === 'function') closeFinanceAddModal();
   renderFinanceTab();
+  if (typeof window.kanoNotifyOsEvent === 'function') window.kanoNotifyOsEvent('finance_action');
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof triggerHaptic === 'function') triggerHaptic(12);
   const catLabel = getAllFinanceCategories()[category]?.name || '';
@@ -4351,6 +4361,7 @@ function deleteFinanceTransaction(id) {
   financeState.transactions = financeState.transactions.filter((tx) => tx.id !== id);
   saveFinance();
   renderFinanceTab();
+  if (typeof window.kanoNotifyOsEvent === 'function') window.kanoNotifyOsEvent('finance_action');
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof pushUndoAction === 'function') {
     pushUndoAction(`Đã xóa giao dịch "${removed.title || ''}"`, () => {
@@ -4395,6 +4406,7 @@ function clearFinanceBalanceChart() {
   financeState.chartHiddenTxIds = [];
   saveFinance();
   renderFinanceTab();
+  if (typeof window.kanoNotifyOsEvent === 'function') window.kanoNotifyOsEvent('finance_action');
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   if (typeof triggerHaptic === 'function') triggerHaptic(12);
   if (typeof pushUndoAction === 'function') {
@@ -4690,40 +4702,56 @@ function renderFinanceTab() {
           }
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
-          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-[11px] font-semibold text-emerald-700">Tổng thu</span>
-              <span class="text-[10px] font-bold text-emerald-700/75">${formatShortDate(todayIso)}</span>
+        <div class="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 sm:p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-bold text-slate-700">
+              <i data-lucide="wallet" class="w-3.5 h-3.5 text-blue-600"></i>
+              <span>Tổng thu · Tổng chi · Số dư hiện có</span>
             </div>
-            <div class="privacy-sensitive text-base sm:text-lg font-extrabold text-emerald-800 leading-tight truncate tabular-nums">${formatVnd(totalIncome)}</div>
-            <div class="pt-1.5 border-t border-emerald-200/70 flex items-center justify-between gap-1 text-[11px]">
-              <span class="font-semibold text-emerald-700/90">Thu hôm nay</span>
-              <strong class="privacy-sensitive font-extrabold text-emerald-700 tabular-nums">+${formatVnd(todayIncome)}</strong>
-            </div>
+            <button type="button" onclick="toggleFinanceKpiStrip()"
+              class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-600 transition">
+              ${window._financeKpiStripExpanded ? 'Thu gọn ▴' : 'Mở ▾'}
+            </button>
           </div>
-          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-1.5">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-[11px] font-semibold text-rose-700">Tổng chi</span>
-              <span class="text-[10px] font-bold text-rose-700/75">${formatShortDate(todayIso)}</span>
-            </div>
-            <div class="privacy-sensitive text-base sm:text-lg font-extrabold text-rose-800 leading-tight truncate tabular-nums">${formatVnd(totalExpense)}</div>
-            <div class="pt-1.5 border-t border-rose-200/70 flex items-center justify-between gap-1 text-[11px]">
-              <span class="font-semibold text-rose-700/90">Chi hôm nay</span>
-              <strong class="privacy-sensitive font-extrabold text-rose-700 tabular-nums">-${formatVnd(todayExpense)}</strong>
-            </div>
-          </div>
-          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-1.5">
-            <div class="flex items-center justify-between gap-1">
-              <span class="text-[11px] font-semibold text-blue-700">Số dư hiện có</span>
-              <span class="text-[10px] font-bold text-blue-700/80">${todayTxCount} GD hôm nay</span>
-            </div>
-            <div class="privacy-sensitive text-base sm:text-lg font-extrabold ${balance >= 0 ? 'text-blue-900' : 'text-rose-700'} leading-tight truncate tabular-nums">${formatVnd(balance)}</div>
-            <div class="pt-1.5 border-t border-blue-200/70 flex items-center justify-between gap-1 text-[11px]">
-              <span class="font-semibold text-blue-700/90">Chênh lệch hôm nay</span>
-              <strong class="privacy-sensitive font-extrabold ${todayNet >= 0 ? 'text-emerald-700' : 'text-rose-700'} tabular-nums">${todayNet >= 0 ? '+' : '-'}${formatVnd(Math.abs(todayNet))}</strong>
-            </div>
-          </div>
+          ${
+            window._financeKpiStripExpanded
+              ? `<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+                  <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="text-[11px] font-semibold text-emerald-700">Tổng thu</span>
+                      <span class="text-[10px] font-bold text-emerald-700/75">${formatShortDate(todayIso)}</span>
+                    </div>
+                    <div class="privacy-sensitive text-base sm:text-lg font-extrabold text-emerald-800 leading-tight truncate tabular-nums">${formatVnd(totalIncome)}</div>
+                    <div class="pt-1.5 border-t border-emerald-200/70 flex items-center justify-between gap-1 text-[11px]">
+                      <span class="font-semibold text-emerald-700/90">Thu hôm nay</span>
+                      <strong class="privacy-sensitive font-extrabold text-emerald-700 tabular-nums">+${formatVnd(todayIncome)}</strong>
+                    </div>
+                  </div>
+                  <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-1.5">
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="text-[11px] font-semibold text-rose-700">Tổng chi</span>
+                      <span class="text-[10px] font-bold text-rose-700/75">${formatShortDate(todayIso)}</span>
+                    </div>
+                    <div class="privacy-sensitive text-base sm:text-lg font-extrabold text-rose-800 leading-tight truncate tabular-nums">${formatVnd(totalExpense)}</div>
+                    <div class="pt-1.5 border-t border-rose-200/70 flex items-center justify-between gap-1 text-[11px]">
+                      <span class="font-semibold text-rose-700/90">Chi hôm nay</span>
+                      <strong class="privacy-sensitive font-extrabold text-rose-700 tabular-nums">-${formatVnd(todayExpense)}</strong>
+                    </div>
+                  </div>
+                  <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-1.5">
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="text-[11px] font-semibold text-blue-700">Số dư hiện có</span>
+                      <span class="text-[10px] font-bold text-blue-700/80">${todayTxCount} GD hôm nay</span>
+                    </div>
+                    <div class="privacy-sensitive text-base sm:text-lg font-extrabold ${balance >= 0 ? 'text-blue-900' : 'text-rose-700'} leading-tight truncate tabular-nums">${formatVnd(balance)}</div>
+                    <div class="pt-1.5 border-t border-blue-200/70 flex items-center justify-between gap-1 text-[11px]">
+                      <span class="font-semibold text-blue-700/90">Chênh lệch hôm nay</span>
+                      <strong class="privacy-sensitive font-extrabold ${todayNet >= 0 ? 'text-emerald-700' : 'text-rose-700'} tabular-nums">${todayNet >= 0 ? '+' : '-'}${formatVnd(Math.abs(todayNet))}</strong>
+                    </div>
+                  </div>
+                </div>`
+              : ''
+          }
         </div>
 
         <div class="w-full h-4 rounded-full bg-slate-100 overflow-hidden flex shadow-inner">${barSegs}</div>
@@ -5653,19 +5681,17 @@ function deleteHabit(habitId) {
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
 }
 
-let mindsetReflectionExpanded = false;
+let mindsetReflectionExpanded = true;
+let mindsetReflListExpanded = false;
 let mindsetHubTab = 'weekly'; // 'weekly' | 'badges'
 let mindsetHubExpanded = false;
 
-function toggleMindsetReflectionPanel(forceVal) {
-  mindsetReflectionExpanded = typeof forceVal === 'boolean' ? forceVal : !mindsetReflectionExpanded;
+function toggleMindsetReflectionPanel() {
   renderMindsetModule();
-  if (mindsetReflectionExpanded) {
-    requestAnimationFrame(() => {
-      const inp = document.getElementById('reflectWinInput');
-      if (inp) inp.focus();
-    });
-  }
+  requestAnimationFrame(() => {
+    const inp = document.getElementById('reflectWinInput');
+    if (inp) inp.focus();
+  });
 }
 
 function syncMindsetHubUi() {
@@ -5876,7 +5902,7 @@ function renderMindsetModule() {
 
   el.innerHTML = `
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
-      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
+      <div id="mindsetHabitsCard" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 mb-1">
@@ -5909,51 +5935,99 @@ function renderMindsetModule() {
         <div data-smart-scroll class="study-scroll max-h-[360px] overflow-y-auto space-y-2 pr-1">${habitsHtml}</div>
       </div>
 
-      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
-        <div class="flex items-center justify-between gap-2">
+      <div id="mindsetReflectionCard" class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
+        <div id="mindsetReflHeader" class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <i data-lucide="feather" class="w-4 h-4 text-blue-600 shrink-0"></i>
             <h3 class="text-sm sm:text-base font-bold text-slate-900 truncate">Phản tư 2 phút cuối ngày</h3>
             ${reflectedToday ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-700 shrink-0">Đã ghi ✓</span>' : ''}
           </div>
-          <button type="button" onclick="toggleMindsetReflectionPanel()"
-            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold shrink-0 transition ${
-              mindsetReflectionExpanded
-                ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80'
-            }">
-            <span>${mindsetReflectionExpanded ? 'Thu gọn' : reflectedToday ? 'Xem / Ghi thêm' : 'Viết phản tư'}</span>
-            <i data-lucide="${mindsetReflectionExpanded ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
-          </button>
+          ${mindsetState.reflections.length > 0 ? `<span class="text-[11px] font-bold text-slate-400 tabular-nums shrink-0">${mindsetState.reflections.length} mục</span>` : ''}
         </div>
 
+        <form id="mindsetReflForm" onsubmit="saveDailyReflection(event)" class="space-y-2.5 pt-1">
+          <input type="hidden" id="reflectEditId" value="" />
+          <input type="text" id="reflectWinInput" placeholder="1 việc làm tốt nhất hôm nay..."
+            class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
+          <input type="text" id="reflectImproveInput" placeholder="1 điều nhỏ cần cải thiện ngày mai..."
+            class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
+          <div class="flex items-center gap-2">
+            <button type="submit" id="reflectSubmitBtn" class="flex-1 min-h-[40px] py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
+              Lưu phản tư (+10 điểm)
+            </button>
+            <button type="button" id="reflectCancelEditBtn" onclick="cancelEditDailyReflection()"
+              class="hidden min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">
+              Hủy
+            </button>
+          </div>
+        </form>
         ${
-          !mindsetReflectionExpanded
-            ? `<div onclick="toggleMindsetReflectionPanel(true)" class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex items-center justify-between gap-2 cursor-pointer hover:border-blue-300 transition">
-                <span class="truncate">${reflPreviewLine}</span>
-                <span class="text-[11px] font-bold text-blue-600 shrink-0">${mindsetState.reflections.length > 0 ? `${mindsetState.reflections.length} mục` : '+10đ'}</span>
-              </div>`
-            : `<form onsubmit="saveDailyReflection(event)" class="space-y-2.5 pt-1">
-                <input type="hidden" id="reflectEditId" value="" />
-                <input type="text" id="reflectWinInput" placeholder="1 việc làm tốt nhất hôm nay..."
-                  class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
-                <input type="text" id="reflectImproveInput" placeholder="1 điều nhỏ cần cải thiện ngày mai..."
-                  class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-xs" />
-                <div class="flex items-center gap-2">
-                  <button type="submit" id="reflectSubmitBtn" class="flex-1 min-h-[40px] py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
-                    Lưu phản tư (+10 điểm)
-                  </button>
-                  <button type="button" id="reflectCancelEditBtn" onclick="cancelEditDailyReflection()"
-                    class="hidden min-h-[40px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">
-                    Hủy
-                  </button>
-                </div>
-              </form>
-              ${mindsetState.reflections.length > 0 ? `<div data-smart-scroll class="study-scroll max-h-[220px] overflow-y-auto space-y-2 pt-1 pr-1">${reflHtml}</div>` : ''}`
+          mindsetState.reflections.length > 0
+            ? `<div class="kano-clamp-wrap pt-1">
+                 <div id="mindsetReflList" class="study-scroll space-y-2 pr-1">${reflHtml}</div>
+                 <div id="mindsetReflFade" class="kano-clamp-fade hidden"></div>
+               </div>
+               <button type="button" id="mindsetReflExpandBtn" onclick="toggleMindsetReflListExpand()" class="kano-expand-toggle-btn hidden">
+                 <span>Xem thêm</span>
+                 <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+               </button>`
+            : ''
         }
       </div>
     </div>
   `;
   syncMindsetHubUi();
   lucide.createIcons();
+  if (mindsetState.reflections.length > 0) {
+    requestAnimationFrame(() => syncMindsetReflectionClamp());
+  }
 }
+
+function syncMindsetReflectionClamp() {
+  const habitsCard = document.getElementById('mindsetHabitsCard');
+  const reflCard = document.getElementById('mindsetReflectionCard');
+  const headerEl = document.getElementById('mindsetReflHeader');
+  const formEl = document.getElementById('mindsetReflForm');
+  const listEl = document.getElementById('mindsetReflList');
+  const fadeEl = document.getElementById('mindsetReflFade');
+  const btnEl = document.getElementById('mindsetReflExpandBtn');
+  if (!reflCard || !listEl || !fadeEl || !btnEl) return;
+
+  const siblingH = habitsCard ? Math.round(habitsCard.getBoundingClientRect().height) : 440;
+  const headerH = headerEl ? Math.round(headerEl.getBoundingClientRect().height) : 36;
+  const formH = formEl ? Math.round(formEl.getBoundingClientRect().height) : 144;
+  // Keep total height of #mindsetReflectionCard strictly equal to #mindsetHabitsCard
+  const targetListH = Math.max(96, siblingH - headerH - formH - 110);
+
+  listEl.style.maxHeight = 'none';
+  listEl.style.overflow = 'visible';
+  const fullH = listEl.scrollHeight;
+  const needsClamp = fullH > targetListH + 10;
+
+  if (!needsClamp) {
+    fadeEl.classList.add('hidden');
+    btnEl.classList.add('hidden');
+    return;
+  }
+
+  btnEl.classList.remove('hidden');
+  listEl.style.maxHeight = `${targetListH}px`;
+  if (mindsetReflListExpanded) {
+    // Keep exact same card height — just unlock vertical scrolling inside the list
+    listEl.style.overflowY = 'auto';
+    fadeEl.classList.add('hidden');
+    btnEl.innerHTML = '<span>Thu gọn</span><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>';
+  } else {
+    listEl.scrollTop = 0;
+    listEl.style.overflow = 'hidden';
+    fadeEl.classList.remove('hidden');
+    btnEl.innerHTML = '<span>Xem thêm</span><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>';
+  }
+  if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+    try { lucide.createIcons(); } catch (_) {}
+  }
+}
+window.toggleMindsetReflListExpand = () => {
+  mindsetReflListExpanded = !mindsetReflListExpanded;
+  syncMindsetReflectionClamp();
+};

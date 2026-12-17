@@ -1500,11 +1500,14 @@
     return m ? m[1] : '';
   }
 
+  let jdDescExpanded = false;
+
   async function openLiveJobDetailModal(feedId) {
     const item = (publicJobsFeed.items || []).find((x) => x.id === feedId);
     if (!item) return;
     activeDetailJobId = feedId;
     activeDetailLoading = false;
+    jdDescExpanded = false;
     if (typeof window.kanoPushBackState === 'function') window.kanoPushBackState('job_detail');
 
     const listId = extractChototListId(item);
@@ -1561,10 +1564,22 @@
         : /\/\s*tháng|triệu|tr\b/i.test(salaryText)
         ? 'Theo tháng'
         : 'Thỏa thuận');
-    const education = liveDetail?.education || 'Không yêu cầu / Xem mô tả';
-    const experience = liveDetail?.experience || 'Không yêu cầu / Xem mô tả';
+    const isNoReqVal = (val) => {
+      const t = String(val || '').trim();
+      if (!t || t === '-' || t === '—' || t === 'N/A') return true;
+      return /^(không yêu cầu|khong yeu cau|không cần|không bắt buộc|không đòi hỏi|chưa yêu cầu|không giới hạn|tất cả|bất kỳ|none|no requirement)/i.test(t);
+    };
 
-    const specs =
+    const education = liveDetail?.education || '';
+    const experience = liveDetail?.experience || '';
+
+    const topSpecItems = [
+      { icon: 'wallet', label: 'HT trả lương', value: payType },
+      { icon: 'graduation-cap', label: 'Học vấn', value: education },
+      { icon: 'award', label: 'Kinh nghiệm', value: experience },
+    ].filter((x) => !isNoReqVal(x.value));
+
+    const rawSpecs =
       liveDetail?.specs && liveDetail.specs.length
         ? liveDetail.specs
         : [
@@ -1574,6 +1589,24 @@
             { label: 'Tầng nguồn', value: `Tầng ${item.tier}` },
             { label: 'Nguồn cung cấp', value: srcMeta.label },
           ];
+    const getJobSpecIcon = (label) => {
+      const l = String(label || '').toLowerCase();
+      if (/lương|trả|thu nhập|thưởng/.test(l)) return 'wallet';
+      if (/loại công việc|hình thức làm|ca làm|toàn thời|bán thời/.test(l)) return 'briefcase';
+      if (/ngành|nghề|vị trí|chức vụ|lĩnh vực/.test(l)) return 'layers';
+      if (/số lượng|chỉ tiêu|tuyển/.test(l)) return 'users';
+      if (/tuổi/.test(l)) return 'calendar-range';
+      if (/giới tính/.test(l)) return 'user-round';
+      if (/học vấn|bằng cấp|trình độ/.test(l)) return 'graduation-cap';
+      if (/kinh nghiệm/.test(l)) return 'award';
+      if (/khu vực|địa điểm|quận|tỉnh|thành phố|nơi làm/.test(l)) return 'map-pin';
+      if (/quyền lợi|phúc lợi|bảo hiểm|quà/.test(l)) return 'gift';
+      if (/thời gian|hạn|ngày|giờ/.test(l)) return 'clock';
+      if (/nguồn|tầng|công ty|đăng bởi/.test(l)) return 'building-2';
+      return 'sliders-horizontal';
+    };
+
+    const specs = rawSpecs.filter((sp) => sp && !isNoReqVal(sp.value));
 
     const allItems = Array.isArray(publicJobsFeed.items) ? publicJobsFeed.items : [];
     const empNorm = employer.toLowerCase().trim();
@@ -1661,7 +1694,7 @@
             <div class="px-4 flex items-center gap-5 border-t border-slate-100 text-xs font-semibold text-slate-500 overflow-x-auto">
               ${images.length > 0 ? `<button type="button" onclick="scrollJobDetailSection('jdSecImages')" class="py-2.5 border-b-2 border-transparent hover:border-slate-900 hover:text-slate-900 whitespace-nowrap transition">Hình ảnh</button>` : ''}
               <button type="button" onclick="scrollJobDetailSection('jdSecDesc')" class="py-2.5 border-b-2 border-slate-900 text-slate-900 whitespace-nowrap transition">Mô tả &amp; Quyền lợi</button>
-              <button type="button" onclick="scrollJobDetailSection('jdSecSpecs')" class="py-2.5 border-b-2 border-transparent hover:border-slate-900 hover:text-slate-900 whitespace-nowrap transition">Đặc điểm công việc</button>
+              ${specs.length > 0 ? `<button type="button" onclick="scrollJobDetailSection('jdSecSpecs')" class="py-2.5 border-b-2 border-transparent hover:border-slate-900 hover:text-slate-900 whitespace-nowrap transition">Đặc điểm công việc</button>` : ''}
               <button type="button" onclick="scrollJobDetailSection('jdSecComments')" class="py-2.5 border-b-2 border-transparent hover:border-slate-900 hover:text-slate-900 whitespace-nowrap transition">Bình luận (${getJobComments(item).length})</button>
               ${similarJobs.length > 0 ? `<button type="button" onclick="scrollJobDetailSection('jdSecSimilar')" class="py-2.5 border-b-2 border-transparent hover:border-slate-900 hover:text-slate-900 whitespace-nowrap transition">Việc làm tương tự</button>` : ''}
             </div>
@@ -1701,21 +1734,22 @@
                 </div>
               </div>
 
-              <!-- 3-Column Flat Spec Strip -->
-              <div class="jd-spec-strip p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                <div>
-                  <div class="text-[11px] text-slate-500 flex items-center gap-1.5"><i data-lucide="wallet" class="w-3.5 h-3.5 text-slate-500"></i><span>HT trả lương</span></div>
-                  <div class="font-bold text-slate-900 mt-1">${esc(payType)}</div>
-                </div>
-                <div>
-                  <div class="text-[11px] text-slate-500 flex items-center gap-1.5"><i data-lucide="graduation-cap" class="w-3.5 h-3.5 text-slate-500"></i><span>Học vấn</span></div>
-                  <div class="font-bold text-slate-900 mt-1 truncate" title="${esc(education)}">${esc(education)}</div>
-                </div>
-                <div>
-                  <div class="text-[11px] text-slate-500 flex items-center gap-1.5"><i data-lucide="award" class="w-3.5 h-3.5 text-slate-500"></i><span>Kinh nghiệm</span></div>
-                  <div class="font-bold text-slate-900 mt-1 truncate" title="${esc(experience)}">${esc(experience)}</div>
-                </div>
-              </div>
+              <!-- Dynamic Flat Spec Strip (Hides 'Không yêu cầu' items) -->
+              ${
+                topSpecItems.length > 0
+                  ? `<div class="jd-spec-strip p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs" style="grid-template-columns:repeat(${topSpecItems.length},minmax(0,1fr));">
+                      ${topSpecItems
+                        .map(
+                          (sp) => `
+                        <div>
+                          <div class="text-[11px] text-slate-500 flex items-center gap-1.5"><i data-lucide="${sp.icon}" class="w-3.5 h-3.5 text-slate-500"></i><span>${esc(sp.label)}</span></div>
+                          <div class="font-bold text-slate-900 mt-1 truncate" title="${esc(sp.value)}">${esc(sp.value)}</div>
+                        </div>`
+                        )
+                        .join('')}
+                    </div>`
+                  : ''
+              }
 
               <!-- Monochrome Flat Pill Action Row -->
               <div class="flex flex-wrap items-center gap-2">
@@ -1777,75 +1811,94 @@
 
                 <!-- Description & Benefits -->
                 <div id="jdSecDesc" class="sj-flat-card p-4 sm:p-5 space-y-3">
-                  <div class="flex items-center justify-between gap-2">
+                  <div id="jdSecDescHeader" class="flex items-center justify-between gap-2">
                     <h3 class="text-sm font-bold text-slate-900">Mô tả công việc &amp; Quyền lợi</h3>
                     ${activeDetailLoading ? `<span class="text-[11px] font-medium text-slate-500">Đang tải chi tiết...</span>` : ''}
                   </div>
-                  <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">${esc(fullDesc)}</div>
+                  <div class="kano-clamp-wrap">
+                    <div id="jdSecDescBody" class="space-y-3">
+                      <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">${esc(fullDesc)}</div>
 
-                  ${
-                    detectedPhone
-                      ? `<div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-50 border border-slate-200 text-xs">
-                          <i data-lucide="phone" class="w-3.5 h-3.5 text-slate-500"></i>
-                          <span class="text-slate-600">SĐT Liên hệ: <strong class="text-slate-900">${esc(maskedPhone)}</strong></span>
-                          <button type="button" onclick="copyJobDetailText('${esc(detectedPhone)}', 'Đã sao chép SĐT: ${esc(detectedPhone)}')"
-                            class="text-slate-900 underline font-bold">Hiện &amp; copy</button>
-                        </div>`
-                      : ''
-                  }
+                      ${
+                        detectedPhone
+                          ? `<div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-50 border border-slate-200 text-xs">
+                              <i data-lucide="phone" class="w-3.5 h-3.5 text-slate-500"></i>
+                              <span class="text-slate-600">SĐT Liên hệ: <strong class="text-slate-900">${esc(maskedPhone)}</strong></span>
+                              <button type="button" onclick="copyJobDetailText('${esc(detectedPhone)}', 'Đã sao chép SĐT: ${esc(detectedPhone)}')"
+                                class="text-slate-900 underline font-bold">Hiện &amp; copy</button>
+                            </div>`
+                          : ''
+                      }
 
-                  ${
-                    item.requirement
-                      ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
-                          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Yêu cầu ứng viên</h4>
-                          <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">${esc(item.requirement)}</div>
-                        </div>`
-                      : ''
-                  }
+                      ${
+                        item.requirement && !isNoReqVal(item.requirement)
+                          ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
+                              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Yêu cầu ứng viên</h4>
+                              <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">${esc(item.requirement)}</div>
+                            </div>`
+                          : ''
+                      }
 
-                  ${
-                    Array.isArray(item.benefits) && item.benefits.length > 0
-                      ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
-                          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Phúc lợi nổi bật</h4>
-                          <ul class="space-y-1 text-xs sm:text-sm text-slate-700" style="list-style:disc;padding-left:1.25rem;">
-                            ${item.benefits.map((b) => `<li>${esc(b)}</li>`).join('')}
-                          </ul>
-                        </div>`
-                      : ''
-                  }
+                      ${
+                        Array.isArray(item.benefits) && item.benefits.length > 0
+                          ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
+                              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Phúc lợi nổi bật</h4>
+                              <ul class="space-y-1 text-xs sm:text-sm text-slate-700" style="list-style:disc;padding-left:1.25rem;">
+                                ${item.benefits.map((b) => `<li>${esc(b)}</li>`).join('')}
+                              </ul>
+                            </div>`
+                          : ''
+                      }
 
-                  ${
-                    Array.isArray(item.skills) && item.skills.length > 0
-                      ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
-                          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Kỹ năng liên quan</h4>
-                          <div class="flex flex-wrap gap-1.5">
-                            ${item.skills.map((s) => `<span class="sj-mono-pill">${esc(s)}</span>`).join('')}
-                          </div>
-                        </div>`
-                      : ''
-                  }
-                </div>
-
-                <!-- Job Specifications Grid -->
-                <div id="jdSecSpecs" class="sj-flat-card p-4 sm:p-5 space-y-3">
-                  <h3 class="text-sm font-bold text-slate-900">Đặc điểm công việc</h3>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                    ${specs
-                      .map(
-                        (sp) => `
-                        <div class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
-                          <span class="w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-600 flex items-center justify-center shrink-0">
-                            <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                          </span>
-                          <div class="min-w-0">
-                            <div class="text-[11px] text-slate-500">${esc(sp.label)}</div>
-                            <div class="font-bold text-slate-900 mt-0.5">${esc(sp.value)}</div>
-                          </div>
-                        </div>`
-                      )
-                      .join('')}
+                      ${
+                        Array.isArray(item.skills) && item.skills.length > 0
+                          ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
+                              <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Kỹ năng liên quan</h4>
+                              <div class="flex flex-wrap gap-1.5">
+                                ${item.skills.map((s) => `<span class="sj-mono-pill">${esc(s)}</span>`).join('')}
+                              </div>
+                            </div>`
+                          : ''
+                      }
+                    </div>
+                    <div id="jdSecDescFade" class="kano-clamp-fade hidden"></div>
                   </div>
+                  <button type="button" id="jdSecDescExpandBtn" onclick="toggleJdDescExpand()" class="kano-expand-toggle-btn hidden">
+                    <span>Xem thêm</span>
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                  </button>
                 </div>
+
+                <!-- Job Specifications Grid (Icon-first Flat Minimalist, Hides 'Không yêu cầu') -->
+                ${
+                  specs.length > 0
+                    ? `<div id="jdSecSpecs" class="sj-flat-card p-4 sm:p-5 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-slate-500"></i>
+                            <span>Đặc điểm công việc</span>
+                          </h3>
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 tabular-nums">${specs.length} tiêu chí</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          ${specs
+                            .map(
+                              (sp) => `
+                              <div class="jd-spec-item">
+                                <span class="jd-spec-icon">
+                                  <i data-lucide="${getJobSpecIcon(sp.label)}" class="w-4 h-4"></i>
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                  <div class="text-[11px] text-slate-500 truncate">${esc(sp.label)}</div>
+                                  <div class="font-bold text-slate-900 mt-0.5 leading-snug break-words">${esc(sp.value)}</div>
+                                </div>
+                              </div>`
+                            )
+                            .join('')}
+                        </div>
+                      </div>`
+                    : ''
+                }
               </div>
 
               <!-- Right Sidebar Info (Flat Monochrome Cards) -->
@@ -1882,7 +1935,7 @@
                   </div>
                 </div>
 
-                <div class="sj-flat-card p-4 space-y-3">
+                <div id="jdSecAssistantCard" class="sj-flat-card p-4 space-y-3">
                   <div class="space-y-1">
                     <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                       <i data-lucide="sparkles" class="w-3.5 h-3.5 text-slate-700"></i>
@@ -3009,7 +3062,56 @@
       const detailBody = document.getElementById('jobDetailModalBody');
       if (detailBody) detailBody.scrollTop = prevDetailScroll;
     }
+    if (activeDetailJobId) {
+      requestAnimationFrame(() => syncJdDescClamp());
+    }
   }
+
+  function syncJdDescClamp() {
+    const descCard = document.getElementById('jdSecDesc');
+    const bodyEl = document.getElementById('jdSecDescBody');
+    const fadeEl = document.getElementById('jdSecDescFade');
+    const btnEl = document.getElementById('jdSecDescExpandBtn');
+    const headerEl = document.getElementById('jdSecDescHeader');
+    const assistantCard = document.getElementById('jdSecAssistantCard');
+    if (!descCard || !bodyEl || !fadeEl || !btnEl) return;
+
+    const assistantH = assistantCard ? Math.round(assistantCard.getBoundingClientRect().height) : 250;
+    const headerH = headerEl ? Math.round(headerEl.getBoundingClientRect().height) : 24;
+    // Match total card height of #jdSecDesc to #jdSecAssistantCard (padding 36px + header + gap + toggle button 34px)
+    const targetBodyH = Math.max(110, assistantH - headerH - 94);
+
+    bodyEl.style.maxHeight = 'none';
+    bodyEl.style.overflow = 'visible';
+    const fullH = bodyEl.scrollHeight;
+    const needsClamp = fullH > targetBodyH + 12;
+
+    if (!needsClamp) {
+      fadeEl.classList.add('hidden');
+      btnEl.classList.add('hidden');
+      return;
+    }
+
+    btnEl.classList.remove('hidden');
+    if (jdDescExpanded) {
+      bodyEl.style.maxHeight = 'none';
+      bodyEl.style.overflow = 'visible';
+      fadeEl.classList.add('hidden');
+      btnEl.innerHTML = '<span>Thu gọn</span><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>';
+    } else {
+      bodyEl.style.maxHeight = `${targetBodyH}px`;
+      bodyEl.style.overflow = 'hidden';
+      fadeEl.classList.remove('hidden');
+      btnEl.innerHTML = '<span>Xem thêm</span><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>';
+    }
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+      try { lucide.createIcons(); } catch (_) {}
+    }
+  }
+  window.toggleJdDescExpand = () => {
+    jdDescExpanded = !jdDescExpanded;
+    syncJdDescClamp();
+  };
 
   window.renderStudentJobsView = renderStudentJobsView;
   window.analyzeStudentJobWithAi = analyzeStudentJobWithAi;

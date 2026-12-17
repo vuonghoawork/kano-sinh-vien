@@ -308,6 +308,13 @@
     }
   }
 
+  let fcSectionCollapsed = true;
+
+  function toggleStudyFcCollapsed(forceCollapsed) {
+    fcSectionCollapsed = typeof forceCollapsed === 'boolean' ? forceCollapsed : !fcSectionCollapsed;
+    renderStudyFlashcardsSection();
+  }
+
   function renderStudyFlashcardsSection() {
     const host = document.getElementById('studyAiFlashcardsSection');
     if (!host) return;
@@ -566,40 +573,49 @@
     }
 
     host.innerHTML = `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-3.5">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i>
-                Luyện thẻ Flashcard AI (Lật thẻ Active Recall)
-              </h3>
-              <span class="kano-help-tip">
-                <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả flashcard AI" aria-expanded="false">?</button>
-                <span class="kano-help-tip-popover" role="tooltip">Nhập chủ đề hoặc tên chương học — AI tự tạo bộ thẻ 2 mặt kèm gợi ý, chấm nhớ/chưa nhớ và lưu thẳng vào lịch ôn 1–3–7–14 ngày.</span>
-              </span>
-            </div>
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3.5">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="layers" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+              <span>Luyện thẻ Flashcard AI (Lật thẻ Active Recall)</span>
+            </h3>
+            <span class="kano-help-tip">
+              <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả flashcard AI" aria-expanded="false">?</button>
+              <span class="kano-help-tip-popover" role="tooltip">Nhập chủ đề hoặc tên chương học — AI tự tạo bộ thẻ 2 mặt kèm gợi ý, chấm nhớ/chưa nhớ và lưu thẳng vào lịch ôn 1–3–7–14 ngày.</span>
+            </span>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">${countPills}</div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${!fcSectionCollapsed ? countPills : ''}
+            <button type="button" onclick="toggleStudyFcCollapsed()"
+              class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-600">
+              ${fcSectionCollapsed ? 'Mở ▾' : 'Thu gọn ▴'}
+            </button>
+          </div>
         </div>
 
-        <form onsubmit="generateStudyAiFlashcards(event)" class="flex flex-col sm:flex-row gap-2">
-          <input id="studyAiFcTopicInput" type="text" maxlength="400" value="${esc(fcTopicInput)}"
-            oninput="setStudyFcTopicInput(this.value)"
-            placeholder="Nhập chủ đề cần học (VD: Four Corners 4A Unit 1, Mô hình OSI 7 tầng, Chuẩn hóa CSDL 1NF-3NF)..."
-            class="theme-field flex-1 min-w-0 min-h-[42px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
-          <button type="submit" ${fcLoading ? 'disabled' : ''}
-            class="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold shadow-sm inline-flex items-center justify-center gap-1.5 shrink-0 transition">
-            <i data-lucide="sparkles" class="w-4 h-4"></i>
-            <span>${fcLoading ? 'Đang tạo...' : 'Tạo Flashcard AI'}</span>
-          </button>
-        </form>
-
-        ${stageHtml}
+        ${
+          fcSectionCollapsed
+            ? ''
+            : `<form onsubmit="generateStudyAiFlashcards(event)" class="flex flex-col sm:flex-row gap-2">
+                <input id="studyAiFcTopicInput" type="text" maxlength="400" value="${esc(fcTopicInput)}"
+                  oninput="setStudyFcTopicInput(this.value)"
+                  placeholder="Nhập chủ đề cần học (VD: Four Corners 4A Unit 1, Mô hình OSI 7 tầng, Chuẩn hóa CSDL 1NF-3NF)..."
+                  class="theme-field flex-1 min-w-0 min-h-[42px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+                <button type="submit" ${fcLoading ? 'disabled' : ''}
+                  class="min-h-[42px] px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold shadow-sm inline-flex items-center justify-center gap-1.5 shrink-0 transition">
+                  <i data-lucide="sparkles" class="w-4 h-4"></i>
+                  <span>${fcLoading ? 'Đang tạo...' : 'Tạo Flashcard AI'}</span>
+                </button>
+              </form>
+              ${stageHtml}`
+        }
       </div>
     `;
     if (typeof lucide !== 'undefined') lucide.createIcons();
   }
+
+  window.toggleStudyFcCollapsed = toggleStudyFcCollapsed;
 
   window.renderStudyFlashcardsSection = renderStudyFlashcardsSection;
   window.generateStudyAiFlashcards = generateStudyAiFlashcards;

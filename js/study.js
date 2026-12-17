@@ -47,7 +47,13 @@ function startPreStudyDeepWork(customTitle = 'Phiên tự học chủ động (A
   const checked = Array.from(checks).filter((c) => c.checked).length;
   if (checks.length > 0 && checked < checks.length) {
     const prog = document.getElementById('preStudyProgress');
-    if (prog) prog.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (prog) {
+      if (typeof window.kanoScrollAndHighlight === 'function') {
+        window.kanoScrollAndHighlight(prog, { block: 'center' });
+      } else {
+        prog.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
     showToast(`Hãy tick chọn đủ ${checks.length}/${checks.length} mục trong Checklist 60 giây trước khi vào Deep Work!`);
     return;
   }
@@ -729,12 +735,41 @@ function recordStudyTrendEvent(label, delta, impact = 'active', detail = '', pil
   saveStudyTrendState();
   renderStudyTrendSection();
   if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  if (d > 0 && typeof window.kanoNotifyOsEvent === 'function') window.kanoNotifyOsEvent('study_action');
 }
 window.recordStudyTrendEvent = recordStudyTrendEvent;
 
-function scrollToStudyPillar(selector) {
+function togglePreStudyChecklist(forceOpen) {
+  const body = document.getElementById('preStudyChecklistBody');
+  const btn = document.getElementById('preStudyToggleBtn');
+  if (!body || !btn) return;
+  const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : body.classList.contains('hidden');
+  body.classList.toggle('hidden', !shouldOpen);
+  btn.textContent = shouldOpen ? 'Thu gọn ▴' : 'Mở ▾';
+}
+window.togglePreStudyChecklist = togglePreStudyChecklist;
+
+function scrollToStudyPillar(selector, pillarColor = '#6366f1') {
+  if (selector === '#studyAiFlashcardsSection' && typeof window.toggleStudyFcCollapsed === 'function') {
+    window.toggleStudyFcCollapsed(false);
+  }
+  if (selector === '#academicToolkitContainer' && typeof window.stkToggleAcadCollapsed === 'function') {
+    window.stkToggleAcadCollapsed(false);
+  }
+  if (typeof window.kanoScrollAndHighlight === 'function') {
+    window.kanoScrollAndHighlight(selector, { block: 'center', color: pillarColor });
+    return;
+  }
   const el = document.querySelector(selector);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!el) return;
+  const hostCard = el.querySelector(':scope > .rounded-2xl, :scope > section, :scope > .rounded-xl') || el.closest('.rounded-2xl') || el;
+  hostCard.style.setProperty('--kano-ring-color', pillarColor || '#6366f1');
+  hostCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  hostCard.classList.remove('kano-focus-ring-highlight');
+  void hostCard.offsetWidth;
+  hostCard.classList.add('kano-focus-ring-highlight');
+  setTimeout(() => hostCard.classList.remove('kano-focus-ring-highlight'), 2850);
+  if (typeof triggerHaptic === 'function') triggerHaptic(8);
 }
 window.scrollToStudyPillar = scrollToStudyPillar;
 
@@ -778,6 +813,7 @@ function renderStudyTrendSection() {
     {
       key: 'spaced',
       icon: 'repeat',
+      color: '#2563eb',
       title: 'Ôn tập ngắt quãng',
       sub: '1 → 3 → 7 → 14 ngày (+15–20đ)',
       target: '#studyLogsList',
@@ -785,13 +821,15 @@ function renderStudyTrendSection() {
     {
       key: 'flashcards',
       icon: 'layers',
+      color: '#7c3aed',
       title: 'Flashcard AI',
       sub: 'Lật thẻ Active Recall (+8đ/thẻ)',
-      target: '#studyFlashcardsSection',
+      target: '#studyAiFlashcardsSection',
     },
     {
       key: 'academic',
       icon: 'graduation-cap',
+      color: '#059669',
       title: 'Đề cương · Tiểu luận · Ôn thi',
       sub: 'Giải đề, trích dẫn, lịch thi (+5–12đ)',
       target: '#academicToolkitContainer',
@@ -799,9 +837,10 @@ function renderStudyTrendSection() {
     {
       key: 'methods',
       icon: 'compass',
+      color: '#d97706',
       title: 'Bản đồ Phương pháp Kano',
       sub: 'Áp dụng PP & Deep Work (+10–15đ)',
-      target: '#studyMethodsList',
+      target: '#studyMethodsGrid',
     },
   ];
 
@@ -851,10 +890,11 @@ function renderStudyTrendSection() {
                 ? 'bg-rose-50 text-rose-700 border-rose-200'
                 : 'bg-slate-100 text-slate-500 border-slate-200';
             return `
-              <button type="button" onclick="scrollToStudyPillar('${pc.target}')"
-                class="p-3 rounded-xl bg-slate-50 hover:bg-white border border-slate-200/80 hover:border-slate-300 text-left space-y-1.5 transition">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+              <button type="button" data-pillar-key="${pc.key}" style="--pillar-color:${pc.color};"
+                onclick="scrollToStudyPillar('${pc.target}','${pc.color}')"
+                class="study-pillar-btn">
+                <div class="flex items-center justify-between gap-2 w-full">
+                  <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style="background:${pc.color}18;color:${pc.color};border:1px solid ${pc.color}33;">
                     <i data-lucide="${pc.icon}" class="w-3.5 h-3.5"></i>
                   </span>
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums border ${tone}">

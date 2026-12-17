@@ -39,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=574" />
+  <link rel="stylesheet" href="./css/themes.css?v=591" />
 
   <!-- Preconnect to jsDelivr CDN (shared HTTP/2 connection for Chart.js, QR & Lucide) -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
@@ -315,6 +315,15 @@
       flex: 0 0 auto !important;
       max-height: var(--kano-group-list-h) !important;
       min-height: 0;
+      overflow-y: auto !important;
+    }
+    #kanbanBoard .kanban-list-scroll.kano-clamp-kanban:not(.is-expanded) {
+      max-height: 290px !important;
+      overflow: hidden !important;
+      overflow-y: hidden !important;
+    }
+    #kanbanBoard .kanban-list-scroll.kano-clamp-kanban.is-expanded {
+      max-height: 640px !important;
       overflow-y: auto !important;
     }
     #studyLogsList.study-group-scroll,
@@ -1167,10 +1176,16 @@
       <!-- Realtime Global Announcement Banner (from Admin via Firebase) -->
       <div id="globalAnnouncementHost" class="hidden"></div>
 
+      <!-- Global Active Playbook Flow Bar + Contextual Student OS Strip (persists across ALL tabs) -->
+      <div id="kanoGlobalFlowBar" class="hidden mb-3.5"></div>
+
       <!-- ========================================================== -->
       <!-- TAB 1: DASHBOARD QUẢN LÝ CÔNG VIỆC & TỶ LỆ 40-40-20        -->
       <!-- ========================================================== -->
       <section id="tab-dashboard" class="tab-panel space-y-4 sm:space-y-5">
+        <!-- REPEATABLE STUDENT OS: LOOPS & 1-CLICK PLAYBOOKS (Top of Time Management) -->
+        <div id="kanoPlaybooksContainer"></div>
+
         <!-- Top Summary & 40-40-20 Ratio Card -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 sm:mb-5">
@@ -1450,10 +1465,10 @@
           <div id="studyTrendChartContainer"></div>
         </div>
 
-        <!-- Pre-Study Audit Checklist (Horizontal balanced strip right before starting study) -->
-        <div
+        <!-- Pre-Study Audit Checklist (Collapsed by default; click Mở to expand) -->
+        <div id="preStudyChecklistCard"
           class="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl shadow-xs p-4 sm:p-5 space-y-3.5">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-2 flex-wrap">
               <h3 class="text-sm font-bold flex items-center gap-2 text-indigo-200">
                 <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
@@ -1462,53 +1477,55 @@
               <span id="preStudyProgress"
                 class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-indigo-200">0/4</span>
             </div>
+            <button type="button" id="preStudyToggleBtn" onclick="togglePreStudyChecklist()"
+              class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-indigo-100 text-[11px] font-bold transition">
+              Mở ▾
+            </button>
+          </div>
+
+          <div id="preStudyChecklistBody" class="hidden space-y-3">
             <p id="preStudyLockHint" class="text-[11px] font-semibold text-amber-300/95 flex items-center gap-1.5">
               <i data-lucide="lock" class="w-3.5 h-3.5 shrink-0"></i>
               <span>Tick chọn đủ 4/4 mục bên dưới để mở khóa 2 nút khởi động.</span>
             </p>
-          </div>
+            <div class="study-checklist-grid">
+              <div class="study-checklist-items text-xs">
+                <label class="study-check-item">
+                  <input type="checkbox" onchange="updatePreStudyProgress()"
+                    class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
+                  <span class="text-slate-200 leading-snug">Xác định rõ <strong>đầu ra cụ thể</strong> sau phiên học (VD: tự giải được 3 bài, vẽ lại sơ đồ).</span>
+                </label>
+                <label class="study-check-item">
+                  <input type="checkbox" onchange="updatePreStudyProgress()"
+                    class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
+                  <span class="text-slate-200 leading-snug">Để điện thoại xa tầm tay / bật <strong>Không làm phiền</strong> (chặn Phản tác dụng).</span>
+                </label>
+                <label class="study-check-item">
+                  <input type="checkbox" onchange="updatePreStudyProgress()"
+                    class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
+                  <span class="text-slate-200 leading-snug">Gấp tài liệu để <strong>tự nhớ lại</strong> trước, chỉ mở sách kiểm tra lại lỗ hổng.</span>
+                </label>
+                <label class="study-check-item">
+                  <input type="checkbox" onchange="updatePreStudyProgress()"
+                    class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
+                  <span class="text-slate-200 leading-snug">Giới hạn thời gian bằng phiên <strong>Deep Work 25p hoặc 50p</strong>.</span>
+                </label>
+              </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
-            <div class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <label
-                class="flex items-start gap-2.5 cursor-pointer select-none p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition">
-                <input type="checkbox" onchange="updatePreStudyProgress()"
-                  class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
-                <span class="text-slate-200 leading-snug">Xác định rõ <strong>đầu ra cụ thể</strong> sau phiên học (VD: tự giải được 3 bài, vẽ lại sơ đồ).</span>
-              </label>
-              <label
-                class="flex items-start gap-2.5 cursor-pointer select-none p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition">
-                <input type="checkbox" onchange="updatePreStudyProgress()"
-                  class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
-                <span class="text-slate-200 leading-snug">Để điện thoại xa tầm tay / bật <strong>Không làm phiền</strong> (chặn Phản tác dụng).</span>
-              </label>
-              <label
-                class="flex items-start gap-2.5 cursor-pointer select-none p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition">
-                <input type="checkbox" onchange="updatePreStudyProgress()"
-                  class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
-                <span class="text-slate-200 leading-snug">Gấp tài liệu để <strong>tự nhớ lại</strong> trước, chỉ mở sách kiểm tra lại lỗ hổng.</span>
-              </label>
-              <label
-                class="flex items-start gap-2.5 cursor-pointer select-none p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition">
-                <input type="checkbox" onchange="updatePreStudyProgress()"
-                  class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
-                <span class="text-slate-200 leading-snug">Giới hạn thời gian bằng phiên <strong>Deep Work 25p hoặc 50p</strong>.</span>
-              </label>
-            </div>
-
-            <div class="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-2">
-              <button type="button" id="preStudyWarmupBtn" disabled onclick="openBrainWarmupModal('schulte')"
-                title="Hoàn thành đủ 4/4 mục Checklist 60 giây để mở khóa"
-                class="w-full min-h-[42px] py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/15 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition">
-                <i data-lucide="zap" class="w-4 h-4 text-amber-300"></i>
-                <span>Khởi động não (30s)</span>
-              </button>
-              <button type="button" id="preStudyDeepWorkBtn" disabled onclick="startPreStudyDeepWork()"
-                title="Hoàn thành đủ 4/4 mục Checklist 60 giây để mở khóa"
-                class="w-full min-h-[42px] py-2 px-3 rounded-xl bg-indigo-500 hover:bg-indigo-400 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-md transition">
-                <i data-lucide="play" class="w-4 h-4"></i>
-                <span>Vào Deep Work ngay</span>
-              </button>
+              <div class="flex flex-col sm:flex-row lg:flex-col gap-2">
+                <button type="button" id="preStudyWarmupBtn" disabled onclick="openBrainWarmupModal('schulte')"
+                  title="Hoàn thành đủ 4/4 mục Checklist 60 giây để mở khóa"
+                  class="w-full min-h-[42px] py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/15 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition">
+                  <i data-lucide="zap" class="w-4 h-4 text-amber-300"></i>
+                  <span>Khởi động não (30s)</span>
+                </button>
+                <button type="button" id="preStudyDeepWorkBtn" disabled onclick="startPreStudyDeepWork()"
+                  title="Hoàn thành đủ 4/4 mục Checklist 60 giây để mở khóa"
+                  class="w-full min-h-[42px] py-2 px-3 rounded-xl bg-indigo-500 hover:bg-indigo-400 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-md transition">
+                  <i data-lucide="play" class="w-4 h-4"></i>
+                  <span>Vào Deep Work ngay</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -3804,7 +3821,7 @@
   <script src="./js/storage-engine.js?v=531"></script>
   <script src="./js/themes.js"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=531"></script>
+  <script src="./js/life-modules.js?v=590"></script>
   <script src="./js/warmup-games.js?v=531"></script>
   <script src="./js/profile.js?v=531"></script>
 
@@ -6126,6 +6143,7 @@
         if (typeof window.renderAcademicToolkit === 'function') window.renderAcademicToolkit();
       } else if (tabId === 'dashboard') {
         renderDashboard();
+        if (typeof window.renderPlaybooksHub === 'function') window.renderPlaybooksHub();
         if (typeof window.renderTeamWorkToolkit === 'function') window.renderTeamWorkToolkit();
       }
 
@@ -6134,6 +6152,7 @@
       if (fab) fab.classList.toggle('hidden', tabId === 'guide' || tabId === 'progress' || tabId === 'feedback');
 
       window.scrollTo({ top: 0, behavior: 'instant' });
+      if (typeof window.renderKanoGlobalFlowBar === 'function') window.renderKanoGlobalFlowBar(tabId);
       lucide.createIcons();
 
       if (typeof animateCountUpElements === 'function' && target) {
@@ -6146,9 +6165,9 @@
     }
 
   </script>
-  <script src="./js/tasks.js?v=574"></script>
+  <script src="./js/tasks.js?v=578"></script>
   <script src="./js/floating-ui.js?v=553"></script>
-  <script src="./js/study.js?v=574"></script>
+  <script src="./js/study.js?v=590"></script>
   <script src="./js/daily-log.js?v=531"></script>
   <script src="./js/grades.js?v=531"></script>
   <script src="./js/exams.js?v=531"></script>
@@ -6159,14 +6178,15 @@
   <script src="./js/cloud-sync.js?v=541"></script>
   <script src="./js/pro-plan.js?v=532"></script>
   <script src="./js/ai-advisor.js?v=531"></script>
-  <script src="./js/study-flashcards.js?v=572"></script>
+  <script src="./js/study-flashcards.js?v=590"></script>
   <script src="./js/ai-chatbot.js?v=531"></script>
   <script src="./js/celestial-sky.js?v=531"></script>
   <script src="./js/activity-ticker.js?v=552"></script>
   <script src="./js/feedback.js?v=532"></script>
   <script src="./js/cv-studio.js?v=562"></script>
-  <script src="./js/student-jobs.js?v=569"></script>
-  <script src="./js/student-toolkits.js?v=572"></script>
+  <script src="./js/student-jobs.js?v=589"></script>
+  <script src="./js/student-toolkits.js?v=590"></script>
+  <script src="./js/playbooks.js?v=593"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js?v=532"></script>
   <script src="./js/name-marquee.js"></script>

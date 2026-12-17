@@ -69,6 +69,8 @@
   // MODULE 1: TÀI CHÍNH THÔNG MINH
   // ==========================================================================
   let finTk = {
+    collapsed: true,
+    _defaultCollapsedV2: true,
     activeTab: 'guard', // 'guard' | 'parser' | 'split'
     customDailyLimit: 0, // 0 = auto calculate from monthlyBudget
     smsInput: '',
@@ -99,6 +101,8 @@
         finTk = {
           ...finTk,
           ...p,
+          collapsed: p._defaultCollapsedV2 ? Boolean(p.collapsed) : true,
+          _defaultCollapsedV2: true,
           groupMembers: Array.isArray(p.groupMembers) && p.groupMembers.length ? p.groupMembers : finTk.groupMembers,
           groupExpenses: Array.isArray(p.groupExpenses) ? p.groupExpenses : [],
           roomBill: { ...finTk.roomBill, ...(p.roomBill || {}) },
@@ -655,37 +659,54 @@
     }
 
     wrap.innerHTML = `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
               <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
-              Bộ công cụ Tài chính thông minh
+              <span>Bộ công cụ Tài chính thông minh</span>
             </h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">Cảnh báo chi ngày an toàn · Bắt giao dịch chuyển khoản SMS/App · Tự động chia tiền phòng &amp; ăn nhóm</p>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 tabular-nums">Chi ngày ${guard.pct}%</span>
           </div>
           <div class="flex items-center gap-1.5 flex-wrap">
-            <button type="button" onclick="stkSetFinTab('guard')"
-              class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${finTk.activeTab === 'guard' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-white text-slate-700 border-slate-200'}">
-              ${guard.status === 'danger' ? '🚨' : '🛡️'} Chi ngày (${guard.pct}%)
-            </button>
-            <button type="button" onclick="stkSetFinTab('parser')"
-              class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${finTk.activeTab === 'parser' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-white text-slate-700 border-slate-200'}">
-              📲 Bắt chuyển khoản
-            </button>
-            <button type="button" onclick="stkSetFinTab('split')"
-              class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${finTk.activeTab === 'split' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-white text-slate-700 border-slate-200'}">
-              🧮 Chia phòng / Ăn nhóm
+            ${
+              !finTk.collapsed
+                ? `<div class="inline-flex p-0.5 rounded-xl bg-slate-100 border border-slate-200/80 text-[11px] font-bold flex-wrap">
+                     <button type="button" onclick="stkSetFinTab('guard')"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${finTk.activeTab === 'guard' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                       <i data-lucide="shield-alert" class="w-3.5 h-3.5 ${guard.status === 'danger' ? 'text-rose-600' : 'text-emerald-600'}"></i>
+                       <span>Chi ngày</span>
+                     </button>
+                     <button type="button" onclick="stkSetFinTab('parser')"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${finTk.activeTab === 'parser' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                       <i data-lucide="smartphone" class="w-3.5 h-3.5 text-blue-600"></i>
+                       <span>Bắt CK</span>
+                     </button>
+                     <button type="button" onclick="stkSetFinTab('split')"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${finTk.activeTab === 'split' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                       <i data-lucide="calculator" class="w-3.5 h-3.5 text-violet-600"></i>
+                       <span>Chia tiền</span>
+                     </button>
+                   </div>`
+                : ''
+            }
+            <button type="button" onclick="stkToggleFinCollapsed()" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-600">
+              ${finTk.collapsed ? 'Mở ▾' : 'Thu gọn ▴'}
             </button>
           </div>
         </div>
-        ${tabBody}
+        ${finTk.collapsed ? '' : tabBody}
       </div>`;
     refreshIcons();
   }
 
   // Finance Toolkit window handlers
-  window.stkSetFinTab = (tab) => { finTk.activeTab = tab; saveFinTk(); renderFinanceSmartToolkit(); };
+  window.stkToggleFinCollapsed = (forceVal) => {
+    finTk.collapsed = typeof forceVal === 'boolean' ? forceVal : !finTk.collapsed;
+    saveFinTk();
+    renderFinanceSmartToolkit();
+  };
+  window.stkSetFinTab = (tab) => { finTk.activeTab = tab; finTk.collapsed = false; saveFinTk(); renderFinanceSmartToolkit(); };
   window.stkSaveDailyLimit = () => {
     const v = Math.max(0, Number(document.getElementById('stkDailyLimitInput')?.value) || 0);
     finTk.customDailyLimit = v;
@@ -861,6 +882,8 @@
   // MODULE 2: HỌC TẬP & ÔN THI (ĐỀ CƯƠNG · TIỂU LUẬN & TRÍCH DẪN · LỊCH ÔN THI)
   // ==========================================================================
   let acadTk = {
+    collapsed: true,
+    _defaultCollapsedV2: true,
     activeTab: 'outline', // 'outline' | 'essay' | 'revision'
     outlineSubject: '',
     outlineFormat: 'essay_3part',
@@ -885,6 +908,8 @@
         acadTk = {
           ...acadTk,
           ...p,
+          collapsed: p._defaultCollapsedV2 ? Boolean(p.collapsed) : true,
+          _defaultCollapsedV2: true,
           outlineLoading: false,
           essayLoading: false,
           citations: Array.isArray(p.citations) ? p.citations : [],
@@ -1051,7 +1076,7 @@
             <i data-lucide="alarm-clock" class="w-4 h-4 text-amber-600"></i>
             <span>Nhắc ôn tập sát ngày thi (${urgent.length} môn trong 7 ngày tới)</span>
           </div>
-          <button type="button" onclick="if(typeof switchTab==='function') switchTab('study'); stkSetAcadTab('revision');"
+          <button type="button" onclick="if(typeof switchTab==='function') switchTab('study'); stkSetAcadTab('revision'); setTimeout(() => { if(typeof window.kanoScrollAndHighlight==='function') window.kanoScrollAndHighlight('#academicToolkitContainer',{block:'center'}); }, 150);"
             class="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition">
             Mở lộ trình ôn thi →
           </button>
@@ -1082,55 +1107,90 @@
     if (!wrap) return;
 
     const upcomingExams = getUpcomingExamsList();
-    const subjectChips = Array.from(new Set(upcomingExams.map((e) => e.name).filter(Boolean))).slice(0, 6);
+    const subjectChips = Array.from(new Set(upcomingExams.map((e) => e.name).filter(Boolean))).slice(0, 5);
 
     let body = '';
     if (acadTk.activeTab === 'outline') {
       body = `
-        <div class="space-y-3.5">
-          ${
-            subjectChips.length > 0
-              ? `<div class="flex items-center gap-1.5 flex-wrap text-[11px]">
-                  <span class="font-bold text-slate-500">Chọn nhanh môn thi:</span>
-                  ${subjectChips
-                    .map(
-                      (s) => `
-                    <button type="button" onclick="stkPickOutlineSubject('${esc(s)}')"
-                      class="px-2.5 py-1 rounded-full border text-[11px] font-bold transition ${acadTk.outlineSubject === s ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 hover:bg-blue-50 text-slate-700 border-slate-200'}">${esc(s)}</button>`
-                    )
-                    .join('')}
-                </div>`
-              : ''
-          }
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <input id="stkOutlineSubject" type="text" value="${esc(acadTk.outlineSubject)}" placeholder="Tên môn học (VD: Triết học Mác-Lênin, Cơ sở dữ liệu...)"
-              class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-semibold text-slate-800" />
-            <select id="stkOutlineFormat" onchange="stkSetOutlineFormat(this.value)"
-              class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800">
-              <option value="essay_3part" ${acadTk.outlineFormat === 'essay_3part' ? 'selected' : ''}>Cấu trúc Tự luận 3 phần (Khái niệm → Phân tích → Liên hệ)</option>
-              <option value="mcq_explain" ${acadTk.outlineFormat === 'mcq_explain' ? 'selected' : ''}>Cấu trúc Trắc nghiệm (Đáp án + Giải thích + Mẹo nhớ)</option>
-              <option value="calc_steps" ${acadTk.outlineFormat === 'calc_steps' ? 'selected' : ''}>Cấu trúc Bài tập tính toán (Công thức → Từng bước → Kết luận)</option>
-              <option value="oral_defense" ${acadTk.outlineFormat === 'oral_defense' ? 'selected' : ''}>Cấu trúc Vấn đáp / Thuyết trình (Ý lõi + Câu hỏi phản biện)</option>
-            </select>
+        <div class="space-y-3">
+          <!-- Bước 1: Thiết lập môn & cấu trúc -->
+          <div class="acad-step-box p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2 text-xs font-bold text-slate-800">
+                <span class="acad-step-num">1</span>
+                <span>Chọn môn học &amp; cấu trúc trả lời</span>
+              </div>
+              ${
+                subjectChips.length > 0
+                  ? `<div class="flex items-center gap-1 flex-wrap">
+                      ${subjectChips
+                        .map(
+                          (s) => `
+                        <button type="button" onclick="stkPickOutlineSubject('${esc(s)}')"
+                          class="px-2 py-0.5 rounded-md border text-[11px] font-semibold transition ${acadTk.outlineSubject === s ? 'bg-blue-50 text-blue-700 border-blue-300' : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200'}">${esc(s)}</button>`
+                        )
+                        .join('')}
+                    </div>`
+                  : ''
+              }
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input id="stkOutlineSubject" type="text" value="${esc(acadTk.outlineSubject)}" placeholder="Tên môn học (VD: Triết học, Cơ sở dữ liệu...)"
+                class="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800" />
+              <select id="stkOutlineFormat" onchange="stkSetOutlineFormat(this.value)"
+                class="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800">
+                <option value="essay_3part" ${acadTk.outlineFormat === 'essay_3part' ? 'selected' : ''}>Tự luận 3 phần (Khái niệm → Phân tích → Liên hệ)</option>
+                <option value="mcq_explain" ${acadTk.outlineFormat === 'mcq_explain' ? 'selected' : ''}>Trắc nghiệm (Đáp án + Giải thích + Mẹo nhớ)</option>
+                <option value="calc_steps" ${acadTk.outlineFormat === 'calc_steps' ? 'selected' : ''}>Bài tập tính toán (Công thức → Từng bước → Đáp số)</option>
+                <option value="oral_defense" ${acadTk.outlineFormat === 'oral_defense' ? 'selected' : ''}>Vấn đáp / Thuyết trình (Ý lõi + Phản biện)</option>
+              </select>
+            </div>
           </div>
-          <textarea id="stkOutlinePrompt" rows="3" placeholder="Dán 1 hoặc nhiều câu hỏi trong đề cương môn học của trường..."
-            class="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs text-slate-800">${esc(acadTk.outlinePrompt)}</textarea>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="stkRunOutlineSolver()" ${acadTk.outlineLoading ? 'disabled' : ''}
-              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition">
-              <i data-lucide="sparkles" class="w-3.5 h-3.5 ${acadTk.outlineLoading ? 'animate-spin' : ''}"></i>
-              <span>${acadTk.outlineLoading ? 'AI đang giải theo cấu trúc...' : 'Giải đề cương chuẩn cấu trúc'}</span>
-            </button>
-            ${
-              acadTk.outlineResult
-                ? `<button type="button" onclick="stkCopyOutlineResult()" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700">Copy bài giải</button>
-                   <button type="button" onclick="stkPushOutlineToKanban()" class="px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-700">Đẩy vào lịch ôn Kanban</button>`
-                : ''
-            }
+
+          <!-- Bước 2: Nhập câu hỏi & chạy AI -->
+          <div class="acad-step-box p-3 space-y-2.5">
+            <div class="flex items-center gap-2 text-xs font-bold text-slate-800">
+              <span class="acad-step-num">2</span>
+              <span>Dán câu hỏi đề cương</span>
+            </div>
+            <textarea id="stkOutlinePrompt" rows="3" placeholder="Dán 1 hoặc nhiều câu hỏi trong đề cương môn học của trường..."
+              class="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800">${esc(acadTk.outlinePrompt)}</textarea>
+            <div class="flex items-center justify-end gap-2">
+              ${
+                acadTk.outlinePrompt || acadTk.outlineResult
+                  ? `<button type="button" onclick="stkClearOutline()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold">Làm mới</button>`
+                  : ''
+              }
+              <button type="button" onclick="stkRunOutlineSolver()" ${acadTk.outlineLoading ? 'disabled' : ''}
+                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 ${acadTk.outlineLoading ? 'animate-spin' : ''}"></i>
+                <span>${acadTk.outlineLoading ? 'Đang giải...' : 'Giải theo cấu trúc'}</span>
+              </button>
+            </div>
           </div>
+
+          <!-- Bước 3: Kết quả & hành động tiếp theo -->
           ${
             acadTk.outlineResult
-              ? `<div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 whitespace-pre-line leading-relaxed">${esc(acadTk.outlineResult)}</div>`
+              ? `<div class="acad-output-box overflow-hidden">
+                  <div class="px-3 py-2 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+                    <div class="flex items-center gap-2 text-xs font-bold text-slate-800">
+                      <span class="acad-step-num">3</span>
+                      <span>Bài giải chuẩn cấu trúc</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" onclick="stkCopyOutlineResult()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">
+                        <i data-lucide="copy" class="w-3 h-3"></i>
+                        <span>Copy</span>
+                      </button>
+                      <button type="button" onclick="stkPushOutlineToKanban()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">
+                        <i data-lucide="plus" class="w-3 h-3"></i>
+                        <span>Đẩy Kanban</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="p-3.5 text-xs text-slate-800 whitespace-pre-line leading-relaxed max-h-80 overflow-y-auto">${esc(acadTk.outlineResult)}</div>
+                </div>`
               : ''
           }
         </div>`;
@@ -1141,136 +1201,187 @@
           : [...acadTk.citations].sort((a, b) => String(a.author || '').localeCompare(String(b.author || ''), 'vi'));
 
       body = `
-        <div class="stk-grid-2">
-          <!-- Left: Citation Generator (100% deterministic) -->
-          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5 text-xs">
-            <div class="flex items-center justify-between gap-2">
-              <div class="font-extrabold text-slate-900">1. Tạo trích dẫn &amp; Tài liệu tham khảo</div>
-              <select onchange="stkSetCiteStyle(this.value)" class="px-2 py-1 rounded-lg border border-blue-300 bg-blue-50 text-blue-800 text-[11px] font-extrabold">
-                <option value="APA7" ${acadTk.citeStyle === 'APA7' ? 'selected' : ''}>Chuẩn APA 7</option>
-                <option value="IEEE" ${acadTk.citeStyle === 'IEEE' ? 'selected' : ''}>Chuẩn IEEE</option>
-                <option value="Harvard" ${acadTk.citeStyle === 'Harvard' ? 'selected' : ''}>Chuẩn Harvard</option>
-                <option value="TCVN" ${acadTk.citeStyle === 'TCVN' ? 'selected' : ''}>TCVN (Bộ GD&amp;ĐT)</option>
-              </select>
+        <div class="space-y-3">
+          <!-- Thanh chọn chuẩn trích dẫn chung cho toàn bài -->
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+            <span class="font-semibold text-slate-600 flex items-center gap-1.5">
+              <i data-lucide="book-marked" class="w-3.5 h-3.5 text-slate-500"></i>
+              <span>Chuẩn trích dẫn áp dụng cho bài tiểu luận</span>
+            </span>
+            <div class="inline-flex p-0.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold">
+              ${['APA7', 'IEEE', 'Harvard', 'TCVN']
+                .map(
+                  (st) => `
+                <button type="button" onclick="stkSetCiteStyle('${st}')"
+                  class="px-2.5 py-1 rounded-md transition ${acadTk.citeStyle === st ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'}">${st === 'APA7' ? 'APA 7' : st}</button>`
+                )
+                .join('')}
             </div>
-            <div class="grid grid-cols-2 gap-2">
-              <select id="stkCiteType" onchange="stkSetCiteType(this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
-                <option value="book" ${acadTk.citeType === 'book' ? 'selected' : ''}>Sách / Giáo trình</option>
-                <option value="journal" ${acadTk.citeType === 'journal' ? 'selected' : ''}>Bài báo khoa học</option>
-                <option value="web" ${acadTk.citeType === 'web' ? 'selected' : ''}>Website / Báo điện tử</option>
-              </select>
-              <input id="stkCiteYear" type="text" placeholder="Năm (VD: 2025)" value="${new Date().getFullYear()}"
-                class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs" />
-            </div>
-            <input id="stkCiteAuthor" type="text" placeholder="Tác giả (VD: Nguyễn Văn A)"
-              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs" />
-            <input id="stkCiteTitle" type="text" placeholder="Tên sách / bài báo / bài viết..."
-              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs" />
-            <input id="stkCitePublisher" type="text" placeholder="Nhà xuất bản / Tên tạp chí / Tên trang web"
-              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs" />
-            ${
-              acadTk.citeType === 'web' || acadTk.citeType === 'journal'
-                ? `<input id="stkCiteUrl" type="url" placeholder="Link URL / DOI (nếu có)" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs" />`
-                : ''
-            }
-            <button type="button" onclick="stkAddCitation()"
-              class="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">+ Thêm vào Danh mục TLTK</button>
+          </div>
 
-            ${
-              sortedCites.length > 0
-                ? `<div class="pt-2 border-t border-slate-200 space-y-2">
-                    <div class="flex items-center justify-between">
-                      <span class="font-extrabold text-slate-700">Danh mục (${sortedCites.length} nguồn · ${acadTk.citeStyle})</span>
-                      <button type="button" onclick="stkCopyAllCitations()" class="text-blue-600 font-bold hover:underline">Copy tất cả</button>
-                    </div>
-                    <div class="space-y-1.5">
+          <div class="stk-grid-2">
+            <!-- Bước 1: Lập khung tiểu luận -->
+            <div class="acad-step-box p-3 space-y-2.5 text-xs flex flex-col">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 font-bold text-slate-800">
+                  <span class="acad-step-num">1</span>
+                  <span>Lập khung Tiểu luận</span>
+                </div>
+                ${
+                  acadTk.essayOutlineResult
+                    ? `<button type="button" onclick="stkCopyEssayOutline()" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">
+                         <i data-lucide="copy" class="w-3 h-3"></i>
+                         <span>Copy</span>
+                       </button>`
+                    : ''
+                }
+              </div>
+              <input id="stkEssayTopic" type="text" value="${esc(acadTk.essayTopic)}" placeholder="Nhập tên đề tài tiểu luận..."
+                class="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium" />
+              <div class="flex items-center gap-2">
+                <select id="stkEssayLength" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium">
+                  <option value="5-10 trang" ${acadTk.essayLength === '5-10 trang' ? 'selected' : ''}>5–10 trang</option>
+                  <option value="10-15 trang" ${acadTk.essayLength === '10-15 trang' ? 'selected' : ''}>10–15 trang</option>
+                  <option value="15-25 trang" ${acadTk.essayLength === '15-25 trang' ? 'selected' : ''}>15–25 trang</option>
+                </select>
+                <button type="button" onclick="stkGenerateEssayOutline()" ${acadTk.essayLoading ? 'disabled' : ''}
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shrink-0">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5 ${acadTk.essayLoading ? 'animate-spin' : ''}"></i>
+                  <span>${acadTk.essayLoading ? 'Đang tạo...' : 'Tạo khung'}</span>
+                </button>
+              </div>
+              ${
+                acadTk.essayOutlineResult
+                  ? `<div class="acad-output-box p-3 text-xs text-slate-700 whitespace-pre-line leading-relaxed max-h-64 overflow-y-auto">${esc(acadTk.essayOutlineResult)}</div>`
+                  : `<div class="p-3 rounded-lg bg-white border border-dashed border-slate-200 text-[11px] text-slate-500">Tạo dàn ý Mở đầu · Cơ sở lý thuyết · Thực trạng · Giải pháp · Kết luận kèm vị trí chèn trích dẫn ${acadTk.citeStyle}.</div>`
+              }
+            </div>
+
+            <!-- Bước 2: Quản lý Trích dẫn & TLTK -->
+            <div class="acad-step-box p-3 space-y-2.5 text-xs flex flex-col">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 font-bold text-slate-800">
+                  <span class="acad-step-num">2</span>
+                  <span>Trích dẫn &amp; TLTK (${sortedCites.length})</span>
+                </div>
+                ${
+                  sortedCites.length > 0
+                    ? `<button type="button" onclick="stkCopyAllCitations()" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">
+                         <i data-lucide="copy" class="w-3 h-3"></i>
+                         <span>Copy TLTK</span>
+                       </button>`
+                    : ''
+                }
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <select id="stkCiteType" onchange="stkSetCiteType(this.value)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium">
+                  <option value="book" ${acadTk.citeType === 'book' ? 'selected' : ''}>Sách / Giáo trình</option>
+                  <option value="journal" ${acadTk.citeType === 'journal' ? 'selected' : ''}>Bài báo khoa học</option>
+                  <option value="web" ${acadTk.citeType === 'web' ? 'selected' : ''}>Website / Báo điện tử</option>
+                </select>
+                <input id="stkCiteYear" type="text" placeholder="Năm (VD: 2025)" value="${new Date().getFullYear()}"
+                  class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="stkCiteAuthor" type="text" placeholder="Tác giả (VD: Nguyễn Văn A)"
+                  class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+                <input id="stkCitePublisher" type="text" placeholder="NXB / Tạp chí / Trang web"
+                  class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+              </div>
+              <input id="stkCiteTitle" type="text" placeholder="Tên sách / bài báo / bài viết..."
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+              ${
+                acadTk.citeType === 'web' || acadTk.citeType === 'journal'
+                  ? `<input id="stkCiteUrl" type="url" placeholder="Link URL / DOI (nếu có)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />`
+                  : ''
+              }
+              <div class="flex justify-end">
+                <button type="button" onclick="stkAddCitation()"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold transition">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>Thêm nguồn</span>
+                </button>
+              </div>
+
+              ${
+                sortedCites.length > 0
+                  ? `<div class="pt-2 border-t border-slate-200/80 space-y-1.5 max-h-48 overflow-y-auto">
                       ${sortedCites
                         .map((c, idx) => {
                           const f = formatCitationEntry(c, acadTk.citeStyle, idx);
                           return `
-                          <div class="p-2.5 rounded-xl bg-white border border-slate-200 space-y-1">
+                          <div class="p-2 rounded-lg bg-white border border-slate-200 space-y-0.5">
                             <div class="flex items-center justify-between gap-2">
-                              <span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">Trong bài: ${esc(f.inText)}</span>
-                              <button type="button" onclick="stkRemoveCitation('${c.id}')" class="text-rose-500 font-bold text-[11px]">✕</button>
+                              <span class="text-[10px] font-bold text-blue-700">${esc(f.inText)}</span>
+                              <button type="button" onclick="stkRemoveCitation('${c.id}')" title="Xóa nguồn" class="text-slate-400 hover:text-rose-500">
+                                <i data-lucide="x" class="w-3 h-3"></i>
+                              </button>
                             </div>
-                            <div class="text-[11px] text-slate-700 leading-relaxed">${esc(f.ref)}</div>
+                            <div class="text-[11px] text-slate-700 leading-snug">${esc(f.ref)}</div>
                           </div>`;
                         })
                         .join('')}
-                    </div>
-                  </div>`
-                : ''
-            }
-          </div>
-
-          <!-- Right: Essay Academic Outline Builder -->
-          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5 text-xs">
-            <div class="font-extrabold text-slate-900">2. Lập khung đề cương Tiểu luận học thuật</div>
-            <input id="stkEssayTopic" type="text" value="${esc(acadTk.essayTopic)}" placeholder="Nhập tên đề tài tiểu luận..."
-              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold" />
-            <div class="flex items-center gap-2">
-              <select id="stkEssayLength" class="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold">
-                <option value="5-10 trang" ${acadTk.essayLength === '5-10 trang' ? 'selected' : ''}>Độ dài: 5–10 trang</option>
-                <option value="10-15 trang" ${acadTk.essayLength === '10-15 trang' ? 'selected' : ''}>Độ dài: 10–15 trang</option>
-                <option value="15-25 trang" ${acadTk.essayLength === '15-25 trang' ? 'selected' : ''}>Độ dài: 15–25 trang</option>
-              </select>
-              <button type="button" onclick="stkGenerateEssayOutline()" ${acadTk.essayLoading ? 'disabled' : ''}
-                class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">
-                ${acadTk.essayLoading ? 'Đang tạo...' : 'Tạo khung AI'}
-              </button>
+                    </div>`
+                  : ''
+              }
             </div>
-            ${
-              acadTk.essayOutlineResult
-                ? `<div class="p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-700 whitespace-pre-line leading-relaxed max-h-72 overflow-y-auto">${esc(acadTk.essayOutlineResult)}</div>
-                   <button type="button" onclick="stkCopyEssayOutline()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700">Copy khung tiểu luận</button>`
-                : `<div class="p-3 rounded-xl bg-white border border-dashed border-slate-200 text-[11px] text-slate-500">Nhập đề tài rồi bấm <strong>Tạo khung AI</strong> để nhận cấu trúc tiểu luận chuẩn (Mở đầu · Cơ sở lý thuyết · Thực trạng · Giải pháp · Kết luận + gợi ý chỗ chèn trích dẫn ${acadTk.citeStyle}).</div>`
-            }
           </div>
         </div>`;
     } else {
       // Revision Scheduler from Exams
       body = `
-        <div class="space-y-3">
+        <div class="space-y-2.5">
           ${
             upcomingExams.length === 0
-              ? `<div class="p-5 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500 space-y-2">
+              ? `<div class="acad-step-box p-5 text-center text-xs text-slate-500 space-y-2">
                   <div>Chưa có môn thi nào trong 30 ngày tới ở mục <strong>Lịch thi</strong>.</div>
                   <button type="button" onclick="if(typeof switchTab==='function') switchTab('exams')"
-                    class="px-3 py-1.5 rounded-xl bg-blue-600 text-white font-bold">Mở Lịch thi để đồng bộ / thêm môn</button>
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+                    <span>Mở Lịch thi</span>
+                  </button>
                 </div>`
-              : `<div class="space-y-2.5">
+              : `<div class="space-y-2">
                   ${upcomingExams
                     .map((ex) => {
                       const urgentBadge =
                         ex.daysLeft <= 1
-                          ? 'bg-rose-600 text-white'
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
                           : ex.daysLeft <= 3
-                          ? 'bg-amber-500 text-white'
+                          ? 'bg-amber-50 text-amber-700 border-amber-200'
                           : ex.daysLeft <= 7
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-slate-200 text-slate-700';
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : 'bg-white text-slate-600 border-slate-200';
                       const plan = buildRevisionChecklist(ex.daysLeft);
                       return `
-                      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div class="acad-step-box p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div class="space-y-1 min-w-0 flex-1">
                           <div class="flex items-center gap-2 flex-wrap">
-                            <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${urgentBadge}">${ex.daysLeft === 0 ? 'THI HÔM NAY' : `CÒN ${ex.daysLeft} NGÀY`}</span>
+                            <span class="px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${urgentBadge}">${ex.daysLeft === 0 ? 'THI HÔM NAY' : `CÒN ${ex.daysLeft} NGÀY`}</span>
                             <strong class="text-xs sm:text-sm text-slate-900">${esc(ex.name)}</strong>
-                            ${ex.code ? `<span class="text-[10px] font-bold text-slate-400">(${esc(ex.code)})</span>` : ''}
+                            ${ex.code ? `<span class="text-[10px] font-semibold text-slate-400">(${esc(ex.code)})</span>` : ''}
                           </div>
-                          <div class="text-[11px] text-slate-500">
-                            📅 ${esc(ex.examDate)}${ex.startTime ? ` · ⏰ ${esc(ex.startTime)}` : ''}${ex.room ? ` · 🏫 Phòng ${esc(ex.room)}` : ''}${ex.format ? ` · ${esc(ex.format)}` : ''}
+                          <div class="flex items-center gap-3 flex-wrap text-[11px] text-slate-500">
+                            <span class="inline-flex items-center gap-1"><i data-lucide="calendar" class="w-3 h-3"></i>${esc(ex.examDate)}</span>
+                            ${ex.startTime ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i>${esc(ex.startTime)}</span>` : ''}
+                            ${ex.room ? `<span class="inline-flex items-center gap-1"><i data-lucide="map-pin" class="w-3 h-3"></i>Phòng ${esc(ex.room)}</span>` : ''}
+                            ${ex.format ? `<span>· ${esc(ex.format)}</span>` : ''}
                           </div>
-                          <div class="text-xs text-slate-700 leading-relaxed">🎯 <strong>Kế hoạch ôn:</strong> ${esc(plan)}</div>
+                          <div class="text-[11px] text-slate-600 leading-relaxed flex items-start gap-1.5">
+                            <i data-lucide="target" class="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5"></i>
+                            <span>${esc(plan)}</span>
+                          </div>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                          <button type="button" onclick="stkPushExamRevisionToKanban('${esc(ex.name)}','${esc(ex.examDate)}',${ex.daysLeft})"
-                            class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
-                            + Đẩy Kanban
-                          </button>
                           <button type="button" onclick="stkPickOutlineSubject('${esc(ex.name)}'); stkSetAcadTab('outline');"
-                            class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition">
-                            Giải đề cương
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition">
+                            <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                            <span>Giải đề cương</span>
+                          </button>
+                          <button type="button" onclick="stkPushExamRevisionToKanban('${esc(ex.name)}','${esc(ex.examDate)}',${ex.daysLeft})"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                            <span>Đẩy Kanban</span>
                           </button>
                         </div>
                       </div>`;
@@ -1282,39 +1393,54 @@
     }
 
     wrap.innerHTML = `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
-              <i data-lucide="graduation-cap" class="w-4 h-4 text-indigo-600"></i>
-              Trợ lý Đề cương · Tiểu luận · Ôn thi nước rút
-            </h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">Giải đề cương đúng cấu trúc môn · Sinh trích dẫn APA/IEEE/Harvard/TCVN · Tự động nhắc ôn sát ngày thi</p>
-          </div>
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="graduation-cap" class="w-4 h-4 text-indigo-600"></i>
+            <span>Trợ lý Đề cương · Tiểu luận · Ôn thi</span>
+          </h3>
           <div class="flex items-center gap-1.5 flex-wrap">
-            <button type="button" onclick="stkSetAcadTab('outline')"
-              class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${acadTk.activeTab === 'outline' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-white text-slate-700 border-slate-200'}">
-              📘 Giải đề cương
-            </button>
-            <button type="button" onclick="stkSetAcadTab('essay')"
-              class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${acadTk.activeTab === 'essay' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-white text-slate-700 border-slate-200'}">
-              ✍️ Tiểu luận &amp; Trích dẫn
-            </button>
-            <button type="button" onclick="stkSetAcadTab('revision')"
-              class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${acadTk.activeTab === 'revision' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 hover:bg-white text-slate-700 border-slate-200'}">
-              ⏰ Ôn sát ngày thi (${upcomingExams.length})
+            ${
+              !acadTk.collapsed
+                ? `<div class="inline-flex p-0.5 rounded-xl bg-slate-100 border border-slate-200/80 text-[11px] font-bold flex-wrap">
+                     <button type="button" onclick="stkSetAcadTab('outline')"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${acadTk.activeTab === 'outline' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                       <i data-lucide="book-open" class="w-3.5 h-3.5 text-blue-600"></i>
+                       <span>1. Đề cương</span>
+                     </button>
+                     <button type="button" onclick="stkSetAcadTab('essay')"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${acadTk.activeTab === 'essay' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                       <i data-lucide="file-pen-line" class="w-3.5 h-3.5 text-violet-600"></i>
+                       <span>2. Tiểu luận</span>
+                     </button>
+                     <button type="button" onclick="stkSetAcadTab('revision')"
+                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${acadTk.activeTab === 'revision' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                       <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-500"></i>
+                       <span>3. Ôn thi (${upcomingExams.length})</span>
+                     </button>
+                   </div>`
+                : ''
+            }
+            <button type="button" onclick="stkToggleAcadCollapsed()" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-600">
+              ${acadTk.collapsed ? 'Mở ▾' : 'Thu gọn ▴'}
             </button>
           </div>
         </div>
-        ${body}
+        ${acadTk.collapsed ? '' : body}
       </div>`;
     refreshIcons();
   }
 
   // Academic Toolkit handlers
-  window.stkSetAcadTab = (tab) => { acadTk.activeTab = tab; saveAcadTk(); renderAcademicToolkit(); };
-  window.stkPickOutlineSubject = (subj) => { acadTk.outlineSubject = subj; saveAcadTk(); renderAcademicToolkit(); };
+  window.stkToggleAcadCollapsed = (forceVal) => {
+    acadTk.collapsed = typeof forceVal === 'boolean' ? forceVal : !acadTk.collapsed;
+    saveAcadTk();
+    renderAcademicToolkit();
+  };
+  window.stkSetAcadTab = (tab) => { acadTk.activeTab = tab; acadTk.collapsed = false; saveAcadTk(); renderAcademicToolkit(); };
+  window.stkPickOutlineSubject = (subj) => { acadTk.outlineSubject = subj; acadTk.collapsed = false; saveAcadTk(); renderAcademicToolkit(); };
   window.stkSetOutlineFormat = (fmt) => { acadTk.outlineFormat = fmt; saveAcadTk(); };
+  window.stkClearOutline = () => { acadTk.outlinePrompt = ''; acadTk.outlineResult = ''; saveAcadTk(); renderAcademicToolkit(); };
   window.stkRunOutlineSolver = async () => {
     const subj = String(document.getElementById('stkOutlineSubject')?.value || acadTk.outlineSubject || '').trim();
     const prompt = String(document.getElementById('stkOutlinePrompt')?.value || acadTk.outlinePrompt || '').trim();
@@ -1448,7 +1574,9 @@
   // MODULE 3: LÀM VIỆC NHÓM & ĐÁNH GIÁ ĐÓNG GÓP CUỐI KỲ
   // ==========================================================================
   let teamTk = {
-    collapsed: false,
+    collapsed: true,
+    _defaultCollapsedV2: true,
+    activeTab: 'assign', // 'assign' | 'track' | 'evaluate'
     activeProjectId: 'proj_default',
     chatInput: '',
     projects: [
@@ -1471,7 +1599,12 @@
       if (!raw) return;
       const p = JSON.parse(raw);
       if (p && Array.isArray(p.projects) && p.projects.length) {
-        teamTk = { ...teamTk, ...p };
+        teamTk = {
+          ...teamTk,
+          ...p,
+          collapsed: p._defaultCollapsedV2 ? Boolean(p.collapsed) : true,
+          _defaultCollapsedV2: true,
+        };
       }
     } catch (_) {}
   }
@@ -1627,26 +1760,212 @@
     const soonTasks = proj.tasks.filter((t) => getTaskDeadlineState(t).key === 'soon');
     const doneCount = proj.tasks.filter((t) => t.status === 'done').length;
     const totalProgress = proj.tasks.length > 0 ? Math.round((doneCount / proj.tasks.length) * 100) : 0;
+    const curTab = teamTk.activeTab || 'assign';
+
+    const roleColor = (role) => {
+      const r = String(role || '').toUpperCase();
+      if (r === 'CEO') return 'text-blue-600';
+      if (r === 'COO') return 'text-emerald-600';
+      if (r === 'CFO') return 'text-amber-600';
+      if (r === 'CTO' || r === 'TECH LEAD') return 'text-violet-600';
+      return 'text-slate-400';
+    };
+
+    let tabBody = '';
+    if (curTab === 'assign') {
+      tabBody = `
+        <div class="stk-grid-2">
+          <!-- Bước 1: Chia việc qua tin nhắn -->
+          <div class="acad-step-box p-3 space-y-2.5 flex flex-col justify-between">
+            <div class="space-y-2">
+              <div class="flex items-center gap-2 text-xs font-bold text-slate-800">
+                <span class="acad-step-num">1</span>
+                <span>Dán tin nhắn giao việc (mỗi dòng 1 việc)</span>
+              </div>
+              <textarea id="stkTeamChatInput" rows="3"
+                placeholder="VD:&#10;Minh làm slide chương 1 hạn 20/12&#10;Lan viết cơ sở lý thuyết deadline 22/12&#10;Tôi tổng hợp báo cáo và trích dẫn 24/12"
+                class="w-full p-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:border-blue-500 focus:outline-none">${esc(teamTk.chatInput)}</textarea>
+            </div>
+            <div class="flex items-center justify-end">
+              <button type="button" onclick="stkParseAndAddTeamTasks()"
+                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
+                <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                <span>Tách &amp; Giao việc</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Bước 2: Quản lý thành viên & vai trò -->
+          <div class="acad-step-box p-3 space-y-2.5 flex flex-col justify-between">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-xs font-bold text-slate-800">
+                  <span class="acad-step-num">2</span>
+                  <span>Thành viên &amp; Vai trò (${proj.members.length})</span>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${proj.members
+                  .map(
+                    (m, idx) => `
+                  <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700">
+                    <span>${esc(m.name)}</span>
+                    <span class="text-[10px] font-bold ${roleColor(m.role)}">· ${esc(m.role)}</span>
+                    ${
+                      proj.members.length > 1
+                        ? `<button type="button" onclick="stkRemoveTeamMember(${idx})" title="Xóa thành viên" class="text-slate-400 hover:text-rose-500 ml-0.5"><i data-lucide="x" class="w-3 h-3"></i></button>`
+                        : ''
+                    }
+                  </span>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="stkTeamNewMember" type="text" placeholder="Tên thành viên..." onkeydown="if(event.key==='Enter') stkAddTeamMember()"
+                class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs" />
+              <select id="stkTeamNewRole" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700">
+                <option value="CEO">CEO</option>
+                <option value="COO">COO</option>
+                <option value="CFO">CFO</option>
+                <option value="CTO">CTO</option>
+                <option value="Tech Lead">Tech Lead</option>
+                <option value="Thành viên" selected>Thành viên</option>
+              </select>
+              <button type="button" onclick="stkAddTeamMember()" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold shrink-0">
+                <i data-lucide="user-plus" class="w-3.5 h-3.5 text-emerald-600"></i>
+                <span>Thêm</span>
+              </button>
+            </div>
+          </div>
+        </div>`;
+    } else if (curTab === 'track') {
+      tabBody = `
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs text-slate-600 font-semibold">
+              <span>Tiến độ hoàn thành: <strong class="text-slate-900 tabular-nums">${doneCount}/${proj.tasks.length}</strong> (${totalProgress}%)</span>
+              ${overdueTasks.length ? `<span class="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold">${overdueTasks.length} trễ hạn</span>` : ''}
+            </div>
+            <button type="button" onclick="stkCopyAllDeadlineReminders()"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold transition">
+              <i data-lucide="bell-ring" class="w-3.5 h-3.5 text-amber-500"></i>
+              <span>Copy nhắc hạn (${overdueTasks.length + soonTasks.length})</span>
+            </button>
+          </div>
+          <div class="w-full h-1 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-blue-600 rounded-full transition-all" style="width:${totalProgress}%"></div></div>
+          ${
+            proj.tasks.length === 0
+              ? `<div class="acad-step-box p-4 text-center text-xs text-slate-500 space-y-2">
+                   <div>Chưa có đầu việc nào trong nhóm này.</div>
+                   <button type="button" onclick="stkSetTeamTab('assign')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">
+                     <i data-lucide="message-square-plus" class="w-3.5 h-3.5"></i>
+                     <span>Sang bước 1 để tách việc</span>
+                   </button>
+                 </div>`
+              : `<div class="space-y-2">
+                  ${proj.tasks
+                    .map((t) => {
+                      const dl = getTaskDeadlineState(t);
+                      return `
+                      <div class="acad-step-box p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0 flex-1 space-y-1">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-bold">${esc(t.assignee)}</span>
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${dl.cls}">${esc(dl.label)}</span>
+                            <span class="text-[10px] text-slate-400 font-semibold">×${t.weight}</span>
+                            ${t.deadline ? `<span class="inline-flex items-center gap-1 text-[10px] text-slate-500"><i data-lucide="calendar" class="w-3 h-3"></i>${t.deadline.split('-').reverse().join('/')}</span>` : ''}
+                          </div>
+                          <div class="font-semibold text-slate-900 ${t.status === 'done' ? 'line-through text-slate-400' : ''}">${esc(t.title)}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <select onchange="stkUpdateTeamTaskStatus('${t.id}', this.value)"
+                            class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700">
+                            <option value="todo" ${t.status === 'todo' ? 'selected' : ''}>Chưa làm</option>
+                            <option value="doing" ${t.status === 'doing' ? 'selected' : ''}>Đang làm</option>
+                            <option value="review" ${t.status === 'review' ? 'selected' : ''}>Chờ duyệt</option>
+                            <option value="done" ${t.status === 'done' ? 'selected' : ''}>Hoàn thành</option>
+                          </select>
+                          <button type="button" onclick="stkCopyOneMemberReminder('${t.id}')" title="Copy tin nhắn nhắc riêng thành viên này"
+                            class="w-7 h-7 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 text-amber-500 flex items-center justify-center">
+                            <i data-lucide="bell" class="w-3.5 h-3.5"></i>
+                          </button>
+                          <button type="button" onclick="stkDeleteTeamTask('${t.id}')" title="Xóa đầu việc"
+                            class="w-7 h-7 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-slate-400 hover:text-rose-500 flex items-center justify-center">
+                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                          </button>
+                        </div>
+                      </div>`;
+                    })
+                    .join('')}
+                </div>`
+          }
+        </div>`;
+    } else {
+      tabBody = `
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-slate-500 font-medium">Tính công bằng theo trọng số đầu việc &amp; độ đúng hạn</span>
+            <button type="button" onclick="stkCopyContributionReport()"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition">
+              <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
+              <span>Xuất bảng đánh giá</span>
+            </button>
+          </div>
+          <div class="acad-output-box overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-[11px] text-slate-500 uppercase border-b border-slate-200/80">
+                <tr>
+                  <th class="px-3 py-2">Thành viên</th>
+                  <th class="px-3 py-2">Giao</th>
+                  <th class="px-3 py-2">Hoàn thành</th>
+                  <th class="px-3 py-2">Cá nhân</th>
+                  <th class="px-3 py-2">% Nhóm</th>
+                  <th class="px-3 py-2">Xếp loại</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${contrib
+                  .map(
+                    (r) => `
+                  <tr>
+                    <td class="px-3 py-2 font-bold text-slate-900">${esc(r.name)} <span class="text-[10px] font-semibold ${roleColor(r.role)}">(${esc(r.role)})</span></td>
+                    <td class="px-3 py-2 tabular-nums">${r.totalTasks}</td>
+                    <td class="px-3 py-2 tabular-nums">${r.doneOnTime} đúng hạn${r.doneLate ? ` · ${r.doneLate} trễ` : ''}</td>
+                    <td class="px-3 py-2 font-bold tabular-nums text-blue-600">${r.personalCompletion}%</td>
+                    <td class="px-3 py-2 font-extrabold tabular-nums text-emerald-600">${r.sharePct}%</td>
+                    <td class="px-3 py-2 font-semibold text-slate-700">${esc(r.grade)}</td>
+                  </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
 
     wrap.innerHTML = `
-      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <h3 class="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
-              <i data-lucide="users" class="w-4 h-4 text-blue-600"></i>
-              Làm việc nhóm &amp; Đánh giá đóng góp cuối kỳ
-              <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-blue-50 text-blue-700 tabular-nums">${doneCount}/${proj.tasks.length} việc (${totalProgress}%)</span>
-              ${overdueTasks.length ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700">${overdueTasks.length} trễ hạn</span>` : ''}
-            </h3>
-            <p class="text-[11px] text-slate-500 mt-0.5">Chia việc nhanh từ tin nhắn Zalo/Messenger · Tự động nhắc deadline thành viên · Tính % đóng góp công bằng</p>
-          </div>
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 flex-wrap">
-            <select onchange="stkSwitchTeamProject(this.value)" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
+            <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+              <i data-lucide="users" class="w-4 h-4 text-blue-600"></i>
+              <span>Làm việc nhóm</span>
+            </h3>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 tabular-nums">${doneCount}/${proj.tasks.length} (${totalProgress}%)</span>
+            ${overdueTasks.length ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">${overdueTasks.length} trễ hạn</span>` : ''}
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <select onchange="stkSwitchTeamProject(this.value)" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 max-w-[180px] truncate">
               ${teamTk.projects.map((p) => `<option value="${esc(p.id)}" ${p.id === proj.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
             </select>
-            <button type="button" onclick="stkCreateTeamProject()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">+ Nhóm mới</button>
-            <button type="button" onclick="stkToggleTeamCollapsed()" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600">
-              ${teamTk.collapsed ? 'Mở rộng ▼' : 'Thu gọn ▲'}
+            <button type="button" onclick="stkCreateTeamProject()" title="Tạo nhóm / dự án mới"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold">
+              <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-blue-600"></i>
+              <span>Nhóm mới</span>
+            </button>
+            <button type="button" onclick="stkToggleTeamCollapsed()" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-600">
+              ${teamTk.collapsed ? 'Mở ▾' : 'Thu gọn ▴'}
             </button>
           </div>
         </div>
@@ -1655,128 +1974,32 @@
           teamTk.collapsed
             ? ''
             : `
-          <!-- Quick Chat-to-Tasks + Members -->
-          <div class="stk-grid-2">
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-              <div class="text-xs font-extrabold text-slate-800">1. Chia việc nhanh qua tin nhắn (mỗi dòng 1 việc)</div>
-              <textarea id="stkTeamChatInput" rows="3"
-                placeholder="Dán tin nhắn giao việc, ví dụ:&#10;Minh làm slide chương 1 hạn 20/12&#10;Lan viết cơ sở lý thuyết deadline 22/12&#10;Tôi tổng hợp báo cáo và trích dẫn 24/12"
-                class="w-full p-2.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:border-blue-500 focus:outline-none">${esc(teamTk.chatInput)}</textarea>
-              <div class="flex flex-wrap gap-2">
-                <button type="button" onclick="stkParseAndAddTeamTasks()"
-                  class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">⚡ Tách &amp; Giao việc ngay</button>
-                <button type="button" onclick="stkCopyAllDeadlineReminders()"
-                  class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition">
-                  🔔 Copy tin nhắc deadline (${overdueTasks.length + soonTasks.length})
-                </button>
-              </div>
-            </div>
-
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-              <div class="flex items-center justify-between">
-                <div class="text-xs font-extrabold text-slate-800">2. Thành viên nhóm (${proj.members.length})</div>
-                <button type="button" onclick="stkCopyContributionReport()"
-                  class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">📋 Xuất bảng đánh giá</button>
-              </div>
-              <div class="flex flex-wrap gap-1.5">
-                ${proj.members
-                  .map(
-                    (m, idx) => `
-                  <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700">
-                    ${esc(m.name)} <span class="text-[10px] font-normal text-slate-400">(${esc(m.role)})</span>
-                    ${proj.members.length > 1 ? `<button type="button" onclick="stkRemoveTeamMember(${idx})" class="text-slate-400 hover:text-rose-600">×</button>` : ''}
-                  </span>`
-                  )
-                  .join('')}
-              </div>
-              <div class="flex gap-2">
-                <input id="stkTeamNewMember" type="text" placeholder="Tên thành viên mới..." onkeydown="if(event.key==='Enter') stkAddTeamMember()"
-                  class="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs" />
-                <button type="button" onclick="stkAddTeamMember()" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Thêm</button>
-              </div>
-            </div>
+          <div class="inline-flex p-0.5 rounded-xl bg-slate-100 border border-slate-200/80 text-[11px] font-bold flex-wrap">
+            <button type="button" onclick="stkSetTeamTab('assign')"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${curTab === 'assign' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+              <i data-lucide="message-square-plus" class="w-3.5 h-3.5 text-blue-600"></i>
+              <span>1. Chia việc &amp; Nhóm</span>
+            </button>
+            <button type="button" onclick="stkSetTeamTab('track')"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${curTab === 'track' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+              <i data-lucide="list-checks" class="w-3.5 h-3.5 text-amber-500"></i>
+              <span>2. Tiến độ (${proj.tasks.length})</span>
+            </button>
+            <button type="button" onclick="stkSetTeamTab('evaluate')"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${curTab === 'evaluate' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+              <i data-lucide="award" class="w-3.5 h-3.5 text-emerald-600"></i>
+              <span>3. Đánh giá cuối kỳ</span>
+            </button>
           </div>
-
-          <!-- Task List -->
-          <div class="space-y-2">
-            <div class="text-xs font-extrabold text-slate-800">3. Danh sách đầu việc &amp; Tiến độ thành viên</div>
-            ${
-              proj.tasks.length === 0
-                ? `<div class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">Chưa có đầu việc nào — dán tin nhắn giao việc ở trên để tách tự động!</div>`
-                : `<div class="space-y-2">
-                    ${proj.tasks
-                      .map((t) => {
-                        const dl = getTaskDeadlineState(t);
-                        return `
-                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                          <div class="min-w-0 flex-1 space-y-1">
-                            <div class="flex items-center gap-1.5 flex-wrap">
-                              <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-extrabold">${esc(t.assignee)}</span>
-                              <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${dl.cls}">${esc(dl.label)}</span>
-                              <span class="text-[10px] text-slate-400 font-bold">Trọng số ×${t.weight}</span>
-                              ${t.deadline ? `<span class="text-[10px] text-slate-500">· Hạn ${t.deadline.split('-').reverse().join('/')}</span>` : ''}
-                            </div>
-                            <div class="font-bold text-slate-900 ${t.status === 'done' ? 'line-through text-slate-400' : ''}">${esc(t.title)}</div>
-                          </div>
-                          <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
-                            <select onchange="stkUpdateTeamTaskStatus('${t.id}', this.value)"
-                              class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700">
-                              <option value="todo" ${t.status === 'todo' ? 'selected' : ''}>Chưa làm</option>
-                              <option value="doing" ${t.status === 'doing' ? 'selected' : ''}>Đang làm</option>
-                              <option value="review" ${t.status === 'review' ? 'selected' : ''}>Chờ duyệt</option>
-                              <option value="done" ${t.status === 'done' ? 'selected' : ''}>Hoàn thành</option>
-                            </select>
-                            <button type="button" onclick="stkCopyOneMemberReminder('${t.id}')" title="Copy tin nhắn nhắc riêng thành viên này"
-                              class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold">Nhắc</button>
-                            <button type="button" onclick="stkDeleteTeamTask('${t.id}')" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-rose-500 text-[11px] font-bold">✕</button>
-                          </div>
-                        </div>`;
-                      })
-                      .join('')}
-                  </div>`
-            }
-          </div>
-
-          <!-- Contribution Evaluation Table -->
-          <div class="space-y-2">
-            <div class="text-xs font-extrabold text-slate-800">4. Tổng hợp đóng góp cuối kỳ (tính theo trọng số &amp; độ đúng hạn)</div>
-            <div class="overflow-x-auto rounded-xl border border-slate-200">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-slate-50 text-[11px] text-slate-500 uppercase">
-                  <tr>
-                    <th class="px-3 py-2">Thành viên</th>
-                    <th class="px-3 py-2">Việc giao</th>
-                    <th class="px-3 py-2">Hoàn thành</th>
-                    <th class="px-3 py-2">Tỷ lệ cá nhân</th>
-                    <th class="px-3 py-2">% Đóng góp nhóm</th>
-                    <th class="px-3 py-2">Đề xuất xếp loại</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  ${contrib
-                    .map(
-                      (r) => `
-                    <tr class="bg-white">
-                      <td class="px-3 py-2 font-bold text-slate-900">${esc(r.name)} <span class="text-[10px] font-normal text-slate-400">(${esc(r.role)})</span></td>
-                      <td class="px-3 py-2 tabular-nums">${r.totalTasks}</td>
-                      <td class="px-3 py-2 tabular-nums">${r.doneOnTime} đúng hạn${r.doneLate ? ` · ${r.doneLate} trễ` : ''}</td>
-                      <td class="px-3 py-2 font-bold tabular-nums text-blue-700">${r.personalCompletion}%</td>
-                      <td class="px-3 py-2 font-extrabold tabular-nums text-emerald-700">${r.sharePct}%</td>
-                      <td class="px-3 py-2 font-bold text-slate-700">${esc(r.grade)}</td>
-                    </tr>`
-                    )
-                    .join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>`
+          ${tabBody}`
         }
       </div>`;
     refreshIcons();
   }
 
   // TeamWork handlers
-  window.stkToggleTeamCollapsed = () => { teamTk.collapsed = !teamTk.collapsed; saveTeamTk(); renderTeamWorkToolkit(); };
+  window.stkSetTeamTab = (tab) => { teamTk.activeTab = tab; teamTk.collapsed = false; saveTeamTk(); renderTeamWorkToolkit(); };
+  window.stkToggleTeamCollapsed = (forceVal) => { teamTk.collapsed = typeof forceVal === 'boolean' ? forceVal : !teamTk.collapsed; saveTeamTk(); renderTeamWorkToolkit(); };
   window.stkSwitchTeamProject = (id) => { teamTk.activeProjectId = id; saveTeamTk(); renderTeamWorkToolkit(); };
   window.stkCreateTeamProject = () => {
     const name = prompt('Nhập tên dự án / nhóm môn học mới:');
@@ -1795,11 +2018,13 @@
   };
   window.stkAddTeamMember = () => {
     const inp = document.getElementById('stkTeamNewMember');
+    const roleSel = document.getElementById('stkTeamNewRole');
     const name = String(inp?.value || '').trim().slice(0, 24);
+    const role = String(roleSel?.value || 'Thành viên').trim();
     if (!name) return;
     const proj = getActiveTeamProject();
     if (!proj.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
-      proj.members.push({ name, role: 'Thành viên' });
+      proj.members.push({ name, role });
       saveTeamTk();
       renderTeamWorkToolkit();
     }
@@ -1825,6 +2050,7 @@
       proj.tasks.unshift(t);
     });
     teamTk.chatInput = '';
+    teamTk.activeTab = 'track';
     saveTeamTk();
     renderTeamWorkToolkit();
     toast(`✅ Đã tách & giao ${parsed.length} đầu việc cho nhóm!`, 'success');

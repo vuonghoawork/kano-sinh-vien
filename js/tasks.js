@@ -1416,12 +1416,13 @@ function renderKanbanBoard() {
       const btnEl = column.querySelector(`[data-kanban-expand-btn="${catId}"]`);
       if (!listEl) continue;
       const isExp = expandedKanbanCols.has(catId);
-      const overflows = listEl.scrollHeight > 315;
+      const overflows = listEl.scrollHeight > 298;
       if (fadeEl) fadeEl.classList.toggle('hidden', isExp || !overflows);
       if (btnEl) {
         btnEl.classList.toggle('hidden', !overflows && !isExp);
         btnEl.innerHTML = isExp ? '<span>Thu gọn</span><span>▴</span>' : '<span>Xem thêm</span><span>▾</span>';
       }
+      listEl.style.height = !isExp && overflows ? '290px' : '';
       const previousTop = scrollByCategory.get(catId);
       if (previousTop && isExp) listEl.scrollTop = previousTop;
     }
@@ -1773,6 +1774,7 @@ function toggleTaskComplete(taskId) {
   if (task.completed && typeof recordGamificationEvent === 'function') {
     triggerHaptic(15);
     recordGamificationEvent('task_complete', { category: task.category });
+    if (typeof window.kanoNotifyOsEvent === 'function') window.kanoNotifyOsEvent('task_done');
     const tScore = typeof getModuleScore === 'function' ? getModuleScore('time') : null;
     if (tScore !== null) showToast(`Hoàn thành! Thời gian: ${tScore}/100 điểm`);
   }

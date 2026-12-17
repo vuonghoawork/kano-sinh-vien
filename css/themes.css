@@ -600,16 +600,20 @@ html.dark .jd-spec-strip {
   overflow: hidden !important;
 }
 .kano-clamp-study.is-expanded {
-  max-height: none !important;
-  overflow: visible !important;
+  max-height: 760px !important;
+  overflow-y: auto !important;
 }
 .kano-clamp-kanban:not(.is-expanded) {
-  max-height: 300px !important;
+  max-height: 290px !important;
   overflow: hidden !important;
 }
 .kano-clamp-kanban.is-expanded {
-  max-height: none !important;
-  overflow-y: visible !important;
+  max-height: 640px !important;
+  overflow-y: auto !important;
+}
+.kano-clamp-fade.hidden,
+.kano-expand-toggle-btn.hidden {
+  display: none !important;
 }
 .kano-clamp-fade {
   position: absolute;
@@ -653,6 +657,301 @@ html.dark .kano-expand-toggle-btn {
 html.dark .kano-expand-toggle-btn:hover {
   color: #f8fafc;
   background: rgba(148, 163, 184, 0.14);
+}
+/* Study Checklist 60s & 4 Study Pillar Cards (Refined layout + tactile active border) */
+.study-checklist-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  align-items: center;
+}
+.study-checklist-items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+}
+.study-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.study-check-item:hover {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(165, 180, 252, 0.38);
+}
+.study-check-item:has(input:checked) {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+@media (min-width: 640px) {
+  .study-checklist-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .study-checklist-grid {
+    grid-template-columns: minmax(0, 2.25fr) minmax(230px, 1fr);
+  }
+}
+.study-pillar-btn {
+  --pillar-color: #6366f1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 0.85rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+.study-pillar-btn:hover,
+.study-pillar-btn:active {
+  border-color: var(--pillar-color);
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--pillar-color) 24%, transparent),
+    0 8px 20px -10px color-mix(in srgb, var(--pillar-color) 42%, transparent);
+}
+.study-pillar-btn:active {
+  transform: scale(0.985);
+}
+html.dark .study-pillar-btn {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+html.dark .study-pillar-btn:hover,
+html.dark .study-pillar-btn:active {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: var(--pillar-color);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--pillar-color) 32%, transparent),
+    0 8px 22px -10px color-mix(in srgb, var(--pillar-color) 52%, transparent);
+}
+@keyframes kanoFocusRingFade {
+  0% {
+    outline-color: var(--kano-ring-color, #6366f1);
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--kano-ring-color, #6366f1) 28%, transparent),
+      0 12px 28px -10px color-mix(in srgb, var(--kano-ring-color, #6366f1) 44%, transparent);
+  }
+  58% {
+    outline-color: var(--kano-ring-color, #6366f1);
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--kano-ring-color, #6366f1) 22%, transparent),
+      0 8px 22px -10px color-mix(in srgb, var(--kano-ring-color, #6366f1) 34%, transparent);
+  }
+  100% {
+    outline-color: transparent;
+    box-shadow: 0 0 0 0 transparent, 0 0 0 0 transparent;
+  }
+}
+.study-target-pulse,
+.kano-focus-ring-highlight {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  border-radius: 1rem;
+  animation: kanoFocusRingFade 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+/* Global Active Flow Bar & Kano Executive OS (Flat Minimalist Light/Dark) */
+#kanoGlobalFlowBar.is-sticky-flow {
+  position: sticky;
+  top: calc(var(--app-header-content-height, 3.5rem) + 0.5rem);
+  z-index: 28;
+}
+.kano-global-flow-bar {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+  box-shadow: 0 8px 22px -12px rgba(15, 23, 42, 0.22);
+}
+html.dark .kano-global-flow-bar {
+  background: rgba(15, 23, 42, 0.92);
+  border-color: #334155;
+  color: #f8fafc;
+  box-shadow: 0 10px 26px -12px rgba(2, 6, 23, 0.65);
+}
+.pb-flow-surface {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+}
+html.dark .pb-flow-surface {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: #334155;
+  color: #f8fafc;
+}
+.pb-step-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+}
+.pb-step-card.is-done {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+html.dark .pb-step-card {
+  background: rgba(30, 41, 59, 0.72);
+  border-color: #334155;
+  color: #e2e8f0;
+}
+html.dark .pb-step-card.is-done {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+.pb-subtab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+}
+.pb-subtab-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.pb-subtab-btn.is-active {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+html.dark .pb-subtab-btn {
+  background: rgba(15, 23, 42, 0.55);
+  border-color: #334155;
+  color: #94a3b8;
+}
+html.dark .pb-subtab-btn:hover {
+  background: rgba(30, 41, 59, 0.8);
+  color: #f8fafc;
+}
+html.dark .pb-subtab-btn.is-active {
+  background: rgba(37, 99, 235, 0.2);
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #93c5fd;
+}
+.pb-role-icon {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+}
+html.dark .pb-role-icon {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: #334155;
+  color: #cbd5e1;
+}
+.kano-context-strip {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+}
+html.dark .kano-context-strip {
+  background: rgba(15, 23, 42, 0.86);
+  border-color: #334155;
+}
+html.dark .kano-context-strip span {
+  color: #cbd5e1;
+}
+html.dark .kano-context-strip strong {
+  color: #f8fafc;
+}
+.csuite-role-card {
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+.csuite-role-card:hover {
+  border-color: #94a3b8;
+  transform: translateY(-1px);
+}
+html.dark .csuite-role-card {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: #334155;
+}
+html.dark .csuite-role-card:hover {
+  border-color: #64748b;
+}
+/* Academic Toolkit Structured Workflow Surfaces */
+.acad-step-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+}
+html.dark .acad-step-box {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: #334155;
+}
+.acad-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 10px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+html.dark .acad-step-num {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+.acad-output-box {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+}
+html.dark .acad-output-box {
+  background: rgba(15, 23, 42, 0.85);
+  border-color: #334155;
+}
+/* Job Detail Specifications — Icon-first Flat Minimalist (Light/Dark) */
+.jd-spec-item {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  transition: border-color 0.15s ease;
+}
+.jd-spec-item:hover {
+  border-color: #cbd5e1;
+}
+.jd-spec-icon {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.6rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+html.dark .jd-spec-item {
+  background: rgba(15, 23, 42, 0.62);
+  border-color: #334155;
+}
+html.dark .jd-spec-item:hover {
+  border-color: #475569;
+}
+html.dark .jd-spec-icon {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: #334155;
+  color: #cbd5e1;
 }
 @media (min-width: 1024px) {
   .sj-top-bar {
