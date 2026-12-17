@@ -2912,14 +2912,18 @@ function normalizeJobFeedItem(raw, defaultTier, sourceName, index = 0) {
 function detectSerperPlatformLabel(url) {
   const low = String(url || '').toLowerCase();
   if (low.includes('topcv.vn')) return 'TopCV.vn (Serper)';
+  if (low.includes('topcv.vn')) return 'TopCV.vn';
+  if (low.includes('vietnamworks.com')) return 'VietnamWorks';
+  if (low.includes('linkedin.com')) return 'LinkedIn Jobs';
+  if (low.includes('upwork.com')) return 'Upwork (Freelance)';
   if (low.includes('vieclam24h.vn')) return 'Vieclam24h (Serper)';
-  if (low.includes('careerviet.vn')) return 'CareerViet (Serper)';
+  if (low.includes('careerviet.vn')) return 'CareerViet.vn';
   if (low.includes('jobsgo.vn')) return 'JobsGO (Serper)';
   if (low.includes('studentjob.vn')) return 'StudentJob (Serper)';
   if (low.includes('ybox.vn')) return 'YBOX.vn (Serper)';
   if (low.includes('glints.com')) return 'Glints (Serper)';
-  if (low.includes('itviec.com')) return 'ITviec (Serper)';
-  if (low.includes('topdev.vn')) return 'TopDev.vn (Serper)';
+  if (low.includes('itviec.com')) return 'ITviec.com';
+  if (low.includes('topdev.vn')) return 'TopDev.vn';
   if (low.includes('vlance.vn')) return 'vLance (Serper)';
   if (low.includes('vieclamtot.com')) return 'Việc Làm Tốt (Serper)';
   if (low.includes('circlek.com.vn') || low.includes('highlandscoffee.com.vn') || low.includes('gs25.com.vn') || low.includes('jollibee.com.vn')) {
@@ -2953,6 +2957,237 @@ async function fetchSerperJobsForQuery(env, query, tier) {
           { title: item.title, snippet: item.snippet, url: item.link, location: /hà nội/i.test(query) ? 'Hà Nội' : /tp\.?hcm|hồ chí minh/i.test(query) ? 'TP.HCM' : 'Việt Nam' },
           tier,
           detectSerperPlatformLabel(item.link),
+          idx
+        )
+      )
+      .filter(Boolean);
+    return { items, status: resp.status, error: '' };
+  } catch (err) {
+    return { items: [], status: 0, error: String(err?.message || err).slice(0, 120) };
+  }
+}
+
+// Unified sanctioned platform collector via Serper Google VN
+// Supports: ITviec, TopCV, LinkedIn, VietnamWorks, CareerViet, Upwork
+async function fetchPlatformViaSerper(env, cfg) {
+  const apiKey = String(env.SERPER_API_KEY || '').trim();
+  if (!apiKey) return { items: [], status: 0, error: 'missing_key' };
+  const {
+    query,
+    sourceLabel,
+    tier = 3,
+    fallbackCity = 'Việt Nam',
+    urlMustInclude = '',
+    titleStripRe = null,
+    defaultJobType = 'Full-time',
+    isRemotePlatform = false,
+    num = 10,
+  } = cfg || {};
+  try {
+    const resp = await fetchWithTimeout(
+      'https://google.serper.dev/search',
+      {
+        method: 'POST',
+        headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q: query, gl: 'vn', hl: 'vi', num }),
+      },
+      9000
+    );
+    if (!resp.ok) {
+      const txt = (await resp.text().catch(() => '')).slice(0, 120);
+      return { items: [], status: resp.status, error: txt || `HTTP ${resp.status}` };
+    }
+    const data = await resp.json();
+    const organic = Array.isArray(data?.organic) ? data.organic : [];
+    const items = organic
+      .filter((item) => {
+        const link = String(item?.link || '').toLowerCase();
+        if (urlMustInclude && !link.includes(urlMustInclude)) return false;
+        return Boolean(item?.title && item?.link);
+      })
+      .map((item, idx) => {
+        let rawTitle = String(item.title || '').trim();
+        if (titleStripRe) rawTitle = rawTitle.replace(titleStripRe, '').trim();
+        let cleanTitle = rawTitle;
+        let company = `Nhà tuyển dụng ${sourceLabel}`;
+        const parts = rawTitle.split(/\s+[-–|]\s+/);
+        if (parts.length >= 2) {
+          cleanTitle = parts[0].trim() || rawTitle;
+          company = parts[1].trim() || company;
+        }
+        const hay = `${rawTitle} ${item.snippet || ''} ${item.link || ''}`;
+        let location = isRemotePlatform ? 'Remote (Toàn cầu)' : fallbackCity;
+        let lat = null;
+        let lng = null;
+        if (!isRemotePlatform) {
+          if (/ho chi minh|hồ chí minh|tp\.?\s*hcm|sài gòn|thủ đức|bình thạnh|quận \d/i.test(hay)) {
+            location = 'TP.HCM';
+            lat = 10.7769;
+            lng = 106.7009;
+          } else if (/ha noi|hà nội|cầu giấy|đống đa|ba đình|thanh xuân|hà đông/i.test(hay)) {
+            location = 'Hà Nội';
+            lat = 21.0278;
+            lng = 105.8342;
+          } else if (/da nang|đà nẵng|hải châu/i.test(hay)) {
+            location = 'Đà Nẵng';
+            lat = 16.0544;
+            lng = 108.2022;
+          } else if (/remote|wfh|online|tại nhà/i.test(hay)) {
+            location = 'Remote / Việt Nam';
+          }
+        }
+        const salMatch = String(item.snippet || '').match(
+          /(\$\s*\d[\d,.]*(?:\s*[-–]\s*\$?\s*\d[\d,.]*)?(?:\s*\/\s*(?:hr|hour|h))?|\d+(?:[.,]\d+)?\s*(?:[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:triệu|tr|k\/giờ|k\/h|usd))/i
+        );
+        const inferredType = isRemotePlatform
+          ? 'Remote / Freelance'
+          : /intern|thực tập/i.test(hay)
+          ? 'Thực tập (Intern)'
+          : /part[\s-]?time|bán thời gian/i.test(hay)
+          ? 'Part-time'
+          : /remote|tại nhà|freelance/i.test(hay)
+          ? 'Remote'
+          : defaultJobType;
+        return normalizeJobFeedItem(
+          {
+            title: cleanTitle,
+            company,
+            salary: salMatch ? salMatch[1] : `Thương lượng (Xem trên ${sourceLabel})`,
+            location,
+            address: location,
+            lat,
+            lng,
+            snippet: item.snippet || '',
+            fullDescription: item.snippet || '',
+            jobType: inferredType,
+            url: item.link,
+            posterType: isRemotePlatform ? 'individual' : 'company',
+          },
+          tier,
+          sourceLabel,
+          idx
+        );
+      })
+      .filter(Boolean);
+    return { items, status: resp.status, error: '' };
+  } catch (err) {
+    return { items: [], status: 0, error: String(err?.message || err).slice(0, 120) };
+  }
+}
+
+// Sanctioned ITviec collector via Serper Google VN (ITviec direct HTML is Cloudflare-protected)
+async function fetchItviecViaSerper(env, query, fallbackCity = 'Việt Nam') {
+  const apiKey = String(env.SERPER_API_KEY || '').trim();
+  if (!apiKey) return { items: [], status: 0, error: 'missing_key' };
+  try {
+    const resp = await fetchWithTimeout(
+      'https://google.serper.dev/search',
+      {
+        method: 'POST',
+        headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q: query, gl: 'vn', hl: 'vi', num: 12 }),
+      },
+      9000
+    );
+    if (!resp.ok) {
+      const txt = (await resp.text().catch(() => '')).slice(0, 120);
+      return { items: [], status: resp.status, error: txt || `HTTP ${resp.status}` };
+    }
+    const data = await resp.json();
+    const organic = Array.isArray(data?.organic) ? data.organic : [];
+    const items = organic
+      .filter((item) => {
+        const link = String(item?.link || '').toLowerCase();
+        if (!link.includes('itviec.com/it-jobs/')) return false;
+        const isDetailSlug = /\/it-jobs\/[a-z0-9-]+-\d{3,6}(?:[/?#]|$)/i.test(link);
+        const hasCompanySep = /\s[-–|]\s/.test(String(item?.title || ''));
+        return isDetailSlug || hasCompanySep;
+      })
+      .map((item, idx) => {
+        const rawTitle = String(item.title || '').replace(/\s*\|\s*ITviec.*$/i, '').trim();
+        let cleanTitle = rawTitle;
+        let company = 'Nhà tuyển dụng ITviec';
+        const parts = rawTitle.split(/\s+[-–]\s+/);
+        if (parts.length >= 2) {
+          cleanTitle = parts.slice(0, -1).join(' - ').trim();
+          company = parts[parts.length - 1].trim() || company;
+        }
+        const hay = `${rawTitle} ${item.snippet || ''} ${item.link || ''}`;
+        let location = fallbackCity;
+        let lat = null;
+        let lng = null;
+        if (/ho chi minh|hồ chí minh|tp\.?\s*hcm|sài gòn|thủ đức|quận \d/i.test(hay)) {
+          location = 'TP.HCM';
+          lat = 10.7769;
+          lng = 106.7009;
+        } else if (/ha noi|hà nội|cầu giấy|đống đa|ba đình|thanh xuân/i.test(hay)) {
+          location = 'Hà Nội';
+          lat = 21.0278;
+          lng = 105.8342;
+        } else if (/da nang|đà nẵng|hải châu/i.test(hay)) {
+          location = 'Đà Nẵng';
+          lat = 16.0544;
+          lng = 108.2022;
+        } else if (/remote|wfh|hybrid/i.test(hay)) {
+          location = 'Remote / Việt Nam';
+        }
+        const salMatch = String(item.snippet || '').match(/(\$\s*\d[\d,.]*(?:\s*[-–]\s*\$?\s*\d[\d,.]*)?|\d+(?:[.,]\d+)?\s*(?:[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:triệu|tr|usd))/i);
+        return normalizeJobFeedItem(
+          {
+            title: cleanTitle,
+            company,
+            salary: salMatch ? salMatch[1] : 'Thương lượng (Xem trên ITviec)',
+            location,
+            address: location,
+            lat,
+            lng,
+            snippet: item.snippet || '',
+            fullDescription: item.snippet || '',
+            jobType: /intern|thực tập/i.test(hay) ? 'Thực tập (Intern)' : /part[\s-]?time/i.test(hay) ? 'Part-time' : /remote/i.test(hay) ? 'Remote' : 'Full-time',
+            url: item.link,
+            posterType: 'company',
+          },
+          3,
+          'ITviec.com',
+          idx
+        );
+      })
+      .filter(Boolean);
+    return { items, status: resp.status, error: '' };
+  } catch (err) {
+    return { items: [], status: 0, error: String(err?.message || err).slice(0, 120) };
+  }
+}
+
+// Optional Apify ITviec Dataset support (set via: npx wrangler secret put APIFY_ITVIEC_DATASET_URL)
+async function fetchApifyItviecDataset(env) {
+  const datasetUrl = isSafePublicHttpUrl(env.APIFY_ITVIEC_DATASET_URL || '');
+  if (!datasetUrl) return { items: [], status: 0, error: 'missing_url' };
+  try {
+    const resp = await fetchWithTimeout(datasetUrl, {}, 12000);
+    if (!resp.ok) return { items: [], status: resp.status, error: `HTTP ${resp.status}` };
+    const list = await resp.json();
+    if (!Array.isArray(list)) return { items: [], status: resp.status, error: 'invalid_json_array' };
+    const items = list
+      .slice(0, 40)
+      .map((item, idx) =>
+        normalizeJobFeedItem(
+          {
+            title: item.title || item.jobTitle || item.name,
+            company: item.company || item.companyName || 'ITviec Employer',
+            logo: item.companyLogo || item.logo || '',
+            salary: item.salary || item.salaryText || 'Thương lượng',
+            location: item.city || item.location || 'Việt Nam',
+            address: item.address || item.location || '',
+            snippet: String(item.description || item.summary || (Array.isArray(item.skills) ? `Kỹ năng: ${item.skills.join(', ')}` : '')).slice(0, 280),
+            fullDescription: String(item.description || '').slice(0, 4500),
+            jobType: item.jobType || (/intern|thực tập/i.test(String(item.title || '')) ? 'Thực tập (Intern)' : 'Full-time'),
+            url: item.url || item.jobUrl || item.link,
+            posterType: 'company',
+            postedAt: item.postedAt ? Date.parse(item.postedAt) || Date.now() : Date.now(),
+          },
+          3,
+          'ITviec.com (Apify)',
           idx
         )
       )
@@ -3278,21 +3513,99 @@ async function syncPublicStudentJobsFeed(env, authQuery) {
     { provider: 'vieclamtot', p: fetchViecLamTotPublicJobs('highlands', 4, 6) },
     { provider: 'vieclamtot', p: fetchViecLamTotPublicJobs('circle k', 4, 6) },
     { provider: 'vieclamtot', p: fetchViecLamTotPublicJobs('jollibee', 4, 6) },
-    { provider: 'topdev', p: fetchTopDevPublicJobs('intern', 8) },
-    { provider: 'topdev', p: fetchTopDevPublicJobs('fresher', 8) },
+    { provider: 'topdev', p: fetchTopDevPublicJobs('intern', 10) },
+    { provider: 'topdev', p: fetchTopDevPublicJobs('fresher', 10) },
+    { provider: 'topdev', p: fetchTopDevPublicJobs('developer', 10) },
     { provider: 'remotive', p: fetchRemotivePublicJobs(6) },
   ];
 
-  // Serper Google VN covers all major VN job boards cleanly without anti-bot issues
+  // Serper Google VN covers all major VN & global job boards cleanly without anti-bot issues
   if (isLikelyValidApiKey(env.SERPER_API_KEY)) {
     activeProviders.push('serper');
     taggedTasks.push(
-      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:topcv.vn/viec-lam thực tập sinh OR part time sinh viên', 3) },
-      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:vieclam24h.vn OR site:careerviet.vn việc làm sinh viên OR thực tập', 2) },
-      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:jobsgo.vn OR site:studentjob.vn việc làm sinh viên part time', 2) },
-      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:ybox.vn/tuyen-dung OR site:glints.com/vn thực tập sinh intern', 3) },
-      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:itviec.com/it-jobs intern OR fresher', 3) },
-      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:vlance.vn/viec-lam thiết kế OR lập trình OR viết bài', 3) },
+      // ITviec.com (2 targeted queries)
+      { provider: 'itviec', p: fetchItviecViaSerper(env, 'site:itviec.com/it-jobs fresher OR intern OR junior', 'TP.HCM') },
+      { provider: 'itviec', p: fetchItviecViaSerper(env, 'site:itviec.com/it-jobs developer OR tester OR data "Ha Noi" OR remote', 'Hà Nội') },
+      // TopCV.vn (2 targeted queries)
+      {
+        provider: 'topcv',
+        p: fetchPlatformViaSerper(env, {
+          query: 'site:topcv.vn/viec-lam thực tập sinh OR fresher TP HCM OR Hà Nội',
+          sourceLabel: 'TopCV.vn',
+          tier: 3,
+          urlMustInclude: 'topcv.vn/viec-lam',
+          titleStripRe: /\s*[-|]\s*TopCV.*$/i,
+        }),
+      },
+      {
+        provider: 'topcv',
+        p: fetchPlatformViaSerper(env, {
+          query: 'site:topcv.vn/viec-lam part time OR bán thời gian sinh viên',
+          sourceLabel: 'TopCV.vn',
+          tier: 2,
+          urlMustInclude: 'topcv.vn/viec-lam',
+          titleStripRe: /\s*[-|]\s*TopCV.*$/i,
+          defaultJobType: 'Part-time',
+        }),
+      },
+      // LinkedIn Jobs Vietnam (2 targeted queries)
+      {
+        provider: 'linkedin',
+        p: fetchPlatformViaSerper(env, {
+          query: 'site:vn.linkedin.com/jobs/view OR site:linkedin.com/jobs/view intern OR fresher Vietnam',
+          sourceLabel: 'LinkedIn Jobs',
+          tier: 3,
+          urlMustInclude: 'linkedin.com/jobs',
+          titleStripRe: /\s*[-|]\s*LinkedIn.*$/i,
+        }),
+      },
+      {
+        provider: 'linkedin',
+        p: fetchPlatformViaSerper(env, {
+          query: 'site:vn.linkedin.com/jobs/view part time OR marketing OR developer "Ho Chi Minh" OR "Hanoi"',
+          sourceLabel: 'LinkedIn Jobs',
+          tier: 3,
+          urlMustInclude: 'linkedin.com/jobs',
+          titleStripRe: /\s*[-|]\s*LinkedIn.*$/i,
+        }),
+      },
+      // VietnamWorks (Serper supplement alongside Apify Dataset)
+      {
+        provider: 'vietnamworks',
+        p: fetchPlatformViaSerper(env, {
+          query: 'site:vietnamworks.com intern OR fresher OR "sinh viên" việc làm',
+          sourceLabel: 'VietnamWorks',
+          tier: 3,
+          urlMustInclude: 'vietnamworks.com',
+          titleStripRe: /\s*[-|]\s*VietnamWorks.*$/i,
+        }),
+      },
+      // CareerViet.vn
+      {
+        provider: 'careerviet',
+        p: fetchPlatformViaSerper(env, {
+          query: 'site:careerviet.vn/vi/tim-viec-lam thực tập sinh OR fresher OR bán thời gian',
+          sourceLabel: 'CareerViet.vn',
+          tier: 3,
+          urlMustInclude: 'careerviet.vn',
+          titleStripRe: /\s*[-|]\s*CareerViet.*$/i,
+        }),
+      },
+      // Upwork Freelance (Remote student skills)
+      {
+        provider: 'upwork',
+        p: fetchPlatformViaSerper(env, {
+          query: 'site:upwork.com/freelance-jobs web OR design OR video OR content OR "data entry"',
+          sourceLabel: 'Upwork (Freelance)',
+          tier: 3,
+          urlMustInclude: 'upwork.com',
+          titleStripRe: /\s*[-|]\s*Upwork.*$/i,
+          isRemotePlatform: true,
+        }),
+      },
+      // Other VN boards & official F&B chains
+      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:vieclam24h.vn OR site:jobsgo.vn OR site:studentjob.vn việc làm sinh viên part time', 2) },
+      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:ybox.vn/tuyen-dung OR site:glints.com/vn OR site:vlance.vn thực tập sinh OR freelance', 3) },
       { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:circlek.com.vn OR site:highlandscoffee.com.vn OR site:gs25.com.vn OR site:jollibee.com.vn tuyển dụng', 4) }
     );
   }
@@ -3307,12 +3620,17 @@ async function syncPublicStudentJobsFeed(env, authQuery) {
     activeProviders.push('jsearch');
     taggedTasks.push(
       { provider: 'jsearch', p: fetchJSearchJobs(env, 'part time Ho Chi Minh', '', 2) },
-      { provider: 'jsearch', p: fetchJSearchJobs(env, 'intern Vietnam', '', 3) }
+      { provider: 'jsearch', p: fetchJSearchJobs(env, 'intern Vietnam', '', 3) },
+      { provider: 'jsearch', p: fetchJSearchJobs(env, 'ITviec software developer fresher intern Vietnam', '', 3) }
     );
   }
   if (isSafePublicHttpUrl(env.APIFY_TIER4_DATASET_URL || '')) {
     activeProviders.push('apify_tier4');
     taggedTasks.push({ provider: 'apify_tier4', p: fetchApifyTier4Dataset(env) });
+  }
+  if (isSafePublicHttpUrl(env.APIFY_ITVIEC_DATASET_URL || '')) {
+    activeProviders.push('apify_itviec');
+    taggedTasks.push({ provider: 'apify_itviec', p: fetchApifyItviecDataset(env) });
   }
 
   if (taggedTasks.length === 0) {

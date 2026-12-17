@@ -743,8 +743,11 @@
   function getSourceBadgeMeta(sourceText) {
     const raw = String(sourceText || '').trim();
     const low = raw.toLowerCase();
-    if (/topdev/.test(low)) return { label: 'TOPDEV.VN (API)', cls: 'bg-rose-50 text-rose-700 border-rose-200/80' };
+    if (/topdev/.test(low)) return { label: 'TOPDEV.VN', cls: 'bg-rose-50 text-rose-700 border-rose-200/80' };
     if (/topcv/.test(low)) return { label: 'TOPCV.VN', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' };
+    if (/linkedin/.test(low)) return { label: 'LINKEDIN JOBS', cls: 'bg-sky-50 text-sky-800 border-sky-200/80' };
+    if (/upwork/.test(low)) return { label: 'UPWORK (Freelance)', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200/80' };
+    if (/vietnamworks/.test(low)) return { label: 'VIETNAMWORKS', cls: 'bg-blue-50 text-blue-800 border-blue-200/80' };
     if (/itviec/.test(low)) return { label: 'ITVIEC.COM', cls: 'bg-rose-50 text-rose-800 border-rose-200/80' };
     if (/ybox/.test(low)) return { label: 'YBOX.VN', cls: 'bg-amber-50 text-amber-800 border-amber-200/80' };
     if (/glints/.test(low)) return { label: 'GLINTS', cls: 'bg-sky-50 text-sky-700 border-sky-200/80' };
@@ -898,6 +901,13 @@
 
   function countAdvancedFiltersActive() {
     let n = 0;
+    if (liveFeedTierFilter) n++;
+    if (liveFeedRegionFilter !== 'all') n++;
+    if (liveFeedTypeFilter !== 'all') n++;
+    if (liveFeedSalaryUnitFilter !== 'all') n++;
+    if (liveFeedSourceFilter !== 'all') n++;
+    if (liveFeedMaxDistanceKm > 0) n++;
+    if (liveFeedSort !== 'newest') n++;
     if (String(advFilters.salaryMin || '').trim()) n++;
     if (String(advFilters.salaryMax || '').trim()) n++;
     n += advFilters.payTypes.length;
@@ -1814,8 +1824,13 @@
       </div>`;
   }
 
-  function renderAdvancedFilterModalHtml(matchCount) {
+  function renderAdvancedFilterModalHtml(matchCount, meta = {}) {
     if (!advFilterModalOpen) return '';
+    const allCount = Number(meta.allCount) || 0;
+    const tierCount2 = Number(meta.tierCount2) || 0;
+    const tierCount3 = Number(meta.tierCount3) || 0;
+    const tierCount4 = Number(meta.tierCount4) || 0;
+    const sourceLegendItems = Array.isArray(meta.sourceLegendItems) ? meta.sourceLegendItems : [];
 
     const payTypeOpts = [
       { id: 'hourly', label: 'Theo giờ' },
@@ -1870,6 +1885,23 @@
     ];
 
     const activeChips = [];
+    if (liveFeedRegionFilter !== 'all') {
+      const regLabels = { hcm: 'TP.HCM', hn: 'Hà Nội', dn: 'Đà Nẵng', remote: 'Remote / Online' };
+      activeChips.push({ label: regLabels[liveFeedRegionFilter] || liveFeedRegionFilter, clear: `setLiveJobsRegionFilter('all')` });
+    }
+    if (liveFeedMaxDistanceKm > 0) activeChips.push({ label: `≤ ${liveFeedMaxDistanceKm} km`, clear: `setLiveJobsMaxDistance(0)` });
+    if (liveFeedTierFilter) activeChips.push({ label: `Tầng ${liveFeedTierFilter}`, clear: `setLiveJobsFeedTier(0)` });
+    if (liveFeedTypeFilter !== 'all') {
+      const typeLabels = { parttime: 'Part-time', fulltime: 'Full-time', remote: 'Remote / Online' };
+      activeChips.push({ label: typeLabels[liveFeedTypeFilter] || liveFeedTypeFilter, clear: `setLiveJobsTypeFilter('all')` });
+    }
+    if (liveFeedSalaryUnitFilter !== 'all') {
+      activeChips.push({ label: liveFeedSalaryUnitFilter === 'daily' ? 'Lương giờ / ngày' : 'Lương theo tháng', clear: `setLiveJobsSalaryUnitFilter('all')` });
+    }
+    if (liveFeedSourceFilter !== 'all') activeChips.push({ label: liveFeedSourceFilter, clear: `setLiveJobsSourceFilter('all')` });
+    if (liveFeedSort !== 'newest') {
+      activeChips.push({ label: liveFeedSort === 'nearest' ? 'Gần nhất' : 'Có lương trước', clear: `setLiveJobsFeedSort('newest')` });
+    }
     if (advFilters.salaryMin) activeChips.push({ label: `Từ ${Number(advFilters.salaryMin).toLocaleString('vi-VN')}đ`, clear: `clearAdvJobFilter('salaryMin')` });
     if (advFilters.salaryMax) activeChips.push({ label: `Đến ${Number(advFilters.salaryMax).toLocaleString('vi-VN')}đ`, clear: `clearAdvJobFilter('salaryMax')` });
     advFilters.payTypes.forEach((id) => {
@@ -1946,8 +1978,102 @@
 
           <!-- Modal Scrollable Body -->
           <div class="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-5">
-            <!-- Section 1: Mức lương -->
+            <!-- Section 0: Sắp xếp · Vị trí · Nguồn · Hình thức nhanh -->
             <div class="space-y-3">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Sắp xếp, Vị trí &amp; Nguồn tin</div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <label class="space-y-1">
+                  <span class="font-bold text-slate-700">Sắp xếp kết quả</span>
+                  <select onchange="setLiveJobsFeedSort(this.value)"
+                    class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <option value="newest" ${liveFeedSort === 'newest' ? 'selected' : ''}>Mới nhất</option>
+                    <option value="nearest" ${liveFeedSort === 'nearest' ? 'selected' : ''}>Gần vị trí hiện tại nhất</option>
+                    <option value="salary" ${liveFeedSort === 'salary' ? 'selected' : ''}>Có lương cao trước</option>
+                  </select>
+                </label>
+
+                <label class="space-y-1">
+                  <span class="font-bold text-slate-700">Khu vực</span>
+                  <select onchange="setLiveJobsRegionFilter(this.value)"
+                    class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <option value="all" ${liveFeedRegionFilter === 'all' ? 'selected' : ''}>Toàn quốc</option>
+                    <option value="hcm" ${liveFeedRegionFilter === 'hcm' ? 'selected' : ''}>Tp Hồ Chí Minh</option>
+                    <option value="hn" ${liveFeedRegionFilter === 'hn' ? 'selected' : ''}>Hà Nội</option>
+                    <option value="dn" ${liveFeedRegionFilter === 'dn' ? 'selected' : ''}>Đà Nẵng</option>
+                    <option value="remote" ${liveFeedRegionFilter === 'remote' ? 'selected' : ''}>Remote / Online</option>
+                  </select>
+                </label>
+
+                <label class="space-y-1">
+                  <span class="font-bold text-slate-700">Mốc Trường / Nơi trọ</span>
+                  <select onchange="setCampusOriginForJobs(this.value)"
+                    class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <option value="" ${!userLocationState.enabled ? 'selected' : ''}>Chưa chọn mốc</option>
+                    <option value="gps" ${userLocationState.enabled && !userLocationState.presetId ? 'selected' : ''}>📍 Vị trí GPS hiện tại</option>
+                    ${CAMPUS_ORIGIN_PRESETS.map((p) => `<option value="${p.id}" ${userLocationState.presetId === p.id ? 'selected' : ''}>🏫 ${esc(p.label)}</option>`).join('')}
+                  </select>
+                </label>
+
+                <label class="space-y-1">
+                  <span class="font-bold text-slate-700">Khoảng cách tối đa</span>
+                  <select onchange="setLiveJobsMaxDistance(this.value)"
+                    class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <option value="0" ${liveFeedMaxDistanceKm === 0 ? 'selected' : ''}>Mọi khoảng cách</option>
+                    <option value="2" ${liveFeedMaxDistanceKm === 2 ? 'selected' : ''}>≤ 2 km từ trường/trọ</option>
+                    <option value="5" ${liveFeedMaxDistanceKm === 5 ? 'selected' : ''}>≤ 5 km từ trường/trọ</option>
+                    <option value="10" ${liveFeedMaxDistanceKm === 10 ? 'selected' : ''}>≤ 10 km</option>
+                    <option value="15" ${liveFeedMaxDistanceKm === 15 ? 'selected' : ''}>≤ 15 km</option>
+                  </select>
+                </label>
+
+                <label class="space-y-1">
+                  <span class="font-bold text-slate-700">Tầng nguồn tuyển dụng</span>
+                  <select onchange="setLiveJobsFeedTier(this.value)"
+                    class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <option value="0" ${!liveFeedTierFilter ? 'selected' : ''}>Tất cả tầng (${allCount})</option>
+                    <option value="2" ${liveFeedTierFilter === 2 ? 'selected' : ''}>Tầng 2 · Phổ thông (${tierCount2})</option>
+                    <option value="3" ${liveFeedTierFilter === 3 ? 'selected' : ''}>Tầng 3 · Thực tập/Kỹ năng (${tierCount3})</option>
+                    <option value="4" ${liveFeedTierFilter === 4 ? 'selected' : ''}>Tầng 4 · Chuỗi/Trường (${tierCount4})</option>
+                  </select>
+                </label>
+
+                <label class="space-y-1">
+                  <span class="font-bold text-slate-700">Nguồn dữ liệu</span>
+                  <select onchange="setLiveJobsSourceFilter(this.value)"
+                    class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <option value="all" ${liveFeedSourceFilter === 'all' ? 'selected' : ''}>Tất cả nguồn</option>
+                    ${sourceLegendItems
+                      .map((s) => `<option value="${esc(s.label)}" ${liveFeedSourceFilter === s.label ? 'selected' : ''}>${esc(s.label)} (${s.count})</option>`)
+                      .join('')}
+                  </select>
+                </label>
+
+                <label class="space-y-1">
+                  <span class="font-bold text-slate-700">Hình thức làm việc</span>
+                  <select onchange="setLiveJobsTypeFilter(this.value)"
+                    class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <option value="all" ${liveFeedTypeFilter === 'all' ? 'selected' : ''}>Tất cả hình thức</option>
+                    <option value="parttime" ${liveFeedTypeFilter === 'parttime' ? 'selected' : ''}>Part-time</option>
+                    <option value="fulltime" ${liveFeedTypeFilter === 'fulltime' ? 'selected' : ''}>Full-time</option>
+                    <option value="remote" ${liveFeedTypeFilter === 'remote' ? 'selected' : ''}>Remote / Online</option>
+                  </select>
+                </label>
+
+                <label class="space-y-1">
+                  <span class="font-bold text-slate-700">Kiểu trả lương nhanh</span>
+                  <select onchange="setLiveJobsSalaryUnitFilter(this.value)"
+                    class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <option value="all" ${liveFeedSalaryUnitFilter === 'all' ? 'selected' : ''}>Tất cả kiểu lương</option>
+                    <option value="daily" ${liveFeedSalaryUnitFilter === 'daily' ? 'selected' : ''}>Lương giờ / ngày</option>
+                    <option value="monthly" ${liveFeedSalaryUnitFilter === 'monthly' ? 'selected' : ''}>Lương theo tháng</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <!-- Section 1: Mức lương -->
+            <div class="space-y-3 pt-3 border-t border-slate-200">
               <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Mức lương</div>
               <div class="space-y-2">
                 <div class="text-sm font-bold text-slate-900">Lương (VNĐ)</div>
@@ -2191,15 +2317,7 @@
     };
 
     const advActiveCount = countAdvancedFiltersActive();
-    const activeFilterCount =
-      (liveFeedTierFilter ? 1 : 0) +
-      (liveFeedRegionFilter !== 'all' ? 1 : 0) +
-      (liveFeedTypeFilter !== 'all' ? 1 : 0) +
-      (liveFeedSalaryUnitFilter !== 'all' ? 1 : 0) +
-      (liveFeedSourceFilter !== 'all' ? 1 : 0) +
-      (liveFeedMaxDistanceKm > 0 ? 1 : 0) +
-      (q ? 1 : 0) +
-      advActiveCount;
+    const activeFilterCount = advActiveCount + (q ? 1 : 0);
 
     const tierCount2 = allItems.filter((x) => Number(x.tier) === 2).length;
     const tierCount3 = allItems.filter((x) => Number(x.tier) === 3).length;
@@ -2374,77 +2492,31 @@
 
         ${publicFeedError ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">${esc(publicFeedError)}</div>` : ''}
 
-        <!-- Compact 1-Line Quick Dropdowns (Region & Search live in the top pill bar) -->
-        <div class="flex flex-wrap items-center gap-2">
-          <select onchange="setLiveJobsFeedTier(this.value)" aria-label="Lọc theo tầng nguồn"
-            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedTierFilter ? 'border-blue-400 bg-blue-50 text-blue-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
-            <option value="0" ${!liveFeedTierFilter ? 'selected' : ''}>Tất cả tầng (${allItems.length})</option>
-            <option value="2" ${liveFeedTierFilter === 2 ? 'selected' : ''}>Tầng 2 · Phổ thông (${tierCount2})</option>
-            <option value="3" ${liveFeedTierFilter === 3 ? 'selected' : ''}>Tầng 3 · Thực tập/Kỹ năng (${tierCount3})</option>
-            <option value="4" ${liveFeedTierFilter === 4 ? 'selected' : ''}>Tầng 4 · Chuỗi/Trường (${tierCount4})</option>
-          </select>
-
-          <select onchange="setLiveJobsTypeFilter(this.value)" aria-label="Lọc theo hình thức làm việc"
-            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedTypeFilter !== 'all' ? 'border-indigo-400 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
-            <option value="all" ${liveFeedTypeFilter === 'all' ? 'selected' : ''}>Hình thức: Tất cả</option>
-            <option value="parttime" ${liveFeedTypeFilter === 'parttime' ? 'selected' : ''}>Part-time</option>
-            <option value="fulltime" ${liveFeedTypeFilter === 'fulltime' ? 'selected' : ''}>Full-time</option>
-            <option value="remote" ${liveFeedTypeFilter === 'remote' ? 'selected' : ''}>Remote / Online</option>
-          </select>
-
-          <select onchange="setLiveJobsSalaryUnitFilter(this.value)" aria-label="Lọc theo kiểu trả lương"
-            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedSalaryUnitFilter !== 'all' ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
-            <option value="all" ${liveFeedSalaryUnitFilter === 'all' ? 'selected' : ''}>Kiểu lương: Tất cả</option>
-            <option value="daily" ${liveFeedSalaryUnitFilter === 'daily' ? 'selected' : ''}>Lương giờ / ngày</option>
-            <option value="monthly" ${liveFeedSalaryUnitFilter === 'monthly' ? 'selected' : ''}>Lương theo tháng</option>
-          </select>
-
-          <select onchange="setLiveJobsSourceFilter(this.value)" aria-label="Lọc theo nguồn dữ liệu"
-            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedSourceFilter !== 'all' ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
-            <option value="all" ${liveFeedSourceFilter === 'all' ? 'selected' : ''}>Nguồn: Tất cả</option>
-            ${sourceLegendItems
-              .map(
-                (s) =>
-                  `<option value="${esc(s.label)}" ${liveFeedSourceFilter === s.label ? 'selected' : ''}>${esc(s.label)} (${s.count})</option>`
-              )
-              .join('')}
-          </select>
-
-          <select onchange="setCampusOriginForJobs(this.value)" aria-label="Chọn mốc trường hoặc nơi trọ"
-            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${userLocationState.enabled ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
-            <option value="" ${!userLocationState.enabled ? 'selected' : ''}>Mốc: Trường / Trọ</option>
-            <option value="gps" ${userLocationState.enabled && !userLocationState.presetId ? 'selected' : ''}>📍 GPS hiện tại</option>
-            ${CAMPUS_ORIGIN_PRESETS.map((p) => `<option value="${p.id}" ${userLocationState.presetId === p.id ? 'selected' : ''}>🏫 ${esc(p.label)}</option>`).join('')}
-          </select>
-
-          <select onchange="setLiveJobsMaxDistance(this.value)" aria-label="Lọc theo khoảng cách tối đa"
-            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedMaxDistanceKm > 0 ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
-            <option value="0" ${liveFeedMaxDistanceKm === 0 ? 'selected' : ''}>Khoảng cách: Mọi nơi</option>
-            <option value="2" ${liveFeedMaxDistanceKm === 2 ? 'selected' : ''}>≤ 2 km từ trường/trọ</option>
-            <option value="5" ${liveFeedMaxDistanceKm === 5 ? 'selected' : ''}>≤ 5 km từ trường/trọ</option>
-            <option value="10" ${liveFeedMaxDistanceKm === 10 ? 'selected' : ''}>≤ 10 km</option>
-            <option value="15" ${liveFeedMaxDistanceKm === 15 ? 'selected' : ''}>≤ 15 km</option>
-          </select>
-
-          <select onchange="setLiveJobsFeedSort(this.value)" aria-label="Sắp xếp"
-            class="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700">
-            <option value="newest" ${liveFeedSort === 'newest' ? 'selected' : ''}>Mới nhất</option>
-            <option value="nearest" ${liveFeedSort === 'nearest' ? 'selected' : ''}>Gần vị trí hiện tại nhất</option>
-            <option value="salary" ${liveFeedSort === 'salary' ? 'selected' : ''}>Có lương trước</option>
-          </select>
-          ${
-            activeFilterCount > 0
-              ? `<button type="button" onclick="resetLiveJobsFeedFilters()" title="Xóa toàn bộ bộ lọc"
-                  class="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition shrink-0">
-                  Xóa lọc (${activeFilterCount})
-                </button>`
-              : ''
-          }
-        </div>
+        ${
+          activeFilterCount > 0
+            ? `<div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-50/70 border border-blue-200/80 text-xs">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-bold text-blue-900">Đang áp dụng ${activeFilterCount} bộ lọc</span>
+                  ${userLocationState.enabled && userLocationState.label ? `<span class="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-emerald-700 text-[11px] font-bold">📍 ${esc(userLocationState.label)}</span>` : ''}
+                  ${liveFeedMaxDistanceKm > 0 ? `<span class="px-2 py-0.5 rounded-full bg-white border border-blue-200 text-blue-700 text-[11px] font-bold">≤ ${liveFeedMaxDistanceKm} km</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="openAdvJobFilterModal()"
+                    class="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition">
+                    Chỉnh bộ lọc
+                  </button>
+                  <button type="button" onclick="resetLiveJobsFeedFilters()"
+                    class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition">
+                    Xóa tất cả
+                  </button>
+                </div>
+              </div>`
+            : ''
+        }
 
         ${bodyHtml}
       </div>
-      ${renderAdvancedFilterModalHtml(filtered.length)}
+      ${renderAdvancedFilterModalHtml(filtered.length, { allCount: allItems.length, tierCount2, tierCount3, tierCount4, sourceLegendItems })}
       ${renderJobDetailModalHtml()}`;
   }
 
@@ -2732,7 +2804,9 @@
             : activeJobsSubTab === 'scanner'
             ? renderGroupScannerSubTabHtml()
             : activeJobsSubTab === 'cv'
-            ? renderCvBuilderSubTabHtml()
+            ? (typeof window.renderKanoCvStudioHtml === 'function'
+                ? window.renderKanoCvStudioHtml(publicJobsFeed.items || [])
+                : renderCvBuilderSubTabHtml())
             : activeJobsSubTab === 'ai'
             ? `<!-- AI Real Job URL + Unstructured Post Parser -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-4">
@@ -2991,6 +3065,7 @@
     if (!item) return;
     cvBuilderState.targetJob = item;
     cvBuilderState.aiTailoredSummary = '';
+    if (typeof window.setKanoCvStudioTargetJob === 'function') window.setKanoCvStudioTargetJob(item);
     activeJobsSubTab = 'cv';
     renderStudentJobsView();
   };
@@ -2999,8 +3074,16 @@
     if (!item) return;
     cvBuilderState.targetJob = item;
     cvBuilderState.aiTailoredSummary = '';
+    if (typeof window.setKanoCvStudioTargetJob === 'function') window.setKanoCvStudioTargetJob(item);
     activeJobsSubTab = 'cv';
     renderStudentJobsView();
+  };
+  window.cvStudioPickTargetJob = (id) => {
+    const found = (publicJobsFeed.items || []).find((x) => x.id === id) || (groupScannerState.results || []).find((x) => x.id === id);
+    if (found && typeof window.setKanoCvStudioTargetJob === 'function') {
+      window.setKanoCvStudioTargetJob(found);
+      renderStudentJobsView();
+    }
   };
   window.selectCvTargetJobById = (id) => {
     const found = (publicJobsFeed.items || []).find((x) => x.id === id) || (groupScannerState.results || []).find((x) => x.id === id);
@@ -3109,9 +3192,7 @@
     renderStudentJobsView();
   };
   window.resetAdvJobFilters = () => {
-    clearAllAdvFiltersObj();
-    liveFeedPage = 1;
-    renderStudentJobsView();
+    window.resetLiveJobsFeedFilters();
   };
   window.setAdvJobSalaryBound = (field, val) => {
     advFilters[field] = String(val || '').replace(/[^\d]/g, '').slice(0, 12);

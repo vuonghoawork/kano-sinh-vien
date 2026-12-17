@@ -385,6 +385,48 @@ html.dark {
     align-items: start;
   }
 }
+.cv-studio-shell {
+  background: #18181b;
+}
+.cv-studio-topbar,
+.cv-studio-footer {
+  background: #111215;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.cv-studio-topbar {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.cv-studio-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.cv-studio-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cv-studio-sidebar {
+  background: #27272a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.cv-studio-canvas {
+  background: #9ca3af;
+}
+.cv-studio-paper {
+  width: min(720px, 100%);
+  min-height: 820px;
+  border-radius: 4px;
+}
+@media (min-width: 1024px) {
+  .cv-studio-workspace {
+    grid-template-columns: 340px minmax(0, 1fr);
+  }
+  .cv-studio-workspace[data-mode="edit"] {
+    grid-template-columns: 440px minmax(0, 1fr);
+  }
+  .cv-studio-sidebar {
+    border-bottom: none;
+    border-right: 1px solid rgba(255, 255, 255, 0.12);
+  }
+}
 @media (max-width: 1023.98px) {
   html:not(.mobile-nav-empty) footer[data-season-surface] {
     padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
