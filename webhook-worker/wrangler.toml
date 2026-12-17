@@ -20,3 +20,9 @@ crons = ["0 0 * * *", "0 13 * * *", "0 14 * * *", "*/15 * * * *"]
 #   npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON
 #   npx wrangler secret put TELEGRAM_BOT_TOKEN
 #   npx wrangler secret put TELEGRAM_CHAT_ID
+#
+# Optional Intermediary Job Feed Secrets (Tầng 2–4 dữ liệu thật, tự đồng bộ 07:00 & 20:00 VN):
+#   npx wrangler secret put SERPER_API_KEY            # Google VN (Tầng 2, 3, 4 - khuyên dùng)
+#   npx wrangler secret put JOOBLE_API_KEY            # Jooble API miễn phí (Tầng 2, 3)
+#   npx wrangler secret put RAPIDAPI_JSEARCH_KEY      # JSearch Google Jobs (Tầng 2, 3)
+#   npx wrangler secret put APIFY_TIER4_DATASET_URL   # Apify Dataset chuỗi F&B/Bán lẻ (Tầng 4)

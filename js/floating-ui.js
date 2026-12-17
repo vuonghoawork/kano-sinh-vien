@@ -449,6 +449,18 @@ function initDraggableAiFab() {
   const fab = document.getElementById('kanoAiChatFab');
   if (!fab || fab.dataset.dragBound === '1') return;
   attachFloatingWidgetDrag(fab, fab, AI_FAB_POS_KEY);
+  let hideCloseTimer;
+  const showClose = () => {
+    if (window.innerWidth >= 1024) return;
+    fab.classList.add('show-hud-close');
+    clearTimeout(hideCloseTimer);
+    hideCloseTimer = setTimeout(() => fab.classList.remove('show-hud-close'), 2500);
+  };
+  fab.addEventListener('pointerdown', showClose);
+  fab.addEventListener('pointermove', (event) => {
+    if (event.buttons) showClose();
+  });
+  fab.addEventListener('pointerup', showClose);
   repositionFloatingWidgetsForBell(false);
 }
 

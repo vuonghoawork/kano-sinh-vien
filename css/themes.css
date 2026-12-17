@@ -992,12 +992,12 @@ h1, h2, h3, .theme-display-font {
 }
 
 @media (max-width: 1023.98px) {
-  #floatingHexHud:not(.show-hud-close) .hex-hud-close:not(:focus-visible) {
+  :is(#floatingHexHud, #kanoAiChatFab):not(.show-hud-close) .hex-hud-close:not(:focus-visible) {
     opacity: 0;
     pointer-events: none;
   }
 
-  #floatingHexHud.show-hud-close .hex-hud-close {
+  :is(#floatingHexHud, #kanoAiChatFab).show-hud-close .hex-hud-close {
     opacity: 1;
     pointer-events: auto;
     transform: none;

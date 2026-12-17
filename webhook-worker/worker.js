@@ -30,7 +30,7 @@ const YEARLY_MS = 365 * 24 * 60 * 60 * 1000; // 12 months (365 days)
 const LARGE_EXPENSE_ALERT_VND = 200000;
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 10000;
 
-// Bounded per-isolate burst rate limiter (protects Telegram & Workers AI under 1,000+ CCU)
+// Bounded per-isolate burst rate limiter (tuned for 100 CCU free-tier protection)
 const burstRateBuckets = new Map();
 function checkBurstRateLimit(bucketName, key, maxHits, windowMs) {
   const now = Date.now();
@@ -2390,7 +2390,7 @@ async function handleAiAdvisorRequest(request, env) {
   if (!uid || !idToken) {
     return jsonResponse({ ok: false, error: 'Vui lòng đăng nhập Google để sử dụng Trợ lý AI.' }, 401);
   }
-  const aiBurst = checkBurstRateLimit('ai_advisor', uid, 12, 60_000);
+  const aiBurst = checkBurstRateLimit('ai_advisor', uid, 10, 60_000);
   if (!aiBurst.allowed) {
     return jsonResponse(
       { ok: false, code: 'RATE_LIMITED', error: `Bạn thao tác quá nhanh, vui lòng đợi ${aiBurst.retryAfterSec} giây rồi thử lại.` },
@@ -2756,6 +2756,721 @@ async function cleanupExpiredPendingOrders(env, authQuery) {
   return deleted;
 }
 
+// ============================================================================
+// STUDENT JOBS REAL-DATA AGGREGATOR (TIERS 2, 3, 4 VIA INTERMEDIARY APIS)
+//   - Tier 2 (Part-time gần trọ): Serper.dev (Google VN) + JSearch (RapidAPI)
+//   - Tier 3 (Thực tập / Kỹ năng): Jooble API + Serper.dev + JSearch
+//   - Tier 4 (Trường & Chuỗi F&B/Bán lẻ): Serper.dev (chuỗi xác thực) + Apify Dataset
+//   - Cached once into Firebase RTDB `public_student_jobs_feed` (2x/day via Cron)
+// ============================================================================
+const JOB_FEED_SCAM_FILTER_RE = /việc nhẹ lương cao|thu phí đồng phục|đóng phí thẻ|cọc\s*\d|giữ\s*(?:cccd|cmnd)|đánh đơn|nạp tiền nhận hoa hồng/i;
+
+function inferJobTierFromItem(url, text, fallbackTier = 2) {
+  const hay = `${url || ''} ${text || ''}`.toLowerCase();
+  if (/circlek|gs25|ministop|highlandscoffee|jollibee|lotteria|thecoffeehouse|katinat|phuclong|trung tâm hỗ trợ sinh viên|đoàn thanh niên|hội sinh viên/.test(hay)) {
+    return 4;
+  }
+  if (/topcv\.vn|ybox\.vn|glints\.com|vlance\.vn|thực tập|intern\b|freelance|cộng tác viên marketing|content|thiết kế/.test(hay)) {
+    return 3;
+  }
+  if (/vieclamtot\.com|chotot\.com|vieclam24h\.vn|studentjob\.vn|vieclam\.net|part[\s-]?time|bán thời gian|phục vụ|pha chế|thu ngân|bán hàng|gia sư/.test(hay)) {
+    return 2;
+  }
+  return fallbackTier;
+}
+
+function hashJobUrlId(str) {
+  let h1 = 0x811c9dc5;
+  let h2 = 5381;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 = Math.imul(h2, 33) ^ ch;
+  }
+  return `${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}`;
+}
+
+function parseSalaryRangeVnd(salaryText, rawMin, rawMax) {
+  let minVnd = Number(rawMin) || 0;
+  let maxVnd = Number(rawMax) || 0;
+  if (minVnd > 0 || maxVnd > 0) {
+    return { minVnd, maxVnd: maxVnd || minVnd };
+  }
+  const s = String(salaryText || '').toLowerCase();
+  const nums = [];
+  for (const m of s.matchAll(/(\d+(?:[.,]\d+)?)\s*(triệu|tr|k|nghìn|ngàn|đ|vnđ)?/gi)) {
+    const rawNum = Number(String(m[1]).replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
+    if (!Number.isFinite(rawNum) || rawNum <= 0) continue;
+    const unit = String(m[2] || '').toLowerCase();
+    let v = rawNum;
+    if (unit === 'triệu' || unit === 'tr') v = rawNum * 1_000_000;
+    else if (unit === 'k' || unit === 'nghìn' || unit === 'ngàn') v = rawNum * 1_000;
+    else if (rawNum < 100 && /triệu|tr/.test(s)) v = rawNum * 1_000_000;
+    else if (rawNum < 1000 && /\bk\b|nghìn|ngàn/.test(s)) v = rawNum * 1_000;
+    nums.push(Math.round(v));
+  }
+  if (nums.length >= 2) return { minVnd: Math.min(nums[0], nums[1]), maxVnd: Math.max(nums[0], nums[1]) };
+  if (nums.length === 1) return { minVnd: nums[0], maxVnd: nums[0] };
+  return { minVnd: 0, maxVnd: 0 };
+}
+
+function normalizeJobFeedItem(raw, defaultTier, sourceName, index = 0) {
+  const url = isSafePublicHttpUrl(raw?.url || raw?.link || raw?.job_apply_link || '');
+  const title = String(raw?.title || raw?.job_title || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  if (!url || !title) return null;
+  const rawFullDesc = String(raw?.fullDescription || raw?.description || raw?.job_description || raw?.snippet || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<\/li>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  const snippet = rawFullDesc.replace(/\s+/g, ' ').slice(0, 260);
+  const fullDescription = rawFullDesc.slice(0, 2200);
+  const requirement = String(raw?.requirement || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 1200);
+  const benefits = Array.isArray(raw?.benefits)
+    ? raw.benefits.map((b) => String(typeof b === 'object' ? b?.benefitValue || b?.name || '' : b).trim()).filter(Boolean).slice(0, 8)
+    : [];
+  const skills = Array.isArray(raw?.skills)
+    ? raw.skills.map((s) => String(typeof s === 'object' ? s?.skillName || s?.name || '' : s).trim()).filter(Boolean).slice(0, 10)
+    : [];
+  const images = Array.isArray(raw?.images)
+    ? raw.images.map((u) => isSafePublicHttpUrl(u)).filter(Boolean).slice(0, 6)
+    : [];
+  const logo = isSafePublicHttpUrl(raw?.logo || '') || '';
+  const address = String(raw?.address || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+  const adListId = raw?.adListId ? String(raw.adListId).replace(/[^\d]/g, '') : '';
+
+  const employer = String(raw?.employer || raw?.company || raw?.employer_name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const location = String(raw?.location || raw?.job_city || raw?.area || 'Việt Nam').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const salaryMatch = `${title} ${snippet}`.match(/(\d[\d.,]*\s*(?:k|nghìn|ngàn|tr|triệu|đ|vnđ)(?:\s*[-–~]\s*\d[\d.,]*\s*(?:k|nghìn|ngàn|tr|triệu|đ|vnđ))?(?:\s*\/\s*(?:giờ|h|buổi|ca|ngày|tháng))?)/i);
+  const salaryText = String(raw?.salaryText || raw?.salary || (salaryMatch ? salaryMatch[1] : '') || 'Thương lượng').trim().slice(0, 70);
+  const tier = Number(defaultTier) || 2;
+  const jobType = String(
+    raw?.jobType ||
+      (/thực tập|intern/i.test(`${title} ${snippet}`)
+        ? 'Thực tập (Intern)'
+        : /freelance|remote/i.test(`${title} ${snippet}`)
+        ? 'Freelance / Remote'
+        : /gia sư/i.test(`${title} ${snippet}`)
+        ? 'Gia sư'
+        : 'Part-time')
+  ).slice(0, 35);
+
+  const salRange = parseSalaryRangeVnd(salaryText, raw?.salaryMinVnd, raw?.salaryMaxVnd);
+  const isUrgent = Boolean(raw?.isUrgent) || /tuyển gấp|cần gấp|đi làm ngay|urgent/i.test(`${title} ${snippet}`);
+  const hasGift = Boolean(raw?.hasGift) || /có thưởng|quà tặng|bao cơm|thưởng nóng|bonus|phụ cấp/i.test(`${title} ${snippet}`);
+  const posterType =
+    raw?.posterType ||
+    (/đối tác|circle k|highlands|gs25|jollibee|golden gate|ministop|lotteria/i.test(`${employer} ${title}`)
+      ? 'partner'
+      : /công ty|tnhh|cổ phần|group|corp|ltd|jsc|co\.,/i.test(employer)
+      ? 'company'
+      : 'individual');
+
+  const idHash = hashJobUrlId(`${url}#${tier}#${index}`);
+  return {
+    id: `jf_${tier}_${idHash}`,
+    title,
+    employer: employer || (() => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch (_) { return 'Nhà tuyển dụng'; } })(),
+    tier,
+    jobType,
+    salaryText,
+    salaryMinVnd: salRange.minVnd,
+    salaryMaxVnd: salRange.maxVnd,
+    isUrgent,
+    hasGift,
+    posterType,
+    location,
+    address,
+    snippet,
+    fullDescription,
+    ...(requirement ? { requirement } : {}),
+    ...(benefits.length ? { benefits } : {}),
+    ...(skills.length ? { skills } : {}),
+    ...(logo ? { logo } : {}),
+    ...(images.length ? { images } : {}),
+    ...(adListId ? { adListId } : {}),
+    url,
+    source: sourceName,
+    postedAt: Number(raw?.postedAt) || Date.now(),
+  };
+}
+
+function detectSerperPlatformLabel(url) {
+  const low = String(url || '').toLowerCase();
+  if (low.includes('topcv.vn')) return 'TopCV.vn (Serper)';
+  if (low.includes('vieclam24h.vn')) return 'Vieclam24h (Serper)';
+  if (low.includes('careerviet.vn')) return 'CareerViet (Serper)';
+  if (low.includes('jobsgo.vn')) return 'JobsGO (Serper)';
+  if (low.includes('studentjob.vn')) return 'StudentJob (Serper)';
+  if (low.includes('ybox.vn')) return 'YBOX.vn (Serper)';
+  if (low.includes('glints.com')) return 'Glints (Serper)';
+  if (low.includes('itviec.com')) return 'ITviec (Serper)';
+  if (low.includes('topdev.vn')) return 'TopDev.vn (Serper)';
+  if (low.includes('vlance.vn')) return 'vLance (Serper)';
+  if (low.includes('vieclamtot.com')) return 'Việc Làm Tốt (Serper)';
+  if (low.includes('circlek.com.vn') || low.includes('highlandscoffee.com.vn') || low.includes('gs25.com.vn') || low.includes('jollibee.com.vn')) {
+    return 'Chuỗi F&B (Serper)';
+  }
+  return 'Serper · Google VN';
+}
+
+async function fetchSerperJobsForQuery(env, query, tier) {
+  const apiKey = String(env.SERPER_API_KEY || '').trim();
+  if (!apiKey) return { items: [], status: 0, error: 'missing_key' };
+  try {
+    const resp = await fetchWithTimeout(
+      'https://google.serper.dev/search',
+      {
+        method: 'POST',
+        headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ q: query, gl: 'vn', hl: 'vi', num: 8 }),
+      },
+      9000
+    );
+    if (!resp.ok) {
+      const txt = (await resp.text().catch(() => '')).slice(0, 120);
+      return { items: [], status: resp.status, error: txt || `HTTP ${resp.status}` };
+    }
+    const data = await resp.json();
+    const organic = Array.isArray(data?.organic) ? data.organic : [];
+    const items = organic
+      .map((item, idx) =>
+        normalizeJobFeedItem(
+          { title: item.title, snippet: item.snippet, url: item.link, location: /hà nội/i.test(query) ? 'Hà Nội' : /tp\.?hcm|hồ chí minh/i.test(query) ? 'TP.HCM' : 'Việt Nam' },
+          tier,
+          detectSerperPlatformLabel(item.link),
+          idx
+        )
+      )
+      .filter(Boolean);
+    return { items, status: resp.status, error: '' };
+  } catch (err) {
+    return { items: [], status: 0, error: String(err?.message || err).slice(0, 120) };
+  }
+}
+
+async function fetchJoobleJobs(env, keywords, location, tier) {
+  const apiKey = String(env.JOOBLE_API_KEY || '').trim();
+  if (!apiKey) return { items: [], status: 0, error: 'missing_key' };
+  try {
+    const resp = await fetchWithTimeout(
+      `https://jooble.org/api/${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keywords, location, page: '1' }),
+      },
+      9000
+    );
+    if (!resp.ok) {
+      const txt = (await resp.text().catch(() => '')).slice(0, 120);
+      return { items: [], status: resp.status, error: txt || `HTTP ${resp.status}` };
+    }
+    const data = await resp.json();
+    const jobs = Array.isArray(data?.jobs) ? data.jobs : [];
+    const items = jobs
+      .slice(0, 10)
+      .map((j) =>
+        normalizeJobFeedItem(
+          {
+            title: j.title,
+            company: j.company,
+            salary: j.salary,
+            location: j.location || location,
+            snippet: j.snippet,
+            url: j.link,
+            postedAt: j.updated ? Date.parse(j.updated) || Date.now() : Date.now(),
+          },
+          tier,
+          'Jooble API'
+        )
+      )
+      .filter(Boolean);
+    return { items, status: resp.status, error: '' };
+  } catch (err) {
+    return { items: [], status: 0, error: String(err?.message || err).slice(0, 120) };
+  }
+}
+
+async function fetchJSearchJobs(env, query, employmentTypes, tier) {
+  const apiKey = String(env.RAPIDAPI_JSEARCH_KEY || '').trim();
+  if (!apiKey) return { items: [], status: 0, error: 'missing_key' };
+  try {
+    const params = new URLSearchParams({
+      query,
+      page: '1',
+      num_pages: '1',
+      country: 'vn',
+      date_posted: 'month',
+    });
+    if (employmentTypes) params.set('employment_types', employmentTypes);
+    const resp = await fetchWithTimeout(
+      `https://jsearch.p.rapidapi.com/search?${params.toString()}`,
+      {
+        headers: {
+          'x-rapidapi-key': apiKey,
+          'x-rapidapi-host': 'jsearch.p.rapidapi.com',
+        },
+      },
+      10000
+    );
+    if (!resp.ok) {
+      const txt = (await resp.text().catch(() => '')).slice(0, 120);
+      return { items: [], status: resp.status, error: txt || `HTTP ${resp.status}` };
+    }
+    const data = await resp.json();
+    const list = Array.isArray(data?.data) ? data.data : [];
+    const items = list
+      .slice(0, 10)
+      .map((j) => {
+        const minSal = Number(j.job_min_salary) || 0;
+        const maxSal = Number(j.job_max_salary) || 0;
+        const salaryText =
+          minSal && maxSal
+            ? `${minSal.toLocaleString('vi-VN')}–${maxSal.toLocaleString('vi-VN')} ${j.job_salary_currency || 'VND'}`
+            : minSal
+            ? `Từ ${minSal.toLocaleString('vi-VN')} ${j.job_salary_currency || 'VND'}`
+            : '';
+        return normalizeJobFeedItem(
+          {
+            title: j.job_title,
+            employer: j.employer_name,
+            location: [j.job_city, j.job_country].filter(Boolean).join(', ') || 'Việt Nam',
+            salaryText,
+            snippet: j.job_description,
+            url: j.job_apply_link || j.job_google_link,
+            postedAt: j.job_posted_at_timestamp ? Number(j.job_posted_at_timestamp) * 1000 : Date.now(),
+          },
+          tier,
+          'JSearch · Google Jobs'
+        );
+      })
+      .filter(Boolean);
+    return { items, status: resp.status, error: '' };
+  } catch (err) {
+    return { items: [], status: 0, error: String(err?.message || err).slice(0, 120) };
+  }
+}
+
+async function fetchApifyTier4Dataset(env) {
+  const datasetUrl = isSafePublicHttpUrl(env.APIFY_TIER4_DATASET_URL || '');
+  if (!datasetUrl) return { items: [], status: 0, error: 'missing_url' };
+  try {
+    const resp = await fetchWithTimeout(datasetUrl, {}, 12000);
+    if (!resp.ok) return { items: [], status: resp.status, error: `HTTP ${resp.status}` };
+    const list = await resp.json();
+    if (!Array.isArray(list)) return { items: [], status: resp.status, error: 'invalid_json_array' };
+    const isVietnamWorks = /vietnamworks/i.test(datasetUrl);
+    const defaultApifyTier = isVietnamWorks ? 3 : 4;
+    const sourceLabel = isVietnamWorks ? 'Apify · VietnamWorks' : 'Apify · Chuỗi F&B';
+    const items = list
+      .slice(0, 40)
+      .map((item, idx) =>
+        normalizeJobFeedItem(
+          {
+            title: item.title || item.jobTitle || item.positionName || item.name,
+            employer: item.company || item.companyName || item.employer || item.brand,
+            location: item.locationCityVI || item.locationAddress || item.location || item.city || 'Việt Nam',
+            salaryText: item.salaryText || item.prettySalary || item.salary,
+            salaryMinVnd: Number(item.salaryMin) || 0,
+            salaryMaxVnd: Number(item.salaryMax) || 0,
+            isUrgent: Boolean(item.isUrgent),
+            posterType: 'company',
+            logo: item.companyLogo || '',
+            address: item.locationAddress || '',
+            snippet: item.description || item.snippet || '',
+            fullDescription: item.description || item.snippet || '',
+            requirement: item.requirement || '',
+            benefits: Array.isArray(item.benefits) ? item.benefits : [],
+            skills: Array.isArray(item.skills) ? item.skills : [],
+            url: item.canonicalUrl || item.portalUrl || item.url || item.link || item.applyUrl,
+            jobType: item.employmentType || item.jobLevelVI || '',
+            postedAt: item.postedDate ? Date.parse(item.postedDate) || Date.now() : item.scrapedAt ? Date.parse(item.scrapedAt) || Date.now() : Date.now(),
+          },
+          defaultApifyTier,
+          sourceLabel,
+          idx
+        )
+      )
+      .filter(Boolean);
+    return { items, status: resp.status, error: '' };
+  } catch (err) {
+    return { items: [], status: 0, error: String(err?.message || err).slice(0, 120) };
+  }
+}
+
+// Zero-key real Vietnamese public job feed: Việc Làm Tốt (Chợ Tốt Gateway)
+async function fetchViecLamTotPublicJobs(query, tier, limit = 12) {
+  try {
+    const params = new URLSearchParams({ cg: '13010', limit: String(limit) });
+    if (query) params.set('q', query);
+    const resp = await fetchWithTimeout(
+      `https://gateway.chotot.com/v1/public/ad-listing?${params.toString()}`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': 'Mozilla/5.0 (compatible; KanoSinhVien/1.0)',
+        },
+      },
+      9000
+    );
+    if (!resp.ok) return { items: [], status: resp.status, error: `HTTP ${resp.status}` };
+    const data = await resp.json();
+    const ads = Array.isArray(data?.ads) ? data.ads : [];
+    const items = ads
+      .map((ad) => {
+        const listId = ad?.list_id;
+        if (!listId) return null;
+        const loc = [ad.area_name, ad.region_name].filter(Boolean).join(', ') || 'Việt Nam';
+        return normalizeJobFeedItem(
+          {
+            title: ad.subject,
+            employer: ad.company_name || ad.account_name || 'Nhà tuyển dụng',
+            salaryText: ad.price_string || 'Thương lượng',
+            salaryMinVnd: Number(ad.price) || 0,
+            posterType: ad.is_shop_verified ? 'partner' : ad.company_ad ? 'company' : 'individual',
+            isUrgent: Boolean(ad.job_urgent_recruit_enabled),
+            logo: ad.company_logo || ad.avatar || '',
+            images: Array.isArray(ad.images) ? ad.images : [],
+            adListId: String(listId),
+            location: loc,
+            address: ad.address || loc,
+            fullDescription: ad.body || '',
+            snippet: ad.body || '',
+            url: `https://www.vieclamtot.com/viec-lam/${encodeURIComponent(String(listId))}.htm`,
+            postedAt: Number(ad.list_time) || Date.now(),
+          },
+          tier,
+          'Việc Làm Tốt (Chợ Tốt)'
+        );
+      })
+      .filter(Boolean);
+    return { items, status: resp.status, error: '' };
+  } catch (err) {
+    return { items: [], status: 0, error: String(err?.message || err).slice(0, 120) };
+  }
+}
+
+// Zero-key real remote/freelance/intern job feed: Remotive public API (Tier 3)
+async function fetchRemotivePublicJobs(limit = 8) {
+  try {
+    const resp = await fetchWithTimeout(
+      `https://remotive.com/api/remote-jobs?limit=${limit}`,
+      { headers: { Accept: 'application/json' } },
+      9000
+    );
+    if (!resp.ok) return { items: [], status: resp.status, error: `HTTP ${resp.status}` };
+    const data = await resp.json();
+    const jobs = Array.isArray(data?.jobs) ? data.jobs : [];
+    const items = jobs
+      .slice(0, limit)
+      .map((j) =>
+        normalizeJobFeedItem(
+          {
+            title: j.title,
+            employer: j.company_name,
+            salaryText: j.salary || 'Remote / Thỏa thuận',
+            location: j.candidate_required_location || 'Remote',
+            snippet: j.description,
+            url: j.url,
+            jobType: 'Freelance / Remote',
+            postedAt: j.publication_date ? Date.parse(j.publication_date) || Date.now() : Date.now(),
+          },
+          3,
+          'Remotive · Remote'
+        )
+      )
+      .filter(Boolean);
+    return { items, status: resp.status, error: '' };
+  } catch (err) {
+    return { items: [], status: 0, error: String(err?.message || err).slice(0, 120) };
+  }
+}
+
+// Zero-key public JSON API: TopDev.vn (IT / Lập trình - Tier 3)
+async function fetchTopDevPublicJobs(query = '', limit = 10) {
+  try {
+    const params = new URLSearchParams({
+      'fields[job]': 'id,title,salary,company,addresses,detail_url,published',
+      page: '1',
+      locale: 'vi_VN',
+      ordering: 'jobs_new',
+    });
+    if (query) params.set('q', query);
+    const resp = await fetchWithTimeout(
+      `https://api.topdev.vn/td/v2/jobs?${params.toString()}`,
+      { headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; KanoSinhVien/1.0)' } },
+      9000
+    );
+    if (!resp.ok) return { items: [], status: resp.status, error: `HTTP ${resp.status}` };
+    const data = await resp.json();
+    const list = Array.isArray(data?.data) ? data.data : [];
+    const items = list
+      .slice(0, limit)
+      .map((j, idx) => {
+        const salVal = String(j?.salary?.value || '').trim();
+        const loc =
+          j?.addresses?.sort_addresses ||
+          (Array.isArray(j?.addresses?.address_region_array) ? j.addresses.address_region_array.join(', ') : '') ||
+          'Việt Nam';
+        return normalizeJobFeedItem(
+          {
+            title: j.title,
+            employer: j?.company?.display_name || 'TopDev Employer',
+            logo: j?.company?.image_logo || '',
+            salaryText: salVal || 'Thương lượng',
+            location: loc,
+            address: Array.isArray(j?.addresses?.full_addresses) ? j.addresses.full_addresses[0] || loc : loc,
+            snippet: j?.published?.since ? `Đăng ${j.published.since} · CNTT / Lập trình` : 'Việc làm CNTT / Lập trình trên TopDev',
+            url: j.detail_url,
+            jobType: /intern|thực tập/i.test(String(j.title || '')) ? 'Thực tập (Intern)' : 'Full-time',
+            postedAt: Date.now() - idx * 60_000,
+          },
+          3,
+          'TopDev.vn (API)',
+          idx
+        );
+      })
+      .filter(Boolean);
+    return { items, status: resp.status, error: '' };
+  } catch (err) {
+    return { items: [], status: 0, error: String(err?.message || err).slice(0, 120) };
+  }
+}
+
+function isLikelyValidApiKey(val) {
+  const s = String(val || '').trim();
+  if (!s || s.length < 12) return false;
+  if (/^#|wrangler|secret\s+put|tuỳ chọn|\s/.test(s)) return false;
+  return true;
+}
+
+let cachedPublicJobsFeed = null;
+let cachedPublicJobsFeedAt = 0;
+
+async function syncPublicStudentJobsFeed(env, authQuery) {
+  const activeProviders = ['vieclamtot', 'topdev', 'remotive'];
+  const taggedTasks = [
+    // Direct open public JSON APIs (zero API key required, 100% real data)
+    { provider: 'vieclamtot', p: fetchViecLamTotPublicJobs('sinh vien', 2, 14) },
+    { provider: 'vieclamtot', p: fetchViecLamTotPublicJobs('part time', 2, 12) },
+    { provider: 'vieclamtot', p: fetchViecLamTotPublicJobs('thuc tap', 3, 10) },
+    { provider: 'vieclamtot', p: fetchViecLamTotPublicJobs('highlands', 4, 6) },
+    { provider: 'vieclamtot', p: fetchViecLamTotPublicJobs('circle k', 4, 6) },
+    { provider: 'vieclamtot', p: fetchViecLamTotPublicJobs('jollibee', 4, 6) },
+    { provider: 'topdev', p: fetchTopDevPublicJobs('intern', 8) },
+    { provider: 'topdev', p: fetchTopDevPublicJobs('fresher', 8) },
+    { provider: 'remotive', p: fetchRemotivePublicJobs(6) },
+  ];
+
+  // Serper Google VN covers all major VN job boards cleanly without anti-bot issues
+  if (isLikelyValidApiKey(env.SERPER_API_KEY)) {
+    activeProviders.push('serper');
+    taggedTasks.push(
+      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:topcv.vn/viec-lam thực tập sinh OR part time sinh viên', 3) },
+      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:vieclam24h.vn OR site:careerviet.vn việc làm sinh viên OR thực tập', 2) },
+      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:jobsgo.vn OR site:studentjob.vn việc làm sinh viên part time', 2) },
+      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:ybox.vn/tuyen-dung OR site:glints.com/vn thực tập sinh intern', 3) },
+      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:itviec.com/it-jobs intern OR fresher', 3) },
+      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:vlance.vn/viec-lam thiết kế OR lập trình OR viết bài', 3) },
+      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:circlek.com.vn OR site:highlandscoffee.com.vn OR site:gs25.com.vn OR site:jollibee.com.vn tuyển dụng', 4) }
+    );
+  }
+  if (isLikelyValidApiKey(env.JOOBLE_API_KEY)) {
+    activeProviders.push('jooble');
+    taggedTasks.push(
+      { provider: 'jooble', p: fetchJoobleJobs(env, 'part time', 'Ho Chi Minh', 2) },
+      { provider: 'jooble', p: fetchJoobleJobs(env, 'intern', 'Vietnam', 3) }
+    );
+  }
+  if (isLikelyValidApiKey(env.RAPIDAPI_JSEARCH_KEY)) {
+    activeProviders.push('jsearch');
+    taggedTasks.push(
+      { provider: 'jsearch', p: fetchJSearchJobs(env, 'part time Ho Chi Minh', '', 2) },
+      { provider: 'jsearch', p: fetchJSearchJobs(env, 'intern Vietnam', '', 3) }
+    );
+  }
+  if (isSafePublicHttpUrl(env.APIFY_TIER4_DATASET_URL || '')) {
+    activeProviders.push('apify_tier4');
+    taggedTasks.push({ provider: 'apify_tier4', p: fetchApifyTier4Dataset(env) });
+  }
+
+  if (taggedTasks.length === 0) {
+    return { ok: false, configured: false, providers: [], count: 0, byTier: { 2: 0, 3: 0, 4: 0 }, diagnostics: {} };
+  }
+
+  const settled = await Promise.all(taggedTasks.map((t) => t.p.then((res) => ({ provider: t.provider, ...res }))));
+  const diagnostics = {};
+  const rawItems = [];
+  for (const r of settled) {
+    if (!diagnostics[r.provider]) diagnostics[r.provider] = { count: 0, status: r.status || 0, error: '' };
+    diagnostics[r.provider].count += Array.isArray(r.items) ? r.items.length : 0;
+    if (r.status) diagnostics[r.provider].status = r.status;
+    if (r.error && !diagnostics[r.provider].error) diagnostics[r.provider].error = r.error;
+    if (Array.isArray(r.items)) rawItems.push(...r.items);
+  }
+
+  const items = rawItems
+    .filter((item) => item && item.id)
+    .map((item, idx) => ({ ...item, id: `${item.id}_${idx}` }))
+    .sort((a, b) => (Number(b.postedAt) || 0) - (Number(a.postedAt) || 0));
+
+  const byTier = { 2: 0, 3: 0, 4: 0 };
+  items.forEach((it) => {
+    if (byTier[it.tier] !== undefined) byTier[it.tier] += 1;
+  });
+
+  const payload = {
+    updatedAt: Date.now(),
+    providers: activeProviders,
+    byTier,
+    items,
+  };
+  if (items.length > 0) {
+    await rtdbRequest(env, authQuery, 'public_student_jobs_feed', 'PUT', payload);
+    cachedPublicJobsFeed = payload;
+    cachedPublicJobsFeedAt = Date.now();
+  }
+  return { ok: true, configured: true, providers: activeProviders, count: items.length, byTier, updatedAt: payload.updatedAt, items, diagnostics };
+}
+
+async function handleGetJobDetailRequest(request) {
+  const url = new URL(request.url);
+  const listId = String(url.searchParams.get('listId') || '').replace(/[^\d]/g, '');
+  if (!listId) {
+    return jsonResponse({ ok: false, error: 'Thiếu mã tin tuyển dụng.' }, 400);
+  }
+  try {
+    const resp = await fetchWithTimeout(
+      `https://gateway.chotot.com/v1/public/ad-listing/${encodeURIComponent(listId)}`,
+      { headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 (compatible; KanoSinhVien/1.0)' } },
+      9000
+    );
+    if (!resp.ok) {
+      return jsonResponse({ ok: false, error: `Không tải được chi tiết tin (HTTP ${resp.status}).` }, 502);
+    }
+    const data = await resp.json();
+    const ad = data?.ad || {};
+    const adParams = data?.ad_params || {};
+    const specs = Object.values(adParams)
+      .filter((p) => p && p.label && p.value)
+      .map((p) => ({ id: String(p.id || ''), label: String(p.label), value: String(p.value) }));
+
+    const detail = {
+      listId,
+      title: String(ad.subject || ''),
+      employer: String(ad.company_name || ad.account_name || 'Nhà tuyển dụng'),
+      logo: isSafePublicHttpUrl(ad.company_logo || ad.avatar || '') || '',
+      salaryText: String(ad.price_string || 'Thương lượng'),
+      address: String(adParams?.address?.value || ad.address || [ad.ward_name, ad.area_name, ad.region_name].filter(Boolean).join(', ')),
+      body: String(ad.body || '').trim(),
+      images: Array.isArray(ad.images) ? ad.images.map((u) => isSafePublicHttpUrl(u)).filter(Boolean).slice(0, 8) : [],
+      isUrgent: Boolean(ad.job_urgent_recruit_enabled),
+      isVerifiedPartner: Boolean(ad.is_shop_verified),
+      companyAd: Boolean(ad.company_ad),
+      dateLabel: String(ad.date || ''),
+      payType: String(adParams?.salary_type?.value || ''),
+      education: String(adParams?.preferred_education?.value || ''),
+      experience: String(adParams?.preferred_working_experience?.value || ''),
+      gender: String(adParams?.preferred_gender?.value || ''),
+      contractType: String(adParams?.contract_type?.value || ''),
+      industry: String(adParams?.job_type?.value || ''),
+      specs,
+    };
+    return new Response(JSON.stringify({ ok: true, detail }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=1800',
+      },
+    });
+  } catch (err) {
+    return jsonResponse({ ok: false, error: String(err?.message || err) }, 500);
+  }
+}
+
+async function handleGetJobsFeedRequest(env) {
+  const now = Date.now();
+  if (cachedPublicJobsFeed && now - cachedPublicJobsFeedAt < 15 * 60_000) {
+    return new Response(JSON.stringify({ ok: true, ...cachedPublicJobsFeed }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=900',
+      },
+    });
+  }
+  try {
+    const authQuery = await getFirebaseAuthQuery(env);
+    const data = await rtdbRequest(env, authQuery, 'public_student_jobs_feed', 'GET').catch(() => null);
+    const feed = data && typeof data === 'object'
+      ? {
+          updatedAt: Number(data.updatedAt) || 0,
+          providers: Array.isArray(data.providers) ? data.providers : [],
+          byTier: data.byTier || { 2: 0, 3: 0, 4: 0 },
+          items: Array.isArray(data.items) ? data.items : [],
+        }
+      : { updatedAt: 0, providers: [], byTier: { 2: 0, 3: 0, 4: 0 }, items: [] };
+    cachedPublicJobsFeed = feed;
+    cachedPublicJobsFeedAt = now;
+    return new Response(JSON.stringify({ ok: true, ...feed }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=900',
+      },
+    });
+  } catch (err) {
+    return jsonResponse({ ok: false, error: String(err?.message || err), items: [] }, 500);
+  }
+}
+
+async function handleRefreshJobsFeedRequest(request, env) {
+  let body = {};
+  try { body = await request.json(); } catch (_) {}
+  const uid = String(body?.uid || '').trim();
+  const authHeader = String(request.headers.get('Authorization') || '').trim();
+  const idToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : String(body?.idToken || '').trim();
+  if (!uid || !idToken) {
+    return jsonResponse({ ok: false, error: 'Cần đăng nhập tài khoản Admin để làm mới nguồn việc làm.' }, 401);
+  }
+  const verified = await verifyFirebaseUserIdToken(env, uid, idToken);
+  if (!verified) {
+    return jsonResponse({ ok: false, error: 'Phiên đăng nhập không hợp lệ.' }, 401);
+  }
+  const authQuery = await getFirebaseAuthQuery(env);
+  const adminVal = await rtdbRequest(env, authQuery, `admins/${uid}`, 'GET').catch(() => false);
+  if (adminVal !== true && adminVal !== 'sub') {
+    return jsonResponse({ ok: false, error: 'Chỉ Admin mới có quyền làm mới nguồn việc làm hệ thống.' }, 403);
+  }
+  const res = await syncPublicStudentJobsFeed(env, authQuery);
+  if (!res.configured) {
+    return jsonResponse(
+      {
+        ok: false,
+        configured: false,
+        error:
+          'Chưa nạp API key trung gian trên Cloudflare Worker. Hãy chạy: npx wrangler secret put SERPER_API_KEY (hoặc JOOBLE_API_KEY / RAPIDAPI_JSEARCH_KEY / APIFY_TIER4_DATASET_URL).',
+      },
+      400
+    );
+  }
+  return jsonResponse(res, 200);
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
@@ -2769,6 +3484,12 @@ export default {
       if (path === '/bot-info') {
         const botUsername = await getTelegramBotUsername(env);
         return jsonResponse({ ok: Boolean(botUsername), botUsername }, 200);
+      }
+      if (path === '/jobs/feed') {
+        return handleGetJobsFeedRequest(env);
+      }
+      if (path === '/jobs/detail') {
+        return handleGetJobDetailRequest(request);
       }
       return jsonResponse({
         ok: true,
@@ -2809,6 +3530,11 @@ export default {
     // Route 6: Admin / Sub-Admin Manage Public Ticker Feed (Add / Edit / Delete)
     if (path === '/admin-ticker-feed') {
       return handleAdminTickerFeedRequest(request, env);
+    }
+
+    // Route 6b: Admin Trigger Real-Data Student Jobs Feed Refresh (Tiers 2, 3, 4)
+    if (path === '/jobs/refresh') {
+      return handleRefreshJobsFeedRequest(request, env);
     }
 
     // Route 7: Multi-Tenant Personal Bank Webhook (BYO-SePay / iOS Shortcut / Android MacroDroid)
@@ -2852,15 +3578,19 @@ export default {
     try {
       const authQuery = await getFirebaseAuthQuery(env);
       if (event.cron === '0 0 * * *') {
-        // 07:00 VN: Admin morning schedule + daily cleanup of expired (>48h) pending QR orders
+        // 07:00 VN: Admin morning schedule + daily cleanup + Tier 2-4 real jobs feed sync
         const [html] = await Promise.all([
           buildMorningScheduleHtml(env, authQuery),
           cleanupExpiredPendingOrders(env, authQuery),
+          syncPublicStudentJobsFeed(env, authQuery).catch(() => {}),
         ]);
         await sendTelegramMessage(env, html);
       } else if (event.cron === '0 13 * * *') {
-        // 20:00 VN: Nightly tomorrow-TKB reminder for all connected students
-        await runNightlyTkbReminders(env, authQuery);
+        // 20:00 VN: Nightly tomorrow-TKB reminder + evening Tier 2-4 real jobs feed sync
+        await Promise.all([
+          runNightlyTkbReminders(env, authQuery),
+          syncPublicStudentJobsFeed(env, authQuery).catch(() => {}),
+        ]);
       } else if (event.cron === '0 14 * * *') {
         // 21:00 VN: Admin daily finance summary
         const html = await buildDailyFinanceSummaryHtml(env, authQuery);

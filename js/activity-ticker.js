@@ -147,10 +147,11 @@
     return null;
   }
 
-  const TICKER_COLLAPSED_KEY = 'kano_sv_ticker_collapsed_v1';
-  let isTickerCollapsed = false;
+  const TICKER_COLLAPSED_KEY = 'kano_sv_ticker_collapsed_v2';
+  let isTickerCollapsed = true;
   try {
-    isTickerCollapsed = localStorage.getItem(TICKER_COLLAPSED_KEY) === '1';
+    const saved = localStorage.getItem(TICKER_COLLAPSED_KEY);
+    isTickerCollapsed = saved === null ? true : saved === '1';
   } catch (_) {}
 
   function syncTickerCollapsedUi() {

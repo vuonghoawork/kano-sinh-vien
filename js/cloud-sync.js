@@ -333,6 +333,9 @@
           if (typeof window.syncProUiAcrossApp === 'function') {
             window.syncProUiAcrossApp();
           }
+          if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'jobs' && typeof window.renderStudentJobsView === 'function') {
+            window.renderStudentJobsView();
+          }
           updateMemberPresence(user);
         } else if (typeof window.onKanoAuthChangedForPro === 'function') {
           window.onKanoAuthChangedForPro();
@@ -440,11 +443,11 @@
   async function loadVisitorCounts(date, includeOnline = true, forceRefresh = false) {
     const ctx = getActiveVisitorContext();
     const activeDb = ctx.db;
-    const dbUrl = activeDb?.ref().toString();
-    if (!dbUrl || !activeDb) return;
+    const dbUrl = activeDb?.ref().toString() || visitorMetricsCfg?.databaseURL || '';
+    if (!dbUrl) return;
     const now = Date.now();
-    const wantOnline = includeOnline && (forceRefresh || now - lastOnlineCountFetchAt >= 60_000);
-    const wantDailyTotal = forceRefresh || now - lastDailyTotalFetchAt >= 300_000;
+    const wantOnline = includeOnline && (forceRefresh || now - lastOnlineCountFetchAt >= 45_000);
+    const wantDailyTotal = forceRefresh || now - lastDailyTotalFetchAt >= 180_000;
     if (!wantOnline && !wantDailyTotal) return;
 
     const baseUrl = dbUrl.replace(/\/$/, '');
@@ -583,28 +586,60 @@
     }
   }
 
+  let idleDisconnectTimer = null;
+  let rtdbPausedForIdle = false;
+
+  function isPaymentModalOpenForIdleCheck() {
+    const proModal = document.getElementById('proUpgradeModal');
+    if (proModal && !proModal.classList.contains('hidden')) return true;
+    const supportDialog = document.getElementById('supportDialog');
+    if (supportDialog && supportDialog.open) return true;
+    return false;
+  }
+
+  function scheduleIdleRtdbDisconnect() {
+    if (idleDisconnectTimer) clearTimeout(idleDisconnectTimer);
+    // Target 100 CCU (Firebase Spark): release background-tab WebSocket slot after 2 minutes idle
+    idleDisconnectTimer = setTimeout(() => {
+      idleDisconnectTimer = null;
+      if (!document.hidden || activePush || isPaymentModalOpenForIdleCheck()) return;
+      rtdbPausedForIdle = true;
+      clearOnlineVisitorRef();
+      try { fbDb?.goOffline(); } catch (_) {}
+      try { visitorMetricsDb?.goOffline(); } catch (_) {}
+    }, 120_000);
+  }
+
+  function resumeRtdbFromIdle() {
+    if (idleDisconnectTimer) {
+      clearTimeout(idleDisconnectTimer);
+      idleDisconnectTimer = null;
+    }
+    if (rtdbPausedForIdle) {
+      rtdbPausedForIdle = false;
+      try { fbDb?.goOnline(); } catch (_) {}
+    }
+  }
+
   async function refreshVisitorMetricsForAuthChange() {
     if (!visitorStatsStarted) return;
     const ctx = getActiveVisitorContext();
     const date = VISITOR_DATE.format(Date.now() + visitorServerTimeOffset);
     if (ctx.isPrimary && ctx.user) {
-      // Primary signed-in user reuses fbDb — close any guest RTDB WebSocket to avoid 2x concurrent connections
+      // Signed-in user reuses primary fbDb (1 WebSocket per active user)
       if (visitorMetricsDb) {
         try { visitorMetricsDb.goOffline(); } catch (_) {}
       }
       await registerOnlineVisitor();
       await syncVisitorStats(true);
-    } else if (ctx.user) {
-      await registerOnlineVisitor();
-      await syncVisitorStats(true);
     } else {
+      // Target 100 CCU: keep unauthenticated guests on lightweight REST (?shallow=true)
+      // instead of consuming Firebase RTDB WebSocket slots reserved for signed-in students.
       await clearOnlineVisitorRef();
-      if (ensureGuestVisitorMetricsApp() && visitorMetricsAuth && navigator.onLine) {
-        try { visitorMetricsDb?.goOnline(); } catch (_) {}
-        visitorMetricsAuth.signInAnonymously().catch(() => loadVisitorCounts(date, true, true));
-      } else {
-        await loadVisitorCounts(date, true, true);
+      if (visitorMetricsDb) {
+        try { visitorMetricsDb.goOffline(); } catch (_) {}
       }
+      await loadVisitorCounts(date, true, true);
     }
   }
 
@@ -629,20 +664,24 @@
           }
         });
       }
-      // Jittered 90–135s polling via ?shallow=true instead of O(N^2) realtime site_stats/online.on('value')
-      const pollIntervalMs = 90_000 + Math.floor(Math.random() * 45_000);
+      // Target 100 CCU: jittered 45–60s polling via ?shallow=true (low bandwidth + responsive counts)
+      const pollIntervalMs = 45_000 + Math.floor(Math.random() * 15_000);
       setInterval(() => {
         if (document.hidden || !navigator.onLine) return;
         registerOnlineVisitor();
         syncVisitorStats();
       }, pollIntervalMs);
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) {
+        if (document.hidden) {
+          scheduleIdleRtdbDisconnect();
+        } else {
+          resumeRtdbFromIdle();
           registerOnlineVisitor();
-          syncVisitorStats();
+          syncVisitorStats(true);
         }
       });
       window.addEventListener('online', () => {
+        resumeRtdbFromIdle();
         refreshVisitorMetricsForAuthChange();
       });
       window.addEventListener('beforeunload', () => {
