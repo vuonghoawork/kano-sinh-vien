@@ -54,12 +54,18 @@ function startPreStudyDeepWork(customTitle = 'Phiên tự học chủ động (A
   openFocusWidget(null, customTitle);
   setFocusMode(25);
   if (!focusState.running) toggleFocusTimer();
+  if (typeof recordStudyTrendEvent === 'function') {
+    recordStudyTrendEvent('Phiên Deep Work', 15, 'active', customTitle, 'methods');
+  }
 }
 
 function renderStudyTab() {
   renderStudyMethods();
   populateStudySyncSelect();
   renderStudyLogs();
+  if (typeof renderStudyTrendSection === 'function') {
+    renderStudyTrendSection();
+  }
   if (typeof window.renderStudyFlashcardsSection === 'function') {
     window.renderStudyFlashcardsSection();
   }
@@ -301,6 +307,16 @@ function addStudyMethodToKanban(methodId) {
   });
   saveTasks();
   renderDashboard();
+  if (typeof recordStudyTrendEvent === 'function') {
+    const isGood = ['must', 'perf', 'attr'].includes(m.cat);
+    recordStudyTrendEvent(
+      `Phương pháp Kano: ${m.name}`,
+      isGood ? 10 : -8,
+      isGood ? 'active' : 'distraction',
+      KANO_CATEGORIES[m.cat]?.name || '',
+      'methods'
+    );
+  }
   showToast(`Đã đưa "${m.name}" vào cột ${KANO_CATEGORIES[m.cat].name}`);
 }
 
@@ -435,6 +451,16 @@ function advanceStudyStage(logId) {
   if (typeof recordGamificationEvent === 'function') {
     recordGamificationEvent('study_review');
   }
+  if (typeof recordStudyTrendEvent === 'function') {
+    const pts = log.mastered ? 20 : 15;
+    recordStudyTrendEvent(
+      log.mastered ? `Thông thạo: ${log.topic}` : `Ôn ngắt quãng: ${log.topic}`,
+      pts,
+      'active',
+      log.mastered ? 'Hoàn thành mốc 14 ngày' : `Lên mốc ${SPACED_INTERVALS[log.stage]} ngày`,
+      'spaced'
+    );
+  }
 }
 
 function resetStudyStage(logId) {
@@ -446,6 +472,9 @@ function resetStudyStage(logId) {
   revealedLogIds.delete(logId);
   saveStudyLogs();
   renderStudyTab();
+  if (typeof recordStudyTrendEvent === 'function') {
+    recordStudyTrendEvent(`Quên mốc ôn: ${log.topic}`, -8, 'distraction', 'Đặt lại mốc 1 ngày', 'spaced');
+  }
   showToast('Đã đặt lại lịch ôn sau 1 ngày để củng cố trí nhớ.');
 }
 
@@ -608,5 +637,395 @@ function renderStudyLogs() {
     })
     .join('');
 
+  syncStudyLogsClampUi();
   lucide.createIcons();
+}
+
+let studyLogsExpanded = false;
+function toggleStudyLogsExpand() {
+  studyLogsExpanded = !studyLogsExpanded;
+  syncStudyLogsClampUi();
+}
+window.toggleStudyLogsExpand = toggleStudyLogsExpand;
+
+function syncStudyLogsClampUi() {
+  const listEl = document.getElementById('studyLogsList');
+  const fadeEl = document.getElementById('studyLogsFadeMask');
+  const btnEl = document.getElementById('studyLogsExpandBtn');
+  if (!listEl) return;
+  listEl.classList.add('kano-clamp-study');
+  listEl.classList.toggle('is-expanded', studyLogsExpanded);
+  requestAnimationFrame(() => {
+    const needsClamp = listEl.scrollHeight > 365;
+    if (fadeEl) fadeEl.classList.toggle('hidden', studyLogsExpanded || !needsClamp);
+    if (btnEl) {
+      btnEl.classList.toggle('hidden', !needsClamp);
+      btnEl.innerHTML = studyLogsExpanded
+        ? '<span>Thu gọn</span><span>▴</span>'
+        : '<span>Xem thêm</span><span>▾</span>';
+    }
+  });
+}
+
+// ============================================================================
+// STUDY VARIATION CHART (MODELED 1:1 AFTER HEALTH TREND CHART)
+// Active study (+) raises the curve in emerald; passive/distraction (-) lowers in rose
+// ============================================================================
+const STUDY_TREND_STORAGE_KEY = 'kano_sv_study_trend_v1';
+let studyTrendChart = null;
+let studyTrendState = { date: '', history: [] };
+
+function getStudyTrendTodayStr() {
+  if (typeof getOffsetDateStr === 'function') return getOffsetDateStr(0);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function loadStudyTrendState() {
+  const today = getStudyTrendTodayStr();
+  try {
+    const raw = localStorage.getItem(STUDY_TREND_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && parsed.date === today && Array.isArray(parsed.history)) {
+      studyTrendState = parsed;
+      return;
+    }
+  } catch (_) {}
+  studyTrendState = { date: today, history: [] };
+}
+
+function saveStudyTrendState() {
+  try {
+    localStorage.setItem(STUDY_TREND_STORAGE_KEY, JSON.stringify(studyTrendState));
+  } catch (_) {}
+}
+
+function computeStudyTrendNetScore() {
+  loadStudyTrendState();
+  const hist = studyTrendState.history || [];
+  if (hist.length === 0) return 0;
+  return Math.max(-100, Math.min(100, Number(hist[hist.length - 1].score) || 0));
+}
+
+function recordStudyTrendEvent(label, delta, impact = 'active', detail = '', pillar = 'spaced') {
+  loadStudyTrendState();
+  const cur = computeStudyTrendNetScore();
+  const d = Number(delta) || 0;
+  const nextScore = Math.max(-100, Math.min(100, cur + d));
+  const now = new Date();
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  studyTrendState.history.push({
+    time,
+    label: String(label || 'Hoạt động tự học').slice(0, 60),
+    detail: String(detail || '').slice(0, 80),
+    delta: d,
+    score: nextScore,
+    impact: impact === 'distraction' ? 'distraction' : 'active',
+    pillar: String(pillar || 'spaced'),
+  });
+  if (studyTrendState.history.length > 40) {
+    studyTrendState.history = studyTrendState.history.slice(-40);
+  }
+  saveStudyTrendState();
+  renderStudyTrendSection();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+}
+window.recordStudyTrendEvent = recordStudyTrendEvent;
+
+function scrollToStudyPillar(selector) {
+  const el = document.querySelector(selector);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+window.scrollToStudyPillar = scrollToStudyPillar;
+
+function clearStudyTrendHistory() {
+  studyTrendState = { date: getStudyTrendTodayStr(), history: [] };
+  saveStudyTrendState();
+  renderStudyTrendSection();
+  if (typeof showToast === 'function') showToast('Đã xóa biểu đồ biến động tự học hôm nay.');
+}
+
+function renderStudyTrendSection() {
+  const wrap = document.getElementById('studyTrendChartContainer');
+  if (!wrap) return;
+  loadStudyTrendState();
+
+  const hist = studyTrendState.history || [];
+  const netScore = computeStudyTrendNetScore();
+  const warningCount = hist.filter((h) => h.impact === 'distraction').length;
+  const activeCount = hist.filter((h) => h.impact === 'active').length;
+
+  const badgeCls =
+    netScore >= 60
+      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      : netScore >= 0
+      ? 'bg-amber-50 text-amber-800 border-amber-200'
+      : 'bg-rose-50 text-rose-800 border-rose-200';
+
+  const pillarStats = {
+    spaced: { count: 0, pts: 0 },
+    flashcards: { count: 0, pts: 0 },
+    academic: { count: 0, pts: 0 },
+    methods: { count: 0, pts: 0 },
+  };
+  hist.forEach((h) => {
+    const key = pillarStats[h.pillar] ? h.pillar : 'spaced';
+    pillarStats[key].count += 1;
+    pillarStats[key].pts += Number(h.delta) || 0;
+  });
+
+  const pillarCards = [
+    {
+      key: 'spaced',
+      icon: 'repeat',
+      title: 'Ôn tập ngắt quãng',
+      sub: '1 → 3 → 7 → 14 ngày (+15–20đ)',
+      target: '#studyLogsList',
+    },
+    {
+      key: 'flashcards',
+      icon: 'layers',
+      title: 'Flashcard AI',
+      sub: 'Lật thẻ Active Recall (+8đ/thẻ)',
+      target: '#studyFlashcardsSection',
+    },
+    {
+      key: 'academic',
+      icon: 'graduation-cap',
+      title: 'Đề cương · Tiểu luận · Ôn thi',
+      sub: 'Giải đề, trích dẫn, lịch thi (+5–12đ)',
+      target: '#academicToolkitContainer',
+    },
+    {
+      key: 'methods',
+      icon: 'compass',
+      title: 'Bản đồ Phương pháp Kano',
+      sub: 'Áp dụng PP & Deep Work (+10–15đ)',
+      target: '#studyMethodsList',
+    },
+  ];
+
+  wrap.innerHTML = `
+    <div class="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3.5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="${netScore >= 0 ? 'trending-up' : 'trending-down'}" class="w-4 h-4 ${netScore >= 0 ? 'text-emerald-600' : 'text-rose-600'}"></i>
+            Biểu đồ biến động tự học hôm nay
+          </h3>
+          <span class="kano-help-tip">
+            <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả biểu đồ tự học" aria-expanded="false">?</button>
+            <span class="kano-help-tip-popover" role="tooltip">Điểm tự động tăng khi bạn hoàn thành hoạt động thật ở <strong>Lịch ôn ngắt quãng (1–3–7–14 ngày)</strong>, <strong>Flashcard AI</strong>, <strong>Trợ lý Đề cương/Tiểu luận/Ôn thi</strong> và <strong>Bản đồ Phương pháp Kano</strong>; giảm khi quên thẻ hoặc đặt lại mốc ôn.</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="studyChartCurrentScoreBadge" class="px-2.5 py-1 rounded-xl text-xs font-extrabold tabular-nums border ${badgeCls}">
+            Điểm: ${netScore}/100${activeCount > 0 ? ` · ${activeCount} hoàn thành` : ''}${warningCount > 0 ? ` · ${warningCount} cần ôn lại` : ''}
+          </span>
+          ${
+            hist.length > 0
+              ? `<button type="button" onclick="clearStudyTrendHistory()" title="Xóa biểu đồ biến động tự học hôm nay"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[11px] font-bold transition">
+                  <i data-lucide="trash-2" class="w-3 h-3"></i>
+                  <span>Xóa biểu đồ</span>
+                </button>`
+              : ''
+          }
+        </div>
+      </div>
+
+      <div class="relative w-full" style="height: clamp(220px, 30vh, 280px);">
+        <canvas id="studyTrendCanvas"></canvas>
+      </div>
+
+      <!-- 4 Automatic Study Pillars (Click to jump & complete to earn points) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100">
+        ${pillarCards
+          .map((pc) => {
+            const st = pillarStats[pc.key];
+            const sign = st.pts > 0 ? '+' : '';
+            const tone =
+              st.pts > 0
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : st.pts < 0
+                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                : 'bg-slate-100 text-slate-500 border-slate-200';
+            return `
+              <button type="button" onclick="scrollToStudyPillar('${pc.target}')"
+                class="p-3 rounded-xl bg-slate-50 hover:bg-white border border-slate-200/80 hover:border-slate-300 text-left space-y-1.5 transition">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-700 flex items-center justify-center shrink-0">
+                    <i data-lucide="${pc.icon}" class="w-3.5 h-3.5"></i>
+                  </span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums border ${tone}">
+                    ${st.count > 0 ? `${sign}${st.pts}đ (${st.count})` : '0đ'}
+                  </span>
+                </div>
+                <div class="text-xs font-bold text-slate-900 leading-snug">${pc.title}</div>
+                <div class="text-[10px] text-slate-500 leading-snug">${pc.sub}</div>
+              </button>`;
+          })
+          .join('')}
+      </div>
+    </div>`;
+
+  if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+    lucide.createIcons();
+  }
+  requestAnimationFrame(() => renderStudyTrendChart(netScore));
+}
+
+function renderStudyTrendChart(currentScore) {
+  if (studyTrendChart) {
+    studyTrendChart.destroy();
+    studyTrendChart = null;
+  }
+  const canvas = document.getElementById('studyTrendCanvas');
+  if (!canvas || typeof Chart === 'undefined') return;
+
+  const hist = Array.isArray(studyTrendState.history) ? studyTrendState.history : [];
+  const points = [
+    {
+      label: 'Đầu ngày',
+      score: 0,
+      delta: 0,
+      title: 'Mốc đầu ngày',
+      detail: '',
+      impact: 'start',
+      time: '',
+    },
+  ];
+  if (hist.length > 0) {
+    hist.forEach((h) => {
+      points.push({
+        label: h.time || `#${points.length}`,
+        score: Math.max(-100, Math.min(100, Number(h.score) || 0)),
+        delta: Number(h.delta) || 0,
+        title: h.label || 'Cập nhật tự học',
+        detail: h.detail || '',
+        impact: h.impact === 'distraction' ? 'distraction' : 'active',
+        time: h.time || '',
+      });
+    });
+  } else {
+    points.push({
+      label: 'Hiện tại',
+      score: Math.max(-100, Math.min(100, Number(currentScore) || 0)),
+      delta: Number(currentScore) || 0,
+      title: 'Trạng thái hiện tại',
+      detail: currentScore > 0 ? 'Học chủ động' : currentScore < 0 ? 'Xao nhãng' : 'Chưa ghi phiên học',
+      impact: currentScore > 0 ? 'active' : currentScore < 0 ? 'distraction' : 'start',
+      time: '',
+    });
+  }
+
+  const minVal = Math.min(...points.map((p) => p.score), 0);
+  const maxVal = Math.max(...points.map((p) => p.score), 0);
+  const dark = typeof isDarkMode === 'function' ? isDarkMode() : false;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.parentElement?.clientHeight || 250);
+  if (currentScore >= 0) {
+    grad.addColorStop(0, dark ? 'rgba(16, 185, 129, 0.28)' : 'rgba(16, 185, 129, 0.22)');
+    grad.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
+  } else {
+    grad.addColorStop(0, dark ? 'rgba(244, 63, 94, 0.26)' : 'rgba(244, 63, 94, 0.18)');
+    grad.addColorStop(1, 'rgba(244, 63, 94, 0.01)');
+  }
+
+  const lastIdx = points.length - 1;
+  studyTrendChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: points.map((p) => p.label),
+      datasets: [
+        {
+          label: 'Điểm tự học',
+          data: points.map((p) => p.score),
+          fill: true,
+          backgroundColor: grad,
+          borderColor: currentScore >= 0 ? '#10b981' : '#f43f5e',
+          borderWidth: 2.5,
+          tension: 0.28,
+          segment: {
+            borderColor: (segCtx) => {
+              const y0 = segCtx.p0?.parsed?.y ?? 0;
+              const y1 = segCtx.p1?.parsed?.y ?? 0;
+              return y1 >= y0 ? '#10b981' : '#f43f5e';
+            },
+          },
+          pointBackgroundColor: points.map((p) =>
+            p.impact === 'distraction' ? '#f43f5e' : p.impact === 'active' ? '#10b981' : '#94a3b8'
+          ),
+          pointBorderColor: dark ? '#0f172a' : '#ffffff',
+          pointBorderWidth: points.map((_, i) => (i === lastIdx ? 2.5 : 1.5)),
+          pointRadius: points.map((_, i) => (i === lastIdx ? 5.5 : points.length > 20 ? 2.5 : 4)),
+          pointHoverRadius: 6.5,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(15, 23, 42, 0.94)',
+          padding: 10,
+          cornerRadius: 10,
+          callbacks: {
+            title: (items) => {
+              const p = points[items[0]?.dataIndex ?? 0];
+              if (!p) return '';
+              return p.impact === 'start' ? p.title : `${p.title}${p.time ? ` (${p.time})` : ''}`;
+            },
+            label: (item) => {
+              if (typeof isPrivacyModeEnabled === 'function' && isPrivacyModeEnabled()) {
+                return ' 🔒 Đang ẩn (Chế độ Riêng tư)';
+              }
+              const p = points[item.dataIndex];
+              if (!p) return '';
+              const lines = [];
+              if (p.impact !== 'start') {
+                const sign = p.delta >= 0 ? '+' : '';
+                lines.push(` Biến động: ${sign}${p.delta}đ${p.detail ? ` · ${p.detail}` : ''}`);
+              }
+              lines.push(` Điểm tự học: ${p.score}/100`);
+              return lines;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: dark ? '#94a3b8' : '#64748b',
+            font: { size: 10, weight: '600' },
+            autoSkip: false,
+            maxRotation: 0,
+            callback: function (_val, index) {
+              return points[index]?.label || '';
+            },
+          },
+        },
+        y: {
+          suggestedMin: minVal < 0 ? Math.max(-100, Math.floor(minVal / 10) * 10 - 10) : 0,
+          suggestedMax: Math.min(100, Math.max(maxVal + 10, minVal < 0 ? 25 : 100)),
+          grid: {
+            color: (gridCtx) =>
+              gridCtx.tick?.value === 0
+                ? dark ? 'rgba(148, 163, 184, 0.5)' : 'rgba(100, 116, 139, 0.4)'
+                : dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.18)',
+          },
+          ticks: {
+            color: dark ? '#94a3b8' : '#64748b',
+            font: { size: 10, weight: '600' },
+            maxTicksLimit: 6,
+            callback: (val) => `${val}đ`,
+          },
+        },
+      },
+    },
+  });
 }

@@ -1343,6 +1343,9 @@
     acadTk.outlineLoading = false;
     saveAcadTk();
     renderAcademicToolkit();
+    if (typeof window.recordStudyTrendEvent === 'function') {
+      window.recordStudyTrendEvent(`Giải đề cương: ${subj || 'Môn học'}`, 12, 'active', 'Đúng cấu trúc môn', 'academic');
+    }
   };
   window.stkCopyOutlineResult = () => copyText(acadTk.outlineResult, 'Đã copy bài giải đề cương!');
   window.stkPushOutlineToKanban = () => {
@@ -1380,6 +1383,9 @@
     });
     saveAcadTk();
     renderAcademicToolkit();
+    if (typeof window.recordStudyTrendEvent === 'function') {
+      window.recordStudyTrendEvent(`Thêm trích dẫn (${acadTk.citeStyle})`, 5, 'active', title.slice(0, 45), 'academic');
+    }
     toast(`Đã thêm tài liệu chuẩn ${acadTk.citeStyle}!`, 'success');
   };
   window.stkRemoveCitation = (id) => {
@@ -1414,6 +1420,9 @@
     acadTk.essayLoading = false;
     saveAcadTk();
     renderAcademicToolkit();
+    if (typeof window.recordStudyTrendEvent === 'function') {
+      window.recordStudyTrendEvent(`Lập khung tiểu luận: ${topic.slice(0, 32)}`, 12, 'active', len, 'academic');
+    }
   };
   window.stkCopyEssayOutline = () => copyText(acadTk.essayOutlineResult, 'Đã copy khung đề cương tiểu luận!');
   window.stkPushExamRevisionToKanban = (name, examDate, daysLeft) => {
@@ -1429,6 +1438,9 @@
     });
     if (typeof saveTasks === 'function') saveTasks();
     if (typeof renderDashboard === 'function') renderDashboard();
+    if (typeof window.recordStudyTrendEvent === 'function') {
+      window.recordStudyTrendEvent(`Lên lịch ôn thi: ${name}`, 10, 'active', `Ngày thi ${examDate}`, 'academic');
+    }
     toast(`✅ Đã thêm lịch ôn "${name}" vào Kanban!`, 'success');
   };
 

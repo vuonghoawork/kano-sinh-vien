@@ -2989,7 +2989,12 @@ async function fetchPlatformViaSerper(env, cfg) {
       {
         method: 'POST',
         headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q: query, gl: 'vn', hl: 'vi', num }),
+        body: JSON.stringify({
+          q: query,
+          gl: isRemotePlatform ? 'us' : 'vn',
+          hl: isRemotePlatform ? 'en' : 'vi',
+          num,
+        }),
       },
       9000
     );
@@ -3002,8 +3007,10 @@ async function fetchPlatformViaSerper(env, cfg) {
     const items = organic
       .filter((item) => {
         const link = String(item?.link || '').toLowerCase();
-        if (urlMustInclude && !link.includes(urlMustInclude)) return false;
-        return Boolean(item?.title && item?.link);
+        if (!item?.title || !link) return false;
+        const isGoogleGoto = link.includes('google.com/goto') || link.includes('google.com/url');
+        if (!isGoogleGoto && urlMustInclude && !link.includes(urlMustInclude)) return false;
+        return true;
       })
       .map((item, idx) => {
         let rawTitle = String(item.title || '').trim();
@@ -3098,10 +3105,11 @@ async function fetchItviecViaSerper(env, query, fallbackCity = 'Việt Nam') {
     const items = organic
       .filter((item) => {
         const link = String(item?.link || '').toLowerCase();
-        if (!link.includes('itviec.com/it-jobs/')) return false;
-        const isDetailSlug = /\/it-jobs\/[a-z0-9-]+-\d{3,6}(?:[/?#]|$)/i.test(link);
-        const hasCompanySep = /\s[-–|]\s/.test(String(item?.title || ''));
-        return isDetailSlug || hasCompanySep;
+        if (!item?.title || !link) return false;
+        const isGoogleGoto = link.includes('google.com/goto') || link.includes('google.com/url');
+        if (!isGoogleGoto && !link.includes('itviec.com/')) return false;
+        if (!isGoogleGoto && /\/(blog|companies|reviews|salary|sign_in|about)\b/i.test(link)) return false;
+        return true;
       })
       .map((item, idx) => {
         const rawTitle = String(item.title || '').replace(/\s*\|\s*ITviec.*$/i, '').trim();
@@ -3519,94 +3527,110 @@ async function syncPublicStudentJobsFeed(env, authQuery) {
     { provider: 'remotive', p: fetchRemotivePublicJobs(6) },
   ];
 
+  const serperTasks = [];
   // Serper Google VN covers all major VN & global job boards cleanly without anti-bot issues
+  // Run in paced batches of 3 to avoid Serper free-tier burst rate limits (HTTP 429)
   if (isLikelyValidApiKey(env.SERPER_API_KEY)) {
     activeProviders.push('serper');
-    taggedTasks.push(
-      // ITviec.com (2 targeted queries)
-      { provider: 'itviec', p: fetchItviecViaSerper(env, 'site:itviec.com/it-jobs fresher OR intern OR junior', 'TP.HCM') },
-      { provider: 'itviec', p: fetchItviecViaSerper(env, 'site:itviec.com/it-jobs developer OR tester OR data "Ha Noi" OR remote', 'Hà Nội') },
+    serperTasks.push(
+      // ITviec.com (2 targeted queries covering both /viec-lam-it & /it-jobs)
+      { provider: 'itviec', run: () => fetchItviecViaSerper(env, 'site:itviec.com fresher OR intern OR junior "Ho Chi Minh" OR "Hồ Chí Minh"', 'TP.HCM') },
+      { provider: 'itviec', run: () => fetchItviecViaSerper(env, 'site:itviec.com developer OR tester OR data "Ha Noi" OR "Hà Nội" OR remote', 'Hà Nội') },
       // TopCV.vn (2 targeted queries)
       {
         provider: 'topcv',
-        p: fetchPlatformViaSerper(env, {
-          query: 'site:topcv.vn/viec-lam thực tập sinh OR fresher TP HCM OR Hà Nội',
-          sourceLabel: 'TopCV.vn',
-          tier: 3,
-          urlMustInclude: 'topcv.vn/viec-lam',
-          titleStripRe: /\s*[-|]\s*TopCV.*$/i,
-        }),
+        run: () =>
+          fetchPlatformViaSerper(env, {
+            query: 'site:topcv.vn/viec-lam thực tập sinh OR fresher',
+            sourceLabel: 'TopCV.vn',
+            tier: 3,
+            urlMustInclude: 'topcv.vn',
+            titleStripRe: /\s*[-|]\s*TopCV.*$/i,
+            num: 12,
+          }),
       },
       {
         provider: 'topcv',
-        p: fetchPlatformViaSerper(env, {
-          query: 'site:topcv.vn/viec-lam part time OR bán thời gian sinh viên',
-          sourceLabel: 'TopCV.vn',
-          tier: 2,
-          urlMustInclude: 'topcv.vn/viec-lam',
-          titleStripRe: /\s*[-|]\s*TopCV.*$/i,
-          defaultJobType: 'Part-time',
-        }),
+        run: () =>
+          fetchPlatformViaSerper(env, {
+            query: 'site:topcv.vn/viec-lam bán thời gian OR part time sinh viên',
+            sourceLabel: 'TopCV.vn',
+            tier: 2,
+            urlMustInclude: 'topcv.vn',
+            titleStripRe: /\s*[-|]\s*TopCV.*$/i,
+            defaultJobType: 'Part-time',
+            num: 12,
+          }),
       },
       // LinkedIn Jobs Vietnam (2 targeted queries)
       {
         provider: 'linkedin',
-        p: fetchPlatformViaSerper(env, {
-          query: 'site:vn.linkedin.com/jobs/view OR site:linkedin.com/jobs/view intern OR fresher Vietnam',
-          sourceLabel: 'LinkedIn Jobs',
-          tier: 3,
-          urlMustInclude: 'linkedin.com/jobs',
-          titleStripRe: /\s*[-|]\s*LinkedIn.*$/i,
-        }),
+        run: () =>
+          fetchPlatformViaSerper(env, {
+            query: 'site:linkedin.com/jobs intern OR fresher Vietnam',
+            sourceLabel: 'LinkedIn Jobs',
+            tier: 3,
+            urlMustInclude: 'linkedin.com/jobs',
+            titleStripRe: /\s*[-|]\s*LinkedIn.*$/i,
+            num: 12,
+          }),
       },
       {
         provider: 'linkedin',
-        p: fetchPlatformViaSerper(env, {
-          query: 'site:vn.linkedin.com/jobs/view part time OR marketing OR developer "Ho Chi Minh" OR "Hanoi"',
-          sourceLabel: 'LinkedIn Jobs',
-          tier: 3,
-          urlMustInclude: 'linkedin.com/jobs',
-          titleStripRe: /\s*[-|]\s*LinkedIn.*$/i,
-        }),
+        run: () =>
+          fetchPlatformViaSerper(env, {
+            query: 'site:linkedin.com/jobs developer OR marketing OR "part time" "Ho Chi Minh" OR "Hanoi"',
+            sourceLabel: 'LinkedIn Jobs',
+            tier: 3,
+            urlMustInclude: 'linkedin.com/jobs',
+            titleStripRe: /\s*[-|]\s*LinkedIn.*$/i,
+            num: 12,
+          }),
       },
       // VietnamWorks (Serper supplement alongside Apify Dataset)
       {
         provider: 'vietnamworks',
-        p: fetchPlatformViaSerper(env, {
-          query: 'site:vietnamworks.com intern OR fresher OR "sinh viên" việc làm',
-          sourceLabel: 'VietnamWorks',
-          tier: 3,
-          urlMustInclude: 'vietnamworks.com',
-          titleStripRe: /\s*[-|]\s*VietnamWorks.*$/i,
-        }),
+        run: () =>
+          fetchPlatformViaSerper(env, {
+            query: 'site:vietnamworks.com tuyển dụng thực tập OR fresher OR sinh viên',
+            sourceLabel: 'VietnamWorks',
+            tier: 3,
+            urlMustInclude: 'vietnamworks.com',
+            titleStripRe: /\s*[-|]\s*VietnamWorks.*$/i,
+            num: 12,
+          }),
       },
       // CareerViet.vn
       {
         provider: 'careerviet',
-        p: fetchPlatformViaSerper(env, {
-          query: 'site:careerviet.vn/vi/tim-viec-lam thực tập sinh OR fresher OR bán thời gian',
-          sourceLabel: 'CareerViet.vn',
-          tier: 3,
-          urlMustInclude: 'careerviet.vn',
-          titleStripRe: /\s*[-|]\s*CareerViet.*$/i,
-        }),
+        run: () =>
+          fetchPlatformViaSerper(env, {
+            query: 'site:careerviet.vn tuyển dụng thực tập OR fresher OR bán thời gian',
+            sourceLabel: 'CareerViet.vn',
+            tier: 3,
+            urlMustInclude: 'careerviet.vn',
+            titleStripRe: /\s*[-|]\s*CareerViet.*$/i,
+            num: 12,
+          }),
       },
-      // Upwork Freelance (Remote student skills)
+      // Upwork Freelance (English/US locale so Upwork returns full global remote gigs)
       {
         provider: 'upwork',
-        p: fetchPlatformViaSerper(env, {
-          query: 'site:upwork.com/freelance-jobs web OR design OR video OR content OR "data entry"',
-          sourceLabel: 'Upwork (Freelance)',
-          tier: 3,
-          urlMustInclude: 'upwork.com',
-          titleStripRe: /\s*[-|]\s*Upwork.*$/i,
-          isRemotePlatform: true,
-        }),
+        run: () =>
+          fetchPlatformViaSerper(env, {
+            query: 'site:upwork.com/freelance-jobs web OR design OR video OR content OR "data entry"',
+            sourceLabel: 'Upwork (Freelance)',
+            tier: 3,
+            urlMustInclude: 'upwork.com',
+            titleStripRe: /\s*[-|]\s*Upwork.*$/i,
+            isRemotePlatform: true,
+            num: 12,
+          }),
       },
       // Other VN boards & official F&B chains
-      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:vieclam24h.vn OR site:jobsgo.vn OR site:studentjob.vn việc làm sinh viên part time', 2) },
-      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:ybox.vn/tuyen-dung OR site:glints.com/vn OR site:vlance.vn thực tập sinh OR freelance', 3) },
-      { provider: 'serper', p: fetchSerperJobsForQuery(env, 'site:circlek.com.vn OR site:highlandscoffee.com.vn OR site:gs25.com.vn OR site:jollibee.com.vn tuyển dụng', 4) }
+      { provider: 'serper', run: () => fetchSerperJobsForQuery(env, 'site:vieclam24h.vn OR site:jobsgo.vn OR site:studentjob.vn việc làm sinh viên part time', 2) },
+      { provider: 'serper', run: () => fetchSerperJobsForQuery(env, 'site:ybox.vn/tuyen-dung OR site:glints.com/vn OR site:vlance.vn thực tập sinh OR freelance', 3) },
+      { provider: 'serper', run: () => fetchSerperJobsForQuery(env, 'site:circlek.com.vn OR site:highlandscoffee.com.vn OR site:gs25.com.vn OR site:jollibee.com.vn tuyển dụng', 4) }
     );
   }
   if (isLikelyValidApiKey(env.JOOBLE_API_KEY)) {
@@ -3633,11 +3657,31 @@ async function syncPublicStudentJobsFeed(env, authQuery) {
     taggedTasks.push({ provider: 'apify_itviec', p: fetchApifyItviecDataset(env) });
   }
 
-  if (taggedTasks.length === 0) {
+  if (taggedTasks.length === 0 && serperTasks.length === 0) {
     return { ok: false, configured: false, providers: [], count: 0, byTier: { 2: 0, 3: 0, 4: 0 }, diagnostics: {} };
   }
 
-  const settled = await Promise.all(taggedTasks.map((t) => t.p.then((res) => ({ provider: t.provider, ...res }))));
+  // Run non-Serper providers + existing RTDB read in parallel with paced Serper batches (3 at a time, 350ms gap)
+  const runSerperPaced = async () => {
+    const results = [];
+    for (let i = 0; i < serperTasks.length; i += 3) {
+      const chunk = serperTasks.slice(i, i + 3);
+      const chunkRes = await Promise.all(chunk.map((t) => t.run().then((res) => ({ provider: t.provider, ...res }))));
+      results.push(...chunkRes);
+      if (i + 3 < serperTasks.length) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+      }
+    }
+    return results;
+  };
+
+  const [directSettled, serperSettled, existingFeed] = await Promise.all([
+    Promise.all(taggedTasks.map((t) => t.p.then((res) => ({ provider: t.provider, ...res })))),
+    runSerperPaced(),
+    rtdbRequest(env, authQuery, 'public_student_jobs_feed', 'GET').catch(() => null),
+  ]);
+
+  const settled = [...directSettled, ...serperSettled];
   const diagnostics = {};
   const rawItems = [];
   for (const r of settled) {
@@ -3648,10 +3692,28 @@ async function syncPublicStudentJobsFeed(env, authQuery) {
     if (Array.isArray(r.items)) rawItems.push(...r.items);
   }
 
-  const items = rawItems
-    .filter((item) => item && item.id)
-    .map((item, idx) => ({ ...item, id: `${item.id}_${idx}` }))
-    .sort((a, b) => (Number(b.postedAt) || 0) - (Number(a.postedAt) || 0));
+  // Smart Merge: keep fresh items from previous syncs (<= 7 days old), deduplicate by URL (new overrides old)
+  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+  const nowTs = Date.now();
+  const mergedByKey = new Map();
+  const prevItems = Array.isArray(existingFeed?.items) ? existingFeed.items : [];
+  for (const oldIt of prevItems) {
+    if (!oldIt || !oldIt.title) continue;
+    const age = nowTs - (Number(oldIt.postedAt) || 0);
+    if (age > SEVEN_DAYS_MS) continue;
+    const key = String(oldIt.url || oldIt.id || '').trim().toLowerCase();
+    if (key) mergedByKey.set(key, oldIt);
+  }
+  for (const newIt of rawItems) {
+    if (!newIt || !newIt.id) continue;
+    const key = String(newIt.url || newIt.id || '').trim().toLowerCase();
+    if (key) mergedByKey.set(key, newIt);
+  }
+
+  const items = Array.from(mergedByKey.values())
+    .sort((a, b) => (Number(b.postedAt) || 0) - (Number(a.postedAt) || 0))
+    .slice(0, 350)
+    .map((item, idx) => ({ ...item, id: `${String(item.id).replace(/_\d+$/, '')}_${idx}` }));
 
   const byTier = { 2: 0, 3: 0, 4: 0 };
   items.forEach((it) => {
@@ -3659,9 +3721,10 @@ async function syncPublicStudentJobsFeed(env, authQuery) {
   });
 
   const payload = {
-    updatedAt: Date.now(),
+    updatedAt: nowTs,
     providers: activeProviders,
     byTier,
+    diagnostics,
     items,
   };
   if (items.length > 0) {

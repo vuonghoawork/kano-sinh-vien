@@ -1401,21 +1401,44 @@ function renderKanbanBoard() {
       `;
     }
 
-    const listWrapClass = 'kanban-list-scroll study-scroll space-y-2.5 overflow-y-auto pr-1 shrink-0';
-    colEl.innerHTML = `${headerHtml}<div class="${listWrapClass}" data-smart-scroll>${cardsHtml}</div>${footerHtml}`;
+    const isColExpanded = expandedKanbanCols.has(catId);
+    const listWrapClass = `kanban-list-scroll kano-clamp-kanban ${isColExpanded ? 'is-expanded' : ''} space-y-2.5 pr-1 shrink-0`;
+    colEl.innerHTML = `${headerHtml}<div class="kano-clamp-wrap"><div class="${listWrapClass}" data-smart-scroll>${cardsHtml}</div><div class="kano-clamp-fade hidden" data-kanban-fade="${catId}"></div></div><button type="button" onclick="toggleKanbanColExpand('${catId}')" data-kanban-expand-btn="${catId}" class="kano-expand-toggle-btn hidden"><span>${isColExpanded ? 'Thu gọn' : 'Xem thêm'}</span><span>${isColExpanded ? '▴' : '▾'}</span></button>${footerHtml}`;
     board.appendChild(colEl);
   });
 
   lucide.createIcons();
-  for (const column of board.children) {
-    const previousTop = scrollByCategory.get(column.dataset.category);
-    if (previousTop) getKanbanColList(column).scrollTop = previousTop;
-  }
+  requestAnimationFrame(() => {
+    for (const column of board.children) {
+      const catId = column.dataset.category;
+      const listEl = getKanbanColList(column);
+      const fadeEl = column.querySelector(`[data-kanban-fade="${catId}"]`);
+      const btnEl = column.querySelector(`[data-kanban-expand-btn="${catId}"]`);
+      if (!listEl) continue;
+      const isExp = expandedKanbanCols.has(catId);
+      const overflows = listEl.scrollHeight > 315;
+      if (fadeEl) fadeEl.classList.toggle('hidden', isExp || !overflows);
+      if (btnEl) {
+        btnEl.classList.toggle('hidden', !overflows && !isExp);
+        btnEl.innerHTML = isExp ? '<span>Thu gọn</span><span>▴</span>' : '<span>Xem thêm</span><span>▾</span>';
+      }
+      const previousTop = scrollByCategory.get(catId);
+      if (previousTop && isExp) listEl.scrollTop = previousTop;
+    }
+  });
   if (openInlineFormCat) {
     const input = document.getElementById(`inline-title-${openInlineFormCat}`);
     if (input) input.focus();
   }
 }
+
+const expandedKanbanCols = new Set();
+function toggleKanbanColExpand(catId) {
+  if (expandedKanbanCols.has(catId)) expandedKanbanCols.delete(catId);
+  else expandedKanbanCols.add(catId);
+  renderKanbanBoard();
+}
+window.toggleKanbanColExpand = toggleKanbanColExpand;
 
 function openInlineForm(catId) {
   openInlineFormCat = catId;

@@ -239,9 +239,20 @@
   function markStudyFlashcard(status) {
     if (!fcDeck || !fcActiveIndices.length) return;
     const cardIdx = fcActiveIndices[fcCursor];
-    fcMarks[cardIdx] = status === 'good' ? 'good' : 'again';
+    const isGood = status === 'good';
+    fcMarks[cardIdx] = isGood ? 'good' : 'again';
     saveFcCache();
-    if (typeof triggerHaptic === 'function') triggerHaptic(status === 'good' ? 10 : 8);
+    if (typeof triggerHaptic === 'function') triggerHaptic(isGood ? 10 : 8);
+    if (typeof window.recordStudyTrendEvent === 'function') {
+      const topic = fcDeck.topic || 'Flashcard AI';
+      window.recordStudyTrendEvent(
+        isGood ? `Flashcard AI: Nhớ tốt (${topic})` : `Flashcard AI: Cần ôn lại (${topic})`,
+        isGood ? 8 : -4,
+        isGood ? 'active' : 'distraction',
+        `Thẻ #${cardIdx + 1}`,
+        'flashcards'
+      );
+    }
     stepStudyFc(1);
   }
 

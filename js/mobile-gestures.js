@@ -543,3 +543,156 @@
   });
   window.addEventListener('blur', () => finish(null, false));
 })();
+
+// ============================================================================
+// KANO SINH VIÊN — MOBILE HARDWARE/GESTURE BACK BUTTON MANAGER (HISTORY API)
+// Priority on Back press:
+//   1. Close active popup / modal / drawer / chatbot / command palette
+//   2. Return to main sub-tab inside Việc làm sinh viên
+//   3. Return to previous app tab (or Dashboard)
+//   4. Double-back within 2.2s to exit web app safely (prevents accidental exit)
+// ============================================================================
+(function initMobileBackButtonManager() {
+  if (typeof window === 'undefined' || !window.history || typeof window.history.pushState !== 'function') return;
+  if (window.__KANO_BACK_MANAGER_BOUND__) return;
+  window.__KANO_BACK_MANAGER_BOUND__ = true;
+
+  let guardArmed = false;
+  let lastExitPromptAt = 0;
+  const tabHistory = [];
+
+  function armBackGuard(tag) {
+    try {
+      const curState = window.history.state;
+      if (curState && curState.__kanoGuard && tag === 'base' && guardArmed) return;
+      window.history.pushState({ __kanoGuard: true, tag: tag || 'overlay', ts: Date.now() }, '');
+      guardArmed = true;
+    } catch (_) {}
+  }
+
+  function getActiveTabId() {
+    const activePanel = document.querySelector('.tab-panel:not(.hidden)');
+    return activePanel ? String(activePanel.id || '').replace(/^tab-/, '') : 'dashboard';
+  }
+
+  function closeTopmostVisibleOverlay() {
+    // 1. Student Jobs Detail Modal
+    if (typeof window.isLiveJobDetailModalOpen === 'function' && window.isLiveJobDetailModalOpen()) {
+      if (typeof window.closeLiveJobDetailModal === 'function') window.closeLiveJobDetailModal();
+      return true;
+    }
+    // 2. Student Jobs Advanced Filter Modal
+    if (typeof window.isAdvJobFilterModalOpen === 'function' && window.isAdvJobFilterModalOpen()) {
+      if (typeof window.closeAdvJobFilterModal === 'function') window.closeAdvJobFilterModal();
+      return true;
+    }
+    // 3. Mobile Sidebar Drawer
+    const sidebar = document.getElementById('appSidebar');
+    if (sidebar && !sidebar.classList.contains('-translate-x-full') && window.innerWidth < 1024) {
+      if (typeof window.closeMobileSidebar === 'function') {
+        window.closeMobileSidebar();
+        return true;
+      }
+      if (typeof window.toggleMobileSidebar === 'function') {
+        window.toggleMobileSidebar(false);
+        return true;
+      }
+    }
+    // 4. Command Palette
+    const cmdModal = document.getElementById('commandPaletteModal');
+    if (cmdModal && !cmdModal.classList.contains('hidden')) {
+      if (typeof window.closeCommandPalette === 'function') window.closeCommandPalette();
+      else cmdModal.classList.add('hidden');
+      return true;
+    }
+    // 5. Kano AI Chat Panel
+    const aiPanel = document.getElementById('kanoAiChatPanel');
+    if (aiPanel && !aiPanel.classList.contains('hidden')) {
+      if (typeof window.toggleKanoAiChat === 'function') window.toggleKanoAiChat(false);
+      else aiPanel.classList.add('hidden');
+      return true;
+    }
+    // 6. Native <dialog open>
+    const openDialog = document.querySelector('dialog[open]');
+    if (openDialog && typeof openDialog.close === 'function') {
+      openDialog.close();
+      return true;
+    }
+    // 7. Generic visible modal overlays across Tasks / Finance / Health / Study / AI Advisor / Pro
+    const overlays = Array.from(document.querySelectorAll('.fixed.inset-0')).filter((el) => {
+      if (!el || el.id === 'appSplash' || el.classList.contains('hidden')) return false;
+      const st = window.getComputedStyle(el);
+      return st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0';
+    });
+    if (overlays.length > 0) {
+      const top = overlays[overlays.length - 1];
+      const closeBtn = top.querySelector('[aria-label*="Đóng"], [aria-label*="đóng"], [data-close-modal], button[onclick*="close"], button[onclick*="Close"]');
+      if (closeBtn && typeof closeBtn.click === 'function') {
+        closeBtn.click();
+        return true;
+      }
+      top.classList.add('hidden');
+      return true;
+    }
+    return false;
+  }
+
+  window.kanoPushBackState = (tag) => {
+    armBackGuard(tag || 'overlay');
+  };
+
+  // Track tab switches so Back returns to previous tab cleanly
+  const origSwitchTab = window.switchTab;
+  if (typeof origSwitchTab === 'function') {
+    window.switchTab = function patchedSwitchTab(tabId) {
+      const prev = getActiveTabId();
+      const res = origSwitchTab.apply(this, arguments);
+      if (prev && tabId && prev !== tabId) {
+        if (tabHistory[tabHistory.length - 1] !== prev) tabHistory.push(prev);
+        if (tabHistory.length > 12) tabHistory.shift();
+        armBackGuard(`tab:${tabId}`);
+      }
+      return res;
+    };
+  }
+
+  // Arm initial base guard after load so first Back never immediately exits the PWA/site
+  window.addEventListener('load', () => {
+    setTimeout(() => armBackGuard('base'), 250);
+  });
+
+  window.addEventListener('popstate', () => {
+    // 1. Close any open popup / modal / drawer first
+    if (closeTopmostVisibleOverlay()) {
+      armBackGuard('rearm_after_overlay');
+      return;
+    }
+
+    // 2. If inside Student Jobs sub-tab (cv / scanner / ai / tiers / saved), return to main feed
+    if (getActiveTabId() === 'jobs' && typeof window.getStudentJobsSubTab === 'function' && window.getStudentJobsSubTab() !== 'feed') {
+      if (typeof window.setStudentJobsSubTab === 'function') window.setStudentJobsSubTab('feed');
+      armBackGuard('rearm_jobs_feed');
+      return;
+    }
+
+    // 3. Return to previous tab or dashboard instead of exiting immediately
+    const curTab = getActiveTabId();
+    if (curTab && curTab !== 'dashboard') {
+      const prevTab = tabHistory.pop() || 'dashboard';
+      if (typeof origSwitchTab === 'function') origSwitchTab(prevTab);
+      else if (typeof window.switchTab === 'function') window.switchTab(prevTab);
+      armBackGuard('rearm_tab');
+      return;
+    }
+
+    // 4. Already at root Dashboard: require double-back within 2.2s to exit web app
+    const now = Date.now();
+    if (now - lastExitPromptAt > 2200) {
+      lastExitPromptAt = now;
+      armBackGuard('exit_confirm');
+      if (typeof showToast === 'function') {
+        showToast('Nhấn Back thêm lần nữa để thoát trang.');
+      }
+    }
+  });
+})();

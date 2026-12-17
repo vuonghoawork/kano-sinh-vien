@@ -11,6 +11,7 @@
   const JOBS_AREA_KEY = 'kano_sv_student_jobs_area_v1';
   const JOBS_FEED_CACHE_KEY = 'kano_sv_public_jobs_feed_cache_v1';
   const JOBS_CV_PROFILE_KEY = 'kano_sv_cv_profile_v1';
+  const JOBS_COMMENTS_KEY = 'kano_sv_job_comments_v1';
   const CAMPUS_ORIGIN_PRESETS = [
     { id: 'hutech_dbp', label: 'HUTECH Điện Biên Phủ (Bình Thạnh)', lat: 10.8018, lng: 106.7145 },
     { id: 'hutech_cnc', label: 'HUTECH Khu CNC (TP. Thủ Đức)', lat: 10.8552, lng: 106.7854 },
@@ -155,6 +156,25 @@
   let activeDetailJobId = '';
   let activeDetailLoading = false;
   const jobDetailCache = new Map(); // { [listId]: detailObj }
+  let jobCommentsMap = {}; // { [jobKey]: [{ id, author, text, createdAt }] }
+  try {
+    const rawCmt = localStorage.getItem(JOBS_COMMENTS_KEY);
+    if (rawCmt) jobCommentsMap = JSON.parse(rawCmt) || {};
+  } catch (_) {}
+
+  function getJobCommentKey(item) {
+    const raw = String(item?.url || item?.id || '').trim().toLowerCase();
+    return raw.replace(/[^a-z0-9]/g, '').slice(-32) || 'job';
+  }
+
+  function getJobComments(item) {
+    const k = getJobCommentKey(item);
+    return Array.isArray(jobCommentsMap[k]) ? jobCommentsMap[k] : [];
+  }
+
+  function saveJobCommentsLocal() {
+    try { localStorage.setItem(JOBS_COMMENTS_KEY, JSON.stringify(jobCommentsMap)); } catch (_) {}
+  }
   let advFilterModalOpen = false;
   let advShowMoreIndustry = false;
   let advShowMoreWorkType = false;
@@ -1485,6 +1505,7 @@
     if (!item) return;
     activeDetailJobId = feedId;
     activeDetailLoading = false;
+    if (typeof window.kanoPushBackState === 'function') window.kanoPushBackState('job_detail');
 
     const listId = extractChototListId(item);
     if (listId && !jobDetailCache.has(listId)) {
@@ -1565,132 +1586,186 @@
       .slice(0, 6);
 
     const renderMiniJobGrid = (list) =>
-      `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+      `<div class="jd-mini-grid">
         ${list
-          .map(
-            (j) => `
-            <button type="button" onclick="openLiveJobDetailModal('${j.id}')"
-              class="p-3 rounded-xl bg-slate-50 hover:bg-blue-50/60 border border-slate-200/80 hover:border-blue-300 text-left space-y-1 transition">
-              <div class="text-xs font-extrabold text-slate-900 line-clamp-2 leading-snug">${esc(j.title)}</div>
-              <div class="text-[11px] text-slate-500 truncate">${esc(j.employer)}</div>
-              <div class="text-xs font-extrabold text-rose-600">${esc(j.salaryText || 'Thương lượng')}</div>
-              <div class="text-[10px] text-slate-400 truncate">📍 ${esc(j.location)}</div>
-            </button>`
-          )
+          .map((j) => {
+            const jInit = String(j.employer || 'SV').replace(/[^a-zA-ZÀ-ỹ0-9]/g, '').slice(0, 2).toUpperCase() || 'SV';
+            const jSaved = Boolean(j.url && savedJobs.some((x) => x.sourceUrl === j.url));
+            const jRel = formatRelativeJobDate(j.postedAt);
+            return `
+            <div class="sj-flat-card p-3 flex flex-col justify-between gap-2 transition">
+              <button type="button" onclick="openLiveJobDetailModal('${j.id}')" class="flex items-start gap-2.5 text-left min-w-0">
+                ${
+                  j.logo
+                    ? `<img src="${esc(j.logo)}" alt="" style="width:42px;height:42px;object-fit:cover;" class="rounded-lg border border-slate-200 bg-white shrink-0" onerror="this.style.display='none'" />`
+                    : `<div style="width:42px;height:42px;" class="rounded-lg bg-slate-100 border border-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center shrink-0">${esc(jInit)}</div>`
+                }
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  <div class="text-xs font-bold text-slate-900 line-clamp-2 leading-snug">${esc(j.title)}</div>
+                  <div class="text-[11px] text-slate-500 truncate">${esc(j.employer)}</div>
+                  <div class="text-xs font-bold text-slate-900 tabular-nums">${esc(j.salaryText || 'Thương lượng')}</div>
+                  <div class="text-[10px] text-slate-500 truncate inline-flex items-center gap-1"><i data-lucide="map-pin" class="w-3 h-3 shrink-0"></i><span>${esc(j.location)}</span></div>
+                </div>
+              </button>
+              <div class="flex items-center justify-between pt-1.5 border-t border-slate-100 text-[10px] text-slate-500">
+                <span>${esc(jRel || `Tầng ${j.tier}`)}</span>
+                <button type="button" onclick="quickSaveLiveJob('${j.id}')" title="${jSaved ? 'Bỏ lưu' : 'Lưu bài'}"
+                  class="inline-flex items-center justify-center w-7 h-7 rounded-full hover:bg-slate-100 transition ${jSaved ? 'text-slate-900' : 'text-slate-400'}">
+                  <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>`;
+          })
           .join('')}
       </div>`;
 
     const initials = employer.replace(/[^a-zA-ZÀ-ỹ0-9]/g, '').slice(0, 2).toUpperCase() || 'SV';
     const detailDist = computeJobDistanceInfo(item);
+    const phoneMatch = String(fullDesc || '').match(/(?:0|\+84)(?:\d[\s.\-]?){8,10}\d/);
+    const detectedPhone = phoneMatch ? phoneMatch[0].replace(/[\s.\-]/g, '') : '';
+    const maskedPhone = detectedPhone ? `${detectedPhone.slice(0, 6)}****` : '';
+    const quickChatChips = [
+      `Em chào anh/chị, em muốn ứng tuyển vị trí "${title}" ạ.`,
+      `Cho em hỏi vị trí "${title}" có hỗ trợ xoay ca theo lịch học sinh viên không ạ?`,
+      `Anh/chị cho em hỏi thêm về thời gian làm việc và quyền lợi của vị trí này ạ.`,
+    ];
 
     return `
       <div class="fixed inset-0 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4"
         style="z-index: 95;"
         onclick="if(event.target===this) closeLiveJobDetailModal()">
-        <div class="modal-sheet job-detail-modal-card bg-slate-50 rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
-          <!-- Sticky Top Breadcrumb + Close -->
-          <div class="px-4 py-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
-            <div class="flex items-center gap-1.5 text-[11px] text-slate-500 min-w-0 truncate">
-              <span class="font-semibold text-slate-700 shrink-0">Việc làm sinh viên</span>
-              <span>/</span>
-              <span class="shrink-0">Tầng ${item.tier}</span>
-              <span>/</span>
-              <span class="truncate font-bold text-slate-900">${esc(title)}</span>
+        <div class="modal-sheet job-detail-modal-card bg-slate-50 rounded-2xl border border-slate-200 flex flex-col overflow-hidden">
+          <!-- Sticky Top Breadcrumb + Monochrome Linear Close Controls -->
+          <div class="bg-white border-b border-slate-200 shrink-0">
+            <div class="px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0 flex-1">
+                <button type="button" onclick="closeLiveJobDetailModal()" aria-label="Quay lại danh sách việc làm"
+                  class="sj-flat-btn !px-3 !py-1.5 shrink-0">
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                  <span>Quay lại</span>
+                </button>
+                <div class="flex items-center gap-1.5 text-[11px] text-slate-500 min-w-0 truncate">
+                  <span class="hidden sm:inline font-medium text-slate-600 shrink-0">Việc làm sinh viên</span>
+                  <span class="hidden sm:inline text-slate-300">/</span>
+                  <span class="hidden sm:inline shrink-0">Tầng ${item.tier}</span>
+                  <span class="hidden sm:inline text-slate-300">/</span>
+                  <span class="truncate font-semibold text-slate-900">${esc(title)}</span>
+                </div>
+              </div>
+              <button type="button" onclick="closeLiveJobDetailModal()" aria-label="Đóng chi tiết việc làm"
+                class="sj-flat-btn !px-3 !py-1.5 shrink-0">
+                <span>Đóng</span>
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
             </div>
-            <button type="button" onclick="closeLiveJobDetailModal()" aria-label="Đóng chi tiết việc làm"
-              class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center font-bold shrink-0">✕</button>
+            <div class="px-4 flex items-center gap-5 border-t border-slate-100 text-xs font-semibold text-slate-500 overflow-x-auto">
+              ${images.length > 0 ? `<button type="button" onclick="scrollJobDetailSection('jdSecImages')" class="py-2.5 border-b-2 border-transparent hover:border-slate-900 hover:text-slate-900 whitespace-nowrap transition">Hình ảnh</button>` : ''}
+              <button type="button" onclick="scrollJobDetailSection('jdSecDesc')" class="py-2.5 border-b-2 border-slate-900 text-slate-900 whitespace-nowrap transition">Mô tả &amp; Quyền lợi</button>
+              <button type="button" onclick="scrollJobDetailSection('jdSecSpecs')" class="py-2.5 border-b-2 border-transparent hover:border-slate-900 hover:text-slate-900 whitespace-nowrap transition">Đặc điểm công việc</button>
+              <button type="button" onclick="scrollJobDetailSection('jdSecComments')" class="py-2.5 border-b-2 border-transparent hover:border-slate-900 hover:text-slate-900 whitespace-nowrap transition">Bình luận (${getJobComments(item).length})</button>
+              ${similarJobs.length > 0 ? `<button type="button" onclick="scrollJobDetailSection('jdSecSimilar')" class="py-2.5 border-b-2 border-transparent hover:border-slate-900 hover:text-slate-900 whitespace-nowrap transition">Việc làm tương tự</button>` : ''}
+            </div>
           </div>
 
           <!-- Scrollable Content -->
           <div id="jobDetailModalBody" class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
-            <!-- Hero Summary Card (like Việc Làm Tốt reference) -->
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
+            <!-- Hero Summary Card (Flat & Minimalist Light Mode) -->
+            <div class="sj-flat-card p-4 sm:p-5 space-y-4">
               <div class="flex items-start gap-3.5">
                 ${
                   logo
-                    ? `<img src="${esc(logo)}" alt="" class="w-14 h-14 rounded-xl object-cover border border-slate-200 bg-white shrink-0" onerror="this.style.display='none'" />`
-                    : `<div class="w-14 h-14 rounded-xl bg-slate-900 text-white font-extrabold text-lg flex items-center justify-center shrink-0">${esc(initials)}</div>`
+                    ? `<img src="${esc(logo)}" alt="" style="width:60px;height:60px;object-fit:cover;" class="rounded-xl border border-slate-200 bg-white shrink-0" onerror="this.style.display='none'" />`
+                    : `<div style="width:60px;height:60px;" class="rounded-xl bg-slate-100 border border-slate-200 text-slate-900 font-bold text-base flex items-center justify-center shrink-0">${esc(initials)}</div>`
                 }
                 <div class="min-w-0 flex-1 space-y-1.5">
                   <div class="flex items-center gap-1.5 flex-wrap">
-                    ${isUrgent ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-600 text-white">⚡ Tuyển gấp</span>` : ''}
-                    ${isPartner ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">🛡️ Đối tác xác thực</span>` : ''}
-                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border ${srcMeta.cls}">Nguồn: ${esc(srcMeta.label)}</span>
-                    ${detailDist ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">📍 Cách ${esc(detailDist.label)}</span>` : ''}
+                    ${isUrgent ? `<span class="sj-mono-pill-strong"><i data-lucide="zap" class="w-3 h-3"></i><span>Tuyển gấp</span></span>` : ''}
+                    ${isPartner ? `<span class="sj-mono-pill"><i data-lucide="shield-check" class="w-3 h-3"></i><span>Đối tác</span></span>` : ''}
+                    <span class="sj-mono-pill">${esc(srcMeta.label)}</span>
+                    ${detailDist ? `<span class="sj-mono-pill"><i data-lucide="map-pin" class="w-3 h-3"></i><span>Cách ${esc(detailDist.label)}</span></span>` : ''}
                   </div>
-                  <h2 class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">${esc(title)}</h2>
-                  <div class="text-xs sm:text-sm font-semibold text-slate-600">${esc(employer)}</div>
-                  <div class="text-base sm:text-lg font-extrabold text-rose-600">${esc(salaryText)}</div>
+                  <h2 class="text-base sm:text-lg font-bold text-slate-900 leading-snug">${esc(title)}</h2>
+                  <div class="text-xs sm:text-sm font-medium text-slate-500 inline-flex items-center gap-1.5">
+                    <i data-lucide="building-2" class="w-3.5 h-3.5 text-slate-400"></i>
+                    <span>${esc(employer)}</span>
+                  </div>
+                  <div class="flex items-center gap-2 flex-wrap pt-0.5">
+                    <span class="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums">${esc(salaryText)}</span>
+                    ${hasExplicitSalary(salaryText) ? `<span class="sj-mono-pill"><i data-lucide="banknote" class="w-3 h-3"></i><span>Lương rõ ràng</span></span>` : ''}
+                  </div>
                   <div class="text-xs text-slate-600 flex items-start gap-1.5">
                     <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5"></i>
                     <span>${esc(address)}</span>
                   </div>
-                  ${relTime ? `<div class="text-[11px] text-slate-400">${esc(relTime)}</div>` : ''}
+                  ${relTime ? `<div class="text-[11px] text-slate-400 inline-flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i><span>${esc(relTime)} · Tầng ${item.tier}</span></div>` : ''}
                 </div>
               </div>
 
-              <!-- 3-Column Quick Spec Strip -->
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+              <!-- 3-Column Flat Spec Strip -->
+              <div class="jd-spec-strip p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                 <div>
-                  <div class="text-[11px] text-slate-500 flex items-center gap-1"><i data-lucide="wallet" class="w-3.5 h-3.5 text-blue-600"></i> HT trả lương</div>
-                  <div class="font-extrabold text-slate-900 mt-0.5">${esc(payType)}</div>
+                  <div class="text-[11px] text-slate-500 flex items-center gap-1.5"><i data-lucide="wallet" class="w-3.5 h-3.5 text-slate-500"></i><span>HT trả lương</span></div>
+                  <div class="font-bold text-slate-900 mt-1">${esc(payType)}</div>
                 </div>
-                <div class="sm:border-l border-slate-200 sm:pl-3">
-                  <div class="text-[11px] text-slate-500 flex items-center gap-1"><i data-lucide="graduation-cap" class="w-3.5 h-3.5 text-blue-600"></i> Học vấn</div>
-                  <div class="font-bold text-slate-800 mt-0.5 truncate" title="${esc(education)}">${esc(education)}</div>
+                <div>
+                  <div class="text-[11px] text-slate-500 flex items-center gap-1.5"><i data-lucide="graduation-cap" class="w-3.5 h-3.5 text-slate-500"></i><span>Học vấn</span></div>
+                  <div class="font-bold text-slate-900 mt-1 truncate" title="${esc(education)}">${esc(education)}</div>
                 </div>
-                <div class="sm:border-l border-slate-200 sm:pl-3">
-                  <div class="text-[11px] text-slate-500 flex items-center gap-1"><i data-lucide="award" class="w-3.5 h-3.5 text-blue-600"></i> Kinh nghiệm</div>
-                  <div class="font-bold text-slate-800 mt-0.5 truncate" title="${esc(experience)}">${esc(experience)}</div>
+                <div>
+                  <div class="text-[11px] text-slate-500 flex items-center gap-1.5"><i data-lucide="award" class="w-3.5 h-3.5 text-slate-500"></i><span>Kinh nghiệm</span></div>
+                  <div class="font-bold text-slate-900 mt-1 truncate" title="${esc(experience)}">${esc(experience)}</div>
                 </div>
               </div>
 
-              <!-- Action Row -->
+              <!-- Monochrome Flat Pill Action Row -->
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" onclick="quickSaveLiveJob('${item.id}')"
-                  title="${isSaved ? 'Bấm để bỏ lưu tin này' : 'Lưu tin vào danh sách theo dõi'}"
-                  class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition ${
-                    isSaved ? 'bg-emerald-50 hover:bg-rose-50 text-emerald-700 border-emerald-200' : 'bg-white hover:bg-rose-50 text-slate-700 border-slate-200'
-                  }">
-                  <i data-lucide="${isSaved ? 'check' : 'heart'}" class="w-4 h-4 ${isSaved ? 'text-emerald-600' : 'text-rose-500'}"></i>
-                  <span>${isSaved ? 'Đã lưu tin' : 'Lưu tin'}</span>
+                  title="${isSaved ? 'Bấm để bỏ lưu bài này' : 'Lưu bài vào danh sách theo dõi'}"
+                  class="${isSaved ? 'sj-flat-btn-primary' : 'sj-flat-btn'}">
+                  <i data-lucide="bookmark" class="w-4 h-4"></i>
+                  <span>${isSaved ? 'Đã lưu' : 'Lưu bài'}</span>
                 </button>
+                <button type="button" onclick="shareLiveJobItem('${item.id}')"
+                  title="Chia sẻ tin tuyển dụng"
+                  class="sj-flat-btn !px-3">
+                  <i data-lucide="share-2" class="w-4 h-4"></i>
+                  <span>Chia sẻ</span>
+                </button>
+                ${
+                  detectedPhone
+                    ? `<button type="button" onclick="copyJobDetailText('${esc(detectedPhone)}', 'Đã sao chép SĐT liên hệ: ${esc(detectedPhone)}')"
+                        class="sj-flat-btn">
+                        <i data-lucide="phone" class="w-4 h-4"></i>
+                        <span>Hiện số ${esc(maskedPhone)}</span>
+                      </button>`
+                    : ''
+                }
                 <button type="button" onclick="closeLiveJobDetailModal(); openTailoredCvForLiveJob('${item.id}')"
-                  class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition">
-                  <i data-lucide="file-badge" class="w-4 h-4"></i>
-                  <span>Tạo CV khớp vị trí</span>
-                </button>
-                <button type="button" onclick="closeLiveJobDetailModal(); inspectLiveJobWithAi('${item.id}')"
-                  class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition">
-                  <i data-lucide="sparkles" class="w-4 h-4"></i>
-                  <span>AI soi &amp; khớp TKB</span>
-                </button>
-                <button type="button" onclick="pushLiveJobToKanban('${item.id}')"
-                  class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition">
-                  <i data-lucide="kanban-square" class="w-4 h-4 text-blue-600"></i>
-                  <span>Đẩy Kanban</span>
+                  class="sj-flat-btn">
+                  <i data-lucide="file-text" class="w-4 h-4"></i>
+                  <span>Tạo CV khớp tin</span>
                 </button>
                 <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer"
-                  class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-extrabold shadow-xs transition"
-                  style="min-width:170px;">
-                  <i data-lucide="external-link" class="w-4 h-4"></i>
-                  <span>Ứng tuyển tại trang gốc</span>
+                  class="sj-flat-btn-primary flex-1"
+                  style="min-width:180px;">
+                  <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                  <span>Ứng tuyển</span>
                 </a>
               </div>
             </div>
 
-            <!-- 2-Column Main Detail Body (explicit CSS grid for full compatibility) -->
+            <!-- 2-Column Main Detail Body -->
             <div class="job-detail-body-grid">
               <div class="space-y-4 min-w-0">
                 ${
                   images.length > 0
-                    ? `<div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
-                        <h3 class="text-sm font-extrabold text-slate-900">Hình ảnh nơi làm việc</h3>
+                    ? `<div id="jdSecImages" class="sj-flat-card p-4 space-y-2.5">
+                        <h3 class="text-sm font-bold text-slate-900">Hình ảnh</h3>
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                           ${images
                             .map(
                               (imgUrl) => `
-                              <a href="${esc(imgUrl)}" target="_blank" rel="noopener noreferrer" class="block overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                              <a href="${esc(imgUrl)}" target="_blank" rel="noopener noreferrer" class="block overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
                                 <img src="${esc(imgUrl)}" alt="Hình ảnh công việc" class="w-full h-24 object-cover transition" loading="lazy" />
                               </a>`
                             )
@@ -1701,17 +1776,28 @@
                 }
 
                 <!-- Description & Benefits -->
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
+                <div id="jdSecDesc" class="sj-flat-card p-4 sm:p-5 space-y-3">
                   <div class="flex items-center justify-between gap-2">
-                    <h3 class="text-sm font-extrabold text-slate-900">Mô tả công việc &amp; Quyền lợi</h3>
-                    ${activeDetailLoading ? `<span class="text-[11px] font-semibold text-blue-600">Đang tải chi tiết...</span>` : ''}
+                    <h3 class="text-sm font-bold text-slate-900">Mô tả công việc &amp; Quyền lợi</h3>
+                    ${activeDetailLoading ? `<span class="text-[11px] font-medium text-slate-500">Đang tải chi tiết...</span>` : ''}
                   </div>
                   <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">${esc(fullDesc)}</div>
 
                   ${
+                    detectedPhone
+                      ? `<div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-slate-50 border border-slate-200 text-xs">
+                          <i data-lucide="phone" class="w-3.5 h-3.5 text-slate-500"></i>
+                          <span class="text-slate-600">SĐT Liên hệ: <strong class="text-slate-900">${esc(maskedPhone)}</strong></span>
+                          <button type="button" onclick="copyJobDetailText('${esc(detectedPhone)}', 'Đã sao chép SĐT: ${esc(detectedPhone)}')"
+                            class="text-slate-900 underline font-bold">Hiện &amp; copy</button>
+                        </div>`
+                      : ''
+                  }
+
+                  ${
                     item.requirement
                       ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
-                          <h4 class="text-xs font-extrabold uppercase text-slate-500">Yêu cầu ứng viên</h4>
+                          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Yêu cầu ứng viên</h4>
                           <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">${esc(item.requirement)}</div>
                         </div>`
                       : ''
@@ -1720,7 +1806,7 @@
                   ${
                     Array.isArray(item.benefits) && item.benefits.length > 0
                       ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
-                          <h4 class="text-xs font-extrabold uppercase text-slate-500">Phúc lợi nổi bật</h4>
+                          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Phúc lợi nổi bật</h4>
                           <ul class="space-y-1 text-xs sm:text-sm text-slate-700" style="list-style:disc;padding-left:1.25rem;">
                             ${item.benefits.map((b) => `<li>${esc(b)}</li>`).join('')}
                           </ul>
@@ -1731,9 +1817,9 @@
                   ${
                     Array.isArray(item.skills) && item.skills.length > 0
                       ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
-                          <h4 class="text-xs font-extrabold uppercase text-slate-500">Kỹ năng liên quan</h4>
+                          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Kỹ năng liên quan</h4>
                           <div class="flex flex-wrap gap-1.5">
-                            ${item.skills.map((s) => `<span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">${esc(s)}</span>`).join('')}
+                            ${item.skills.map((s) => `<span class="sj-mono-pill">${esc(s)}</span>`).join('')}
                           </div>
                         </div>`
                       : ''
@@ -1741,15 +1827,20 @@
                 </div>
 
                 <!-- Job Specifications Grid -->
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
-                  <h3 class="text-sm font-extrabold text-slate-900">Đặc điểm công việc</h3>
+                <div id="jdSecSpecs" class="sj-flat-card p-4 sm:p-5 space-y-3">
+                  <h3 class="text-sm font-bold text-slate-900">Đặc điểm công việc</h3>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     ${specs
                       .map(
                         (sp) => `
-                        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                          <div class="text-[11px] text-slate-500">${esc(sp.label)}</div>
-                          <div class="font-bold text-slate-900 mt-0.5">${esc(sp.value)}</div>
+                        <div class="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                          <span class="w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-600 flex items-center justify-center shrink-0">
+                            <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                          </span>
+                          <div class="min-w-0">
+                            <div class="text-[11px] text-slate-500">${esc(sp.label)}</div>
+                            <div class="font-bold text-slate-900 mt-0.5">${esc(sp.value)}</div>
+                          </div>
                         </div>`
                       )
                       .join('')}
@@ -1757,54 +1848,110 @@
                 </div>
               </div>
 
-              <!-- Right Sidebar Info -->
+              <!-- Right Sidebar Info (Flat Monochrome Cards) -->
               <div class="space-y-4 min-w-0">
-                <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                <div class="sj-flat-card p-4 space-y-3">
                   <div class="flex items-center gap-2.5">
                     ${
                       logo
                         ? `<img src="${esc(logo)}" alt="" class="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0" onerror="this.style.display='none'" />`
-                        : `<div class="w-10 h-10 rounded-full bg-slate-900 text-white font-bold text-xs flex items-center justify-center shrink-0">${esc(initials)}</div>`
+                        : `<div class="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-slate-900 font-bold text-xs flex items-center justify-center shrink-0">${esc(initials)}</div>`
                     }
                     <div class="min-w-0">
-                      <div class="text-[11px] text-slate-500">Đăng bởi</div>
-                      <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${esc(employer)}</div>
+                      <div class="text-[11px] text-slate-500">Đăng bởi: <strong class="text-slate-900">${esc(employer)}</strong></div>
+                      <div class="text-[11px] text-slate-500 mt-0.5 inline-flex items-center gap-1">
+                        <i data-lucide="${isPartner ? 'shield-check' : item.posterType === 'company' ? 'building-2' : 'user'}" class="w-3 h-3"></i>
+                        <span>${isPartner ? 'Đối tác xác thực' : item.posterType === 'company' ? 'Công ty' : 'Cá nhân'} · ${esc(srcMeta.label)}</span>
+                      </div>
                     </div>
                   </div>
-                  <div class="text-xs text-slate-600 space-y-1">
-                    <div>Phân loại: <strong class="text-slate-800">${isPartner ? 'Đối tác xác thực' : item.posterType === 'company' ? 'Công ty / Doanh nghiệp' : 'Cá nhân / Chủ quán'}</strong></div>
-                    <div>Nguồn tin: <strong class="text-slate-800">${esc(srcMeta.label)}</strong></div>
+                  <div class="pt-2.5 border-t border-slate-100 space-y-2">
+                    <div class="text-[11px] font-semibold text-slate-500">Chat nhanh (bấm để copy gửi NTD):</div>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${quickChatChips
+                        .map(
+                          (msg, idx) => `
+                          <button type="button" onclick="copyJobDetailText('${esc(msg)}', 'Đã copy mẫu tin nhắn ứng tuyển!')"
+                            class="sj-mono-pill hover:border-slate-400 hover:text-slate-900 transition">
+                            <i data-lucide="message-square" class="w-3 h-3"></i>
+                            <span>${idx === 0 ? 'Ứng tuyển vị trí này' : idx === 1 ? 'Hỏi xoay ca sinh viên' : 'Hỏi thời gian & quyền lợi'}</span>
+                          </button>`
+                        )
+                        .join('')}
+                    </div>
                   </div>
-                  <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer"
-                    class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition">
-                    <span>Xem bài đăng &amp; liên hệ trực tiếp</span>
-                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                  </a>
                 </div>
 
-                <div class="bg-indigo-50 rounded-2xl border border-indigo-200 p-4 space-y-2.5">
-                  <div class="text-xs font-extrabold text-indigo-900 flex items-center gap-1.5">
-                    <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600"></i>
-                    <span>Kiểm tra độ an toàn &amp; lịch học</span>
+                <div class="sj-flat-card p-4 space-y-3">
+                  <div class="space-y-1">
+                    <div class="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <i data-lucide="sparkles" class="w-3.5 h-3.5 text-slate-700"></i>
+                      <span>Trợ lý ứng tuyển Kano</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 leading-relaxed">
+                      Chuẩn bị CV khớp vị trí, kiểm tra độ an toàn và đối chiếu ca làm với <strong>Thời khóa biểu</strong> trước khi liên hệ.
+                    </p>
                   </div>
-                  <p class="text-[11px] text-indigo-900 leading-relaxed">
-                    Dùng AI Kano để chấm điểm rủi ro lừa đảo và đối chiếu ca làm việc này với <strong>Thời khóa biểu 7 ngày</strong> thực tế của bạn.
-                  </p>
-                  <button type="button" onclick="closeLiveJobDetailModal(); openTailoredCvForLiveJob('${item.id}')"
-                    class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
-                    Tạo CV khớp vị trí này
-                  </button>
-                  <button type="button" onclick="closeLiveJobDetailModal(); inspectLiveJobWithAi('${item.id}')"
-                    class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">
-                    Phân tích tin này bằng AI
-                  </button>
+                  <div class="space-y-2">
+                    <button type="button" onclick="closeLiveJobDetailModal(); openTailoredCvForLiveJob('${item.id}')"
+                      class="sj-flat-btn-primary w-full">
+                      <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                      <span>Tạo CV khớp vị trí này</span>
+                    </button>
+                    <button type="button" onclick="closeLiveJobDetailModal(); inspectLiveJobWithAi('${item.id}')"
+                      class="sj-flat-btn w-full">
+                      <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                      <span>AI soi an toàn &amp; khớp TKB</span>
+                    </button>
+                    <button type="button" onclick="pushLiveJobToKanban('${item.id}')"
+                      class="sj-flat-btn w-full">
+                      <i data-lucide="kanban-square" class="w-3.5 h-3.5"></i>
+                      <span>Đẩy vào Kanban theo dõi</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
 
+            <!-- Student Comments & Reviews Section -->
+            <div id="jdSecComments" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                  <i data-lucide="message-circle" class="w-4 h-4 text-blue-600"></i>
+                  <span>Bình luận &amp; Đánh giá sinh viên (${getJobComments(item).length})</span>
+                </h3>
+                <span class="text-[11px] text-slate-400">Chia sẻ trải nghiệm phỏng vấn / ca làm</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="jdCommentInput" type="text" placeholder="Viết bình luận, hỏi ca làm hoặc review quán/công ty này..."
+                  onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitJobDetailComment('${item.id}'); }"
+                  class="flex-1 min-h-[38px] px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 text-xs text-slate-800 focus:outline-none" />
+                <button type="button" onclick="submitJobDetailComment('${item.id}')"
+                  class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0 transition">Gửi</button>
+              </div>
+              ${
+                getJobComments(item).length > 0
+                  ? `<div class="space-y-2 pt-1">
+                      ${getJobComments(item)
+                        .map(
+                          (c) => `
+                        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs space-y-1">
+                          <div class="flex items-center justify-between gap-2">
+                            <strong class="text-slate-800">${esc(c.author)}</strong>
+                            <span class="text-[10px] text-slate-400">${new Date(c.createdAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}</span>
+                          </div>
+                          <div class="text-slate-700 leading-relaxed">${esc(c.text)}</div>
+                        </div>`
+                        )
+                        .join('')}
+                    </div>`
+                  : `<div class="text-xs text-slate-400 italic">Chưa có bình luận nào cho tin này — hãy là sinh viên đầu tiên chia sẻ nhé!</div>`
+              }
+            </div>
+
             ${
               sameEmployerJobs.length > 0
-                ? `<div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 space-y-3">
+                ? `<div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
                     <h3 class="text-sm font-extrabold text-slate-900">Việc làm khác của ${esc(employer)}</h3>
                     ${renderMiniJobGrid(sameEmployerJobs)}
                   </div>`
@@ -1813,7 +1960,7 @@
 
             ${
               similarJobs.length > 0
-                ? `<div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 space-y-3">
+                ? `<div id="jdSecSimilar" class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
                     <h3 class="text-sm font-extrabold text-slate-900">Việc làm tương tự</h3>
                     ${renderMiniJobGrid(similarJobs)}
                   </div>`
@@ -1977,7 +2124,7 @@
           </div>
 
           <!-- Modal Scrollable Body -->
-          <div class="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-5">
+          <div id="advJobFilterModalBody" class="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-5">
             <!-- Section 0: Sắp xếp · Vị trí · Nguồn · Hình thức nhanh -->
             <div class="space-y-3">
               <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Sắp xếp, Vị trí &amp; Nguồn tin</div>
@@ -2362,33 +2509,29 @@
               const srcMeta = getSourceBadgeMeta(it.source);
               const distInfo = computeJobDistanceInfo(it);
               return `
-                <article class="sj-job-card group p-4 rounded-2xl bg-white hover:border-blue-300 hover:shadow-sm border border-slate-200/90 ${tierMeta.accent} transition flex flex-col justify-between gap-3">
+                <article class="sj-flat-card p-4 transition flex flex-col justify-between gap-3">
                   <div class="space-y-2">
                     <div class="flex items-start justify-between gap-2">
                       <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${tierMeta.badge}">Tầng ${it.tier}</span>
-                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">${esc(it.jobType || 'Part-time')}</span>
-                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border ${srcMeta.cls}" title="Nguồn cung cấp tin tuyển dụng">Nguồn: ${esc(srcMeta.label)}</span>
-                        ${distInfo ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">📍 Cách ${esc(distInfo.label)}</span>` : ''}
+                        <span class="sj-mono-pill">Tầng ${it.tier}</span>
+                        <span class="sj-mono-pill">${esc(it.jobType || 'Part-time')}</span>
+                        <span class="sj-mono-pill" title="Nguồn cung cấp tin tuyển dụng">${esc(srcMeta.label)}</span>
+                        ${distInfo ? `<span class="sj-mono-pill tabular-nums"><i data-lucide="map-pin" class="w-3 h-3"></i><span>Cách ${esc(distInfo.label)}</span></span>` : ''}
                         ${relTime ? `<span class="text-[10px] font-medium text-slate-400">· ${esc(relTime)}</span>` : ''}
                       </div>
-                      <span class="shrink-0 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums ${
-                        explicitSal
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
-                          : 'bg-slate-100 text-slate-600 border border-slate-200/80'
-                      }">${esc(it.salaryText || 'Thương lượng')}</span>
+                      <span class="shrink-0 tabular-nums ${explicitSal ? 'sj-mono-pill-strong' : 'sj-mono-pill'}">${esc(it.salaryText || 'Thương lượng')}</span>
                     </div>
 
-                    <h4 class="text-sm font-extrabold text-slate-900 leading-snug group-hover:text-blue-700 transition">
+                    <h4 class="text-sm font-bold text-slate-900 leading-snug">
                       <button type="button" onclick="openLiveJobDetailModal('${it.id}')" class="text-left hover:underline">${esc(it.title)}</button>
                     </h4>
 
                     <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-                      <span class="inline-flex items-center gap-1 min-w-0 font-semibold text-slate-700">
+                      <span class="inline-flex items-center gap-1 min-w-0 font-medium text-slate-700">
                         <i data-lucide="building-2" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
                         <span class="truncate sj-trunc-200">${esc(it.employer)}</span>
                       </span>
-                      <span class="inline-flex items-center gap-1 min-w-0">
+                      <span class="inline-flex items-center gap-1 min-w-0 text-slate-500">
                         <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
                         <span class="truncate sj-trunc-200">${esc(it.location)}</span>
                       </span>
@@ -2397,37 +2540,24 @@
                     ${it.snippet ? `<p class="text-xs text-slate-500 leading-relaxed line-clamp-2">${esc(it.snippet)}</p>` : ''}
                   </div>
 
-                  <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <button type="button" onclick="openLiveJobDetailModal('${it.id}')"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs transition">
-                        <i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>Xem chi tiết</span>
-                      </button>
-                      <button type="button" onclick="openTailoredCvForLiveJob('${it.id}')"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold transition">
-                        <i data-lucide="file-badge" class="w-3.5 h-3.5"></i><span>Tạo CV</span>
-                      </button>
-                      <button type="button" onclick="inspectLiveJobWithAi('${it.id}')"
-                        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-[11px] font-bold transition">
-                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>AI khớp TKB</span>
-                      </button>
-                      <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold transition">
-                        <span>Trang gốc</span><i data-lucide="external-link" class="w-3 h-3 text-slate-400"></i>
-                      </a>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <button type="button" onclick="quickSaveLiveJob('${it.id}')"
-                        title="${isSaved ? 'Bấm để bỏ lưu tin này' : 'Lưu tin vào danh sách theo dõi'}"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
-                          isSaved
-                            ? 'bg-emerald-50 hover:bg-rose-50 text-emerald-700 border-emerald-200'
-                            : 'bg-white hover:bg-blue-50 text-blue-700 border-blue-200/80'
-                        }">
-                        <i data-lucide="${isSaved ? 'check' : 'bookmark-plus'}" class="w-3.5 h-3.5"></i>
-                        <span>${isSaved ? 'Đã lưu' : 'Lưu'}</span>
-                      </button>
-                    </div>
+                  <div class="sj-card-action-bar">
+                    <button type="button" onclick="openLiveJobDetailModal('${it.id}')" class="sj-card-action-btn" title="Xem chi tiết công việc">
+                      <i data-lucide="file-text" class="w-4 h-4"></i>
+                      <span>Chi tiết</span>
+                    </button>
+                    <button type="button" onclick="openLiveJobComments('${it.id}')" class="sj-card-action-btn" title="Xem & viết bình luận">
+                      <i data-lucide="message-circle" class="w-4 h-4"></i>
+                      <span>Bình luận${getJobComments(it).length ? ` (${getJobComments(it).length})` : ''}</span>
+                    </button>
+                    <button type="button" onclick="shareLiveJobItem('${it.id}')" class="sj-card-action-btn" title="Chia sẻ tin tuyển dụng">
+                      <i data-lucide="share-2" class="w-4 h-4"></i>
+                      <span>Chia sẻ</span>
+                    </button>
+                    <button type="button" onclick="quickSaveLiveJob('${it.id}')" data-saved="${isSaved}" class="sj-card-action-btn"
+                      title="${isSaved ? 'Bấm để bỏ lưu bài này' : 'Lưu bài vào danh sách theo dõi'}">
+                      <i data-lucide="bookmark" class="w-4 h-4"></i>
+                      <span>${isSaved ? 'Đã lưu' : 'Lưu bài'}</span>
+                    </button>
                   </div>
                 </article>`;
             })
@@ -2523,6 +2653,8 @@
   function renderStudentJobsView() {
     const container = document.getElementById('studentJobsModuleContainer');
     if (!container) return;
+    const prevAdvScroll = document.getElementById('advJobFilterModalBody')?.scrollTop || 0;
+    const prevDetailScroll = document.getElementById('jobDetailModalBody')?.scrollTop || 0;
     syncSavedJobsFromCloudOnce();
     if (!publicFeedLoadedOnce && !publicFeedLoading) {
       loadPublicJobsFeed(false);
@@ -2671,31 +2803,21 @@
         <!-- Modern Pill Search & Action Top Bar (inspired by Việc Làm Tốt, tailored to Kano Sinh Viên) -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3">
           <div class="sj-top-bar">
-            <!-- Left: Location Pill + GPS Toggle + Pill Search Input -->
+            <!-- Left: Location Pill (includes Gần tôi GPS) + Pill Search Input -->
             <div class="sj-top-left">
               <div class="sj-region-pill text-slate-800">
-                <i data-lucide="map-pin" class="w-4 h-4 text-blue-600 shrink-0"></i>
+                <i data-lucide="${userLocationState.loading ? 'locate-fixed' : 'map-pin'}" class="w-4 h-4 text-slate-500 shrink-0 ${userLocationState.loading ? 'animate-spin' : ''}"></i>
                 <select onchange="setLiveJobsRegionFilter(this.value)"
-                  aria-label="Chọn khu vực tìm việc"
+                  aria-label="Chọn địa điểm tìm việc"
                   class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer pr-1">
-                  <option value="all" ${liveFeedRegionFilter === 'all' ? 'selected' : ''}>Toàn quốc</option>
+                  <option value="all" ${liveFeedRegionFilter === 'all' && !userLocationState.enabled ? 'selected' : ''}>Toàn quốc</option>
+                  <option value="nearby" ${userLocationState.enabled && !userLocationState.presetId ? 'selected' : ''}>${userLocationState.loading ? 'Đang định vị...' : 'Gần tôi (Vị trí hiện tại)'}</option>
                   <option value="hcm" ${liveFeedRegionFilter === 'hcm' ? 'selected' : ''}>Tp Hồ Chí Minh</option>
                   <option value="hn" ${liveFeedRegionFilter === 'hn' ? 'selected' : ''}>Hà Nội</option>
                   <option value="dn" ${liveFeedRegionFilter === 'dn' ? 'selected' : ''}>Đà Nẵng</option>
                   <option value="remote" ${liveFeedRegionFilter === 'remote' ? 'selected' : ''}>Remote / Online</option>
                 </select>
               </div>
-
-              <button type="button" onclick="toggleUserLocationForJobs()" ${userLocationState.loading ? 'disabled' : ''}
-                title="Bật vị trí hiện tại để ưu tiên hiển thị việc làm gần bạn nhất kèm khoảng cách"
-                class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition shrink-0 ${
-                  userLocationState.enabled
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                    : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'
-                }">
-                <i data-lucide="locate-fixed" class="w-3.5 h-3.5 ${userLocationState.loading ? 'animate-spin' : ''}"></i>
-                <span>${userLocationState.loading ? 'Đang định vị...' : userLocationState.enabled ? 'Gần tôi ✓' : 'Gần tôi'}</span>
-              </button>
 
               <div class="sj-search-pill">
                 <i data-lucide="search" class="w-4 h-4 text-slate-400 shrink-0"></i>
@@ -2717,84 +2839,50 @@
               </div>
             </div>
 
-            <!-- Right: Quick Icon & Pill Actions -->
-            <div class="sj-actions-row">
-              <button type="button" onclick="setStudentJobsSubTab('feed')" title="Bảng tin việc làm mới nhất"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${
-                  activeJobsSubTab === 'feed'
-                    ? 'bg-blue-50 text-blue-700 border-blue-300'
-                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
-                }">
-                <i data-lucide="briefcase" class="w-3.5 h-3.5"></i>
-                <span>Việc làm</span>
-                <span class="text-[10px] font-extrabold tabular-nums opacity-80">(${totalLiveCount})</span>
-              </button>
-
-              <button type="button" onclick="setStudentJobsSubTab('saved')" title="Việc làm đã lưu"
-                class="relative inline-flex items-center justify-center w-9 h-9 rounded-full border transition ${
-                  activeJobsSubTab === 'saved'
-                    ? 'bg-rose-50 text-rose-600 border-rose-300'
-                    : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-200'
-                }">
-                <i data-lucide="heart" class="w-4 h-4"></i>
-                ${
-                  savedJobs.length > 0
-                    ? `<span class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center tabular-nums">${savedJobs.length}</span>`
-                    : ''
-                }
-              </button>
-
-              <button type="button" onclick="openAdvJobFilterModal()" title="Bộ lọc nâng cao"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${
+            <!-- Right: Filter Trigger Button -->
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" onclick="openAdvJobFilterModal()" title="Mở toàn bộ bộ lọc"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-extrabold transition ${
                   advCountTop > 0
-                    ? 'bg-blue-600 text-white border-blue-600'
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                     : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
                 }">
                 <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
                 <span>Lọc${advCountTop > 0 ? ` (${advCountTop})` : ''}</span>
               </button>
-
-              <button type="button" onclick="setStudentJobsSubTab('scanner')" title="Bộ lọc tự động quét tin tuyển dụng từ hội nhóm Facebook/Zalo"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${
-                  activeJobsSubTab === 'scanner'
-                    ? 'bg-amber-600 text-white border-amber-600'
-                    : 'bg-white hover:bg-amber-50 text-amber-800 border-amber-200'
-                }">
-                <i data-lucide="radar" class="w-3.5 h-3.5"></i>
-                <span>Quét nhóm</span>
-              </button>
-
-              <button type="button" onclick="setStudentJobsSubTab('cv')" title="Tự động tạo CV khớp từng vị trí tuyển dụng"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${
-                  activeJobsSubTab === 'cv'
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-200'
-                }">
-                <i data-lucide="file-badge" class="w-3.5 h-3.5"></i>
-                <span>Tạo CV</span>
-              </button>
-
-              <button type="button" onclick="setStudentJobsSubTab('tiers')" title="Bản đồ 4 Tầng nguồn tuyển dụng"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${
-                  activeJobsSubTab === 'tiers'
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
-                }">
-                <i data-lucide="layers" class="w-3.5 h-3.5"></i>
-                <span>4 Tầng</span>
-              </button>
-
-              <button type="button" onclick="setStudentJobsSubTab('ai')"
-                class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition shadow-xs ${
-                  activeJobsSubTab === 'ai'
-                    ? 'bg-indigo-700 text-white'
-                    : 'bg-blue-600 hover:bg-blue-700 text-white'
-                }">
-                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                <span>AI Soi tin</span>
-              </button>
             </div>
           </div>
+
+          <!-- Minimal Icon Tab Navigation Bar (Reference Style) -->
+          <nav class="sj-icon-nav" aria-label="Điều hướng Việc làm sinh viên">
+            <button type="button" onclick="setStudentJobsSubTab('feed')" data-active="${activeJobsSubTab === 'feed'}" class="sj-icon-nav-btn" title="Bảng tin việc làm (${totalLiveCount})">
+              <i data-lucide="home" class="w-5 h-5"></i>
+              <span>Việc làm</span>
+            </button>
+            <button type="button" onclick="setStudentJobsSubTab('scanner')" data-active="${activeJobsSubTab === 'scanner'}" class="sj-icon-nav-btn" title="Quét tin hội nhóm Facebook/Zalo">
+              <i data-lucide="users" class="w-5 h-5"></i>
+              <span>Quét nhóm</span>
+            </button>
+            <button type="button" onclick="setStudentJobsSubTab('cv')" data-active="${activeJobsSubTab === 'cv'}" class="sj-icon-nav-btn" title="Kano CV Studio · 9 mẫu CV">
+              <i data-lucide="file-badge" class="w-5 h-5"></i>
+              <span>Tạo CV</span>
+            </button>
+            <button type="button" onclick="setStudentJobsSubTab('ai')" data-active="${activeJobsSubTab === 'ai'}" class="sj-icon-nav-btn" title="AI Soi tin & Khớp TKB">
+              <i data-lucide="sparkles" class="w-5 h-5"></i>
+              <span>AI Soi tin</span>
+            </button>
+            <button type="button" onclick="setStudentJobsSubTab('tiers')" data-active="${activeJobsSubTab === 'tiers'}" class="sj-icon-nav-btn" title="Bản đồ 4 Tầng nguồn tuyển dụng">
+              <i data-lucide="layers" class="w-5 h-5"></i>
+              <span>4 Tầng</span>
+            </button>
+            <button type="button" onclick="setStudentJobsSubTab('saved')" data-active="${activeJobsSubTab === 'saved'}" class="sj-icon-nav-btn" title="Bài việc làm đã lưu">
+              <span class="relative inline-flex">
+                <i data-lucide="bookmark" class="w-5 h-5"></i>
+                ${savedJobs.length > 0 ? `<span class="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center tabular-nums">${savedJobs.length}</span>` : ''}
+              </span>
+              <span>Đã lưu</span>
+            </button>
+          </nav>
           ${userLocationState.error ? `<div class="mt-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">${esc(userLocationState.error)}</div>` : ''}
         </div>
 
@@ -2913,6 +3001,14 @@
     if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
       lucide.createIcons();
     }
+    if (prevAdvScroll > 0) {
+      const advBody = document.getElementById('advJobFilterModalBody');
+      if (advBody) advBody.scrollTop = prevAdvScroll;
+    }
+    if (prevDetailScroll > 0) {
+      const detailBody = document.getElementById('jobDetailModalBody');
+      if (detailBody) detailBody.scrollTop = prevDetailScroll;
+    }
   }
 
   window.renderStudentJobsView = renderStudentJobsView;
@@ -2959,6 +3055,16 @@
     renderStudentJobsView();
   };
   window.setLiveJobsRegionFilter = (region) => {
+    if (region === 'nearby') {
+      userLocationState.enabled = false;
+      userLocationState.presetId = '';
+      toggleUserLocationForJobs();
+      return;
+    }
+    if (userLocationState.enabled && !userLocationState.presetId) {
+      userLocationState = { enabled: false, loading: false, lat: null, lng: null, label: '', presetId: '', error: '' };
+      if (liveFeedSort === 'nearest') liveFeedSort = 'newest';
+    }
     liveFeedRegionFilter = region || 'all';
     liveFeedPage = 1;
     activeJobsSubTab = 'feed';
@@ -3185,8 +3291,12 @@
   window.openAdvJobFilterModal = () => {
     activeJobsSubTab = 'feed';
     advFilterModalOpen = true;
+    if (typeof window.kanoPushBackState === 'function') window.kanoPushBackState('job_filter');
     renderStudentJobsView();
   };
+  window.isLiveJobDetailModalOpen = () => Boolean(activeDetailJobId);
+  window.isAdvJobFilterModalOpen = () => Boolean(advFilterModalOpen);
+  window.getStudentJobsSubTab = () => activeJobsSubTab;
   window.closeAdvJobFilterModal = () => {
     advFilterModalOpen = false;
     renderStudentJobsView();
@@ -3272,6 +3382,65 @@
     }
   };
   window.openLiveJobDetailModal = openLiveJobDetailModal;
+  window.openLiveJobComments = async (feedId) => {
+    await openLiveJobDetailModal(feedId);
+    setTimeout(() => {
+      const sec = document.getElementById('jdSecComments');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const inp = document.getElementById('jdCommentInput');
+      if (inp) inp.focus();
+    }, 120);
+  };
+  window.submitJobDetailComment = (feedId) => {
+    const item = (publicJobsFeed.items || []).find((x) => x.id === feedId);
+    const inp = document.getElementById('jdCommentInput');
+    const txt = String(inp?.value || '').trim().slice(0, 400);
+    if (!item || !txt) return;
+    const u = getSignedInUserForJobs();
+    const author = u?.displayName || (u?.email ? u.email.split('@')[0] : 'Sinh viên Kano');
+    const key = getJobCommentKey(item);
+    if (!Array.isArray(jobCommentsMap[key])) jobCommentsMap[key] = [];
+    jobCommentsMap[key].unshift({
+      id: `cmt_${Date.now()}`,
+      author,
+      text: txt,
+      createdAt: Date.now(),
+    });
+    if (jobCommentsMap[key].length > 30) jobCommentsMap[key].length = 30;
+    saveJobCommentsLocal();
+    renderStudentJobsView();
+    if (typeof showToast === 'function') showToast('✅ Đã đăng bình luận!');
+  };
+  window.shareLiveJobItem = async (feedId) => {
+    const item = (publicJobsFeed.items || []).find((x) => x.id === feedId);
+    if (!item) return;
+    const shareText = `${item.title} — ${item.employer || ''} (${item.salaryText || 'Thương lượng'})\n${item.url || ''}`.trim();
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: item.title, text: `${item.title} (${item.salaryText || ''})`, url: item.url || window.location.href });
+        return;
+      } catch (_) {}
+    }
+    try {
+      await navigator.clipboard.writeText(shareText);
+      if (typeof showToast === 'function') showToast('✅ Đã sao chép thông tin & link việc làm để chia sẻ!');
+    } catch (_) {
+      if (typeof showToast === 'function') showToast('Không thể sao chép tự động.');
+    }
+  };
+  window.scrollJobDetailSection = (secId) => {
+    const el = document.getElementById(secId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  window.copyJobDetailText = async (txt, msg) => {
+    if (!txt) return;
+    try {
+      await navigator.clipboard.writeText(txt);
+      if (typeof showToast === 'function') showToast(msg || 'Đã sao chép!');
+    } catch (_) {
+      if (typeof showToast === 'function') showToast('Không thể tự sao chép.');
+    }
+  };
   window.closeLiveJobDetailModal = () => {
     activeDetailJobId = '';
     activeDetailLoading = false;
