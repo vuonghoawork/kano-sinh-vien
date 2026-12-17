@@ -1211,6 +1211,44 @@ Quy tắc BẮT BUỘC:
     };
   }
 
+  if (mode === 'jobs') {
+    return `Bạn là Chuyên gia AI Bóc tách & Kiểm định Tin Tuyển Dụng Sinh Viên trong ứng dụng Kano Sinh Viên (Việt Nam).
+Đầu vào là JSON gồm:
+- "rawText": nội dung tin tuyển dụng phi cấu trúc (bài đăng Facebook/Zalo, tin rao vặt, mô tả JD...).
+- "sourceHint": gợi ý tầng nguồn (1..4 hoặc rỗng).
+- "studentArea": khu vực / trường học sinh viên ưu tiên (nếu có).
+- "freeSlots": các khung giờ trống trong 7 ngày tới từ Thời khóa biểu của sinh viên (nếu có).
+
+Hãy phân tích sâu văn bản phi cấu trúc và trả về DUY NHẤT một JSON hợp lệ (không markdown, không giải thích ngoài JSON):
+{
+  "title": "Tên vị trí việc làm chuẩn hóa (VD: Nhân viên phục vụ quán cà phê / Thực tập sinh Marketing)",
+  "employer": "Tên quán / cửa hàng / công ty / trung tâm (hoặc 'Chưa nêu rõ')",
+  "tier": 1,
+  "tierLabel": "Tầng 1 · Facebook/Zalo | Tầng 2 · Sàn việc làm | Tầng 3 · Thực tập/Kỹ năng | Tầng 4 · Trường/Chuỗi chính thống",
+  "jobType": "Part-time | Thời vụ | Gia sư | Thực tập (Intern) | Freelance | Full-time",
+  "salaryText": "Mức lương chuẩn hóa (VD: 25.000đ – 28.000đ/giờ hoặc 4–5 triệu/tháng, hoặc 'Thỏa thuận / Không nêu rõ')",
+  "location": "Khu vực / Quận / Địa chỉ rút gọn (hoặc 'Chưa nêu rõ')",
+  "shifts": "Ca làm việc trích xuất được (VD: Ca sáng 7h–12h, tối 17h–22h, linh hoạt theo lịch học)",
+  "contact": "SĐT / Zalo / Email / Link ứng tuyển rút gọn (hoặc 'Nhắn tin trực tiếp')",
+  "requirements": ["Yêu cầu ngắn 1", "Yêu cầu ngắn 2"],
+  "safetyScore": 82,
+  "safetyLevel": "safe | caution | danger",
+  "scamFlags": [
+    { "severity": "high | medium | info", "title": "Dấu hiệu cần chú ý", "detail": "Giải thích cụ thể vì sao đáng ngờ hoặc cần xác minh" }
+  ],
+  "scheduleFit": {
+    "fitLevel": "good | partial | conflict | unknown",
+    "summary": "Đánh giá ngắn gọn độ phù hợp ca làm với khung giờ trống TKB của sinh viên (1-2 câu)"
+  },
+  "actionChecklist": ["Bước kiểm tra/ứng tuyển an toàn 1", "Bước 2", "Bước 3"]
+}
+Quy tắc kiểm định lừa đảo bắt buộc:
+- Đánh safetyLevel = "danger" (safetyScore <= 35) nếu có dấu hiệu: việc nhẹ lương cao bất thường, yêu cầu đóng phí đồng phục/cọc/thẻ nhân viên, giữ CCCD/CMND gốc, ctv đánh đơn/nạp tiền, đa cấp, mập mờ mô tả nhưng hứa thu nhập khủng.
+- Đánh safetyLevel = "caution" (36–69) nếu thiếu tên quán/địa chỉ cụ thể, thiếu mức lương rõ ràng, hoặc đăng ở nhóm Facebook/Zalo chưa kiểm chứng.
+- Đánh safetyLevel = "safe" (70–100) nếu thông tin rõ ràng, minh bạch lương/địa chỉ/ca làm, hoặc từ kênh chính thống Trường/chuỗi F&B/sàn uy tín.
+- Trả lời hoàn toàn bằng tiếng Việt rõ ràng, thực tế cho sinh viên.`;
+  }
+
   if (mode === 'health') {
     const h = parseJsonFieldSafe(storage?.kano_sv_health_v1) || {};
     const dayLog = (h.logs && h.logs[today.iso]) || {};
@@ -1891,6 +1929,44 @@ So sánh dữ liệu Kế hoạch vs Thực tế hôm nay và trả về DUY NH�
 Quy tắc: Đề xuất 3-5 khung giờ hợp lý cho ngày mai, tiếng Việt tự nhiên, tích cực.`;
   }
 
+  if (mode === 'jobs') {
+    return `Bạn là Chuyên gia AI Bóc tách & Kiểm định Tin Tuyển Dụng Sinh Viên trong ứng dụng Kano Sinh Viên (Việt Nam).
+Đầu vào là JSON gồm:
+- "rawText": nội dung tin tuyển dụng phi cấu trúc (bài đăng Facebook/Zalo, tin rao vặt, mô tả JD...).
+- "sourceHint": gợi ý tầng nguồn (1..4 hoặc rỗng).
+- "studentArea": khu vực / trường học sinh viên ưu tiên (nếu có).
+- "freeSlots": các khung giờ trống trong 7 ngày tới từ Thời khóa biểu của sinh viên (nếu có).
+
+Hãy phân tích sâu văn bản phi cấu trúc và trả về DUY NHẤT một JSON hợp lệ (không markdown, không giải thích ngoài JSON):
+{
+  "title": "Tên vị trí việc làm chuẩn hóa (VD: Nhân viên phục vụ quán cà phê / Thực tập sinh Marketing)",
+  "employer": "Tên quán / cửa hàng / công ty / trung tâm (hoặc 'Chưa nêu rõ')",
+  "tier": 1,
+  "tierLabel": "Tầng 1 · Facebook/Zalo | Tầng 2 · Sàn việc làm | Tầng 3 · Thực tập/Kỹ năng | Tầng 4 · Trường/Chuỗi chính thống",
+  "jobType": "Part-time | Thời vụ | Gia sư | Thực tập (Intern) | Freelance | Full-time",
+  "salaryText": "Mức lương chuẩn hóa (VD: 25.000đ – 28.000đ/giờ hoặc 4–5 triệu/tháng, hoặc 'Thỏa thuận / Không nêu rõ')",
+  "location": "Khu vực / Quận / Địa chỉ rút gọn (hoặc 'Chưa nêu rõ')",
+  "shifts": "Ca làm việc trích xuất được (VD: Ca sáng 7h–12h, tối 17h–22h, linh hoạt theo lịch học)",
+  "contact": "SĐT / Zalo / Email / Link ứng tuyển rút gọn (hoặc 'Nhắn tin trực tiếp')",
+  "requirements": ["Yêu cầu ngắn 1", "Yêu cầu ngắn 2"],
+  "safetyScore": 82,
+  "safetyLevel": "safe | caution | danger",
+  "scamFlags": [
+    { "severity": "high | medium | info", "title": "Dấu hiệu cần chú ý", "detail": "Giải thích cụ thể vì sao đáng ngờ hoặc cần xác minh" }
+  ],
+  "scheduleFit": {
+    "fitLevel": "good | partial | conflict | unknown",
+    "summary": "Đánh giá ngắn gọn độ phù hợp ca làm với khung giờ trống TKB của sinh viên (1-2 câu)"
+  },
+  "actionChecklist": ["Bước kiểm tra/ứng tuyển an toàn 1", "Bước 2", "Bước 3"]
+}
+Quy tắc kiểm định lừa đảo bắt buộc:
+- Đánh safetyLevel = "danger" (safetyScore <= 35) nếu có dấu hiệu: việc nhẹ lương cao bất thường, yêu cầu đóng phí đồng phục/cọc/thẻ nhân viên, giữ CCCD/CMND gốc, ctv đánh đơn/nạp tiền, đa cấp, mập mờ mô tả nhưng hứa thu nhập khủng.
+- Đánh safetyLevel = "caution" (36–69) nếu thiếu tên quán/địa chỉ cụ thể, thiếu mức lương rõ ràng, hoặc đăng ở nhóm Facebook/Zalo chưa kiểm chứng.
+- Đánh safetyLevel = "safe" (70–100) nếu thông tin rõ ràng, minh bạch lương/địa chỉ/ca làm, hoặc từ kênh chính thống Trường/chuỗi F&B/sàn uy tín.
+- Trả lời hoàn toàn bằng tiếng Việt rõ ràng, thực tế cho sinh viên.`;
+  }
+
   if (mode === 'health') {
     return `Bạn là Cố vấn Nhịp sinh học & Sức khỏe Sinh viên trong Kano Sinh Viên.
 Phân tích điểm sức khỏe, thói quen tốt/gây hại (ngủ muộn, dậy trễ, bỏ bữa, uống nước, vận động) và lịch học ngày mai, trả về DUY NHẤT một JSON hợp lệ (không markdown):
@@ -2217,6 +2293,85 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
   throw new Error(errors.join(' | ') || 'Không gọi được dịch vụ AI');
 }
 
+function isSafePublicHttpUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || '').trim());
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    const host = u.hostname.toLowerCase();
+    if (
+      !host ||
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^(\d{1,3}\.){3}\d{1,3}$/.test(host) ||
+      host.includes(':')
+    ) {
+      return null;
+    }
+    return u.toString();
+  } catch (_) {
+    return null;
+  }
+}
+
+async function fetchPublicJobUrlText(rawUrl) {
+  const safeUrl = isSafePublicHttpUrl(rawUrl);
+  if (!safeUrl) {
+    throw new Error('Link tin tuyển dụng không hợp lệ (chỉ hỗ trợ URL công khai https://).');
+  }
+  const resp = await fetchWithTimeout(
+    safeUrl,
+    {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; KanoSinhVienBot/1.0; +https://kanosinhvien.pages.dev)',
+        Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+      },
+      redirect: 'follow',
+    },
+    8000
+  );
+  if (!resp.ok) {
+    throw new Error(`Trang tuyển dụng trả về mã ${resp.status}. Nếu trang yêu cầu đăng nhập (Facebook/Zalo), hãy copy nội dung tin dán vào ô bên dưới.`);
+  }
+  const html = (await resp.text()).slice(0, 260000);
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const descMatch = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i);
+  const ldJsonSnippets = [];
+  for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    const rawLd = String(m[1] || '').trim();
+    if (!rawLd || rawLd.length > 25000) continue;
+    if (/JobPosting|baseSalary|hiringOrganization|jobLocation/i.test(rawLd)) {
+      ldJsonSnippets.push(rawLd.replace(/\s+/g, ' ').slice(0, 2000));
+      if (ldJsonSnippets.length >= 2) break;
+    }
+  }
+  const cleaned = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  const headerParts = [
+    titleMatch ? `Tiêu đề trang: ${titleMatch[1].replace(/\s+/g, ' ').trim()}` : '',
+    descMatch ? `Mô tả: ${descMatch[1].trim()}` : '',
+    `URL nguồn: ${safeUrl}`,
+    ldJsonSnippets.length ? `Structured JobPosting JSON-LD: ${ldJsonSnippets.join(' | ')}` : '',
+  ].filter(Boolean);
+  const combined = `${headerParts.join('\n')}\n\n${cleaned}`.trim();
+  if (combined.length < 40) {
+    throw new Error('Trang này dùng nội dung động hoặc yêu cầu đăng nhập nên không đọc tự động được. Hãy copy nội dung tin dán trực tiếp vào ô văn bản.');
+  }
+  return combined.slice(0, 5000);
+}
+
 async function handleAiAdvisorRequest(request, env) {
   let body;
   try {
@@ -2230,7 +2385,7 @@ async function handleAiAdvisorRequest(request, env) {
   const idToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : String(body?.idToken || '').trim();
   const snapshot = body?.snapshot;
   const rawMode = String(body?.mode || 'academic').trim().toLowerCase();
-  const mode = ['academic', 'study', 'flashcards', 'dayplan', 'chat', 'finance', 'kanban', 'dailylog', 'health'].includes(rawMode) ? rawMode : 'academic';
+  const mode = ['academic', 'study', 'flashcards', 'dayplan', 'chat', 'finance', 'kanban', 'dailylog', 'health', 'jobs'].includes(rawMode) ? rawMode : 'academic';
 
   if (!uid || !idToken) {
     return jsonResponse({ ok: false, error: 'Vui lòng đăng nhập Google để sử dụng Trợ lý AI.' }, 401);
@@ -2283,12 +2438,27 @@ async function handleAiAdvisorRequest(request, env) {
     }
 
     // Enforce tier-specific flashcard cap & lightweight model for Free users to preserve Neurons
-    const effectiveSnapshot =
+    let effectiveSnapshot =
       mode === 'flashcards' && !isPro
         ? { ...snapshot, count: Math.min(5, Math.max(3, Number(snapshot?.count) || 5)) }
         : mode === 'flashcards'
         ? { ...snapshot, count: Math.min(12, Math.max(3, Number(snapshot?.count) || 8)) }
         : snapshot;
+
+    if (mode === 'jobs' && snapshot?.jobUrl) {
+      try {
+        const fetchedText = await fetchPublicJobUrlText(snapshot.jobUrl);
+        const manualText = String(snapshot?.rawText || '').trim();
+        effectiveSnapshot = {
+          ...snapshot,
+          rawText: manualText ? `${manualText}\n\n--- Nội dung tải từ link thực tế ---\n${fetchedText}` : fetchedText,
+        };
+      } catch (fetchErr) {
+        if (!String(snapshot?.rawText || '').trim()) {
+          return jsonResponse({ ok: false, error: String(fetchErr?.message || fetchErr) }, 422);
+        }
+      }
+    }
     const effectiveAiConfig = isPro
       ? aiConfig
       : { ...aiConfig, primaryModel: '@cf/meta/llama-3.1-8b-instruct-fast' };

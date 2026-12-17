@@ -41,16 +41,20 @@
   <link rel="stylesheet" href="./css/tailwind.css" />
   <link rel="stylesheet" href="./css/themes.css?v=533" />
 
-  <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Preconnect to jsDelivr CDN (shared HTTP/2 connection for Chart.js, QR & Lucide) -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 
-  <!-- QR Code Generator & Decoder (for PC <-> Mobile Timetable Sync) -->
-  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <!-- Chart.js (non-blocking HTML parse, ready before DOMContentLoaded) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
 
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- QR Code Generator & Decoder (only used on demand in QR sync modal — never blocks DOMContentLoaded) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" async></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" async></script>
+
+  <!-- Lucide Icons (pinned on jsDelivr instead of unpkg.com; async with safe stub + onload re-render) -->
   <script>window.lucide ??= { createIcons() {} };</script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.475.0/dist/umd/lucide.min.js" async
+    onload="if(window.lucide && typeof window.lucide.createIcons==='function') window.lucide.createIcons();"></script>
 
   <style>
     :root {
@@ -817,6 +821,14 @@
               <span class="flex items-center gap-2.5 min-w-0">
                 <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i>
                 <span id="nav-label-guide" class="truncate">Cẩm nang Kano</span>
+              </span>
+            </button>
+
+            <button type="button" onclick="switchTab('jobs')" id="nav-jobs"
+              class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="briefcase" class="w-4 h-4 shrink-0"></i>
+                <span id="nav-label-jobs" class="truncate">Việc làm sinh viên</span>
               </span>
             </button>
           </div>
@@ -1817,6 +1829,13 @@
       <!-- ========================================================== -->
       <section id="tab-feedback" class="tab-panel hidden space-y-5 sm:space-y-6">
         <div id="feedbackViewWrap"></div>
+      </section>
+
+      <!-- ========================================================== -->
+      <!-- TAB: VIỆC LÀM SINH VIÊN (4 TẦNG NGUỒN + AI BÓC TÁCH)       -->
+      <!-- ========================================================== -->
+      <section id="tab-jobs" class="tab-panel hidden space-y-5 sm:space-y-6">
+        <div id="studentJobsModuleContainer"></div>
       </section>
 
     </main>
@@ -5604,6 +5623,7 @@
       progress: 'Tiến bộ của bạn',
       feedback: 'Phản hồi & Đánh giá',
       guide: 'Cẩm nang Kano',
+      jobs: 'Việc làm sinh viên',
     };
 
     let isSidebarOpen = false;
@@ -5852,7 +5872,7 @@
     const SIDEBAR_VISITED_TABS_KEY = 'kano_sv_visited_sidebar_tabs_v1';
     const SIDEBAR_TRACKED_TABS = [
       'dashboard', 'study', 'health', 'finance', 'mindset',
-      'timetable', 'exams', 'grades', 'dailylog', 'progress', 'guide', 'feedback',
+      'timetable', 'exams', 'grades', 'dailylog', 'progress', 'guide', 'jobs', 'feedback',
     ];
     const SIDEBAR_TRACKED_EXTRAS = [
       { key: 'level', btnId: 'sidebarProfileBtn', beforeSelector: '#sidebarStreakText' },
@@ -6067,6 +6087,8 @@
         if (typeof renderProgressTab === 'function') renderProgressTab();
       } else if (tabId === 'feedback') {
         if (typeof renderFeedbackView === 'function') renderFeedbackView();
+      } else if (tabId === 'jobs') {
+        if (typeof renderStudentJobsView === 'function') renderStudentJobsView();
       } else if (tabId === 'health') {
         if (typeof renderHealthTab === 'function') renderHealthTab();
       } else if (tabId === 'finance') {
@@ -6107,7 +6129,7 @@
   <script src="./js/command-palette.js?v=531"></script>
   <script src="./js/mobile-gestures.js?v=531"></script>
   <script src="./js/vietqr-assets.js?v=531"></script>
-  <script src="./js/cloud-sync.js?v=534"></script>
+  <script src="./js/cloud-sync.js?v=537"></script>
   <script src="./js/pro-plan.js?v=532"></script>
   <script src="./js/ai-advisor.js?v=531"></script>
   <script src="./js/study-flashcards.js?v=531"></script>
@@ -6115,6 +6137,7 @@
   <script src="./js/celestial-sky.js?v=531"></script>
   <script src="./js/activity-ticker.js?v=531"></script>
   <script src="./js/feedback.js?v=532"></script>
+  <script src="./js/student-jobs.js?v=537"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js?v=532"></script>
   <script src="./js/name-marquee.js"></script>

@@ -92,6 +92,8 @@
     'kano_sv_study_flashcard_deck_v1',
     'kano_sv_pro_sub_cache_v1',
     'kano_sv_visited_sidebar_tabs_v1',
+    'kano_sv_student_jobs_v1',
+    'kano_sv_student_jobs_area_v1',
     LOCAL_META_KEY,
     PENDING_CLOUD_BACKUP_KEY,
   ];

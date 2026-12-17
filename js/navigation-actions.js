@@ -20,7 +20,7 @@ function initNavigationActions() {
       'nav-finance': 'Tài chính', 'nav-mindset': 'Tư duy & Thói quen',
       'nav-timetable': 'Thời khóa biểu',
       'nav-exams': 'Lịch thi', 'nav-grades': 'Bảng điểm', 'nav-dailylog': 'Nhật ký sinh hoạt',
-      'nav-progress': 'Tiến bộ của bạn', 'nav-guide': 'Cẩm nang Kano', sidebarProfileBtn: 'Cấp độ & Level',
+      'nav-progress': 'Tiến bộ của bạn', 'nav-guide': 'Cẩm nang Kano', 'nav-jobs': 'Việc làm sinh viên', sidebarProfileBtn: 'Cấp độ & Level',
       sidebarUserProfileBtn: 'Hồ sơ cá nhân', sidebarThemeBtn: 'Đổi giao diện',
       headerAutoSkyBtn: 'Quỹ đạo Trời / Trăng', sidebarHexHudToggleBtn: 'Sơ đồ lục giác nổi',
       sidebarAiFabToggleBtn: 'Nút nổi Kano AI', sidebarSeasonBtn: 'Hiệu ứng 4 Mùa',

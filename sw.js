@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'kano-sv-pwa-v534';
+﻿const CACHE_NAME = 'kano-sv-pwa-v537';
 const APP_SHELL = [
   './',
   './index.html',
@@ -29,6 +29,7 @@ const APP_SHELL = [
   './js/celestial-sky.js?v=470',
   './js/activity-ticker.js?v=470',
   './js/feedback.js?v=470',
+  './js/student-jobs.js?v=537',
   './js/seasonal-fx.js',
   './js/navigation-actions.js',
   './js/name-marquee.js',
@@ -46,7 +47,7 @@ const EXTERNAL_SCRIPTS = [
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
   'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
   'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js',
-  'https://unpkg.com/lucide@latest',
+  'https://cdn.jsdelivr.net/npm/lucide@0.475.0/dist/umd/lucide.min.js',
   ...['app', 'auth', 'database'].map((name) => `https://www.gstatic.com/firebasejs/10.12.5/firebase-${name}-compat.js`),
 ];
 const appHome = new URL('./', self.registration.scope);
