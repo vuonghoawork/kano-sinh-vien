@@ -39,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=553" />
+  <link rel="stylesheet" href="./css/themes.css?v=557" />
 
   <!-- Preconnect to jsDelivr CDN (shared HTTP/2 connection for Chart.js, QR & Lucide) -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
@@ -1349,6 +1349,9 @@
         <div id="agendaViewWrap" class="hidden pb-2 space-y-4">
           <!-- Populated dynamically by renderAgendaView() -->
         </div>
+
+        <!-- TEAM WORK & CONTRIBUTION TRACKER -->
+        <div id="teamWorkToolkitContainer"></div>
       </section>
 
       <!-- ========================================================== -->
@@ -1369,6 +1372,7 @@
       <!-- TAB EXAMS: LỊCH THI SINH VIÊN (10 CỘT + ĐỒNG BỘ HUTECH)    -->
       <!-- ========================================================== -->
       <section id="tab-exams" class="tab-panel hidden space-y-5 sm:space-y-6">
+        <div id="examRevisionBannerWrap"></div>
         <div id="examsViewWrap"></div>
       </section>
 
@@ -1574,6 +1578,9 @@
             Cuộn xuống để xem thêm các chủ đề ôn tập khác
           </div>
         </div>
+
+        <!-- ACADEMIC TOOLKIT: ĐỀ CƯƠNG · TIỂU LUẬN & TRÍCH DẪN · ÔN SÁT NGÀY THI -->
+        <div id="academicToolkitContainer"></div>
       </section>
 
       <!-- ========================================================== -->
@@ -1588,6 +1595,7 @@
       <!-- ========================================================== -->
       <section id="tab-finance" class="tab-panel hidden space-y-5 sm:space-y-6">
         <div id="financeModuleContainer"></div>
+        <div id="financeSmartToolkitContainer"></div>
       </section>
 
       <!-- ========================================================== -->
@@ -6081,6 +6089,7 @@
         if (typeof renderGradesView === 'function') renderGradesView();
       } else if (tabId === 'exams') {
         if (typeof renderExamsView === 'function') renderExamsView();
+        if (typeof window.renderExamRevisionBanner === 'function') window.renderExamRevisionBanner();
       } else if (tabId === 'dailylog') {
         if (typeof renderDailyLogView === 'function') renderDailyLogView({ alignPlan: returningToDailyLog });
       } else if (tabId === 'progress') {
@@ -6093,13 +6102,16 @@
         if (typeof renderHealthTab === 'function') renderHealthTab();
       } else if (tabId === 'finance') {
         if (typeof renderFinanceTab === 'function') renderFinanceTab();
+        if (typeof window.renderFinanceSmartToolkit === 'function') window.renderFinanceSmartToolkit();
       } else if (tabId === 'mindset') {
         if (typeof renderMindsetModule === 'function') renderMindsetModule();
         renderReviewTab();
       } else if (tabId === 'study') {
         renderStudyTab();
+        if (typeof window.renderAcademicToolkit === 'function') window.renderAcademicToolkit();
       } else if (tabId === 'dashboard') {
         renderDashboard();
+        if (typeof window.renderTeamWorkToolkit === 'function') window.renderTeamWorkToolkit();
       }
 
       // Show mobile FAB (+) on all active action modules (hide on Guide, Progress & Feedback tabs)
@@ -6137,7 +6149,8 @@
   <script src="./js/celestial-sky.js?v=531"></script>
   <script src="./js/activity-ticker.js?v=552"></script>
   <script src="./js/feedback.js?v=532"></script>
-  <script src="./js/student-jobs.js?v=554"></script>
+  <script src="./js/student-jobs.js?v=558"></script>
+  <script src="./js/student-toolkits.js?v=557"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js?v=532"></script>
   <script src="./js/name-marquee.js"></script>

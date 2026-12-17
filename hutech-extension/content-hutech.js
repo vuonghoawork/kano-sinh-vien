@@ -273,6 +273,78 @@
     });
   }
 
+  let silentAutoSyncTimer = null;
+  const lastSilentSyncHashes = { tkb: '', exams: '', grades: '' };
+
+  function buildPayloadHash(kind, payload) {
+    try {
+      const copy = Object.assign({}, payload, { syncedAt: 0 });
+      return `${kind}:${JSON.stringify(copy).length}:${JSON.stringify(copy).slice(0, 200)}`;
+    } catch (_) {
+      return `${kind}:${Date.now()}`;
+    }
+  }
+
+  function scheduleSilentAutoSync(kind) {
+    if (silentAutoSyncTimer) clearTimeout(silentAutoSyncTimer);
+    silentAutoSyncTimer = setTimeout(() => {
+      silentAutoSyncTimer = null;
+      let payload = null;
+      let summaryLabel = '';
+
+      if (kind === 'exams' && capturedExamsApiPayload && capturedExamsApiPayload.totalRows > 0) {
+        payload = Object.assign({}, capturedExamsApiPayload, { syncedAt: Date.now() });
+        summaryLabel = `${payload.totalRows} môn Lịch thi`;
+      } else if (kind === 'grades' && capturedGradesApiPayload && capturedGradesApiPayload.totalRows > 0) {
+        payload = Object.assign({}, capturedGradesApiPayload, { syncedAt: Date.now() });
+        summaryLabel = `${payload.totalRows} môn Bảng điểm`;
+      } else if (kind === 'tkb') {
+        const semData = scrapeSemesterDomIfPresent();
+        if (semData && semData.rows.length > 0) {
+          payload = {
+            source: 'hutech-semester-table',
+            mode: 'semester',
+            semesterLabel: semData.semesterLabel,
+            semesterRows: semData.rows,
+            syncedAt: Date.now(),
+          };
+          summaryLabel = `TKB Học kỳ (${semData.rows.length} môn)`;
+        } else {
+          const weekKeys = Object.keys(capturedWeeksMap);
+          if (weekKeys.length > 0) {
+            const totalItems = weekKeys.reduce((s, k) => s + (capturedWeeksMap[k]?.length || 0), 0);
+            if (totalItems > 0) {
+              const info = detectWeekInfo();
+              payload = {
+                source: 'hutech-api-auto',
+                mode: 'weeks',
+                weekLabel: info.weekLabel || `${weekKeys.length} tuần`,
+                weeks: capturedWeeksMap,
+                syncedAt: Date.now(),
+              };
+              summaryLabel = `TKB ${weekKeys.length} tuần (${totalItems} buổi)`;
+            }
+          }
+        }
+      }
+
+      if (!payload) return;
+      const hash = buildPayloadHash(kind, payload);
+      if (lastSilentSyncHashes[kind] === hash) return;
+
+      sendPayloadToKano(
+        payload,
+        (ok) => {
+          if (ok) {
+            lastSilentSyncHashes[kind] = hash;
+            showInlineToast(`✓ Tự động đồng bộ ngầm ${summaryLabel} → Kano!`);
+          }
+        },
+        { silent: true }
+      );
+    }, 1100);
+  }
+
   // Listen for API JSON captures from page-api-hook.js
   window.addEventListener('message', (event) => {
     if (!event || !event.data) return;
@@ -283,6 +355,7 @@
       if (parsed && parsed.totalRows > 0) {
         capturedExamsApiPayload = parsed;
         updateSyncButtonBadge();
+        scheduleSilentAutoSync('exams');
       }
       return;
     }
@@ -296,6 +369,7 @@
           capturedGradesApiPayload = parsed;
         }
         updateSyncButtonBadge();
+        scheduleSilentAutoSync('grades');
       }
       return;
     }
@@ -305,6 +379,7 @@
     extractFromApiObject(event.data.data, '');
     if (Object.keys(capturedWeeksMap).length !== beforeWeeks || capturedApiCount !== beforeCount) {
       updateSyncButtonBadge();
+      scheduleSilentAutoSync('tkb');
     }
   });
 
@@ -1299,29 +1374,30 @@
     }
   }
 
-  function sendPayloadToKano(payload, onDone) {
+  function sendPayloadToKano(payload, onDone, options = {}) {
+    const isSilent = Boolean(options && options.silent);
     if (
       typeof chrome === 'undefined' ||
       !chrome.runtime ||
       typeof chrome.runtime.sendMessage !== 'function' ||
       !chrome.runtime.id
     ) {
-      showInlineToast('Extension vừa được tải lại — hãy bấm F5 tải lại trang HUTECH rồi thử lại!', true);
+      if (!isSilent) showInlineToast('Extension vừa được tải lại — hãy bấm F5 tải lại trang HUTECH rồi thử lại!', true);
       onDone(false);
       return;
     }
 
     try {
-      chrome.runtime.sendMessage({ type: 'SYNC_HUTECH_TKB_TO_KANO', payload }, (resp) => {
+      chrome.runtime.sendMessage({ type: 'SYNC_HUTECH_TKB_TO_KANO', payload, silent: isSilent }, (resp) => {
         if (chrome.runtime && chrome.runtime.lastError) {
-          showInlineToast('Không kết nối được Extension — hãy bấm F5 tải lại trang HUTECH rồi thử lại!', true);
+          if (!isSilent) showInlineToast('Không kết nối được Extension — hãy bấm F5 tải lại trang HUTECH rồi thử lại!', true);
           onDone(false, chrome.runtime.lastError.message);
           return;
         }
         onDone(Boolean(resp && resp.ok), resp && resp.error ? resp.error : '');
       });
     } catch (err) {
-      showInlineToast('Extension vừa được cập nhật — hãy bấm F5 tải lại trang HUTECH rồi thử lại!', true);
+      if (!isSilent) showInlineToast('Extension vừa được cập nhật — hãy bấm F5 tải lại trang HUTECH rồi thử lại!', true);
       onDone(false, String(err && err.message ? err.message : err));
     }
   }

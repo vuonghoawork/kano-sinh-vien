@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Kano Sinh Viên — Đồng bộ TKB HUTECH",
-  "version": "1.0.0",
-  "description": "Tự động đọc Thời khóa biểu từ Học vụ điện tử HUTECH và đẩy trực tiếp về ứng dụng Kano Sinh Viên.",
+  "version": "1.1.0",
+  "description": "Tự động đồng bộ ngầm Thời khóa biểu, Lịch thi & Bảng điểm từ Học vụ điện tử HUTECH về ứng dụng Kano Sinh Viên.",
   "permissions": [
     "storage",
     "tabs"

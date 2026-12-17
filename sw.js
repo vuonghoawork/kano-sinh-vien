@@ -1,10 +1,10 @@
-﻿const CACHE_NAME = 'kano-sv-pwa-v554';
+﻿const CACHE_NAME = 'kano-sv-pwa-v558';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/tailwind.css',
-  './css/themes.css?v=553',
+  './css/themes.css?v=557',
   './js/storage-engine.js?v=475',
   './js/themes.js',
   './js/achievements.js',
@@ -29,7 +29,8 @@ const APP_SHELL = [
   './js/celestial-sky.js?v=470',
   './js/activity-ticker.js?v=552',
   './js/feedback.js?v=470',
-  './js/student-jobs.js?v=554',
+  './js/student-jobs.js?v=558',
+  './js/student-toolkits.js?v=557',
   './js/seasonal-fx.js',
   './js/navigation-actions.js',
   './js/name-marquee.js',

@@ -10,6 +10,17 @@
   const JOBS_STORAGE_KEY = 'kano_sv_student_jobs_v1';
   const JOBS_AREA_KEY = 'kano_sv_student_jobs_area_v1';
   const JOBS_FEED_CACHE_KEY = 'kano_sv_public_jobs_feed_cache_v1';
+  const JOBS_CV_PROFILE_KEY = 'kano_sv_cv_profile_v1';
+  const CAMPUS_ORIGIN_PRESETS = [
+    { id: 'hutech_dbp', label: 'HUTECH Điện Biên Phủ (Bình Thạnh)', lat: 10.8018, lng: 106.7145 },
+    { id: 'hutech_cnc', label: 'HUTECH Khu CNC (TP. Thủ Đức)', lat: 10.8552, lng: 106.7854 },
+    { id: 'lang_dhqg', label: 'Làng ĐH Quốc Gia TP.HCM (Thủ Đức)', lat: 10.8780, lng: 106.8063 },
+    { id: 'bk_hcm', label: 'ĐH Bách Khoa TP.HCM (Quận 10)', lat: 10.7721, lng: 106.6579 },
+    { id: 'ueh_q3', label: 'ĐH Kinh Tế UEH (Quận 3)', lat: 10.7825, lng: 106.6946 },
+    { id: 'bk_hn', label: 'ĐH Bách Khoa Hà Nội (Hai Bà Trưng)', lat: 21.0041, lng: 105.8431 },
+    { id: 'vnu_hn', label: 'ĐH Quốc Gia Hà Nội (Cầu Giấy)', lat: 21.0378, lng: 105.7826 },
+    { id: 'udn_dn', label: 'ĐH Đà Nẵng (Hải Châu)', lat: 16.0715, lng: 108.2145 },
+  ];
   const WORKER_BASE = 'https://kano-sinh-vien-webhook.kanosinhvien.workers.dev';
   const JOBS_AI_ENDPOINT = `${WORKER_BASE}/ai-advisor`;
   const JOBS_FEED_ENDPOINT = `${WORKER_BASE}/jobs/feed`;
@@ -105,9 +116,42 @@
   let liveFeedSalaryUnitFilter = 'all'; // 'all' | 'daily' | 'monthly'
   let liveFeedSourceFilter = 'all'; // 'all' | exact source label
   const JOBS_PER_PAGE = 12;
-  let liveFeedSort = 'newest'; // 'newest' | 'salary'
+  let liveFeedSort = 'newest'; // 'newest' | 'salary' | 'nearest'
   let liveFeedPage = 1;
   let liveFeedSearch = '';
+  let liveFeedMaxDistanceKm = 0; // 0 = any, 2 | 5 | 10 | 15
+  let userLocationState = { enabled: false, loading: false, lat: null, lng: null, label: '', presetId: '', error: '' };
+  let groupScannerState = {
+    rawText: '',
+    minSalaryVnd: 0,
+    maxDistanceKm: 0,
+    hideScam: true,
+    results: [], // parsed group posts
+  };
+  let cvBuilderState = {
+    profile: {
+      fullName: '',
+      phone: '',
+      email: '',
+      schoolMajor: 'Sinh viên Đại học',
+      yearGpa: 'Năm 2 · GPA 3.2/4.0',
+      skills: 'Giao tiếp tốt, Tin học văn phòng, Làm việc nhóm, Đúng giờ, Chịu áp lực tốt',
+      experience: 'Tham gia CLB sinh viên, hỗ trợ tổ chức sự kiện trường, từng làm bán thời gian phục vụ/bán hàng.',
+      availability: 'Linh hoạt xoay ca theo Thời khóa biểu (trống chiều T2-T6 và cuối tuần).',
+    },
+    targetJob: null, // { id, title, employer, salaryText, location, snippet, fullDescription, jobType }
+    aiTailoredSummary: '',
+    aiLoading: false,
+  };
+  try {
+    const savedCvRaw = localStorage.getItem(JOBS_CV_PROFILE_KEY);
+    if (savedCvRaw) {
+      const parsedCv = JSON.parse(savedCvRaw);
+      if (parsedCv && typeof parsedCv === 'object') {
+        cvBuilderState.profile = { ...cvBuilderState.profile, ...parsedCv };
+      }
+    }
+  } catch (_) {}
   let activeDetailJobId = '';
   let activeDetailLoading = false;
   const jobDetailCache = new Map(); // { [listId]: detailObj }
@@ -868,6 +912,558 @@
     return n;
   }
 
+  const VN_LOCATION_CENTROIDS = [
+    { re: /quận 1\b|q\.?\s*1\b|bến nghé|bến thành/i, lat: 10.7757, lng: 106.7004 },
+    { re: /quận 3\b|q\.?\s*3\b/i, lat: 10.7844, lng: 106.6844 },
+    { re: /quận 4\b|q\.?\s*4\b/i, lat: 10.7578, lng: 106.7013 },
+    { re: /quận 5\b|q\.?\s*5\b/i, lat: 10.7540, lng: 106.6634 },
+    { re: /quận 6\b|q\.?\s*6\b/i, lat: 10.7481, lng: 106.6352 },
+    { re: /quận 7\b|q\.?\s*7\b|tân thuận|phú mỹ hưng/i, lat: 10.7340, lng: 106.7218 },
+    { re: /quận 8\b|q\.?\s*8\b/i, lat: 10.7241, lng: 106.6286 },
+    { re: /quận 10\b|q\.?\s*10\b/i, lat: 10.7746, lng: 106.6679 },
+    { re: /quận 11\b|q\.?\s*11\b/i, lat: 10.7629, lng: 106.6500 },
+    { re: /quận 12\b|q\.?\s*12\b/i, lat: 10.8672, lng: 106.6413 },
+    { re: /bình thạnh/i, lat: 10.8106, lng: 106.7091 },
+    { re: /thủ đức|quận 2\b|quận 9\b|thảo điền|linh trung/i, lat: 10.8494, lng: 106.7719 },
+    { re: /phú nhuận/i, lat: 10.7992, lng: 106.6803 },
+    { re: /tân bình/i, lat: 10.8015, lng: 106.6526 },
+    { re: /tân phú/i, lat: 10.7901, lng: 106.6282 },
+    { re: /gò vấp/i, lat: 10.8387, lng: 106.6653 },
+    { re: /bình tân/i, lat: 10.7652, lng: 106.6038 },
+    { re: /nhà bè/i, lat: 10.6953, lng: 106.7049 },
+    { re: /bình chánh/i, lat: 10.6874, lng: 106.5939 },
+    { re: /ba đình/i, lat: 21.0338, lng: 105.8142 },
+    { re: /hoàn kiếm/i, lat: 21.0285, lng: 105.8542 },
+    { re: /đống đa/i, lat: 21.0181, lng: 105.8299 },
+    { re: /cầu giấy/i, lat: 21.0362, lng: 105.7906 },
+    { re: /thanh xuân/i, lat: 20.9938, lng: 105.8114 },
+    { re: /hai bà trưng/i, lat: 21.0059, lng: 105.8576 },
+    { re: /hà đông/i, lat: 20.9714, lng: 105.7788 },
+    { re: /hoàng mai/i, lat: 20.9756, lng: 105.8551 },
+    { re: /long biên/i, lat: 21.0365, lng: 105.8938 },
+    { re: /từ liêm|mỹ đình/i, lat: 21.0285, lng: 105.7647 },
+    { re: /tây hồ/i, lat: 21.0686, lng: 105.8195 },
+    { re: /hồ chí minh|tp\.?\s*hcm|sài gòn/i, lat: 10.7769, lng: 106.7009 },
+    { re: /hà nội|ha noi/i, lat: 21.0278, lng: 105.8342 },
+    { re: /đà nẵng|da nang/i, lat: 16.0544, lng: 108.2022 },
+    { re: /cần thơ|can tho/i, lat: 10.0452, lng: 105.7469 },
+    { re: /bình dương|dĩ an|thuận an/i, lat: 10.9032, lng: 106.7695 },
+    { re: /biên hòa|đồng nai/i, lat: 10.9574, lng: 106.8427 },
+  ];
+
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function computeJobDistanceInfo(it) {
+    if (!userLocationState.enabled || !Number.isFinite(userLocationState.lat) || !Number.isFinite(userLocationState.lng)) {
+      return null;
+    }
+    let jLat = Number(it.lat);
+    let jLng = Number(it.lng);
+    let approx = false;
+    if (!Number.isFinite(jLat) || !Number.isFinite(jLng) || (Math.abs(jLat) < 0.1 && Math.abs(jLng) < 0.1)) {
+      const locText = `${it.address || ''} ${it.location || ''} ${it.title || ''}`;
+      const hit = VN_LOCATION_CENTROIDS.find((c) => c.re.test(locText));
+      if (!hit) return null;
+      jLat = hit.lat;
+      jLng = hit.lng;
+      approx = true;
+    }
+    const km = haversineKm(userLocationState.lat, userLocationState.lng, jLat, jLng);
+    const text = km < 1 ? `${Math.max(50, Math.round(km * 1000))} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
+    return { km, approx, label: `${approx ? '~' : ''}${text}` };
+  }
+
+  function toggleUserLocationForJobs() {
+    if (userLocationState.enabled) {
+      userLocationState = { enabled: false, loading: false, lat: null, lng: null, error: '' };
+      if (liveFeedSort === 'nearest') liveFeedSort = 'newest';
+      renderStudentJobsView();
+      return;
+    }
+    if (!navigator.geolocation) {
+      userLocationState.error = 'Trình duyệt không hỗ trợ định vị GPS.';
+      renderStudentJobsView();
+      return;
+    }
+    userLocationState.loading = true;
+    userLocationState.error = '';
+    renderStudentJobsView();
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        userLocationState = {
+          enabled: true,
+          loading: false,
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          error: '',
+        };
+        liveFeedRegionFilter = 'all';
+        liveFeedSort = 'nearest';
+        liveFeedPage = 1;
+        activeJobsSubTab = 'feed';
+        renderStudentJobsView();
+        if (typeof showToast === 'function') {
+          showToast('📍 Đã bật vị trí hiện tại — đang ưu tiên hiển thị việc làm gần bạn nhất!');
+        }
+      },
+      () => {
+        userLocationState = {
+          enabled: false,
+          loading: false,
+          lat: null,
+          lng: null,
+          error: 'Bạn đã từ chối quyền vị trí hoặc thiết bị không lấy được GPS.',
+        };
+        renderStudentJobsView();
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 180_000 }
+    );
+  }
+
+  function setCampusOriginForJobs(presetId) {
+    if (!presetId) {
+      userLocationState = { enabled: false, loading: false, lat: null, lng: null, label: '', presetId: '', error: '' };
+      liveFeedMaxDistanceKm = 0;
+      if (liveFeedSort === 'nearest') liveFeedSort = 'newest';
+      renderStudentJobsView();
+      return;
+    }
+    if (presetId === 'gps') {
+      userLocationState.enabled = false;
+      toggleUserLocationForJobs();
+      return;
+    }
+    const found = CAMPUS_ORIGIN_PRESETS.find((p) => p.id === presetId);
+    if (!found) return;
+    userLocationState = {
+      enabled: true,
+      loading: false,
+      lat: found.lat,
+      lng: found.lng,
+      label: found.label,
+      presetId: found.id,
+      error: '',
+    };
+    liveFeedRegionFilter = 'all';
+    liveFeedSort = 'nearest';
+    liveFeedPage = 1;
+    renderStudentJobsView();
+    if (typeof showToast === 'function') {
+      showToast(`📍 Đã đặt mốc tìm việc tại: ${found.label}`);
+    }
+  }
+
+  function parseGroupPostsBatch(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return [];
+    const blocks = text
+      .split(/\n\s*---+\s*\n|\n{2,}/)
+      .map((b) => b.trim())
+      .filter((b) => b.length >= 15);
+
+    return blocks.map((block, idx) => {
+      const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const title = (lines[0] || 'Tin tuyển dụng hội nhóm').replace(/^[\[\(⭐🔥⚡📢🎯👉\s]+/, '').slice(0, 95);
+      const low = block.toLowerCase();
+
+      // Detect salary
+      const salMatch = block.match(/(\d+(?:[.,]\d+)?\s*(?:[-–~]\s*\d+(?:[.,]\d+)?)?\s*(?:k|nghìn|ngàn|triệu|tr|đ|vnđ)\s*(?:\/\s*(?:giờ|h|tiếng|ca|buổi|ngày|tháng|tuần))?)/i);
+      const salaryText = salMatch ? salMatch[1].trim() : 'Thương lượng';
+      const salRange = extractClientSalaryRangeVnd({ salaryText });
+
+      // Detect contact phone / Zalo
+      const phoneMatch = block.match(/(?:0|\+84)(?:\d[\s.\-]?){8,10}\d/);
+      const contact = phoneMatch ? phoneMatch[0].replace(/[\s.\-]/g, '') : '';
+
+      // Detect shifts
+      const shiftMatch = block.match(/(?:ca\s*(?:sáng|chiều|tối|đêm|gãy|xoay|linh hoạt)[^.\n,]{0,40}|\d{1,2}h\d{0,2}\s*[-–]\s*\d{1,2}h\d{0,2})/i);
+      const shifts = shiftMatch ? shiftMatch[0].trim() : 'Xoay ca / Liên hệ';
+
+      // Detect location
+      const locLine = lines.find((l) => /(?:địa chỉ|đ\/c|khu vực|quận|q\.\s*\d|thủ đức|bình thạnh|gò vấp|tân bình|phú nhuận|cầu giấy|đống đa|hai bà trưng|hải châu)/i.test(l));
+      const location = locLine
+        ? locLine.replace(/^(?:địa chỉ|đ\/c|khu vực|làm tại)\s*:?\s*/i, '').trim().slice(0, 80)
+        : 'Khu vực trường / Xem bài đăng';
+
+      // Detect employer / shop
+      const empMatch = block.match(/(?:quán|cửa hàng|shop|công ty|nhà hàng|trà sữa|coffee|cafe|cà phê|trung tâm)\s+([^\n,.;]{2,35})/i);
+      const employer = empMatch ? empMatch[0].trim() : 'Tin hội nhóm FB/Zalo';
+
+      // Scam detection rules
+      const scamFlags = [];
+      if (/đóng phí|thu phí|cọc\s*(?:đồng phục|thẻ|hồ sơ|trước)|phí giữ chỗ/i.test(low)) scamFlags.push('Yêu cầu đóng phí/đặt cọc trước');
+      if (/việc nhẹ lương cao|không cần kinh nghiệm.*(?:500k|1 triệu|2 triệu)\s*\/\s*ngày|gõ captcha|tương tác đơn hàng|chuyển khoản nhận hoa hồng/i.test(low)) scamFlags.push('Dấu hiệu việc nhẹ lương cao / nhiệm vụ online');
+      if (/inbox zalo nhận việc ngay.*(?:500k|800k|1tr)\/ngày/i.test(low)) scamFlags.push('Mức lương bất thường so với việc phổ thông');
+      const isScamSuspect = scamFlags.length > 0;
+
+      const jobType = /full[\s-]?time|toàn thời gian/i.test(low)
+        ? 'Full-time'
+        : /remote|online|tại nhà/i.test(low)
+        ? 'Remote'
+        : 'Part-time';
+
+      return {
+        id: `grp_${Date.now()}_${idx}`,
+        title,
+        employer,
+        salaryText,
+        salaryMinVnd: salRange.min,
+        salaryMaxVnd: salRange.max,
+        location,
+        address: location,
+        shifts,
+        contact,
+        jobType,
+        tier: 1,
+        source: 'Hội nhóm FB/Zalo',
+        snippet: block.slice(0, 260),
+        fullDescription: block,
+        isScamSuspect,
+        scamFlags,
+      };
+    });
+  }
+
+  function renderGroupScannerSubTabHtml() {
+    const allParsed = groupScannerState.results || [];
+    const minSal = Math.max(0, Number(groupScannerState.minSalaryVnd) || 0);
+    const maxKm = Math.max(0, Number(groupScannerState.maxDistanceKm) || 0);
+
+    const passed = [];
+    let blockedScam = 0;
+    let blockedFilter = 0;
+
+    allParsed.forEach((it) => {
+      if (groupScannerState.hideScam && it.isScamSuspect) {
+        blockedScam += 1;
+        return;
+      }
+      if (minSal > 0) {
+        const val = it.salaryMaxVnd || it.salaryMinVnd || 0;
+        if (val <= 0 || val < minSal) {
+          blockedFilter += 1;
+          return;
+        }
+      }
+      const dist = computeJobDistanceInfo(it);
+      if (maxKm > 0 && userLocationState.enabled) {
+        if (!dist || dist.km > maxKm) {
+          blockedFilter += 1;
+          return;
+        }
+      }
+      passed.push({ ...it, dist });
+    });
+
+    if (userLocationState.enabled) {
+      passed.sort((a, b) => (a.dist ? a.dist.km : 9999) - (b.dist ? b.dist.km : 9999));
+    }
+
+    return `
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 mb-1.5">
+              <i data-lucide="radar" class="w-3.5 h-3.5"></i>
+              Bộ lọc tự động quét tin Hội nhóm Facebook &amp; Zalo
+            </span>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Quét hàng loạt tin hội nhóm · Lọc lương · Khoảng cách từ Trường/Trọ</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Copy nhiều bài đăng từ nhóm Facebook/Zalo (cách nhau bằng dòng trống hoặc <code>---</code>) → tự động lọc theo lương tối thiểu, bán kính từ trường/trọ và loại tin có dấu hiệu lừa đảo.</p>
+          </div>
+        </div>
+
+        <!-- Auto Filter Criteria Bar -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+          <label class="space-y-1">
+            <span class="text-[11px] font-bold text-slate-600">Mốc Trường / Trọ</span>
+            <select onchange="setCampusOriginForJobs(this.value)" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800">
+              <option value="" ${!userLocationState.enabled ? 'selected' : ''}>Chưa chọn mốc</option>
+              <option value="gps" ${userLocationState.enabled && !userLocationState.presetId ? 'selected' : ''}>📍 Vị trí GPS hiện tại</option>
+              ${CAMPUS_ORIGIN_PRESETS.map((p) => `<option value="${p.id}" ${userLocationState.presetId === p.id ? 'selected' : ''}>🏫 ${esc(p.label)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="space-y-1">
+            <span class="text-[11px] font-bold text-slate-600">Lương tối thiểu (VNĐ)</span>
+            <input id="sjScannerMinSalary" type="number" min="0" step="5000" value="${groupScannerState.minSalaryVnd || ''}"
+              onchange="setGroupScannerFilter('minSalaryVnd', this.value)"
+              placeholder="VD: 25000 (giờ) hoặc 3000000"
+              class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-bold text-slate-800" />
+          </label>
+          <label class="space-y-1">
+            <span class="text-[11px] font-bold text-slate-600">Khoảng cách tối đa</span>
+            <select onchange="setGroupScannerFilter('maxDistanceKm', this.value)" class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold text-slate-800">
+              <option value="0" ${maxKm === 0 ? 'selected' : ''}>Mọi khoảng cách</option>
+              <option value="2" ${maxKm === 2 ? 'selected' : ''}>≤ 2 km quanh trường/trọ</option>
+              <option value="5" ${maxKm === 5 ? 'selected' : ''}>≤ 5 km quanh trường/trọ</option>
+              <option value="10" ${maxKm === 10 ? 'selected' : ''}>≤ 10 km</option>
+              <option value="15" ${maxKm === 15 ? 'selected' : ''}>≤ 15 km</option>
+            </select>
+          </label>
+          <label class="flex items-center gap-2 pt-4 cursor-pointer font-bold text-slate-700">
+            <input type="checkbox" ${groupScannerState.hideScam ? 'checked' : ''} onchange="setGroupScannerFilter('hideScam', this.checked)" class="w-4 h-4 rounded text-blue-600" />
+            <span>Tự loại tin nghi lừa đảo</span>
+          </label>
+        </div>
+
+        <textarea id="sjGroupScannerTextarea" rows="5"
+          placeholder="Dán nhiều bài đăng tuyển dụng từ hội nhóm Facebook/Zalo vào đây (cách nhau bằng 1 dòng trống hoặc dấu ---)..."
+          class="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 text-xs text-slate-800 focus:outline-none">${esc(groupScannerState.rawText)}</textarea>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="runGroupPostsScanner()"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition">
+            <i data-lucide="radar" class="w-3.5 h-3.5"></i> Quét &amp; Lọc tự động
+          </button>
+          <button type="button" onclick="fillSampleGroupPosts()"
+            class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition">
+            Dán mẫu 4 tin hội nhóm để thử
+          </button>
+          ${
+            allParsed.length > 0
+              ? `<span class="text-xs font-semibold text-slate-600 ml-auto">
+                  Quét: <strong>${allParsed.length}</strong> tin · Đạt lọc: <strong class="text-emerald-700">${passed.length}</strong> · Chặn lừa đảo: <strong class="text-rose-600">${blockedScam}</strong> · Không đạt lương/km: <strong>${blockedFilter}</strong>
+                </span>`
+              : ''
+          }
+        </div>
+
+        ${
+          passed.length > 0
+            ? `<div class="sj-cards-grid pt-1">
+                ${passed
+                  .map(
+                    (it) => `
+                  <article class="sj-job-card p-4 rounded-2xl bg-white border border-slate-200 border-l-amber-500 flex flex-col justify-between gap-3">
+                    <div class="space-y-2">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200">Hội nhóm</span>
+                          <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">${esc(it.jobType)}</span>
+                          ${it.dist ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">📍 Cách ${esc(it.dist.label)}</span>` : ''}
+                          ${it.isScamSuspect ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-100 text-rose-700">⚠️ Cảnh báo</span>` : `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700">✓ Sạch</span>`}
+                        </div>
+                        <span class="shrink-0 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">${esc(it.salaryText)}</span>
+                      </div>
+                      <h4 class="text-sm font-extrabold text-slate-900 leading-snug">${esc(it.title)}</h4>
+                      <div class="text-[11px] text-slate-600 space-y-0.5">
+                        <div>🏢 ${esc(it.employer)} · 📍 ${esc(it.location)}</div>
+                        <div>⏰ Ca: ${esc(it.shifts)}${it.contact ? ` · 📞 ${esc(it.contact)}` : ''}</div>
+                      </div>
+                      ${it.scamFlags.length ? `<div class="p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-700 font-semibold">⚠️ ${esc(it.scamFlags.join('; '))}</div>` : ''}
+                    </div>
+                    <div class="pt-2 border-t border-slate-100 flex items-center gap-1.5 flex-wrap">
+                      <button type="button" onclick="openTailoredCvForGroupJob('${it.id}')"
+                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition">
+                        <i data-lucide="file-badge" class="w-3.5 h-3.5"></i> Tạo CV khớp vị trí
+                      </button>
+                      <button type="button" onclick="saveScannedGroupJob('${it.id}')"
+                        class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-bold">Lưu tin</button>
+                      <button type="button" onclick="pushScannedGroupJobToKanban('${it.id}')"
+                        class="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold">Đẩy Kanban</button>
+                    </div>
+                  </article>`
+                  )
+                  .join('')}
+              </div>`
+            : allParsed.length > 0
+            ? `<div class="p-5 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">Không có tin nào đạt điều kiện lương/khoảng cách hiện tại. Hãy nới rộng mức lương tối thiểu hoặc khoảng cách tối đa.</div>`
+            : ''
+        }
+      </div>`;
+  }
+
+  function computeCvMatchData(profile, job) {
+    const userSkills = String(profile.skills || '')
+      .split(/[,;\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const jdText = `${job?.title || ''} ${job?.jobType || ''} ${job?.snippet || ''} ${job?.fullDescription || ''}`.toLowerCase();
+
+    const keywordCatalog = [
+      { label: 'Giao tiếp khách hàng', re: /giao tiếp|phục vụ|bán hàng|tư vấn|cskh|nhà hàng|quán/ },
+      { label: 'Pha chế / F&B', re: /pha chế|barista|cà phê|coffee|trà sữa|bếp|f&b/ },
+      { label: 'Thu ngân / Tính toán', re: /thu ngân|tính tiền|pos|kế toán|kiểm kho/ },
+      { label: 'Tin học văn phòng', re: /excel|word|văn phòng|hành chính|nhập liệu|báo cáo/ },
+      { label: 'Marketing / Content / Thiết kế', re: /marketing|content|tiktok|facebook|canva|design|thiết kế|video|seo/ },
+      { label: 'Lập trình / CNTT', re: /developer|software|it\b|lập trình|web|react|java|python|sql|data|tester|qa/ },
+      { label: 'Tiếng Anh', re: /tiếng anh|english|ielts|toeic|giao tiếp nước ngoài/ },
+      { label: 'Làm việc theo ca / Đúng giờ', re: /xoay ca|theo ca|part[\s-]?time|đúng giờ|linh hoạt|cuối tuần/ },
+      { label: 'Làm việc nhóm / Chịu áp lực', re: /nhóm|team|nhiệt tình|nhanh nhẹn|chịu áp lực|trách nhiệm/ },
+    ];
+
+    const jdKeywords = keywordCatalog.filter((k) => k.re.test(jdText)).map((k) => k.label);
+    const matched = [];
+    const suggested = [];
+    const userSkillLow = `${profile.skills || ''} ${profile.experience || ''} ${profile.availability || ''}`.toLowerCase();
+
+    jdKeywords.forEach((kw) => {
+      const cat = keywordCatalog.find((k) => k.label === kw);
+      if (cat && cat.re.test(userSkillLow)) matched.push(kw);
+      else suggested.push(kw);
+    });
+
+    const matchPct = jdKeywords.length > 0 ? Math.min(98, Math.max(55, Math.round((matched.length / jdKeywords.length) * 100))) : 80;
+    const autoSummary = job
+      ? `Sinh viên năng động (${profile.schoolMajor || 'Đại học'}), mong muốn ứng tuyển vị trí "${job.title}" tại ${job.employer || 'Quý đơn vị'}. Sẵn sàng làm việc ${job.jobType || 'linh hoạt'} (${profile.availability || 'theo ca'}), phát huy thế mạnh ${matched.slice(0, 3).join(', ') || userSkills.slice(0, 3).join(', ') || 'nhanh nhẹn, trung thực và có trách nhiệm'} để đóng góp hiệu quả ngay từ tuần đầu tiên.`
+      : `Sinh viên năng động (${profile.schoolMajor || 'Đại học'}), tìm kiếm cơ hội việc làm phù hợp để tích lũy kinh nghiệm thực tế và phát triển kỹ năng chuyên môn.`;
+
+    return { userSkills, jdKeywords, matched, suggested, matchPct, autoSummary };
+  }
+
+  function renderCvBuilderSubTabHtml() {
+    const p = cvBuilderState.profile;
+    const job = cvBuilderState.targetJob || (publicJobsFeed.items && publicJobsFeed.items[0]) || null;
+    const match = computeCvMatchData(p, job);
+    const summaryText = cvBuilderState.aiTailoredSummary || match.autoSummary;
+    const feedChoices = (publicJobsFeed.items || []).slice(0, 30);
+
+    return `
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 mb-1.5">
+              <i data-lucide="file-badge" class="w-3.5 h-3.5"></i>
+              Tự động tạo CV khớp từng vị trí tuyển dụng
+            </span>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Tạo CV Sinh Viên chuẩn A4 khớp JD trong 1 chạm</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Lưu hồ sơ gốc 1 lần — chọn bất kỳ tin tuyển dụng nào (từ Bảng tin hoặc Hội nhóm) để tự động căn chỉnh mục tiêu, từ khóa kỹ năng &amp; xuất PDF chuẩn A4.</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" onclick="upgradeTailoredCvWithAi()" ${cvBuilderState.aiLoading ? 'disabled' : ''}
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 ${cvBuilderState.aiLoading ? 'animate-spin' : ''}"></i>
+              <span>${cvBuilderState.aiLoading ? 'AI đang tinh chỉnh...' : 'Nâng cấp lời văn AI'}</span>
+            </button>
+            <button type="button" onclick="exportTailoredCvPdf()"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
+              <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+              <span>Xuất / In PDF (A4)</span>
+            </button>
+            <button type="button" onclick="copyTailoredCvText()"
+              class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold transition">
+              Copy CV Text
+            </button>
+          </div>
+        </div>
+
+        <div class="stk-grid-2">
+          <!-- Left: Student Base Profile + Target Job Picker -->
+          <div class="space-y-3 text-xs">
+            <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
+              <div class="font-extrabold text-blue-900">1. Vị trí đang tạo CV khớp</div>
+              <select onchange="selectCvTargetJobById(this.value)" class="w-full px-2.5 py-2 rounded-xl border border-blue-200 bg-white text-xs font-bold text-slate-800">
+                ${job && !feedChoices.some((x) => x.id === job.id) ? `<option value="${esc(job.id)}" selected>★ ${esc(job.title)} — ${esc(job.employer)}</option>` : ''}
+                ${feedChoices
+                  .map((x) => `<option value="${esc(x.id)}" ${job && job.id === x.id ? 'selected' : ''}>${esc(x.title)} — ${esc(x.employer)}</option>`)
+                  .join('')}
+              </select>
+              <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                <span class="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-extrabold">Độ khớp ước tính: ${match.matchPct}%</span>
+                ${match.matched.length ? `<span class="text-emerald-800 font-semibold">Khớp: ${esc(match.matched.join(', '))}</span>` : ''}
+              </div>
+              ${
+                match.suggested.length
+                  ? `<div class="text-[11px] text-amber-800">💡 Từ khóa JD nên bổ sung vào Kỹ năng: <strong>${esc(match.suggested.join(', '))}</strong></div>`
+                  : ''
+              }
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+              <div class="font-extrabold text-slate-900">2. Hồ sơ gốc của bạn (tự lưu trên máy)</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input type="text" value="${esc(p.fullName)}" onchange="updateCvProfileField('fullName', this.value)" placeholder="Họ và tên đầy đủ"
+                  class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold" />
+                <input type="text" value="${esc(p.phone)}" onchange="updateCvProfileField('phone', this.value)" placeholder="Số điện thoại / Zalo"
+                  class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white" />
+                <input type="email" value="${esc(p.email)}" onchange="updateCvProfileField('email', this.value)" placeholder="Email liên hệ"
+                  class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white" />
+                <input type="text" value="${esc(p.schoolMajor)}" onchange="updateCvProfileField('schoolMajor', this.value)" placeholder="Trường &amp; Chuyên ngành"
+                  class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white" />
+              </div>
+              <input type="text" value="${esc(p.yearGpa)}" onchange="updateCvProfileField('yearGpa', this.value)" placeholder="Năm học · GPA / Thành tích"
+                class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white" />
+              <textarea rows="2" onchange="updateCvProfileField('skills', this.value)" placeholder="Kỹ năng nổi bật (cách nhau bằng dấu phẩy)"
+                class="w-full p-2.5 rounded-xl border border-slate-200 bg-white">${esc(p.skills)}</textarea>
+              <textarea rows="2" onchange="updateCvProfileField('experience', this.value)" placeholder="Kinh nghiệm làm thêm / Hoạt động CLB / Dự án môn học"
+                class="w-full p-2.5 rounded-xl border border-slate-200 bg-white">${esc(p.experience)}</textarea>
+              <input type="text" value="${esc(p.availability)}" onchange="updateCvProfileField('availability', this.value)" placeholder="Lịch rảnh / Ca làm có thể nhận theo TKB"
+                class="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white" />
+            </div>
+          </div>
+
+          <!-- Right: Live A4 Tailored CV Preview -->
+          <div id="sjCvPreviewPaper" class="p-5 rounded-2xl bg-white border-2 border-slate-200 shadow-sm space-y-4 text-xs text-slate-800">
+            <div class="pb-3 border-b-2 border-slate-900 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div>
+                <div class="text-lg font-extrabold text-slate-900 uppercase tracking-tight">${esc(p.fullName || 'NGUYỄN VĂN A (NHẬP TÊN BẠN)')}</div>
+                <div class="text-xs font-bold text-blue-700 mt-0.5">Ứng tuyển: ${esc(job?.title || 'Vị trí sinh viên')}</div>
+              </div>
+              <div class="text-[11px] text-slate-600 sm:text-right space-y-0.5">
+                <div>📞 ${esc(p.phone || '09xx xxx xxx')}</div>
+                <div>✉️ ${esc(p.email || 'sinhvien@email.com')}</div>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-blue-700">Mục tiêu nghề nghiệp (Khớp vị trí)</div>
+              <p class="leading-relaxed text-slate-700 whitespace-pre-line">${esc(summaryText)}</p>
+            </div>
+
+            <div class="space-y-1">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-blue-700">Học vấn</div>
+              <div class="font-bold text-slate-900">${esc(p.schoolMajor)}</div>
+              <div class="text-slate-600">${esc(p.yearGpa)}</div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-blue-700">Kỹ năng nổi bật</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${match.userSkills
+                  .map((sk) => `<span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-800">${esc(sk)}</span>`)
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-blue-700">Kinh nghiệm &amp; Hoạt động</div>
+              <p class="leading-relaxed text-slate-700 whitespace-pre-line">${esc(p.experience)}</p>
+            </div>
+
+            <div class="space-y-1 pt-2 border-t border-slate-100">
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">Thời gian làm việc sẵn sàng (Khớp TKB)</div>
+              <div class="text-slate-700 font-semibold">${esc(p.availability)}</div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function exportTailoredCvPdf() {
+    const paper = document.getElementById('sjCvPreviewPaper');
+    if (!paper) return;
+    const win = window.open('', '_blank', 'width=860,height=980');
+    if (!win) {
+      if (typeof showToast === 'function') showToast('Trình duyệt đang chặn popup in PDF — hãy cho phép popup để xuất PDF.');
+      return;
+    }
+    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>CV - ${esc(cvBuilderState.profile.fullName || 'Sinh viên')}</title>
+      <style>
+        body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;padding:28px;color:#0f172a;background:#fff;line-height:1.55;}
+        .sheet{max-width:740px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;padding:28px;}
+        @media print{body{padding:0;}.sheet{border:none;padding:0;}}
+      </style></head><body><div class="sheet">${paper.innerHTML}</div>
+      <script>window.onload=function(){setTimeout(function(){window.print();},250);};</script></body></html>`);
+    win.document.close();
+  }
+
   function extractChototListId(item) {
     if (item?.adListId) return String(item.adListId).replace(/[^\d]/g, '');
     const m = String(item?.url || '').match(/vieclamtot\.com\/viec-lam\/(\d+)\.htm/i);
@@ -892,10 +1488,16 @@
         }
       } catch (_) {}
       activeDetailLoading = false;
-      if (activeDetailJobId === feedId) renderStudentJobsView();
+      if (activeDetailJobId === feedId) {
+        renderStudentJobsView();
+        const modalBody = document.getElementById('jobDetailModalBody');
+        if (modalBody) modalBody.scrollTop = 0;
+      }
       return;
     }
     renderStudentJobsView();
+    const modalBody = document.getElementById('jobDetailModalBody');
+    if (modalBody) modalBody.scrollTop = 0;
   }
 
   function renderJobDetailModalHtml() {
@@ -969,13 +1571,13 @@
       </div>`;
 
     const initials = employer.replace(/[^a-zA-ZÀ-ỹ0-9]/g, '').slice(0, 2).toUpperCase() || 'SV';
+    const detailDist = computeJobDistanceInfo(item);
 
     return `
       <div class="fixed inset-0 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4"
         style="z-index: 95;"
         onclick="if(event.target===this) closeLiveJobDetailModal()">
-        <div class="modal-sheet bg-slate-50 rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl flex flex-col overflow-hidden"
-          style="max-height: 92dvh;">
+        <div class="modal-sheet job-detail-modal-card bg-slate-50 rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
           <!-- Sticky Top Breadcrumb + Close -->
           <div class="px-4 py-3 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-1.5 text-[11px] text-slate-500 min-w-0 truncate">
@@ -990,20 +1592,21 @@
           </div>
 
           <!-- Scrollable Content -->
-          <div class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
+          <div id="jobDetailModalBody" class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
             <!-- Hero Summary Card (like Việc Làm Tốt reference) -->
-            <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4">
               <div class="flex items-start gap-3.5">
                 ${
                   logo
-                    ? `<img src="${esc(logo)}" alt="" class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-slate-200 bg-white shrink-0" onerror="this.style.display='none'" />`
-                    : `<div class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-slate-900 text-white font-extrabold text-lg flex items-center justify-center shrink-0">${esc(initials)}</div>`
+                    ? `<img src="${esc(logo)}" alt="" class="w-14 h-14 rounded-xl object-cover border border-slate-200 bg-white shrink-0" onerror="this.style.display='none'" />`
+                    : `<div class="w-14 h-14 rounded-xl bg-slate-900 text-white font-extrabold text-lg flex items-center justify-center shrink-0">${esc(initials)}</div>`
                 }
                 <div class="min-w-0 flex-1 space-y-1.5">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     ${isUrgent ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-600 text-white">⚡ Tuyển gấp</span>` : ''}
                     ${isPartner ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200">🛡️ Đối tác xác thực</span>` : ''}
                     <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border ${srcMeta.cls}">Nguồn: ${esc(srcMeta.label)}</span>
+                    ${detailDist ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">📍 Cách ${esc(detailDist.label)}</span>` : ''}
                   </div>
                   <h2 class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">${esc(title)}</h2>
                   <div class="text-xs sm:text-sm font-semibold text-slate-600">${esc(employer)}</div>
@@ -1017,16 +1620,16 @@
               </div>
 
               <!-- 3-Column Quick Spec Strip -->
-              <div class="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                 <div>
                   <div class="text-[11px] text-slate-500 flex items-center gap-1"><i data-lucide="wallet" class="w-3.5 h-3.5 text-blue-600"></i> HT trả lương</div>
                   <div class="font-extrabold text-slate-900 mt-0.5">${esc(payType)}</div>
                 </div>
-                <div class="border-l border-slate-200 pl-2.5">
+                <div class="sm:border-l border-slate-200 sm:pl-3">
                   <div class="text-[11px] text-slate-500 flex items-center gap-1"><i data-lucide="graduation-cap" class="w-3.5 h-3.5 text-blue-600"></i> Học vấn</div>
                   <div class="font-bold text-slate-800 mt-0.5 truncate" title="${esc(education)}">${esc(education)}</div>
                 </div>
-                <div class="border-l border-slate-200 pl-2.5">
+                <div class="sm:border-l border-slate-200 sm:pl-3">
                   <div class="text-[11px] text-slate-500 flex items-center gap-1"><i data-lucide="award" class="w-3.5 h-3.5 text-blue-600"></i> Kinh nghiệm</div>
                   <div class="font-bold text-slate-800 mt-0.5 truncate" title="${esc(experience)}">${esc(experience)}</div>
                 </div>
@@ -1034,12 +1637,18 @@
 
               <!-- Action Row -->
               <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="quickSaveLiveJob('${item.id}')" ${isSaved ? 'disabled' : ''}
+                <button type="button" onclick="quickSaveLiveJob('${item.id}')"
+                  title="${isSaved ? 'Bấm để bỏ lưu tin này' : 'Lưu tin vào danh sách theo dõi'}"
                   class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition ${
-                    isSaved ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-white hover:bg-rose-50 text-slate-700 border-slate-200'
+                    isSaved ? 'bg-emerald-50 hover:bg-rose-50 text-emerald-700 border-emerald-200' : 'bg-white hover:bg-rose-50 text-slate-700 border-slate-200'
                   }">
                   <i data-lucide="${isSaved ? 'check' : 'heart'}" class="w-4 h-4 ${isSaved ? 'text-emerald-600' : 'text-rose-500'}"></i>
                   <span>${isSaved ? 'Đã lưu tin' : 'Lưu tin'}</span>
+                </button>
+                <button type="button" onclick="closeLiveJobDetailModal(); openTailoredCvForLiveJob('${item.id}')"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition">
+                  <i data-lucide="file-badge" class="w-4 h-4"></i>
+                  <span>Tạo CV khớp vị trí</span>
                 </button>
                 <button type="button" onclick="closeLiveJobDetailModal(); inspectLiveJobWithAi('${item.id}')"
                   class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition">
@@ -1052,26 +1661,27 @@
                   <span>Đẩy Kanban</span>
                 </button>
                 <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer"
-                  class="flex-1 min-w-[160px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-extrabold shadow-xs transition">
+                  class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-extrabold shadow-xs transition"
+                  style="min-width:170px;">
                   <i data-lucide="external-link" class="w-4 h-4"></i>
                   <span>Ứng tuyển tại trang gốc</span>
                 </a>
               </div>
             </div>
 
-            <!-- 2-Column Main Detail Body -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div class="lg:col-span-2 space-y-4">
+            <!-- 2-Column Main Detail Body (explicit CSS grid for full compatibility) -->
+            <div class="job-detail-body-grid">
+              <div class="space-y-4 min-w-0">
                 ${
                   images.length > 0
-                    ? `<div class="bg-white rounded-2xl border border-slate-200/90 p-4 space-y-2.5">
+                    ? `<div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
                         <h3 class="text-sm font-extrabold text-slate-900">Hình ảnh nơi làm việc</h3>
-                        <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                           ${images
                             .map(
                               (imgUrl) => `
                               <a href="${esc(imgUrl)}" target="_blank" rel="noopener noreferrer" class="block overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-                                <img src="${esc(imgUrl)}" alt="Hình ảnh công việc" class="w-full h-24 object-cover hover:scale-105 transition" loading="lazy" />
+                                <img src="${esc(imgUrl)}" alt="Hình ảnh công việc" class="w-full h-24 object-cover transition" loading="lazy" />
                               </a>`
                             )
                             .join('')}
@@ -1081,18 +1691,18 @@
                 }
 
                 <!-- Description & Benefits -->
-                <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 space-y-3">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
                   <div class="flex items-center justify-between gap-2">
                     <h3 class="text-sm font-extrabold text-slate-900">Mô tả công việc &amp; Quyền lợi</h3>
                     ${activeDetailLoading ? `<span class="text-[11px] font-semibold text-blue-600">Đang tải chi tiết...</span>` : ''}
                   </div>
-                  <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">${esc(fullDesc)}</div>
+                  <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">${esc(fullDesc)}</div>
 
                   ${
                     item.requirement
                       ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
                           <h4 class="text-xs font-extrabold uppercase text-slate-500">Yêu cầu ứng viên</h4>
-                          <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">${esc(item.requirement)}</div>
+                          <div class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words">${esc(item.requirement)}</div>
                         </div>`
                       : ''
                   }
@@ -1101,7 +1711,7 @@
                     Array.isArray(item.benefits) && item.benefits.length > 0
                       ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
                           <h4 class="text-xs font-extrabold uppercase text-slate-500">Phúc lợi nổi bật</h4>
-                          <ul class="list-disc pl-5 space-y-1 text-xs sm:text-sm text-slate-700">
+                          <ul class="space-y-1 text-xs sm:text-sm text-slate-700" style="list-style:disc;padding-left:1.25rem;">
                             ${item.benefits.map((b) => `<li>${esc(b)}</li>`).join('')}
                           </ul>
                         </div>`
@@ -1113,7 +1723,7 @@
                       ? `<div class="pt-3 border-t border-slate-100 space-y-1.5">
                           <h4 class="text-xs font-extrabold uppercase text-slate-500">Kỹ năng liên quan</h4>
                           <div class="flex flex-wrap gap-1.5">
-                            ${item.skills.map((s) => `<span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/70 text-[11px] font-bold">${esc(s)}</span>`).join('')}
+                            ${item.skills.map((s) => `<span class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold">${esc(s)}</span>`).join('')}
                           </div>
                         </div>`
                       : ''
@@ -1121,9 +1731,9 @@
                 </div>
 
                 <!-- Job Specifications Grid -->
-                <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 space-y-3">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
                   <h3 class="text-sm font-extrabold text-slate-900">Đặc điểm công việc</h3>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     ${specs
                       .map(
                         (sp) => `
@@ -1138,8 +1748,8 @@
               </div>
 
               <!-- Right Sidebar Info -->
-              <div class="space-y-4">
-                <div class="bg-white rounded-2xl border border-slate-200/90 p-4 space-y-3">
+              <div class="space-y-4 min-w-0">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
                   <div class="flex items-center gap-2.5">
                     ${
                       logo
@@ -1162,14 +1772,18 @@
                   </a>
                 </div>
 
-                <div class="bg-indigo-50/70 rounded-2xl border border-indigo-200/90 p-4 space-y-2.5">
+                <div class="bg-indigo-50 rounded-2xl border border-indigo-200 p-4 space-y-2.5">
                   <div class="text-xs font-extrabold text-indigo-900 flex items-center gap-1.5">
                     <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600"></i>
                     <span>Kiểm tra độ an toàn &amp; lịch học</span>
                   </div>
-                  <p class="text-[11px] text-indigo-900/80 leading-relaxed">
+                  <p class="text-[11px] text-indigo-900 leading-relaxed">
                     Dùng AI Kano để chấm điểm rủi ro lừa đảo và đối chiếu ca làm việc này với <strong>Thời khóa biểu 7 ngày</strong> thực tế của bạn.
                   </p>
+                  <button type="button" onclick="closeLiveJobDetailModal(); openTailoredCvForLiveJob('${item.id}')"
+                    class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                    Tạo CV khớp vị trí này
+                  </button>
                   <button type="button" onclick="closeLiveJobDetailModal(); inspectLiveJobWithAi('${item.id}')"
                     class="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">
                     Phân tích tin này bằng AI
@@ -1342,16 +1956,18 @@
                     <input type="number" min="0" step="50000" value="${esc(advFilters.salaryMin)}"
                       onchange="setAdvJobSalaryBound('salaryMin', this.value)"
                       placeholder="Lương tối thiểu"
-                      class="w-full min-h-[40px] pl-3 pr-7 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:outline-none" />
-                    <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">đ</span>
+                      style="padding-right: 1.75rem;"
+                      class="w-full min-h-[40px] pl-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:outline-none" />
+                    <span class="absolute top-1/2 -translate-y-1/2 text-xs text-slate-400" style="right: 0.65rem;">đ</span>
                   </div>
                   <span class="text-slate-400 font-bold">-</span>
                   <div class="relative flex-1">
                     <input type="number" min="0" step="50000" value="${esc(advFilters.salaryMax)}"
                       onchange="setAdvJobSalaryBound('salaryMax', this.value)"
                       placeholder="Lương tối đa"
-                      class="w-full min-h-[40px] pl-3 pr-7 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:outline-none" />
-                    <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">đ</span>
+                      style="padding-right: 1.75rem;"
+                      class="w-full min-h-[40px] pl-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-800 focus:border-blue-500 focus:outline-none" />
+                    <span class="absolute top-1/2 -translate-y-1/2 text-xs text-slate-400" style="right: 0.65rem;">đ</span>
                   </div>
                 </div>
               </div>
@@ -1509,7 +2125,8 @@
         if (liveFeedTierFilter && Number(it.tier) !== liveFeedTierFilter) return false;
         if (liveFeedSourceFilter !== 'all' && getSourceBadgeMeta(it.source).label !== liveFeedSourceFilter) return false;
         if (liveFeedRegionFilter === 'hcm' && !/hồ chí minh|tp\.?\s*hcm|sài gòn|thủ đức|bình thạnh|tân bình|gò vấp|quận \d/i.test(`${it.location || ''} ${it.title || ''}`)) return false;
-        if (liveFeedRegionFilter === 'hn' && !/hà nội|cầu giấy|đống đa|thanh xuân|hà đông|hai bà trưng|ba đình|hoàng mai/i.test(`${it.location || ''} ${it.title || ''}`)) return false;
+        if (liveFeedRegionFilter === 'hn' && !/hà nội|cầu giấy|đống đa|thanh xuân|hà đông|hai bà trưng|ba đình|hoàng mai|long biên|tây hồ|từ liêm/i.test(`${it.location || ''} ${it.title || ''}`)) return false;
+        if (liveFeedRegionFilter === 'dn' && !/đà nẵng|da nang|hải châu|sơn trà|liên chiểu|thanh khê|ngũ hành sơn|cẩm lệ/i.test(`${it.location || ''} ${it.title || ''}`)) return false;
         if (liveFeedRegionFilter === 'remote' && !/remote|online|tại nhà|freelance/i.test(`${it.location || ''} ${it.jobType || ''} ${it.title || ''}`)) return false;
 
         const fullHay = `${it.title || ''} ${it.jobType || ''} ${it.snippet || ''} ${it.location || ''}`;
@@ -1525,14 +2142,30 @@
           const hay = `${it.title || ''} ${it.employer || ''} ${it.location || ''} ${it.snippet || ''} ${it.jobType || ''} ${it.salaryText || ''} ${it.source || ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
+        if (liveFeedMaxDistanceKm > 0 && userLocationState.enabled) {
+          const dist = computeJobDistanceInfo(it);
+          if (!dist || dist.km > liveFeedMaxDistanceKm) return false;
+        }
         if (!matchesAdvancedJobFilters(it)) return false;
         return true;
       })
       .sort((a, b) => {
+        if (liveFeedSort === 'nearest' && userLocationState.enabled) {
+          const da = computeJobDistanceInfo(a);
+          const db = computeJobDistanceInfo(b);
+          const ka = da ? da.km : 999999;
+          const kb = db ? db.km : 999999;
+          if (Math.abs(ka - kb) > 0.05) return ka - kb;
+        }
         if (liveFeedSort === 'salary') {
           const sa = hasExplicitSalary(a.salaryText) ? 1 : 0;
           const sb = hasExplicitSalary(b.salaryText) ? 1 : 0;
           if (sa !== sb) return sb - sa;
+          if (sa === 1) {
+            const ra = extractClientSalaryRangeVnd(a).max || 0;
+            const rb = extractClientSalaryRangeVnd(b).max || 0;
+            if (ra !== rb) return rb - ra;
+          }
         }
         return (Number(b.postedAt) || 0) - (Number(a.postedAt) || 0);
       });
@@ -1564,6 +2197,7 @@
       (liveFeedTypeFilter !== 'all' ? 1 : 0) +
       (liveFeedSalaryUnitFilter !== 'all' ? 1 : 0) +
       (liveFeedSourceFilter !== 'all' ? 1 : 0) +
+      (liveFeedMaxDistanceKm > 0 ? 1 : 0) +
       (q ? 1 : 0) +
       advActiveCount;
 
@@ -1595,7 +2229,7 @@
         </div>`;
     } else {
       bodyHtml = `
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        <div class="sj-cards-grid">
           ${visibleItems
             .map((it) => {
               const isSaved = Boolean(it.url && savedUrlSet.has(it.url));
@@ -1608,14 +2242,16 @@
               const relTime = formatRelativeJobDate(it.postedAt);
               const explicitSal = hasExplicitSalary(it.salaryText);
               const srcMeta = getSourceBadgeMeta(it.source);
+              const distInfo = computeJobDistanceInfo(it);
               return `
-                <article class="group p-4 rounded-2xl bg-white hover:border-blue-300 hover:shadow-sm border border-slate-200/90 border-l-4 ${tierMeta.accent} transition flex flex-col justify-between gap-3">
+                <article class="sj-job-card group p-4 rounded-2xl bg-white hover:border-blue-300 hover:shadow-sm border border-slate-200/90 ${tierMeta.accent} transition flex flex-col justify-between gap-3">
                   <div class="space-y-2">
                     <div class="flex items-start justify-between gap-2">
                       <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${tierMeta.badge}">Tầng ${it.tier}</span>
                         <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600">${esc(it.jobType || 'Part-time')}</span>
                         <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border ${srcMeta.cls}" title="Nguồn cung cấp tin tuyển dụng">Nguồn: ${esc(srcMeta.label)}</span>
+                        ${distInfo ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">📍 Cách ${esc(distInfo.label)}</span>` : ''}
                         ${relTime ? `<span class="text-[10px] font-medium text-slate-400">· ${esc(relTime)}</span>` : ''}
                       </div>
                       <span class="shrink-0 px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums ${
@@ -1629,14 +2265,14 @@
                       <button type="button" onclick="openLiveJobDetailModal('${it.id}')" class="text-left hover:underline">${esc(it.title)}</button>
                     </h4>
 
-                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                    <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
                       <span class="inline-flex items-center gap-1 min-w-0 font-semibold text-slate-700">
                         <i data-lucide="building-2" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
-                        <span class="truncate max-w-[200px]">${esc(it.employer)}</span>
+                        <span class="truncate sj-trunc-200">${esc(it.employer)}</span>
                       </span>
                       <span class="inline-flex items-center gap-1 min-w-0">
                         <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
-                        <span class="truncate max-w-[180px]">${esc(it.location)}</span>
+                        <span class="truncate sj-trunc-200">${esc(it.location)}</span>
                       </span>
                     </div>
 
@@ -1649,6 +2285,10 @@
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-xs transition">
                         <i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>Xem chi tiết</span>
                       </button>
+                      <button type="button" onclick="openTailoredCvForLiveJob('${it.id}')"
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold transition">
+                        <i data-lucide="file-badge" class="w-3.5 h-3.5"></i><span>Tạo CV</span>
+                      </button>
                       <button type="button" onclick="inspectLiveJobWithAi('${it.id}')"
                         class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 text-[11px] font-bold transition">
                         <i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>AI khớp TKB</span>
@@ -1659,10 +2299,11 @@
                       </a>
                     </div>
                     <div class="flex items-center gap-2">
-                      <button type="button" onclick="quickSaveLiveJob('${it.id}')" ${isSaved ? 'disabled' : ''}
+                      <button type="button" onclick="quickSaveLiveJob('${it.id}')"
+                        title="${isSaved ? 'Bấm để bỏ lưu tin này' : 'Lưu tin vào danh sách theo dõi'}"
                         class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
                           isSaved
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            ? 'bg-emerald-50 hover:bg-rose-50 text-emerald-700 border-emerald-200'
                             : 'bg-white hover:bg-blue-50 text-blue-700 border-blue-200/80'
                         }">
                         <i data-lucide="${isSaved ? 'check' : 'bookmark-plus'}" class="w-3.5 h-3.5"></i>
@@ -1691,7 +2332,7 @@
                       tok === '...'
                         ? `<span class="px-1.5 text-xs font-bold text-slate-400 select-none">…</span>`
                         : `<button type="button" onclick="goToLiveJobsPage(${tok})" aria-current="${tok === liveFeedPage ? 'page' : 'false'}"
-                            class="min-w-[34px] h-[34px] px-2 rounded-xl border text-xs font-extrabold tabular-nums transition ${
+                            class="sj-page-btn px-2 rounded-xl border text-xs font-extrabold tabular-nums transition ${
                               tok === liveFeedPage
                                 ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                                 : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
@@ -1736,7 +2377,7 @@
         <!-- Compact 1-Line Quick Dropdowns (Region & Search live in the top pill bar) -->
         <div class="flex flex-wrap items-center gap-2">
           <select onchange="setLiveJobsFeedTier(this.value)" aria-label="Lọc theo tầng nguồn"
-            class="flex-1 min-w-[140px] min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedTierFilter ? 'border-blue-400 bg-blue-50 text-blue-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
+            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedTierFilter ? 'border-blue-400 bg-blue-50 text-blue-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
             <option value="0" ${!liveFeedTierFilter ? 'selected' : ''}>Tất cả tầng (${allItems.length})</option>
             <option value="2" ${liveFeedTierFilter === 2 ? 'selected' : ''}>Tầng 2 · Phổ thông (${tierCount2})</option>
             <option value="3" ${liveFeedTierFilter === 3 ? 'selected' : ''}>Tầng 3 · Thực tập/Kỹ năng (${tierCount3})</option>
@@ -1744,7 +2385,7 @@
           </select>
 
           <select onchange="setLiveJobsTypeFilter(this.value)" aria-label="Lọc theo hình thức làm việc"
-            class="flex-1 min-w-[130px] min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedTypeFilter !== 'all' ? 'border-indigo-400 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
+            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedTypeFilter !== 'all' ? 'border-indigo-400 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
             <option value="all" ${liveFeedTypeFilter === 'all' ? 'selected' : ''}>Hình thức: Tất cả</option>
             <option value="parttime" ${liveFeedTypeFilter === 'parttime' ? 'selected' : ''}>Part-time</option>
             <option value="fulltime" ${liveFeedTypeFilter === 'fulltime' ? 'selected' : ''}>Full-time</option>
@@ -1752,14 +2393,14 @@
           </select>
 
           <select onchange="setLiveJobsSalaryUnitFilter(this.value)" aria-label="Lọc theo kiểu trả lương"
-            class="flex-1 min-w-[130px] min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedSalaryUnitFilter !== 'all' ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
+            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedSalaryUnitFilter !== 'all' ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
             <option value="all" ${liveFeedSalaryUnitFilter === 'all' ? 'selected' : ''}>Kiểu lương: Tất cả</option>
             <option value="daily" ${liveFeedSalaryUnitFilter === 'daily' ? 'selected' : ''}>Lương giờ / ngày</option>
             <option value="monthly" ${liveFeedSalaryUnitFilter === 'monthly' ? 'selected' : ''}>Lương theo tháng</option>
           </select>
 
           <select onchange="setLiveJobsSourceFilter(this.value)" aria-label="Lọc theo nguồn dữ liệu"
-            class="flex-1 min-w-[145px] min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedSourceFilter !== 'all' ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
+            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedSourceFilter !== 'all' ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
             <option value="all" ${liveFeedSourceFilter === 'all' ? 'selected' : ''}>Nguồn: Tất cả</option>
             ${sourceLegendItems
               .map(
@@ -1769,9 +2410,26 @@
               .join('')}
           </select>
 
+          <select onchange="setCampusOriginForJobs(this.value)" aria-label="Chọn mốc trường hoặc nơi trọ"
+            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${userLocationState.enabled ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
+            <option value="" ${!userLocationState.enabled ? 'selected' : ''}>Mốc: Trường / Trọ</option>
+            <option value="gps" ${userLocationState.enabled && !userLocationState.presetId ? 'selected' : ''}>📍 GPS hiện tại</option>
+            ${CAMPUS_ORIGIN_PRESETS.map((p) => `<option value="${p.id}" ${userLocationState.presetId === p.id ? 'selected' : ''}>🏫 ${esc(p.label)}</option>`).join('')}
+          </select>
+
+          <select onchange="setLiveJobsMaxDistance(this.value)" aria-label="Lọc theo khoảng cách tối đa"
+            class="sj-filter-select px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition ${liveFeedMaxDistanceKm > 0 ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-50 hover:bg-white text-slate-700'}">
+            <option value="0" ${liveFeedMaxDistanceKm === 0 ? 'selected' : ''}>Khoảng cách: Mọi nơi</option>
+            <option value="2" ${liveFeedMaxDistanceKm === 2 ? 'selected' : ''}>≤ 2 km từ trường/trọ</option>
+            <option value="5" ${liveFeedMaxDistanceKm === 5 ? 'selected' : ''}>≤ 5 km từ trường/trọ</option>
+            <option value="10" ${liveFeedMaxDistanceKm === 10 ? 'selected' : ''}>≤ 10 km</option>
+            <option value="15" ${liveFeedMaxDistanceKm === 15 ? 'selected' : ''}>≤ 15 km</option>
+          </select>
+
           <select onchange="setLiveJobsFeedSort(this.value)" aria-label="Sắp xếp"
             class="min-h-[36px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white text-xs font-semibold text-slate-700">
             <option value="newest" ${liveFeedSort === 'newest' ? 'selected' : ''}>Mới nhất</option>
+            <option value="nearest" ${liveFeedSort === 'nearest' ? 'selected' : ''}>Gần vị trí hiện tại nhất</option>
             <option value="salary" ${liveFeedSort === 'salary' ? 'selected' : ''}>Có lương trước</option>
           </select>
           ${
@@ -1939,11 +2597,11 @@
     container.innerHTML = `
       <div class="space-y-4">
         <!-- Modern Pill Search & Action Top Bar (inspired by Việc Làm Tốt, tailored to Kano Sinh Viên) -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3 sm:p-3.5">
-          <div class="flex flex-col lg:flex-row lg:items-center gap-2.5">
-            <!-- Left: Location Pill + Pill Search Input -->
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 min-w-0">
-              <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-blue-400/80 bg-blue-50/40 text-slate-800 shrink-0">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3">
+          <div class="sj-top-bar">
+            <!-- Left: Location Pill + GPS Toggle + Pill Search Input -->
+            <div class="sj-top-left">
+              <div class="sj-region-pill text-slate-800">
                 <i data-lucide="map-pin" class="w-4 h-4 text-blue-600 shrink-0"></i>
                 <select onchange="setLiveJobsRegionFilter(this.value)"
                   aria-label="Chọn khu vực tìm việc"
@@ -1951,16 +2609,29 @@
                   <option value="all" ${liveFeedRegionFilter === 'all' ? 'selected' : ''}>Toàn quốc</option>
                   <option value="hcm" ${liveFeedRegionFilter === 'hcm' ? 'selected' : ''}>Tp Hồ Chí Minh</option>
                   <option value="hn" ${liveFeedRegionFilter === 'hn' ? 'selected' : ''}>Hà Nội</option>
+                  <option value="dn" ${liveFeedRegionFilter === 'dn' ? 'selected' : ''}>Đà Nẵng</option>
+                  <option value="remote" ${liveFeedRegionFilter === 'remote' ? 'selected' : ''}>Remote / Online</option>
                 </select>
               </div>
 
-              <div class="flex items-center flex-1 min-w-0 rounded-full bg-slate-100/90 border border-slate-200/80 focus-within:bg-white focus-within:border-blue-500 pl-3.5 pr-1 py-1 transition">
-                <i data-lucide="search" class="w-4 h-4 text-slate-400 shrink-0 mr-2"></i>
+              <button type="button" onclick="toggleUserLocationForJobs()" ${userLocationState.loading ? 'disabled' : ''}
+                title="Bật vị trí hiện tại để ưu tiên hiển thị việc làm gần bạn nhất kèm khoảng cách"
+                class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition shrink-0 ${
+                  userLocationState.enabled
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300'
+                }">
+                <i data-lucide="locate-fixed" class="w-3.5 h-3.5 ${userLocationState.loading ? 'animate-spin' : ''}"></i>
+                <span>${userLocationState.loading ? 'Đang định vị...' : userLocationState.enabled ? 'Gần tôi ✓' : 'Gần tôi'}</span>
+              </button>
+
+              <div class="sj-search-pill">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 shrink-0"></i>
                 <input id="studentJobsTopSearchInput" type="text" value="${esc(liveFeedSearch)}"
                   oninput="setLiveJobsFeedSearch(this.value)"
                   onkeydown="if(event.key==='Enter'){ setStudentJobsSubTab('feed'); }"
                   placeholder="Tìm việc làm, quán, quận, kỹ năng..."
-                  class="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none" />
+                  class="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-slate-800 focus:outline-none" />
                 ${
                   liveFeedSearch
                     ? `<button type="button" onclick="setLiveJobsFeedSearch('')" title="Xóa từ khóa"
@@ -1975,7 +2646,7 @@
             </div>
 
             <!-- Right: Quick Icon & Pill Actions -->
-            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap lg:flex-nowrap shrink-0">
+            <div class="sj-actions-row">
               <button type="button" onclick="setStudentJobsSubTab('feed')" title="Bảng tin việc làm mới nhất"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${
                   activeJobsSubTab === 'feed'
@@ -2011,6 +2682,26 @@
                 <span>Lọc${advCountTop > 0 ? ` (${advCountTop})` : ''}</span>
               </button>
 
+              <button type="button" onclick="setStudentJobsSubTab('scanner')" title="Bộ lọc tự động quét tin tuyển dụng từ hội nhóm Facebook/Zalo"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${
+                  activeJobsSubTab === 'scanner'
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-white hover:bg-amber-50 text-amber-800 border-amber-200'
+                }">
+                <i data-lucide="radar" class="w-3.5 h-3.5"></i>
+                <span>Quét nhóm</span>
+              </button>
+
+              <button type="button" onclick="setStudentJobsSubTab('cv')" title="Tự động tạo CV khớp từng vị trí tuyển dụng"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${
+                  activeJobsSubTab === 'cv'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-200'
+                }">
+                <i data-lucide="file-badge" class="w-3.5 h-3.5"></i>
+                <span>Tạo CV</span>
+              </button>
+
               <button type="button" onclick="setStudentJobsSubTab('tiers')" title="Bản đồ 4 Tầng nguồn tuyển dụng"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition ${
                   activeJobsSubTab === 'tiers'
@@ -2032,11 +2723,16 @@
               </button>
             </div>
           </div>
+          ${userLocationState.error ? `<div class="mt-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">${esc(userLocationState.error)}</div>` : ''}
         </div>
 
         ${
           activeJobsSubTab === 'feed'
             ? renderLiveJobsFeedHtml()
+            : activeJobsSubTab === 'scanner'
+            ? renderGroupScannerSubTabHtml()
+            : activeJobsSubTab === 'cv'
+            ? renderCvBuilderSubTabHtml()
             : activeJobsSubTab === 'ai'
             ? `<!-- AI Real Job URL + Unstructured Post Parser -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-4">
@@ -2185,7 +2881,7 @@
     }
   };
   window.setStudentJobsSubTab = (tab) => {
-    activeJobsSubTab = ['feed', 'ai', 'tiers', 'saved'].includes(tab) ? tab : 'feed';
+    activeJobsSubTab = ['feed', 'scanner', 'cv', 'ai', 'tiers', 'saved'].includes(tab) ? tab : 'feed';
     renderStudentJobsView();
   };
   window.setLiveJobsRegionFilter = (region) => {
@@ -2210,9 +2906,169 @@
     renderStudentJobsView();
   };
   window.setLiveJobsFeedSort = (sort) => {
-    liveFeedSort = sort === 'salary' ? 'salary' : 'newest';
+    if (sort === 'nearest' && !userLocationState.enabled) {
+      toggleUserLocationForJobs();
+      return;
+    }
+    liveFeedSort = ['newest', 'salary', 'nearest'].includes(sort) ? sort : 'newest';
     liveFeedPage = 1;
     renderStudentJobsView();
+  };
+  window.toggleUserLocationForJobs = toggleUserLocationForJobs;
+  window.setCampusOriginForJobs = setCampusOriginForJobs;
+  window.setLiveJobsMaxDistance = (km) => {
+    const val = Math.max(0, Number(km) || 0);
+    liveFeedMaxDistanceKm = val;
+    if (val > 0 && !userLocationState.enabled) {
+      setCampusOriginForJobs('hutech_dbp');
+      return;
+    }
+    liveFeedPage = 1;
+    renderStudentJobsView();
+  };
+  window.setGroupScannerFilter = (field, val) => {
+    if (field === 'hideScam') groupScannerState.hideScam = Boolean(val);
+    else groupScannerState[field] = Math.max(0, Number(val) || 0);
+    if (field === 'maxDistanceKm' && Number(val) > 0 && !userLocationState.enabled) {
+      setCampusOriginForJobs('hutech_dbp');
+      return;
+    }
+    renderStudentJobsView();
+  };
+  window.runGroupPostsScanner = () => {
+    const ta = document.getElementById('sjGroupScannerTextarea');
+    if (ta) groupScannerState.rawText = ta.value;
+    groupScannerState.results = parseGroupPostsBatch(groupScannerState.rawText);
+    renderStudentJobsView();
+    if (typeof showToast === 'function') {
+      showToast(`Đã quét ${groupScannerState.results.length} tin từ hội nhóm!`);
+    }
+  };
+  window.fillSampleGroupPosts = () => {
+    groupScannerState.rawText = [
+      'TUYỂN NHÂN VIÊN PHỤC VỤ QUÁN CÀ PHÊ GẦN HUTECH\nQuán Coffee Nắng · Địa chỉ: Đường D2, Bình Thạnh\nLương: 28k/giờ + thưởng chuyên cần\nCa sáng 7h-12h hoặc ca tối 17h-22h xoay ca theo lịch học\nLiên hệ Zalo: 0912345678',
+      '---',
+      'Cần gấp 2 bạn bán hàng cửa hàng tiện lợi Quận 10\nLương 30k/giờ, bao gửi xe, nhận sinh viên năm 1-2\nĐịa chỉ: Lý Thường Kiệt, Quận 10 · ĐT: 0987654321',
+      '---',
+      'VIỆC NHẸ LƯƠNG CAO 800K/NGÀY TẠI NHÀ\nChỉ cần gõ captcha tương tác đơn hàng, yêu cầu đóng phí đồng phục 250k giữ chỗ, inbox Zalo nhận việc ngay',
+      '---',
+      'Tuyển CTV Content Marketing Part-time TP. Thủ Đức\nLương: 4.5 triệu/tháng, làm 4 buổi/tuần linh hoạt\nĐịa chỉ: Võ Văn Ngân, Thủ Đức · Liên hệ: 0909112233',
+    ].join('\n\n');
+    groupScannerState.results = parseGroupPostsBatch(groupScannerState.rawText);
+    renderStudentJobsView();
+  };
+  window.saveScannedGroupJob = (gid) => {
+    const item = (groupScannerState.results || []).find((x) => x.id === gid);
+    if (!item) return;
+    savedJobs.unshift({
+      id: `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: item.title,
+      employer: item.employer,
+      tier: 1,
+      jobType: item.jobType || 'Part-time',
+      salaryText: item.salaryText || 'Thương lượng',
+      location: item.location || 'Khu vực trường',
+      shifts: item.shifts || 'Xoay ca',
+      contact: item.contact || '',
+      sourceUrl: '',
+      safetyScore: item.isScamSuspect ? 35 : 82,
+      safetyLevel: item.isScamSuspect ? 'danger' : 'safe',
+      scheduleSummary: '',
+      status: 'watching',
+      createdAt: Date.now(),
+    });
+    saveStudentJobsState();
+    renderStudentJobsView();
+    if (typeof showToast === 'function') showToast(`✅ Đã lưu tin "${item.title}" vào danh sách theo dõi!`);
+  };
+  window.pushScannedGroupJobToKanban = (gid) => {
+    const item = (groupScannerState.results || []).find((x) => x.id === gid);
+    if (!item) return;
+    pushJobDataToKanban(item, '');
+  };
+  window.openTailoredCvForLiveJob = (feedId) => {
+    const item = (publicJobsFeed.items || []).find((x) => x.id === feedId);
+    if (!item) return;
+    cvBuilderState.targetJob = item;
+    cvBuilderState.aiTailoredSummary = '';
+    activeJobsSubTab = 'cv';
+    renderStudentJobsView();
+  };
+  window.openTailoredCvForGroupJob = (gid) => {
+    const item = (groupScannerState.results || []).find((x) => x.id === gid);
+    if (!item) return;
+    cvBuilderState.targetJob = item;
+    cvBuilderState.aiTailoredSummary = '';
+    activeJobsSubTab = 'cv';
+    renderStudentJobsView();
+  };
+  window.selectCvTargetJobById = (id) => {
+    const found = (publicJobsFeed.items || []).find((x) => x.id === id) || (groupScannerState.results || []).find((x) => x.id === id);
+    if (found) {
+      cvBuilderState.targetJob = found;
+      cvBuilderState.aiTailoredSummary = '';
+      renderStudentJobsView();
+    }
+  };
+  window.updateCvProfileField = (field, val) => {
+    cvBuilderState.profile[field] = String(val || '').trim();
+    try { localStorage.setItem(JOBS_CV_PROFILE_KEY, JSON.stringify(cvBuilderState.profile)); } catch (_) {}
+    renderStudentJobsView();
+  };
+  window.upgradeTailoredCvWithAi = async () => {
+    const p = cvBuilderState.profile;
+    const job = cvBuilderState.targetJob || (publicJobsFeed.items && publicJobsFeed.items[0]);
+    if (!job) {
+      if (typeof showToast === 'function') showToast('Hãy chọn 1 vị trí tuyển dụng trước.');
+      return;
+    }
+    cvBuilderState.aiLoading = true;
+    renderStudentJobsView();
+    try {
+      const prompt = `Viết đoạn "Mục tiêu nghề nghiệp & Giá trị mang lại" (3–4 câu ngắn gọn, chuyên nghiệp, bằng tiếng Việt) cho CV sinh viên ứng tuyển vị trí "${job.title}" tại "${job.employer || 'nhà tuyển dụng'}".\nHồ sơ SV: ${p.schoolMajor}, ${p.yearGpa}. Kỹ năng: ${p.skills}. Kinh nghiệm: ${p.experience}. Lịch rảnh: ${p.availability}.\nMô tả công việc: ${String(job.fullDescription || job.snippet || '').slice(0, 600)}`;
+      const resp = await fetch(JOBS_AI_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'jobs', prompt, context: { source: 'kano-cv-builder' } }),
+      });
+      const json = await resp.json().catch(() => null);
+      const reply = String(json?.reply || json?.answer || json?.text || '').trim();
+      if (resp.ok && reply) {
+        cvBuilderState.aiTailoredSummary = reply;
+        if (typeof showToast === 'function') showToast('✨ AI đã nâng cấp lời văn CV khớp vị trí!');
+      } else {
+        throw new Error(json?.error || 'AI tạm bận');
+      }
+    } catch (_) {
+      if (typeof showToast === 'function') showToast('AI đang bận — đã giữ bản CV tự động khớp chuẩn.');
+    }
+    cvBuilderState.aiLoading = false;
+    renderStudentJobsView();
+  };
+  window.exportTailoredCvPdf = exportTailoredCvPdf;
+  window.copyTailoredCvText = async () => {
+    const p = cvBuilderState.profile;
+    const job = cvBuilderState.targetJob || (publicJobsFeed.items && publicJobsFeed.items[0]);
+    const match = computeCvMatchData(p, job);
+    const txt = [
+      `CV ỨNG TUYỂN: ${job?.title || 'VIỆC LÀM SINH VIÊN'}`,
+      `Họ tên: ${p.fullName || '(Chưa nhập)'}`,
+      `Liên hệ: ${p.phone || ''} | ${p.email || ''}`,
+      `Học vấn: ${p.schoolMajor} (${p.yearGpa})`,
+      '',
+      'MỤC TIÊU NGHỀ NGHIỆP:',
+      cvBuilderState.aiTailoredSummary || match.autoSummary,
+      '',
+      `KỸ NĂNG: ${p.skills}`,
+      `KINH NGHIỆM / HOẠT ĐỘNG: ${p.experience}`,
+      `LỊCH LÀM VIỆC SẴN SÀNG: ${p.availability}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(txt);
+      if (typeof showToast === 'function') showToast('✅ Đã copy CV dạng text — dán gửi Zalo/Email ngay!');
+    } catch (_) {
+      if (typeof showToast === 'function') showToast('Không thể tự sao chép.');
+    }
   };
   function clearAllAdvFiltersObj() {
     advFilters = {
@@ -2236,6 +3092,7 @@
     liveFeedTypeFilter = 'all';
     liveFeedSalaryUnitFilter = 'all';
     liveFeedSourceFilter = 'all';
+    liveFeedMaxDistanceKm = 0;
     liveFeedSearch = '';
     liveFeedSort = 'newest';
     liveFeedPage = 1;
@@ -2372,9 +3229,12 @@
   window.quickSaveLiveJob = (feedId) => {
     const item = (publicJobsFeed.items || []).find((x) => x.id === feedId);
     if (!item) return;
-    const dup = savedJobs.find((x) => x.sourceUrl && item.url && x.sourceUrl === item.url);
-    if (dup) {
-      if (typeof showToast === 'function') showToast('Tin này đã có trong danh sách theo dõi rồi.');
+    const dupIdx = savedJobs.findIndex((x) => x.sourceUrl && item.url && x.sourceUrl === item.url);
+    if (dupIdx >= 0) {
+      savedJobs.splice(dupIdx, 1);
+      saveStudentJobsState();
+      renderStudentJobsView();
+      if (typeof showToast === 'function') showToast('Đã bỏ lưu tin khỏi danh sách theo dõi.');
       return;
     }
     savedJobs.unshift({

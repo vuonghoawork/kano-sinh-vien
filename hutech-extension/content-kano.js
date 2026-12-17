@@ -18,8 +18,24 @@
     return Array.isArray(payload.items) && payload.items.length > 0;
   }
 
+  let lastDeliveredFingerprints = new Set();
+
+  function getPayloadFingerprint(payload) {
+    try {
+      return `${payload?.mode || 'tkb'}:${payload?.syncedAt || ''}:${JSON.stringify(payload).length}`;
+    } catch (_) {
+      return String(Date.now());
+    }
+  }
+
   function deliverPayload(payload) {
-    if (!isValidPayload(payload)) return;
+    if (!isValidPayload(payload)) return false;
+    const fp = getPayloadFingerprint(payload);
+    if (lastDeliveredFingerprints.has(fp)) return false;
+    lastDeliveredFingerprints.add(fp);
+    if (lastDeliveredFingerprints.size > 30) {
+      lastDeliveredFingerprints = new Set(Array.from(lastDeliveredFingerprints).slice(-15));
+    }
     window.postMessage(
       {
         type:
@@ -32,15 +48,31 @@
       },
       '*'
     );
+    return true;
   }
 
-  async function checkPendingOnLoad() {
+  async function flushPendingPayloads() {
     try {
       if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
-      const res = await chrome.storage.local.get(['kano_pending_hutech_tkb']);
-      if (res && res.kano_pending_hutech_tkb) {
+      const res = await chrome.storage.local.get(['kano_pending_hutech_map', 'kano_pending_hutech_tkb']);
+      const map = res && res.kano_pending_hutech_map && typeof res.kano_pending_hutech_map === 'object'
+        ? res.kano_pending_hutech_map
+        : null;
+      let deliveredAny = false;
+      if (map) {
+        for (const key of ['tkb', 'exams', 'grades']) {
+          if (map[key]) {
+            deliverPayload(map[key]);
+            deliveredAny = true;
+          }
+        }
+      }
+      if (!deliveredAny && res && res.kano_pending_hutech_tkb) {
         deliverPayload(res.kano_pending_hutech_tkb);
-        await chrome.storage.local.remove(['kano_pending_hutech_tkb']);
+        deliveredAny = true;
+      }
+      if (deliveredAny) {
+        await chrome.storage.local.remove(['kano_pending_hutech_map', 'kano_pending_hutech_tkb']);
       }
     } catch (err) {
       // Ignore storage errors
@@ -52,16 +84,31 @@
       if (msg && msg.type === 'DELIVER_TKB_NOW' && msg.payload) {
         deliverPayload(msg.payload);
         if (chrome.storage && chrome.storage.local) {
-          chrome.storage.local.remove(['kano_pending_hutech_tkb']).catch(() => {});
+          chrome.storage.local.get(['kano_pending_hutech_map']).then((res) => {
+            const map = res && res.kano_pending_hutech_map ? Object.assign({}, res.kano_pending_hutech_map) : {};
+            if (msg.slotKey && map[msg.slotKey]) delete map[msg.slotKey];
+            const remainingKeys = Object.keys(map);
+            if (remainingKeys.length === 0) {
+              chrome.storage.local.remove(['kano_pending_hutech_map', 'kano_pending_hutech_tkb']).catch(() => {});
+            } else {
+              chrome.storage.local.set({ kano_pending_hutech_map: map }).catch(() => {});
+            }
+          }).catch(() => {});
         }
         sendResponse({ ok: true });
       }
     });
   }
 
+  // Also automatically deliver as soon as the user switches back to the Kano tab
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) flushPendingPayloads();
+  });
+  window.addEventListener('focus', () => flushPendingPayloads());
+
   if (document.readyState === 'complete') {
-    setTimeout(checkPendingOnLoad, 350);
+    setTimeout(flushPendingPayloads, 350);
   } else {
-    window.addEventListener('load', () => setTimeout(checkPendingOnLoad, 350));
+    window.addEventListener('load', () => setTimeout(flushPendingPayloads, 350));
   }
 })();

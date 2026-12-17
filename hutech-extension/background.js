@@ -76,8 +76,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         ? `Bảng điểm (${payload.activeSemester || 'HUTECH'})`
         : payload.semesterLabel || payload.weekLabel || '';
 
+      const silent = Boolean(msg.silent);
+      const slotKey = isExams ? 'exams' : isGrades ? 'grades' : 'tkb';
+      const prevStore = await chrome.storage.local.get(['kano_pending_hutech_map']).catch(() => ({}));
+      const nextMap = Object.assign({}, prevStore.kano_pending_hutech_map || {});
+      nextMap[slotKey] = payload;
+
       await chrome.storage.local.set({
         kano_pending_hutech_tkb: payload,
+        kano_pending_hutech_map: nextMap,
         kano_last_sync_meta: {
           syncedAt: payload.syncedAt,
           count,
@@ -101,9 +108,33 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       const targetCanon = canonicalUrlForMatch(cleanBase);
       const allTabs = await chrome.tabs.query({});
-      const existingTab = allTabs.find(
-        (t) => typeof t.url === 'string' && canonicalUrlForMatch(t.url) === targetCanon
+      const kanoTabs = allTabs.filter(
+        (t) =>
+          typeof t.url === 'string' &&
+          (canonicalUrlForMatch(t.url) === targetCanon ||
+            /vuonghoawork\.github\.io\/kano-sinh-vien/i.test(t.url) ||
+            /kanosinhvien\.pages\.dev/i.test(t.url))
       );
+      const existingTab = kanoTabs[0];
+
+      if (silent) {
+        // Silent auto-sync: push directly to any open Kano tab without stealing focus or opening new tabs.
+        // If no Kano tab is open yet, it stays safely queued in chrome.storage.local until Kano is opened/focused.
+        let deliveredToAny = false;
+        for (const tab of kanoTabs) {
+          if (!tab.id) continue;
+          try {
+            await chrome.tabs.sendMessage(tab.id, {
+              type: 'DELIVER_TKB_NOW',
+              payload,
+              slotKey,
+            });
+            deliveredToAny = true;
+          } catch (_) {}
+        }
+        sendResponse({ ok: true, delivered: deliveredToAny, queued: !deliveredToAny });
+        return;
+      }
 
       if (existingTab && existingTab.id) {
         try {
@@ -119,6 +150,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           await chrome.tabs.sendMessage(existingTab.id, {
             type: 'DELIVER_TKB_NOW',
             payload,
+            slotKey,
           });
         } catch (err) {
           // Content script wasn't active yet on this tab: use hash for small/file:// payloads, or reload for large http/https payloads (content-kano.js reads chrome.storage.local on load)
@@ -137,7 +169,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         await chrome.tabs.create({ url: openUrl });
       }
 
-      sendResponse({ ok: true });
+      sendResponse({ ok: true, delivered: true });
     } catch (err) {
       sendResponse({ ok: false, error: String(err && err.message ? err.message : err) });
     }

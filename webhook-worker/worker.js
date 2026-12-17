@@ -2848,6 +2848,9 @@ function normalizeJobFeedItem(raw, defaultTier, sourceName, index = 0) {
   const logo = isSafePublicHttpUrl(raw?.logo || '') || '';
   const address = String(raw?.address || '').replace(/\s+/g, ' ').trim().slice(0, 180);
   const adListId = raw?.adListId ? String(raw.adListId).replace(/[^\d]/g, '') : '';
+  const rawLat = Number(raw?.lat);
+  const rawLng = Number(raw?.lng);
+  const hasCoords = Number.isFinite(rawLat) && Number.isFinite(rawLng) && Math.abs(rawLat) > 0.1 && Math.abs(rawLng) > 0.1;
 
   const employer = String(raw?.employer || raw?.company || raw?.employer_name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const location = String(raw?.location || raw?.job_city || raw?.area || 'Việt Nam').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -2899,6 +2902,7 @@ function normalizeJobFeedItem(raw, defaultTier, sourceName, index = 0) {
     ...(logo ? { logo } : {}),
     ...(images.length ? { images } : {}),
     ...(adListId ? { adListId } : {}),
+    ...(hasCoords ? { lat: Number(rawLat.toFixed(5)), lng: Number(rawLng.toFixed(5)) } : {}),
     url,
     source: sourceName,
     postedAt: Number(raw?.postedAt) || Date.now(),
@@ -3088,6 +3092,8 @@ async function fetchApifyTier4Dataset(env) {
             posterType: 'company',
             logo: item.companyLogo || '',
             address: item.locationAddress || '',
+            lat: Number(item.latitude) || 0,
+            lng: Number(item.longitude) || 0,
             snippet: item.description || item.snippet || '',
             fullDescription: item.description || item.snippet || '',
             requirement: item.requirement || '',
@@ -3143,6 +3149,8 @@ async function fetchViecLamTotPublicJobs(query, tier, limit = 12) {
             logo: ad.company_logo || ad.avatar || '',
             images: Array.isArray(ad.images) ? ad.images : [],
             adListId: String(listId),
+            lat: Number(ad.latitude) || 0,
+            lng: Number(ad.longitude) || 0,
             location: loc,
             address: ad.address || loc,
             fullDescription: ad.body || '',
@@ -3231,6 +3239,8 @@ async function fetchTopDevPublicJobs(query = '', limit = 10) {
             salaryText: salVal || 'Thương lượng',
             location: loc,
             address: Array.isArray(j?.addresses?.full_addresses) ? j.addresses.full_addresses[0] || loc : loc,
+            lat: Number(j?.addresses?.collection_addresses?.[0]?.latitude) || 0,
+            lng: Number(j?.addresses?.collection_addresses?.[0]?.longitude) || 0,
             snippet: j?.published?.since ? `Đăng ${j.published.since} · CNTT / Lập trình` : 'Việc làm CNTT / Lập trình trên TopDev',
             url: j.detail_url,
             jobType: /intern|thực tập/i.test(String(j.title || '')) ? 'Thực tập (Intern)' : 'Full-time',

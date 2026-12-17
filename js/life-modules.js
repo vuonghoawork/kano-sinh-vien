@@ -4761,6 +4761,9 @@ function renderFinanceTab() {
   `;
   lucide.createIcons();
   requestAnimationFrame(() => renderFinanceBalanceChart(allCats, balance));
+  if (typeof window.renderFinanceSmartToolkit === 'function') {
+    window.renderFinanceSmartToolkit();
+  }
 }
 
 // ============================================================================
