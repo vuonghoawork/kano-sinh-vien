@@ -39,7 +39,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=591" />
+  <link rel="stylesheet" href="./css/themes.css?v=616" />
 
   <!-- Preconnect to jsDelivr CDN (shared HTTP/2 connection for Chart.js, QR & Lucide) -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
@@ -738,6 +738,14 @@
           Phân hệ cốt lõi
         </div>
         <nav class="space-y-1" aria-label="Điều hướng chính">
+          <button type="button" onclick="switchTab('executive')" id="nav-executive"
+            class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="building-2" class="w-4 h-4 shrink-0"></i>
+              <span id="nav-label-executive" class="truncate">Kano Executive OS</span>
+            </span>
+          </button>
+
           <button type="button" onclick="switchTab('dashboard')" id="nav-dashboard"
             class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
             <span class="flex items-center gap-2.5 min-w-0">
@@ -826,6 +834,14 @@
               </span>
             </button>
 
+            <button type="button" onclick="switchTab('reserves')" id="nav-reserves"
+              class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i>
+                <span id="nav-label-reserves" class="truncate">Tài nguyên dự phòng</span>
+              </span>
+            </button>
+
             <button type="button" onclick="switchTab('progress')" id="nav-progress"
               class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
               <span class="flex items-center gap-2.5 min-w-0">
@@ -873,6 +889,23 @@
             <span id="sidebarProfileLinkLabel" class="text-blue-600">Lộ trình Level →</span>
           </div>
         </button>
+
+        <!-- Chọn kích thước chữ web trực tiếp -->
+        <div class="p-2 rounded-xl bg-slate-50 border border-slate-200/80 mb-2 space-y-1.5" data-season-surface>
+          <div class="flex items-center justify-between px-1 text-[11px] font-bold text-slate-600">
+            <span class="inline-flex items-center gap-1.5">
+              <i data-lucide="type" class="w-3.5 h-3.5 text-blue-600"></i>
+              <span>Cỡ chữ web</span>
+            </span>
+            <span id="sidebarFontSizeLabel" class="text-[10px] font-extrabold text-blue-600">Chuẩn</span>
+          </div>
+          <div id="sidebarFontSizeGroup" class="grid grid-cols-4 gap-1" role="group" aria-label="Chọn kích thước chữ">
+            <button type="button" data-font-scale="sm" onclick="setKanoFontScale('sm')" class="kano-font-scale-btn py-1 rounded-lg text-[11px] font-bold border transition">Nhỏ</button>
+            <button type="button" data-font-scale="md" onclick="setKanoFontScale('md')" class="kano-font-scale-btn is-active py-1 rounded-lg text-[11px] font-bold border transition">Chuẩn</button>
+            <button type="button" data-font-scale="lg" onclick="setKanoFontScale('lg')" class="kano-font-scale-btn py-1 rounded-lg text-[11px] font-bold border transition">Lớn</button>
+            <button type="button" data-font-scale="xl" onclick="setKanoFontScale('xl')" class="kano-font-scale-btn py-1 rounded-lg text-[11px] font-bold border transition">Rất lớn</button>
+          </div>
+        </div>
 
         <div class="space-y-1.5">
           <!-- Nhóm 1: Tài khoản & Pro -->
@@ -1180,12 +1213,25 @@
       <div id="kanoGlobalFlowBar" class="hidden mb-3.5"></div>
 
       <!-- ========================================================== -->
+      <!-- TAB 0: TÀI NGUYÊN DỰ PHÒNG (QUỸ ĐỆM · KHO · PLAN B · BACKUP) -->
+      <!-- ========================================================== -->
+      <section id="tab-reserves" class="tab-panel hidden space-y-4 sm:space-y-5">
+        <div id="reservesModuleContainer"></div>
+      </section>
+
+      <!-- ========================================================== -->
+      <!-- TAB EXECUTIVE: KANO EXECUTIVE OS                           -->
+      <!-- ========================================================== -->
+      <section id="tab-executive" class="tab-panel hidden space-y-4 sm:space-y-5">
+        <div id="kanoPlaybooksContainer"></div>
+      </section>
+
+      <!-- ========================================================== -->
       <!-- TAB 1: DASHBOARD QUẢN LÝ CÔNG VIỆC & TỶ LỆ 40-40-20        -->
       <!-- ========================================================== -->
-      <section id="tab-dashboard" class="tab-panel space-y-4 sm:space-y-5">
-        <!-- REPEATABLE STUDENT OS: LOOPS & 1-CLICK PLAYBOOKS (Top of Time Management) -->
-        <div id="kanoPlaybooksContainer"></div>
-
+      <section id="tab-dashboard" class="tab-panel">
+        <div class="study-workspace-grid">
+          <div class="space-y-4 sm:space-y-5 min-w-0">
         <!-- Top Summary & 40-40-20 Ratio Card -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 sm:mb-5">
@@ -1373,9 +1419,13 @@
         <div id="agendaViewWrap" class="hidden pb-2 space-y-4">
           <!-- Populated dynamically by renderAgendaView() -->
         </div>
+          </div>
 
-        <!-- TEAM WORK & CONTRIBUTION TRACKER -->
-        <div id="teamWorkToolkitContainer"></div>
+          <!-- Right Sticky Rail: Team Work & Contribution Tracker -->
+          <aside class="study-right-rail study-scroll min-w-0">
+            <div id="teamWorkToolkitContainer"></div>
+          </aside>
+        </div>
       </section>
 
       <!-- ========================================================== -->
@@ -1410,7 +1460,9 @@
       <!-- ========================================================== -->
       <!-- TAB 2: KỸ NĂNG TỰ HỌC ĐỒNG BỘ THEO KANO                    -->
       <!-- ========================================================== -->
-      <section id="tab-study" class="tab-panel hidden space-y-5 sm:space-y-6">
+      <section id="tab-study" class="tab-panel hidden">
+        <div class="study-workspace-grid">
+          <div class="space-y-5 sm:space-y-6 min-w-0">
         <!-- Unified Top Card: Study Hero + Stats + Study Variation Chart (mirrors Health & Finance layout) -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1465,71 +1517,6 @@
           <div id="studyTrendChartContainer"></div>
         </div>
 
-        <!-- Pre-Study Audit Checklist (Collapsed by default; click Mở to expand) -->
-        <div id="preStudyChecklistCard"
-          class="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl shadow-xs p-4 sm:p-5 space-y-3.5">
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="text-sm font-bold flex items-center gap-2 text-indigo-200">
-                <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
-                Checklist 60 giây chống "Bận rộn ảo"
-              </h3>
-              <span id="preStudyProgress"
-                class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-indigo-200">0/4</span>
-            </div>
-            <button type="button" id="preStudyToggleBtn" onclick="togglePreStudyChecklist()"
-              class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-indigo-100 text-[11px] font-bold transition">
-              Mở ▾
-            </button>
-          </div>
-
-          <div id="preStudyChecklistBody" class="hidden space-y-3">
-            <p id="preStudyLockHint" class="text-[11px] font-semibold text-amber-300/95 flex items-center gap-1.5">
-              <i data-lucide="lock" class="w-3.5 h-3.5 shrink-0"></i>
-              <span>Tick chọn đủ 4/4 mục bên dưới để mở khóa 2 nút khởi động.</span>
-            </p>
-            <div class="study-checklist-grid">
-              <div class="study-checklist-items text-xs">
-                <label class="study-check-item">
-                  <input type="checkbox" onchange="updatePreStudyProgress()"
-                    class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
-                  <span class="text-slate-200 leading-snug">Xác định rõ <strong>đầu ra cụ thể</strong> sau phiên học (VD: tự giải được 3 bài, vẽ lại sơ đồ).</span>
-                </label>
-                <label class="study-check-item">
-                  <input type="checkbox" onchange="updatePreStudyProgress()"
-                    class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
-                  <span class="text-slate-200 leading-snug">Để điện thoại xa tầm tay / bật <strong>Không làm phiền</strong> (chặn Phản tác dụng).</span>
-                </label>
-                <label class="study-check-item">
-                  <input type="checkbox" onchange="updatePreStudyProgress()"
-                    class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
-                  <span class="text-slate-200 leading-snug">Gấp tài liệu để <strong>tự nhớ lại</strong> trước, chỉ mở sách kiểm tra lại lỗ hổng.</span>
-                </label>
-                <label class="study-check-item">
-                  <input type="checkbox" onchange="updatePreStudyProgress()"
-                    class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
-                  <span class="text-slate-200 leading-snug">Giới hạn thời gian bằng phiên <strong>Deep Work 25p hoặc 50p</strong>.</span>
-                </label>
-              </div>
-
-              <div class="flex flex-col sm:flex-row lg:flex-col gap-2">
-                <button type="button" id="preStudyWarmupBtn" disabled onclick="openBrainWarmupModal('schulte')"
-                  title="Hoàn thành đủ 4/4 mục Checklist 60 giây để mở khóa"
-                  class="w-full min-h-[42px] py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/15 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition">
-                  <i data-lucide="zap" class="w-4 h-4 text-amber-300"></i>
-                  <span>Khởi động não (30s)</span>
-                </button>
-                <button type="button" id="preStudyDeepWorkBtn" disabled onclick="startPreStudyDeepWork()"
-                  title="Hoàn thành đủ 4/4 mục Checklist 60 giây để mở khóa"
-                  class="w-full min-h-[42px] py-2 px-3 rounded-xl bg-indigo-500 hover:bg-indigo-400 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 shadow-md transition">
-                  <i data-lucide="play" class="w-4 h-4"></i>
-                  <span>Vào Deep Work ngay</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
         <!-- Section 1: Self-Study Methods Mapped to Kano -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 sm:mb-5">
@@ -1555,9 +1542,6 @@
             <!-- Interactive lesson flip-book injected by JS -->
           </div>
         </div>
-
-        <!-- Section 1.5: Interactive AI 3D Flashcard Deck -->
-        <div id="studyAiFlashcardsSection"></div>
 
         <!-- Section 2: Spaced Repetition Tracker (1 - 3 - 7 - 14 Days) -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
@@ -1610,9 +1594,82 @@
             Cuộn xuống để xem thêm các chủ đề ôn tập khác
           </div>
         </div>
+          </div>
 
-        <!-- ACADEMIC TOOLKIT: ĐỀ CƯƠNG · TIỂU LUẬN & TRÍCH DẪN · ÔN SÁT NGÀY THI -->
-        <div id="academicToolkitContainer"></div>
+          <!-- Right Sticky Rail: Checklist 60s · Flashcard AI · Academic Toolkit -->
+          <aside class="study-right-rail study-scroll min-w-0 space-y-4">
+            <!-- Pre-Study Audit Checklist (Collapsed by default; click Mở to expand) -->
+            <div id="preStudyChecklistCard"
+              class="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl shadow-xs p-4 space-y-3">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2 flex-wrap min-w-0">
+                  <h3 class="text-xs sm:text-sm font-bold flex items-center gap-1.5 text-indigo-200">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                    <span>Checklist 60s chống "Bận rộn ảo"</span>
+                  </h3>
+                  <span id="preStudyProgress"
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-indigo-200">0/4</span>
+                </div>
+                <button type="button" id="preStudyToggleBtn" onclick="togglePreStudyChecklist()"
+                  class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-indigo-100 text-[11px] font-bold transition shrink-0">
+                  Mở ▾
+                </button>
+              </div>
+
+              <div id="preStudyChecklistBody" class="hidden space-y-3">
+                <p id="preStudyLockHint" class="text-[11px] font-semibold text-amber-300/95 flex items-center gap-1.5">
+                  <i data-lucide="lock" class="w-3.5 h-3.5 shrink-0"></i>
+                  <span>Tick chọn đủ 4/4 mục bên dưới để mở khóa 2 nút khởi động.</span>
+                </p>
+                <div class="study-checklist-grid">
+                  <div class="study-checklist-items text-xs">
+                    <label class="study-check-item">
+                      <input type="checkbox" onchange="updatePreStudyProgress()"
+                        class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
+                      <span class="text-slate-200 leading-snug">Xác định rõ <strong>đầu ra cụ thể</strong> sau phiên học (VD: tự giải được 3 bài, vẽ lại sơ đồ).</span>
+                    </label>
+                    <label class="study-check-item">
+                      <input type="checkbox" onchange="updatePreStudyProgress()"
+                        class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
+                      <span class="text-slate-200 leading-snug">Để điện thoại xa tầm tay / bật <strong>Không làm phiền</strong> (chặn Phản tác dụng).</span>
+                    </label>
+                    <label class="study-check-item">
+                      <input type="checkbox" onchange="updatePreStudyProgress()"
+                        class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
+                      <span class="text-slate-200 leading-snug">Gấp tài liệu để <strong>tự nhớ lại</strong> trước, chỉ mở sách kiểm tra lại lỗ hổng.</span>
+                    </label>
+                    <label class="study-check-item">
+                      <input type="checkbox" onchange="updatePreStudyProgress()"
+                        class="pre-study-check mt-0.5 w-4 h-4 rounded text-emerald-500 focus:ring-emerald-400 bg-slate-800 border-slate-600 shrink-0" />
+                      <span class="text-slate-200 leading-snug">Giới hạn thời gian bằng phiên <strong>Deep Work 25p hoặc 50p</strong>.</span>
+                    </label>
+                  </div>
+
+                  <div class="flex flex-col gap-2">
+                    <button type="button" id="preStudyWarmupBtn" disabled onclick="openBrainWarmupModal('schulte')"
+                      title="Hoàn thành đủ 4/4 mục Checklist 60 giây để mở khóa"
+                      class="w-full min-h-[40px] py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white/15 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                      <i data-lucide="zap" class="w-4 h-4 text-amber-300"></i>
+                      <span>Khởi động não (30s)</span>
+                    </button>
+                    <button type="button" id="preStudyDeepWorkBtn" disabled onclick="startPreStudyDeepWork()"
+                      title="Hoàn thành đủ 4/4 mục Checklist 60 giây để mở khóa"
+                      class="w-full min-h-[40px] py-2 px-3 rounded-xl bg-indigo-500 hover:bg-indigo-400 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition">
+                      <i data-lucide="play" class="w-4 h-4"></i>
+                      <span>Vào Deep Work ngay</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Interactive AI 3D Flashcard Deck -->
+            <div id="studyAiFlashcardsSection"></div>
+
+            <!-- Academic Toolkit (Đề cương · Tiểu luận · Ôn thi) -->
+            <div id="academicToolkitContainer"></div>
+          </aside>
+        </div>
       </section>
 
       <!-- ========================================================== -->
@@ -1625,9 +1682,15 @@
       <!-- ========================================================== -->
       <!-- TAB 4: PHÂN HỆ 4 — QUẢN LÝ TÀI CHÍNH (NGUỒN LỰC)           -->
       <!-- ========================================================== -->
-      <section id="tab-finance" class="tab-panel hidden space-y-5 sm:space-y-6">
-        <div id="financeModuleContainer"></div>
-        <div id="financeSmartToolkitContainer"></div>
+      <section id="tab-finance" class="tab-panel hidden">
+        <div class="study-workspace-grid">
+          <div class="space-y-5 sm:space-y-6 min-w-0">
+            <div id="financeModuleContainer"></div>
+          </div>
+          <aside class="study-right-rail study-scroll min-w-0">
+            <div id="financeSmartToolkitContainer"></div>
+          </aside>
+        </div>
       </section>
 
       <!-- ========================================================== -->
@@ -3819,11 +3882,11 @@
 
   <!-- ==================== PERSISTENT STORAGE, THEME, GAMIFICATION, LIFE, WARMUP & PROFILE MODULES ==================== -->
   <script src="./js/storage-engine.js?v=531"></script>
-  <script src="./js/themes.js"></script>
+  <script src="./js/themes.js?v=615"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=590"></script>
+  <script src="./js/life-modules.js?v=612"></script>
   <script src="./js/warmup-games.js?v=531"></script>
-  <script src="./js/profile.js?v=531"></script>
+  <script src="./js/profile.js?v=614"></script>
 
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
@@ -4545,6 +4608,7 @@
         activeThemePack: typeof activeThemePack !== 'undefined' ? activeThemePack : 'default',
         themePrefs: typeof themePrefs !== 'undefined' ? themePrefs : {},
         gamificationState: typeof gamificationState !== 'undefined' ? gamificationState : null,
+        reservesState: typeof window.getReservesStateForCloud === 'function' ? window.getReservesStateForCloud() : null,
       };
     }
 
@@ -4791,6 +4855,9 @@
         gamificationState = { ...gamificationState, ...data.gamificationState };
         saveGamification();
       }
+      if (data.reservesState && typeof window.applyReservesStateFromCloud === 'function') {
+        window.applyReservesStateFromCloud(data.reservesState, isMerge);
+      }
       let themePreferencesChanged = false;
       if (data.themePrefs && typeof themePrefs !== 'undefined') {
         themePreferencesChanged = Object.entries(data.themePrefs).some(([key, value]) => themePrefs[key] !== value);
@@ -4817,16 +4884,25 @@
       if (typeof renderHealthTab === 'function') renderHealthTab();
       if (typeof renderFinanceTab === 'function') renderFinanceTab();
       if (typeof renderMindsetModule === 'function') renderMindsetModule();
+      if (typeof window.renderReservesTab === 'function') window.renderReservesTab();
       if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
     }
 
     function refreshActiveBackupView() {
       switch (currentActiveTab) {
+        case 'reserves':
+          if (typeof window.renderReservesTab === 'function') window.renderReservesTab();
+          return;
+        case 'executive':
+          if (typeof window.renderPlaybooksHub === 'function') window.renderPlaybooksHub();
+          return;
         case 'dashboard':
           renderDashboard();
+          if (typeof window.renderTeamWorkToolkit === 'function') window.renderTeamWorkToolkit();
           return;
         case 'study':
           renderStudyTab();
+          if (typeof window.renderAcademicToolkit === 'function') window.renderAcademicToolkit();
           break;
         case 'timetable':
           renderTimetableView();
@@ -5651,6 +5727,8 @@
     // 5. SIDEBAR, BOTTOM NAV & TAB NAVIGATION
     // =========================================================================
     const TAB_TITLES = {
+      reserves: 'Tài nguyên dự phòng',
+      executive: 'Kano Executive OS',
       dashboard: 'Quản lý thời gian',
       study: 'Kỹ năng tự học',
       health: 'Quản lý sức khỏe',
@@ -6141,15 +6219,18 @@
       } else if (tabId === 'study') {
         renderStudyTab();
         if (typeof window.renderAcademicToolkit === 'function') window.renderAcademicToolkit();
+      } else if (tabId === 'reserves') {
+        if (typeof window.renderReservesTab === 'function') window.renderReservesTab();
+      } else if (tabId === 'executive') {
+        if (typeof window.renderPlaybooksHub === 'function') window.renderPlaybooksHub();
       } else if (tabId === 'dashboard') {
         renderDashboard();
-        if (typeof window.renderPlaybooksHub === 'function') window.renderPlaybooksHub();
         if (typeof window.renderTeamWorkToolkit === 'function') window.renderTeamWorkToolkit();
       }
 
-      // Show mobile FAB (+) on all active action modules (hide on Guide, Progress & Feedback tabs)
+      // Show mobile FAB (+) on all active action modules (hide on Guide, Progress, Reserves, Executive & Feedback tabs)
       const fab = document.getElementById('mobileContextFab');
-      if (fab) fab.classList.toggle('hidden', tabId === 'guide' || tabId === 'progress' || tabId === 'feedback');
+      if (fab) fab.classList.toggle('hidden', tabId === 'guide' || tabId === 'progress' || tabId === 'feedback' || tabId === 'reserves' || tabId === 'executive');
 
       window.scrollTo({ top: 0, behavior: 'instant' });
       if (typeof window.renderKanoGlobalFlowBar === 'function') window.renderKanoGlobalFlowBar(tabId);
@@ -6168,14 +6249,14 @@
   <script src="./js/tasks.js?v=578"></script>
   <script src="./js/floating-ui.js?v=553"></script>
   <script src="./js/study.js?v=590"></script>
-  <script src="./js/daily-log.js?v=531"></script>
+  <script src="./js/daily-log.js?v=594"></script>
   <script src="./js/grades.js?v=531"></script>
   <script src="./js/exams.js?v=531"></script>
   <script src="./js/smart-reminders.js?v=531"></script>
   <script src="./js/command-palette.js?v=531"></script>
   <script src="./js/mobile-gestures.js?v=565"></script>
   <script src="./js/vietqr-assets.js?v=531"></script>
-  <script src="./js/cloud-sync.js?v=541"></script>
+  <script src="./js/cloud-sync.js?v=596"></script>
   <script src="./js/pro-plan.js?v=532"></script>
   <script src="./js/ai-advisor.js?v=531"></script>
   <script src="./js/study-flashcards.js?v=590"></script>
@@ -6184,9 +6265,10 @@
   <script src="./js/activity-ticker.js?v=552"></script>
   <script src="./js/feedback.js?v=532"></script>
   <script src="./js/cv-studio.js?v=562"></script>
-  <script src="./js/student-jobs.js?v=589"></script>
+  <script src="./js/student-jobs.js?v=612"></script>
   <script src="./js/student-toolkits.js?v=590"></script>
-  <script src="./js/playbooks.js?v=593"></script>
+  <script src="./js/playbooks.js?v=614"></script>
+  <script src="./js/reserves.js?v=600"></script>
   <script src="./js/seasonal-fx.js"></script>
   <script src="./js/navigation-actions.js?v=532"></script>
   <script src="./js/name-marquee.js"></script>

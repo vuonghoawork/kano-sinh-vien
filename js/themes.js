@@ -300,6 +300,7 @@ let themePrefs = {
   roleplayLabels: true,
   soundEnabled: true,
   fxEnabled: true,
+  fontScale: 'md', // 'sm' | 'md' | 'lg' | 'xl'
   unlockAllFree: false,
   lastThemePack: null,
   seasonMode: 'off', // 'auto' | 'spring' | 'summer' | 'autumn' | 'winter' | 'off'
@@ -958,6 +959,36 @@ function toggleThemePack() {
   }
 }
 
+const KANO_FONT_SCALE_LABELS = {
+  sm: 'Nhỏ',
+  md: 'Chuẩn',
+  lg: 'Lớn',
+  xl: 'Rất lớn',
+};
+
+function applyKanoFontScale(scale = themePrefs.fontScale || 'md') {
+  const valid = KANO_FONT_SCALE_LABELS[scale] ? scale : 'md';
+  themePrefs.fontScale = valid;
+  document.documentElement.setAttribute('data-font-scale', valid);
+  const lbl = document.getElementById('sidebarFontSizeLabel');
+  if (lbl) lbl.textContent = KANO_FONT_SCALE_LABELS[valid];
+  document.querySelectorAll('.kano-font-scale-btn').forEach((btn) => {
+    const active = btn.getAttribute('data-font-scale') === valid;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+
+function setKanoFontScale(scale) {
+  applyKanoFontScale(scale);
+  saveThemePackSettings();
+  if (typeof showToast === 'function') {
+    showToast(`Đã đổi cỡ chữ web: ${KANO_FONT_SCALE_LABELS[themePrefs.fontScale] || 'Chuẩn'}`);
+  }
+}
+window.applyKanoFontScale = applyKanoFontScale;
+window.setKanoFontScale = setKanoFontScale;
+
 function applyThemePack(themeId, silent = false) {
   if (!isThemeUnlocked(themeId)) {
     themeId = 'default';
@@ -967,6 +998,7 @@ function applyThemePack(themeId, silent = false) {
   if (themeId !== 'default') themePrefs.lastThemePack = themeId;
   else if (!Object.hasOwn(THEME_PACKS, themePrefs.lastThemePack)) themePrefs.lastThemePack = null;
   saveThemePackSettings();
+  applyKanoFontScale(themePrefs.fontScale || 'md');
 
   const pack = getCurrentThemePack();
   document.documentElement.setAttribute('data-theme', themeId);

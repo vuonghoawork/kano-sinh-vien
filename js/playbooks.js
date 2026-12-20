@@ -93,16 +93,16 @@
     },
     {
       id: 'pb_csuite_board_meeting',
-      name: 'Họp Giao ban Ban Giám Đốc (CEO · COO · CFO · CTO)',
+      name: 'Rà soát toàn diện 5 trục Radar Kano',
       recurrence: 'Đầu tuần / Cuối tuần',
-      icon: 'building-2',
+      icon: 'radar',
       color: '#0284c7',
-      desc: 'Điều hành dự án như 1 công ty công nghệ: Chiến lược (CEO) → Vận hành (COO) → Dòng tiền (CFO) → Công nghệ & R&D (CTO).',
+      desc: 'Cân bằng đồng bộ 5 trục Radar: Thời gian → Tự học → Thể chất → Tài chính → Kỷ luật.',
       steps: [
-        { id: 's1', title: '[CEO] Chốt mục tiêu chiến lược, phân bổ 40-40-20 & đối tác trọng tâm', action: 'scroll:#kanbanBoard|tab:dashboard', btn: 'CEO · Chiến lược' },
-        { id: 's2', title: '[COO] Rà soát quy trình nội bộ, tiến độ nhóm & deadline thành viên', action: 'scroll:#teamWorkToolkitContainer|tab:dashboard', btn: 'COO · Vận hành' },
-        { id: 's3', title: '[CFO] Kiểm tra dòng tiền, ngưỡng chi an toàn & chia chi phí dự án', action: 'fin:guard', btn: 'CFO · Tài chính' },
-        { id: 's4', title: '[CTO] Đánh giá năng lực kỹ thuật, kiến trúc học tập & công cụ AI', action: 'tab:study', btn: 'CTO · Công nghệ' },
+        { id: 's1', title: '[Thời gian] Chốt 3 mục tiêu trọng tâm & cân đối tỷ lệ 40-40-20 trên Kanban', action: 'scroll:#kanbanBoard|tab:dashboard', btn: 'Mở Thời gian' },
+        { id: 's2', title: '[Tự học] Xử lý mục đến hạn, luyện Flashcard AI & đề cương', action: 'tab:study', btn: 'Mở Tự học' },
+        { id: 's3', title: '[Thể chất] Cập nhật giấc ngủ, nước uống, vận động & hạn chế thói quen xấu', action: 'tab:health', btn: 'Mở Sức khỏe' },
+        { id: 's4', title: '[Tài chính & Kỷ luật] Soi ngưỡng chi ngày an toàn & hoàn thành thói quen / phản tư', action: 'fin:guard', btn: 'Mở Tài chính' },
       ],
     },
     {
@@ -234,6 +234,7 @@
     const healthScore = typeof getModuleScore === 'function' ? getModuleScore('health') : 0;
     const studyScore = typeof getModuleScore === 'function' ? getModuleScore('study') : 0;
     const timeScore = typeof getModuleScore === 'function' ? getModuleScore('time') : 0;
+    const disciplineScore = typeof getModuleScore === 'function' ? getModuleScore('discipline') : 0;
     const masteredStudy = typeof studyLogs !== 'undefined' && Array.isArray(studyLogs)
       ? studyLogs.filter((l) => l.mastered).length
       : 0;
@@ -253,7 +254,23 @@
       const sjRaw = localStorage.getItem('kano_sv_student_jobs_v1');
       if (sjRaw) savedJobsCount = (JSON.parse(sjRaw) || []).length;
     } catch (_) {}
-    return { pendingTasks, dueStudy, upcomingExams14, finScore, healthScore, studyScore, timeScore, masteredStudy, todayExpense, monthlyBudget, savedJobsCount };
+    let reservesScore = 0;
+    let reservesVaultCount = 0;
+    let reservesFund = 0;
+    try {
+      const resRaw = localStorage.getItem('kano_sv_reserves_v1');
+      const resObj = resRaw ? JSON.parse(resRaw) : null;
+      if (resObj && typeof resObj === 'object') {
+        reservesFund = Math.max(0, Number(resObj.emergencyFund) || 0);
+        const target = Math.max(500000, Number(resObj.emergencyTarget) || 5000000);
+        reservesVaultCount = Array.isArray(resObj.vaultItems) ? resObj.vaultItems.length : 0;
+        const fundPts = Math.min(45, Math.round((reservesFund / target) * 45));
+        const vaultPts = Math.min(25, reservesVaultCount * 6);
+        const backupPts = resObj.lastBackupAt ? 30 : 0;
+        reservesScore = Math.min(100, fundPts + vaultPts + backupPts);
+      }
+    } catch (_) {}
+    return { pendingTasks, dueStudy, upcomingExams14, finScore, healthScore, studyScore, timeScore, disciplineScore, masteredStudy, todayExpense, monthlyBudget, savedJobsCount, reservesScore, reservesVaultCount, reservesFund };
   }
 
   function kanoScrollAndHighlight(targetOrSelector, opts = {}) {
@@ -409,180 +426,332 @@
     const weeklyDoneCount = weeklySteps.filter((s) => pbState.weeklyDone[s.id]).length;
 
     let bodyHtml = '';
-    const companyScore = Math.round((pulse.timeScore + pulse.healthScore + pulse.finScore + pulse.studyScore) / 4);
     const totalTasks = typeof tasks !== 'undefined' && Array.isArray(tasks) ? tasks.length : 0;
     const doneTasks = Math.max(0, totalTasks - pulse.pendingTasks);
     const budgetLeft = Math.max(0, pulse.monthlyBudget - pulse.todayExpense);
 
+    const resolveAxisName = (key, fallback) => {
+      try {
+        const themeLabel = typeof getThemeAxisLabel === 'function' ? getThemeAxisLabel(key) : fallback;
+        if (typeof resolveProfileAxisLabel === 'function') return resolveProfileAxisLabel(key, themeLabel) || fallback;
+        return themeLabel || fallback;
+      } catch (_) {
+        return fallback;
+      }
+    };
+
+    let habitsDone = 0;
+    let habitsTotal = 0;
+    try {
+      if (typeof mindsetState !== 'undefined' && mindsetState && Array.isArray(mindsetState.habits)) {
+        const t = todayIso();
+        habitsTotal = mindsetState.habits.length;
+        habitsDone = mindsetState.habits.filter((h) => h && h.history && h.history[t]).length;
+      }
+    } catch (_) {}
+
+    // 5-Axis Radar-Synced Weighted Ecosystem Model (Total weight = 100%)
+    const ecoNodes = [
+      {
+        id: 'time',
+        code: resolveAxisName('time', 'Thời gian'),
+        name: 'Phân hệ 1 · 40-40-20',
+        icon: 'clock',
+        accent: '#2563eb',
+        weight: 25,
+        score: pulse.timeScore,
+        outcome: `Xong ${doneTasks}/${totalTasks} việc Kanban`,
+        act: 'scroll:#kanbanBoard|tab:dashboard',
+      },
+      {
+        id: 'study',
+        code: resolveAxisName('study', 'Tự học'),
+        name: 'Phân hệ 2 · Active Recall',
+        icon: 'brain',
+        accent: '#7c3aed',
+        weight: 25,
+        score: pulse.studyScore,
+        outcome: `${pulse.masteredStudy} thông thạo · ${pulse.dueStudy} cần ôn`,
+        act: 'tab:study',
+      },
+      {
+        id: 'health',
+        code: resolveAxisName('health', 'Thể chất'),
+        name: 'Phân hệ 3 · Năng lượng',
+        icon: 'heart-pulse',
+        accent: '#059669',
+        weight: 20,
+        score: pulse.healthScore,
+        outcome: `Thể chất ${pulse.healthScore}/100 · ${dailyDoneCount}/${dailySteps.length} nhịp`,
+        act: 'tab:health',
+      },
+      {
+        id: 'finance',
+        code: resolveAxisName('finance', 'Tài chính'),
+        name: 'Phân hệ 4 · Dòng tiền',
+        icon: 'wallet',
+        accent: '#d97706',
+        weight: 15,
+        score: pulse.finScore,
+        outcome: `Chi ${Math.round(pulse.todayExpense / 1000)}k · Quỹ ${Math.round(budgetLeft / 1000)}k`,
+        act: 'fin:guard',
+      },
+      {
+        id: 'discipline',
+        code: resolveAxisName('discipline', 'Kỷ luật'),
+        name: 'Phân hệ 5 · Thói quen',
+        icon: 'feather',
+        accent: '#0891b2',
+        weight: 15,
+        score: pulse.disciplineScore,
+        outcome: habitsTotal > 0 ? `Thói quen ${habitsDone}/${habitsTotal} · Phản tư` : `Kỷ luật ${pulse.disciplineScore}/100`,
+        act: 'tab:mindset',
+      },
+    ];
+
+    const companyScore = Math.round(ecoNodes.reduce((sum, n) => sum + (n.score * n.weight) / 100, 0));
+    const weakestNode = ecoNodes.reduce((min, n) => (n.score < min.score ? n : min), ecoNodes[0]);
+
     if (pbState.activeView === 'csuite') {
-      const roles = [
-        {
-          code: 'CEO',
-          name: 'Chiến lược',
-          icon: 'crown',
-          accent: '#2563eb',
-          resultVal: `${pulse.timeScore}/100`,
-          outcome: `Xong ${doneTasks}/${totalTasks} mục tiêu · ${pulse.savedJobsCount} đối tác`,
-          cta: 'Chốt ưu tiên',
-          act: 'scroll:#kanbanBoard|tab:dashboard',
-        },
-        {
-          code: 'COO',
-          name: 'Vận hành',
-          icon: 'settings',
-          accent: '#059669',
-          resultVal: `${dailyPct}%`,
-          outcome: `${dailyDoneCount}/${dailySteps.length} vòng lặp · Sức khỏe ${pulse.healthScore}đ`,
-          cta: 'Vòng lặp',
-          act: 'view:loops',
-        },
-        {
-          code: 'CFO',
-          name: 'Tài chính',
-          icon: 'landmark',
-          accent: '#d97706',
-          resultVal: `${pulse.finScore}/100`,
-          outcome: `Chi hôm nay ${Math.round(pulse.todayExpense / 1000)}k · Quỹ ${Math.round(budgetLeft / 1000)}k`,
-          cta: 'Kiểm soát quỹ',
-          act: 'fin:guard',
-        },
-        {
-          code: 'CTO',
-          name: 'Công nghệ',
-          icon: 'cpu',
-          accent: '#7c3aed',
-          resultVal: `${pulse.studyScore}/100`,
-          outcome: `${pulse.masteredStudy} thông thạo · ${pulse.dueStudy} mục cần ôn`,
-          cta: 'Vào Tự học',
-          act: 'tab:study',
-        },
+      // Pentagon constellation coordinates synced with 5 Radar axes in 1000x420 viewBox
+      const coords = {
+        time: { x: 500, y: 66, left: '50%', top: '16%' },
+        study: { x: 830, y: 175, left: '83%', top: '42%' },
+        health: { x: 725, y: 344, left: '72.5%', top: '82%' },
+        discipline: { x: 275, y: 344, left: '27.5%', top: '82%' },
+        finance: { x: 170, y: 175, left: '17%', top: '42%' },
+      };
+      const cx = 500;
+      const cy = 210;
+      const coreCirc = 2 * Math.PI * 54;
+      const coreOffset = coreCirc * (1 - Math.max(0, Math.min(100, companyScore)) / 100);
+      const ecoStatus = companyScore >= 75 ? 'Radar cân bằng' : companyScore >= 50 ? 'Đang tích lũy' : 'Cần cải thiện';
+      const coreStroke = companyScore >= 75 ? '#10b981' : companyScore >= 50 ? '#2563eb' : '#f59e0b';
+
+      // Build curved Bézier weighted edges from Center Core to each Radar node + outer synergy web
+      const spokeEdgesSvg = ecoNodes
+        .map((n) => {
+          const pt = coords[n.id];
+          const mx = Math.round((cx + pt.x) / 2);
+          const my = Math.round((cy + pt.y) / 2);
+          const dx = pt.x - cx;
+          const dy = pt.y - cy;
+          const qx = Math.round(mx - dy * 0.12);
+          const qy = Math.round(my + dx * 0.12);
+          const sw = n.weight >= 25 ? 3.2 : n.weight >= 20 ? 2.5 : 2;
+          const lx = Math.round((cx + qx * 2 + pt.x) / 4);
+          const ly = Math.round((cy + qy * 2 + pt.y) / 4);
+          return `
+            <g data-eco-edge="${n.id}">
+              <path d="M ${cx} ${cy} Q ${qx} ${qy} ${pt.x} ${pt.y}" fill="none" stroke="${n.accent}" stroke-opacity="0.22" stroke-width="${sw + 3}" stroke-linecap="round" />
+              <path class="eco-edge-flow" d="M ${cx} ${cy} Q ${qx} ${qy} ${pt.x} ${pt.y}" fill="none" stroke="${n.accent}" stroke-opacity="0.72" stroke-width="${sw}" stroke-linecap="round" />
+              <rect x="${lx - 17}" y="${ly - 9}" width="34" height="18" rx="9" fill="#ffffff" stroke="${n.accent}" stroke-opacity="0.45" stroke-width="1" />
+              <text x="${lx}" y="${ly + 3.5}" text-anchor="middle" class="eco-weight-tag" style="fill:${n.accent};">${n.weight}%</text>
+            </g>`;
+        })
+        .join('');
+
+      const outerPairs = [
+        ['time', 'study'],
+        ['study', 'health'],
+        ['health', 'discipline'],
+        ['discipline', 'finance'],
+        ['finance', 'time'],
       ];
+      const outerEdgesSvg = outerPairs
+        .map(([a, b]) => {
+          const pa = coords[a];
+          const pb = coords[b];
+          return `<line data-eco-pair="${a},${b}" x1="${pa.x}" y1="${pa.y}" x2="${pb.x}" y2="${pb.y}" stroke="#94a3b8" stroke-opacity="0.32" stroke-width="1.4" stroke-dasharray="4 5" />`;
+        })
+        .join('');
+
+      const renderSatNode = (n, isMobile = false) => {
+        const pt = coords[n.id];
+        const contrib = ((n.score * n.weight) / 100).toFixed(1).replace(/\.0$/, '');
+        const isWeakest = weakestNode && weakestNode.id === n.id && n.score < 70;
+        const clickHandler = n.act.startsWith('view:')
+          ? `pbSetView('${n.act.slice(5)}')`
+          : `pbRunActionOnly('${esc(n.act)}','${n.accent}')`;
+        const miniCirc = 2 * Math.PI * 15;
+        const miniOffset = miniCirc * (1 - Math.max(0, Math.min(100, n.score)) / 100);
+
+        return `
+          <button type="button" onclick="${clickHandler}"
+            onmouseenter="pbHighlightEcoNode('${n.id}')" onmouseleave="pbHighlightEcoNode('')"
+            style="--node-color:${n.accent};${isMobile ? '' : `left:${pt.left};top:${pt.top};`}"
+            class="${isMobile ? 'p-3 rounded-xl bg-white border border-slate-200 text-left' : 'eco-sat-node'} ${isWeakest ? 'is-priority' : ''} flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2 w-full">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="relative w-9 h-9 flex items-center justify-center shrink-0">
+                  <svg class="w-9 h-9 -rotate-90" viewBox="0 0 36 36">
+                    <circle cx="18" cy="18" r="15" fill="none" stroke="${n.accent}" stroke-opacity="0.16" stroke-width="2.8" />
+                    <circle cx="18" cy="18" r="15" fill="none" stroke="${n.accent}" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="${miniCirc.toFixed(1)}" stroke-dashoffset="${miniOffset.toFixed(1)}" />
+                  </svg>
+                  <i data-lucide="${n.icon}" class="w-3.5 h-3.5 absolute" style="color:${n.accent};"></i>
+                </span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1">
+                    <span class="text-xs font-black text-slate-900 leading-none">${esc(n.code)}</span>
+                    <span class="px-1 py-0.5 rounded text-[9px] font-extrabold tabular-nums" style="background:${n.accent}18;color:${n.accent};">${n.weight}%</span>
+                  </div>
+                  <div class="text-[10px] font-semibold text-slate-500 mt-0.5 truncate">${esc(n.name)}</div>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-black text-slate-900 tabular-nums leading-none">${n.score}đ</div>
+                <div class="text-[10px] font-bold tabular-nums mt-0.5" style="color:${n.accent};">+${contrib}</div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-1.5 w-full pt-1 border-t border-slate-100">
+              <span class="text-[10px] font-medium text-slate-600 truncate" title="${esc(n.outcome)}">${esc(n.outcome)}</span>
+              ${
+                isWeakest
+                  ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[9px] font-extrabold shrink-0">Ưu tiên</span>`
+                  : `<i data-lucide="arrow-up-right" class="w-3 h-3 text-slate-400 shrink-0"></i>`
+              }
+            </div>
+          </button>`;
+      };
 
       bodyHtml = `
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          ${roles
-            .map(
-              (r) => `
-            <div class="csuite-role-card p-3 rounded-xl border border-slate-200/90 bg-slate-50/70 flex flex-col justify-between gap-2">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 shadow-xs" style="background:${r.accent};">
-                    <i data-lucide="${r.icon}" class="w-3.5 h-3.5"></i>
-                  </span>
-                  <div class="min-w-0">
-                    <div class="text-xs font-black text-slate-900 leading-none">${r.code}</div>
-                    <div class="text-[10px] font-semibold text-slate-500 mt-0.5">${r.name}</div>
-                  </div>
-                </div>
-                <span class="text-sm font-black text-slate-900 tabular-nums">${esc(r.resultVal)}</span>
-              </div>
-              <div class="text-[11px] font-medium text-slate-600 truncate" title="${esc(r.outcome)}">${esc(r.outcome)}</div>
-              ${
-                r.act.startsWith('view:')
-                  ? `<button type="button" onclick="pbSetView('${r.act.slice(5)}')" class="w-full py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition">${esc(r.cta)} →</button>`
-                  : `<button type="button" onclick="pbRunActionOnly('${esc(r.act)}','${r.accent}')" class="w-full py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold transition">${esc(r.cta)} ↗</button>`
-              }
-            </div>`
-            )
-            .join('')}
-        </div>`;
-    } else if (pbState.activeView === 'loops') {
-      bodyHtml = `
-        <div class="space-y-2.5">
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <button type="button" onclick="pbSetLoopTab('daily')" class="pb-subtab-btn ${pbState.loopTab === 'daily' ? 'is-active' : ''} px-2.5 py-1 rounded-lg text-[11px] font-bold transition">
-                <i data-lucide="sun" class="w-3.5 h-3.5 text-amber-500"></i>
-                <span>Ngày (${dailyDoneCount}/${dailySteps.length})</span>
-              </button>
-              <button type="button" onclick="pbSetLoopTab('weekly')" class="pb-subtab-btn ${pbState.loopTab === 'weekly' ? 'is-active' : ''} px-2.5 py-1 rounded-lg text-[11px] font-bold transition">
-                <i data-lucide="calendar" class="w-3.5 h-3.5 text-blue-600"></i>
-                <span>Tuần (${weeklyDoneCount}/${weeklySteps.length})</span>
-              </button>
-              <button type="button" onclick="pbSetLoopTab('semester')" class="pb-subtab-btn ${pbState.loopTab === 'semester' ? 'is-active' : ''} px-2.5 py-1 rounded-lg text-[11px] font-bold transition">
-                <i data-lucide="graduation-cap" class="w-3.5 h-3.5 text-violet-600"></i>
-                <span>Học kỳ${pulse.upcomingExams14 > 0 ? ` (${pulse.upcomingExams14} thi)` : ''}</span>
-              </button>
-            </div>
-            ${
-              pbState.loopTab === 'weekly'
-                ? `<button type="button" onclick="pbCopyWeeklyReport()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold">
-                     <i data-lucide="copy" class="w-3 h-3"></i>
-                     <span>Copy báo cáo</span>
-                   </button>`
-                : ''
-            }
+        <!-- Desktop/Tablet Interactive Constellation Network -->
+        <div id="ecoConstellationStage" class="eco-constellation-stage">
+          <svg class="eco-constellation-svg" viewBox="0 0 1000 420" preserveAspectRatio="none" aria-hidden="true">
+            <!-- Concentric Ecosystem Orbits -->
+            <circle cx="${cx}" cy="${cy}" r="115" fill="none" stroke="#94a3b8" stroke-opacity="0.18" stroke-width="1" stroke-dasharray="3 5" />
+            <circle cx="${cx}" cy="${cy}" r="185" fill="none" stroke="#94a3b8" stroke-opacity="0.12" stroke-width="1" stroke-dasharray="2 6" />
+            ${outerEdgesSvg}
+            ${spokeEdgesSvg}
+          </svg>
+
+          <!-- Center Core Orb with Radial Ring -->
+          <div class="eco-core-orb">
+            <svg class="w-[122px] h-[122px] -rotate-90 absolute inset-0 m-auto pointer-events-none" viewBox="0 0 122 122">
+              <circle cx="61" cy="61" r="54" fill="none" stroke="#e2e8f0" stroke-opacity="0.55" stroke-width="4" />
+              <circle cx="61" cy="61" r="54" fill="none" stroke="${coreStroke}" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="${coreCirc.toFixed(1)}" stroke-dashoffset="${coreOffset.toFixed(1)}" />
+            </svg>
+            <span class="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">Radar Kano</span>
+            <div class="text-2xl font-black text-slate-900 tabular-nums leading-tight">${companyScore}<span class="text-[11px] font-bold text-slate-400">/100</span></div>
+            <span class="text-[10px] font-bold" style="color:${coreStroke};">${ecoStatus}</span>
           </div>
 
-          ${
-            pbState.loopTab === 'daily'
-              ? `<div class="space-y-2">
-                  <div class="w-full h-1 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-emerald-500 rounded-full transition-all" style="width:${dailyPct}%"></div></div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    ${dailySteps
+          <!-- 5 Constellation Satellite Nodes -->
+          ${ecoNodes.map((n) => renderSatNode(n, false)).join('')}
+        </div>
+
+        <!-- Mobile Compact Fallback -->
+        <div class="eco-mobile-fallback">
+          <div class="col-span-full p-3 rounded-xl border border-blue-200 bg-blue-50/50 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="network" class="w-4 h-4 text-blue-600"></i>
+              <div>
+                <div class="text-xs font-extrabold text-slate-900">Radar 5 trục · ${ecoStatus}</div>
+                <div class="text-[10px] text-slate-500">5 phân hệ đồng bộ · Tổng 100%</div>
+              </div>
+            </div>
+            <div class="text-xl font-black text-slate-900 tabular-nums">${companyScore}<span class="text-xs text-slate-400">/100</span></div>
+          </div>
+          ${ecoNodes.map((n) => renderSatNode(n, true)).join('')}
+        </div>`;
+    } else if (pbState.activeView === 'playbooks' || pbState.activeView === 'loops') {
+      const allPbs = getAllPlaybooks();
+      bodyHtml = `
+        <div class="space-y-3.5">
+          <!-- Phần 1: Vòng lặp chu kỳ (Ngày / Tuần / Học kỳ) -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button type="button" onclick="pbSetLoopTab('daily')" class="pb-subtab-btn ${pbState.loopTab === 'daily' ? 'is-active' : ''} px-2.5 py-1 rounded-lg text-[11px] font-bold transition">
+                  <i data-lucide="sun" class="w-3.5 h-3.5 text-amber-500"></i>
+                  <span>Ngày (${dailyDoneCount}/${dailySteps.length})</span>
+                </button>
+                <button type="button" onclick="pbSetLoopTab('weekly')" class="pb-subtab-btn ${pbState.loopTab === 'weekly' ? 'is-active' : ''} px-2.5 py-1 rounded-lg text-[11px] font-bold transition">
+                  <i data-lucide="calendar" class="w-3.5 h-3.5 text-blue-600"></i>
+                  <span>Tuần (${weeklyDoneCount}/${weeklySteps.length})</span>
+                </button>
+                <button type="button" onclick="pbSetLoopTab('semester')" class="pb-subtab-btn ${pbState.loopTab === 'semester' ? 'is-active' : ''} px-2.5 py-1 rounded-lg text-[11px] font-bold transition">
+                  <i data-lucide="graduation-cap" class="w-3.5 h-3.5 text-violet-600"></i>
+                  <span>Học kỳ${pulse.upcomingExams14 > 0 ? ` (${pulse.upcomingExams14} thi)` : ''}</span>
+                </button>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${
+                  pbState.loopTab === 'weekly'
+                    ? `<button type="button" onclick="pbCopyWeeklyReport()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold">
+                         <i data-lucide="copy" class="w-3 h-3"></i>
+                         <span>Copy báo cáo</span>
+                       </button>`
+                    : ''
+                }
+                <button type="button" onclick="pbSetView('share')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold">Nhập JSON</button>
+                <button type="button" onclick="pbCreateCustomPlaybook()" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold">+ Tạo mới</button>
+              </div>
+            </div>
+
+            ${
+              pbState.loopTab === 'daily'
+                ? `<div class="space-y-2">
+                    <div class="w-full h-1 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-emerald-500 rounded-full transition-all" style="width:${dailyPct}%"></div></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      ${dailySteps
+                        .map((st) => {
+                          const done = Boolean(pbState.dailyDone[st.id]);
+                          return `
+                          <div class="p-2.5 rounded-xl border ${done ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200/80'} flex items-center justify-between gap-2 text-xs">
+                            <label class="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+                              <input type="checkbox" ${done ? 'checked' : ''} onchange="pbToggleDaily('${st.id}')" class="rounded text-emerald-600 shrink-0" />
+                              <span class="truncate ${done ? 'line-through text-slate-400' : 'text-slate-800'}"><strong class="text-slate-500 font-bold">${esc(st.slot)}:</strong> ${esc(st.title)}</span>
+                            </label>
+                            <button type="button" onclick="pbRunActionOnly('${esc(st.action)}')" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold shrink-0">${esc(st.btn)}</button>
+                          </div>`;
+                        })
+                        .join('')}
+                    </div>
+                  </div>`
+                : pbState.loopTab === 'weekly'
+                ? `<div class="space-y-2">
+                    ${weeklySteps
                       .map((st) => {
-                        const done = Boolean(pbState.dailyDone[st.id]);
+                        const done = Boolean(pbState.weeklyDone[st.id]);
                         return `
                         <div class="p-2.5 rounded-xl border ${done ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200/80'} flex items-center justify-between gap-2 text-xs">
-                          <label class="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
-                            <input type="checkbox" ${done ? 'checked' : ''} onchange="pbToggleDaily('${st.id}')" class="rounded text-emerald-600 shrink-0" />
-                            <span class="truncate ${done ? 'line-through text-slate-400' : 'text-slate-800'}"><strong class="text-slate-500 font-bold">${esc(st.slot)}:</strong> ${esc(st.title)}</span>
+                          <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                            <input type="checkbox" ${done ? 'checked' : ''} onchange="pbToggleWeekly('${st.id}')" class="rounded text-emerald-600 shrink-0" />
+                            <span class="truncate font-medium ${done ? 'line-through text-slate-400' : 'text-slate-800'}">${esc(st.title)}</span>
                           </label>
                           <button type="button" onclick="pbRunActionOnly('${esc(st.action)}')" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold shrink-0">${esc(st.btn)}</button>
                         </div>`;
                       })
                       .join('')}
-                  </div>
-                </div>`
-              : pbState.loopTab === 'weekly'
-              ? `<div class="space-y-2">
-                  ${weeklySteps
-                    .map((st) => {
-                      const done = Boolean(pbState.weeklyDone[st.id]);
-                      return `
-                      <div class="p-2.5 rounded-xl border ${done ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200/80'} flex items-center justify-between gap-2 text-xs">
-                        <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                          <input type="checkbox" ${done ? 'checked' : ''} onchange="pbToggleWeekly('${st.id}')" class="rounded text-emerald-600 shrink-0" />
-                          <span class="truncate font-medium ${done ? 'line-through text-slate-400' : 'text-slate-800'}">${esc(st.title)}</span>
-                        </label>
-                        <button type="button" onclick="pbRunActionOnly('${esc(st.action)}')" class="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold shrink-0">${esc(st.btn)}</button>
-                      </div>`;
-                    })
-                    .join('')}
-                </div>`
-              : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-                  <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-1.5">
-                    <div class="font-bold text-slate-900">1. Đầu kỳ</div>
-                    <p class="text-[11px] text-slate-500">Đồng bộ TKB, Lịch thi &amp; mục tiêu GPA.</p>
-                    <button type="button" onclick="pbRunActionOnly('tab:timetable')" class="self-start text-[11px] font-bold text-blue-600 hover:underline">Mở TKB →</button>
-                  </div>
-                  <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-1.5">
-                    <div class="font-bold text-slate-900">2. Đồ án nhóm</div>
-                    <p class="text-[11px] text-slate-500">Chia việc Zalo, tiểu luận &amp; trích dẫn.</p>
-                    <button type="button" onclick="pbStartPlaybook('pb_group_essay')" class="self-start text-[11px] font-bold text-blue-600 hover:underline">Chạy quy trình →</button>
-                  </div>
-                  <div class="p-2.5 rounded-xl ${pulse.upcomingExams14 > 0 ? 'bg-amber-50/70 border-amber-300' : 'bg-slate-50 border-slate-200'} border flex flex-col justify-between gap-1.5">
-                    <div class="font-bold text-slate-900">3. Trước thi ${pulse.upcomingExams14 > 0 ? `(${pulse.upcomingExams14} môn)` : ''}</div>
-                    <p class="text-[11px] text-slate-500">Giải đề cương, Flashcard &amp; ôn 7–3–1 ngày.</p>
-                    <button type="button" onclick="pbStartPlaybook('pb_exam_sprint')" class="self-start text-[11px] font-bold text-blue-600 hover:underline">Ôn thi 7 ngày →</button>
-                  </div>
-                  <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-1.5">
-                    <div class="font-bold text-slate-900">4. Việc làm &amp; CV</div>
-                    <p class="text-[11px] text-slate-500">Cập nhật GPA, săn việc &amp; tạo CV A4.</p>
-                    <button type="button" onclick="pbStartPlaybook('pb_job_hunt')" class="self-start text-[11px] font-bold text-blue-600 hover:underline">Săn việc →</button>
-                  </div>
-                </div>`
-          }
-        </div>`;
-    } else if (pbState.activeView === 'playbooks') {
-      const allPbs = getAllPlaybooks();
-      bodyHtml = `
-        <div class="space-y-2.5">
-          <div class="flex items-center justify-end gap-1.5">
-            <button type="button" onclick="pbSetView('share')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-bold">Nhập JSON</button>
-            <button type="button" onclick="pbCreateCustomPlaybook()" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold">+ Tạo mới</button>
+                  </div>`
+                : `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-1.5">
+                      <div class="font-bold text-slate-900">1. Đầu kỳ</div>
+                      <p class="text-[11px] text-slate-500">Đồng bộ TKB, Lịch thi &amp; mục tiêu GPA.</p>
+                      <button type="button" onclick="pbRunActionOnly('tab:timetable')" class="self-start text-[11px] font-bold text-blue-600 hover:underline">Mở TKB →</button>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-1.5">
+                      <div class="font-bold text-slate-900">2. Đồ án nhóm</div>
+                      <p class="text-[11px] text-slate-500">Chia việc Zalo, tiểu luận &amp; trích dẫn.</p>
+                      <button type="button" onclick="pbStartPlaybook('pb_group_essay')" class="self-start text-[11px] font-bold text-blue-600 hover:underline">Chạy quy trình →</button>
+                    </div>
+                    <div class="p-2.5 rounded-xl ${pulse.upcomingExams14 > 0 ? 'bg-amber-50/70 border-amber-300' : 'bg-slate-50 border-slate-200'} border flex flex-col justify-between gap-1.5">
+                      <div class="font-bold text-slate-900">3. Trước thi ${pulse.upcomingExams14 > 0 ? `(${pulse.upcomingExams14} môn)` : ''}</div>
+                      <p class="text-[11px] text-slate-500">Giải đề cương, Flashcard &amp; ôn 7–3–1 ngày.</p>
+                      <button type="button" onclick="pbStartPlaybook('pb_exam_sprint')" class="self-start text-[11px] font-bold text-blue-600 hover:underline">Ôn thi 7 ngày →</button>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-1.5">
+                      <div class="font-bold text-slate-900">4. Việc làm &amp; CV</div>
+                      <p class="text-[11px] text-slate-500">Cập nhật GPA, săn việc &amp; tạo CV A4.</p>
+                      <button type="button" onclick="pbStartPlaybook('pb_job_hunt')" class="self-start text-[11px] font-bold text-blue-600 hover:underline">Săn việc →</button>
+                    </div>
+                  </div>`
+            }
           </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+
+          <!-- Phần 2: Kho Quy trình 1 chạm -->
+          <div class="pt-3 border-t border-slate-200/70 grid grid-cols-1 md:grid-cols-2 gap-2">
             ${allPbs
               .map((pb) => {
                 const prog = pbState.playbookProgress[pb.id] || {};
@@ -644,14 +813,13 @@
             ${
               !pbState.collapsed
                 ? `<div class="inline-flex p-0.5 rounded-xl bg-slate-100 border border-slate-200/80 text-[11px] font-bold">
-                     <button type="button" onclick="pbSetView('csuite')" class="px-2.5 py-1 rounded-lg transition ${pbState.activeView === 'csuite' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">C-Suite</button>
-                     <button type="button" onclick="pbSetView('loops')" class="px-2.5 py-1 rounded-lg transition ${pbState.activeView === 'loops' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">Vòng lặp</button>
-                     <button type="button" onclick="pbSetView('playbooks')" class="px-2.5 py-1 rounded-lg transition ${pbState.activeView === 'playbooks' || pbState.activeView === 'share' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">Quy trình (${getAllPlaybooks().length})</button>
+                     <button type="button" onclick="pbSetView('csuite')" class="px-2.5 py-1 rounded-lg transition ${pbState.activeView === 'csuite' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">Mạng lưới</button>
+                     <button type="button" onclick="pbSetView('playbooks')" class="px-2.5 py-1 rounded-lg transition ${pbState.activeView !== 'csuite' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}">Quy trình (${getAllPlaybooks().length})</button>
                    </div>
                    ${
                      !pbState.activePlaybookId
-                       ? `<button type="button" onclick="pbStartAndRunFirst('pb_csuite_board_meeting')" title="Chạy quy trình họp giao ban 4 bước"
-                            class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-bold transition">Giao ban →</button>`
+                       ? `<button type="button" onclick="pbStartAndRunFirst('pb_csuite_board_meeting')" title="Chạy quy trình rà soát toàn diện 5 trục Radar Kano"
+                            class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-bold transition">Rà soát 5 trục →</button>`
                        : ''
                    }`
                 : ''
@@ -683,17 +851,30 @@
     return rect.bottom < 84;
   }
 
+  function syncStickyFlowBarOffset() {
+    const host = document.getElementById('kanoGlobalFlowBar');
+    if (host && host.classList.contains('is-sticky-flow') && !host.classList.contains('hidden')) {
+      requestAnimationFrame(() => {
+        const h = Math.ceil(host.getBoundingClientRect().height || 0);
+        document.documentElement.style.setProperty('--kano-flowbar-offset', h > 0 ? `${h + 10}px` : '0px');
+      });
+    } else {
+      document.documentElement.style.setProperty('--kano-flowbar-offset', '0px');
+    }
+  }
+
   function renderKanoGlobalFlowBar(explicitTabId) {
     const host = document.getElementById('kanoGlobalFlowBar');
     if (!host) return;
     loadPbState();
     const tabId = explicitTabId || getCurrentVisibleTabId();
 
-    // On Dashboard when expanded & still visible in viewport, don't duplicate the Active Flow Bar
-    if (tabId === 'dashboard' && !pbState.collapsed && !isDashboardHubScrolledOut()) {
+    // On Executive tab when expanded & still visible in viewport, don't duplicate the Active Flow Bar
+    if (tabId === 'executive' && !pbState.collapsed && !isDashboardHubScrolledOut()) {
       host.classList.add('hidden');
       host.classList.remove('is-sticky-flow');
       host.innerHTML = '';
+      syncStickyFlowBarOffset();
       return;
     }
 
@@ -722,12 +903,26 @@
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               ${
+                doneCount > 0
+                  ? `<button type="button" onclick="pbGoToPrevStep('${pb.id}')" title="Quay lại bước trước"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold transition">
+                      <i data-lucide="arrow-left" class="w-3 h-3"></i>
+                      <span>Bước trước</span>
+                    </button>`
+                  : ''
+              }
+              ${
                 nextStep
                   ? `<button type="button" onclick="pbCompleteAndAdvance('${pb.id}','${nextStep.id}')"
                       class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition">
                       Xong &amp; Bước tiếp →
                     </button>`
-                  : `<button type="button" onclick="pbResetPlaybook('${pb.id}')"
+                  : `<button type="button" onclick="pbReturnToExecutiveOs()"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 text-[11px] font-bold transition">
+                      <i data-lucide="building-2" class="w-3 h-3 text-blue-600"></i>
+                      <span>Về Executive OS</span>
+                    </button>
+                    <button type="button" onclick="pbResetPlaybook('${pb.id}')"
                       class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition">
                       Chạy lại
                     </button>`
@@ -741,12 +936,14 @@
         if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
           try { lucide.createIcons(); } catch (_) {}
         }
+        syncStickyFlowBarOffset();
         return;
       }
     }
 
     // Case 2: No active Playbook — show subtle non-sticky Contextual Playbook suggestion on non-dashboard tabs
     host.classList.remove('is-sticky-flow');
+    syncStickyFlowBarOffset();
     const ctx = TAB_CONTEXT_PLAYBOOK[tabId];
     if (ctx && !dismissedContextStrip) {
       host.classList.remove('hidden');
@@ -783,11 +980,11 @@
       if (!pbState.activePlaybookId || pbScrollRaf) return;
       pbScrollRaf = requestAnimationFrame(() => {
         pbScrollRaf = 0;
-        if (getCurrentVisibleTabId() !== 'dashboard' || pbState.collapsed) return;
+        if (getCurrentVisibleTabId() !== 'executive' || pbState.collapsed) return;
         const scrolledOut = isDashboardHubScrolledOut();
         if (scrolledOut !== lastDashScrolledOut) {
           lastDashScrolledOut = scrolledOut;
-          renderKanoGlobalFlowBar('dashboard');
+          renderKanoGlobalFlowBar('executive');
         }
       });
     },
@@ -869,6 +1066,65 @@
     savePbState();
     renderPlaybooksHub();
     if (st && st.action) runPlaybookAction(st.action, pb?.color || '');
+  };
+  window.pbHighlightEcoNode = (nodeId) => {
+    const stage = document.getElementById('ecoConstellationStage');
+    if (!stage) return;
+    const edges = stage.querySelectorAll('[data-eco-edge]');
+    const pairs = stage.querySelectorAll('[data-eco-pair]');
+    if (!nodeId) {
+      edges.forEach((el) => el.classList.remove('eco-edge-dim', 'eco-edge-active'));
+      pairs.forEach((el) => el.classList.remove('eco-edge-dim', 'eco-edge-active'));
+      return;
+    }
+    edges.forEach((el) => {
+      const match = el.getAttribute('data-eco-edge') === nodeId;
+      el.classList.toggle('eco-edge-active', match);
+      el.classList.toggle('eco-edge-dim', !match);
+    });
+    pairs.forEach((el) => {
+      const pair = String(el.getAttribute('data-eco-pair') || '').split(',');
+      const match = pair.includes(nodeId);
+      el.classList.toggle('eco-edge-active', match);
+      el.classList.toggle('eco-edge-dim', !match);
+    });
+  };
+  window.pbGoToPrevStep = (pbId) => {
+    const pb = getAllPlaybooks().find((x) => x.id === pbId);
+    if (!pb) return;
+    if (!pbState.playbookProgress[pbId]) pbState.playbookProgress[pbId] = {};
+    const prog = pbState.playbookProgress[pbId];
+    let prevStep = null;
+    for (let i = pb.steps.length - 1; i >= 0; i--) {
+      if (prog[pb.steps[i].id]) {
+        prevStep = pb.steps[i];
+        break;
+      }
+    }
+    if (!prevStep) return;
+    prog[prevStep.id] = false;
+    savePbState();
+    renderPlaybooksHub();
+    if (prevStep.action) {
+      runPlaybookAction(prevStep.action, pb.color || '');
+    }
+    toast(`↩ Quay lại: ${prevStep.title}`);
+  };
+  window.pbReturnToExecutiveOs = () => {
+    pbState.collapsed = false;
+    savePbState();
+    if (typeof switchTab === 'function') switchTab('executive');
+    renderPlaybooksHub();
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.documentElement?.scrollTo?.({ top: 0, behavior: 'smooth' });
+      document.body?.scrollTo?.({ top: 0, behavior: 'smooth' });
+    } catch (_) {
+      window.scrollTo(0, 0);
+    }
+    setTimeout(() => {
+      kanoScrollAndHighlight('#kanoPlaybooksContainer', { scroll: false, color: '#2563eb' });
+    }, 180);
   };
   window.pbResetPlaybook = (pbId) => launchPlaybookFlow(pbId, { reset: true });
   window.pbCreateCustomPlaybook = () => {

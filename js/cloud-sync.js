@@ -79,7 +79,7 @@
     'kano_sv_grades_v1', 'kano_sv_exams_v1', 'kano_sv_daily_log_v1',
     'kano_sv_daily_plan_v1', 'kano_sv_daily_log_groups_v1', 'kano_sv_profile_v1', 'kano_sv_profile_progress_v1',
     'kano_sv_daily_metrics_v1', 'kano_sv_theme_pack_v1', 'kano_sv_theme_prefs_v1',
-    'kano_sv_gamification_v1',
+    'kano_sv_gamification_v1', 'kano_sv_reserves_v1',
   ]);
 
   const LAST_CLOUD_UID_KEY = 'kano_sv_last_cloud_uid_v1';

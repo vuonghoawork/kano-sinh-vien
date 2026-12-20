@@ -5683,6 +5683,7 @@ function deleteHabit(habitId) {
 
 let mindsetReflectionExpanded = true;
 let mindsetReflListExpanded = false;
+let mindsetHabitsListExpanded = false;
 let mindsetHubTab = 'weekly'; // 'weekly' | 'badges'
 let mindsetHubExpanded = false;
 
@@ -5932,10 +5933,17 @@ function renderMindsetModule() {
           <div class="h-full rounded-full bg-emerald-500 transition-all duration-300" style="width:${habitPct}%"></div>
         </div>
 
-        <div data-smart-scroll class="study-scroll max-h-[360px] overflow-y-auto space-y-2 pr-1">${habitsHtml}</div>
+        <div class="kano-clamp-wrap">
+          <div id="mindsetHabitsList" class="study-scroll space-y-2 pr-1">${habitsHtml}</div>
+          <div id="mindsetHabitsFade" class="kano-clamp-fade hidden"></div>
+        </div>
+        <button type="button" id="mindsetHabitsExpandBtn" onclick="toggleMindsetHabitsListExpand()" class="kano-expand-toggle-btn hidden">
+          <span>Xem thêm</span>
+          <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+        </button>
       </div>
 
-      <div id="mindsetReflectionCard" class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
+      <div id="mindsetReflectionCard" class="kano-sticky-side lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3">
         <div id="mindsetReflHeader" class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <i data-lucide="feather" class="w-4 h-4 text-blue-600 shrink-0"></i>
@@ -5978,10 +5986,54 @@ function renderMindsetModule() {
   `;
   syncMindsetHubUi();
   lucide.createIcons();
-  if (mindsetState.reflections.length > 0) {
-    requestAnimationFrame(() => syncMindsetReflectionClamp());
+  requestAnimationFrame(() => {
+    syncMindsetHabitsClamp();
+    if (mindsetState.reflections.length > 0) {
+      syncMindsetReflectionClamp();
+    }
+  });
+}
+
+function syncMindsetHabitsClamp() {
+  const listEl = document.getElementById('mindsetHabitsList');
+  const fadeEl = document.getElementById('mindsetHabitsFade');
+  const btnEl = document.getElementById('mindsetHabitsExpandBtn');
+  if (!listEl || !fadeEl || !btnEl) return;
+
+  const targetH = 360;
+  listEl.style.maxHeight = 'none';
+  listEl.style.overflow = 'visible';
+  const fullH = listEl.scrollHeight;
+  const needsClamp = fullH > targetH + 10;
+
+  if (!needsClamp) {
+    fadeEl.classList.add('hidden');
+    btnEl.classList.add('hidden');
+    return;
+  }
+
+  btnEl.classList.remove('hidden');
+  if (mindsetHabitsListExpanded) {
+    listEl.style.maxHeight = `${Math.round(targetH * 1.5)}px`;
+    listEl.style.overflowY = 'auto';
+    fadeEl.classList.add('hidden');
+    btnEl.innerHTML = '<span>Thu gọn</span><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>';
+  } else {
+    listEl.style.maxHeight = `${targetH}px`;
+    listEl.scrollTop = 0;
+    listEl.style.overflow = 'hidden';
+    fadeEl.classList.remove('hidden');
+    btnEl.innerHTML = '<span>Xem thêm</span><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>';
+  }
+  if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+    try { lucide.createIcons(); } catch (_) {}
   }
 }
+window.toggleMindsetHabitsListExpand = () => {
+  mindsetHabitsListExpanded = !mindsetHabitsListExpanded;
+  syncMindsetHabitsClamp();
+  if (mindsetState.reflections.length > 0) syncMindsetReflectionClamp();
+};
 
 function syncMindsetReflectionClamp() {
   const habitsCard = document.getElementById('mindsetHabitsCard');
@@ -5993,11 +6045,16 @@ function syncMindsetReflectionClamp() {
   const btnEl = document.getElementById('mindsetReflExpandBtn');
   if (!reflCard || !listEl || !fadeEl || !btnEl) return;
 
-  const siblingH = habitsCard ? Math.round(habitsCard.getBoundingClientRect().height) : 440;
+  const habitsListEl = document.getElementById('mindsetHabitsList');
+  const habitsExtraH =
+    mindsetHabitsListExpanded && habitsListEl
+      ? Math.max(0, Math.round(habitsListEl.getBoundingClientRect().height) - 360)
+      : 0;
+  const baseSiblingH = habitsCard ? Math.round(habitsCard.getBoundingClientRect().height) - habitsExtraH : 440;
   const headerH = headerEl ? Math.round(headerEl.getBoundingClientRect().height) : 36;
   const formH = formEl ? Math.round(formEl.getBoundingClientRect().height) : 144;
-  // Keep total height of #mindsetReflectionCard strictly equal to #mindsetHabitsCard
-  const targetListH = Math.max(96, siblingH - headerH - formH - 110);
+  // Base collapsed height matches #mindsetHabitsCard; expanded adds +0.5x height with scroll
+  const targetListH = Math.max(96, baseSiblingH - headerH - formH - 110);
 
   listEl.style.maxHeight = 'none';
   listEl.style.overflow = 'visible';
@@ -6011,13 +6068,13 @@ function syncMindsetReflectionClamp() {
   }
 
   btnEl.classList.remove('hidden');
-  listEl.style.maxHeight = `${targetListH}px`;
   if (mindsetReflListExpanded) {
-    // Keep exact same card height — just unlock vertical scrolling inside the list
+    listEl.style.maxHeight = `${Math.round(targetListH * 1.5)}px`;
     listEl.style.overflowY = 'auto';
     fadeEl.classList.add('hidden');
     btnEl.innerHTML = '<span>Thu gọn</span><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>';
   } else {
+    listEl.style.maxHeight = `${targetListH}px`;
     listEl.scrollTop = 0;
     listEl.style.overflow = 'hidden';
     fadeEl.classList.remove('hidden');

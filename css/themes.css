@@ -879,6 +879,239 @@ html.dark .csuite-role-card {
 html.dark .csuite-role-card:hover {
   border-color: #64748b;
 }
+/* Organic Interactive Weighted Ecosystem Network (Kano Executive OS) */
+.eco-constellation-stage {
+  position: relative;
+  width: 100%;
+  min-height: 410px;
+  border-radius: 1rem;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(59, 130, 246, 0.08) 0%, rgba(124, 58, 237, 0.03) 42%, transparent 72%),
+    #f8fafc;
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+}
+html.dark .eco-constellation-stage {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(59, 130, 246, 0.16) 0%, rgba(124, 58, 237, 0.07) 44%, transparent 74%),
+    rgba(15, 23, 42, 0.72);
+  border-color: #334155;
+}
+.eco-constellation-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+@keyframes ecoFlowDash {
+  from { stroke-dashoffset: 36; }
+  to { stroke-dashoffset: 0; }
+}
+.eco-edge-flow {
+  stroke-dasharray: 6 6;
+  animation: ecoFlowDash 2.6s linear infinite;
+}
+.eco-edge-dim {
+  opacity: 0.16 !important;
+  transition: opacity 0.2s ease;
+}
+.eco-edge-active {
+  opacity: 0.95 !important;
+  filter: drop-shadow(0 0 4px currentColor);
+  transition: opacity 0.2s ease;
+}
+.eco-core-orb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  width: 126px;
+  height: 126px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(8px);
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 12px 30px -14px rgba(37, 99, 235, 0.32);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+html.dark .eco-core-orb {
+  background: rgba(15, 23, 42, 0.94);
+  border-color: #475569;
+  box-shadow: 0 14px 34px -14px rgba(59, 130, 246, 0.45);
+}
+.eco-sat-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  width: 196px;
+  padding: 0.6rem 0.75rem;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 8px 20px -14px rgba(15, 23, 42, 0.24);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+.eco-sat-node:hover {
+  transform: translate(-50%, -50%) scale(1.04);
+  border-color: var(--node-color, #2563eb);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--node-color, #2563eb) 24%, transparent),
+    0 14px 26px -12px color-mix(in srgb, var(--node-color, #2563eb) 45%, transparent);
+  z-index: 8;
+}
+.eco-sat-node.is-priority {
+  border-color: rgba(245, 158, 11, 0.72);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.16), 0 8px 20px -14px rgba(217, 119, 6, 0.35);
+}
+html.dark .eco-sat-node {
+  background: rgba(15, 23, 42, 0.92);
+  border-color: #334155;
+}
+html.dark .eco-sat-node:hover {
+  border-color: var(--node-color, #818cf8);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--node-color, #818cf8) 32%, transparent),
+    0 14px 28px -12px color-mix(in srgb, var(--node-color, #818cf8) 52%, transparent);
+}
+.eco-weight-tag {
+  font-size: 10px;
+  font-weight: 800;
+  fill: #475569;
+}
+html.dark .eco-weight-tag {
+  fill: #cbd5e1;
+}
+.eco-mobile-fallback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+}
+@media (min-width: 640px) {
+  .eco-mobile-fallback {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767.98px) {
+  .eco-constellation-stage {
+    display: none;
+  }
+}
+@media (min-width: 768px) {
+  .eco-mobile-fallback {
+    display: none;
+  }
+}
+/* 2-Column Desktop Workspace & Unified Sticky Sidebars */
+.tab-panel {
+  overflow: visible !important;
+}
+@media (min-width: 1280px) {
+  .app-main-content {
+    max-width: 92rem !important;
+  }
+}
+.study-workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  overflow: visible !important;
+}
+@media (min-width: 1024px) {
+  .study-workspace-grid {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+    gap: 1.25rem;
+  }
+  .study-right-rail,
+  .kano-sticky-side {
+    position: -webkit-sticky !important;
+    position: sticky !important;
+    top: calc(var(--app-header-content-height, 4rem) + var(--kano-flowbar-offset, 0px) + 1rem);
+    align-self: start;
+    max-height: calc(100vh - var(--app-header-content-height, 4rem) - var(--kano-flowbar-offset, 0px) - 2rem);
+    overflow-y: auto;
+    z-index: 10;
+    transition: top 0.16s ease;
+  }
+  .jd-right-sticky {
+    position: -webkit-sticky !important;
+    position: sticky !important;
+    top: 0.75rem;
+    align-self: start;
+  }
+  .study-right-rail .stk-grid-2,
+  .study-right-rail .study-checklist-grid,
+  .study-right-rail .study-checklist-items,
+  .study-right-rail .health-rail-list {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+@media (min-width: 1280px) {
+  .study-workspace-grid {
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+}
+/* Direct Web Font Size Scaling (Nhỏ · Chuẩn · Lớn · Rất lớn) */
+html[data-font-scale='sm'] { font-size: 14.5px; }
+html[data-font-scale='md'] { font-size: 16px; }
+html[data-font-scale='lg'] { font-size: 20px; }
+html[data-font-scale='xl'] { font-size: 23px; }
+
+/* Keep small labels proportional at the two larger reading sizes. */
+:where(html[data-font-scale='lg'], html[data-font-scale='xl']) .text-\[9px\] { font-size: 0.5625rem; }
+:where(html[data-font-scale='lg'], html[data-font-scale='xl']) .text-\[9\.5px\] { font-size: 0.59375rem; }
+:where(html[data-font-scale='lg'], html[data-font-scale='xl']) .text-\[10px\] { font-size: 0.625rem; }
+:where(html[data-font-scale='lg'], html[data-font-scale='xl']) .text-\[10\.5px\] { font-size: 0.65625rem; }
+:where(html[data-font-scale='lg'], html[data-font-scale='xl']) .text-\[11px\] { font-size: 0.6875rem; }
+@media (min-width: 640px) {
+  :where(html[data-font-scale='lg'], html[data-font-scale='xl']) .sm\:text-\[11px\] { font-size: 0.6875rem; }
+}
+html:is([data-font-scale='lg'], [data-font-scale='xl']) #sidebarFontSizeGroup {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+html:is([data-font-scale='lg'], [data-font-scale='xl']) .kano-brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-inline-end: 0;
+}
+.kano-font-scale-btn {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  color: #475569;
+}
+.kano-font-scale-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.kano-font-scale-btn.is-active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+html.dark .kano-font-scale-btn {
+  background: rgba(15, 23, 42, 0.7);
+  border-color: #334155;
+  color: #cbd5e1;
+}
+html.dark .kano-font-scale-btn:hover {
+  background: rgba(30, 41, 59, 0.9);
+  color: #f8fafc;
+}
+html.dark .kano-font-scale-btn.is-active {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
 /* Academic Toolkit Structured Workflow Surfaces */
 .acad-step-box {
   background: #f8fafc;

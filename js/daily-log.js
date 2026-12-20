@@ -740,6 +740,61 @@ function autoSyncTimetableForDate(dateStr) {
   return added;
 }
 
+const FIXED_DAILY_ROUTINE_SLOTS = [
+  { key: 'sleep_am', start: '00:00', end: '06:00', name: 'VSCN + Ngủ', category: 'axis-health' },
+  { key: 'lunch', start: '11:30', end: '12:00', name: 'Ăn trưa', category: 'axis-health' },
+  { key: 'workout', start: '16:30', end: '17:00', name: 'Thể dục', category: 'axis-health' },
+  { key: 'dinner', start: '17:10', end: '18:00', name: 'Tắm + Ăn tối', category: 'axis-health' },
+  { key: 'sleep_pm', start: '22:30', end: '23:59', name: 'Ngủ', category: 'axis-health' },
+];
+
+function autoSyncFixedRoutineForDate(dateStr) {
+  if (!dateStr) return 0;
+  const dismissed = getDismissedTkbKeys();
+  const existingDayPlans = dailyLogPlans.filter((p) => p.date === dateStr);
+  let added = 0;
+
+  FIXED_DAILY_ROUTINE_SLOTS.forEach((slot) => {
+    const startMs = hhmmToMsOnDate(dateStr, slot.start);
+    const endMs = hhmmToMsOnDate(dateStr, slot.end);
+    if (!startMs || !endMs || endMs <= startMs) return;
+
+    const sig = buildTkbPlanSignature(dateStr, slot.start, slot.end, slot.name);
+    if (dismissed.has(sig)) return;
+
+    const overlapsExisting = existingDayPlans.some((p) => {
+      if (p.startTime === slot.start && p.endTime === slot.end && p.name === slot.name) return true;
+      const pStart = Number(p.startMs) || hhmmToMsOnDate(dateStr, p.startTime);
+      const pEnd = Number(p.endMs) || hhmmToMsOnDate(dateStr, p.endTime);
+      return pStart && pEnd && startMs < pEnd && endMs > pStart;
+    });
+    if (overlapsExisting) return;
+
+    const planId = `dp_routine_${dateStr}_${slot.key}`;
+    const nextItem = {
+      id: planId,
+      date: dateStr,
+      name: slot.name,
+      category: slot.category,
+      startTime: slot.start,
+      endTime: slot.end,
+      startMs,
+      endMs,
+      seconds: Math.max(60, Math.round((endMs - startMs) / 1000)),
+      fromFixedRoutine: true,
+      autoTrack: false,
+    };
+    dailyLogPlans.push(nextItem);
+    existingDayPlans.push(nextItem);
+    added++;
+  });
+
+  if (added > 0) {
+    saveDailyPlans();
+  }
+  return added;
+}
+
 function setDailyLogDate(dateStr) {
   dailyLogSelectedDate = dateStr || getDailyLogTodayStr();
   renderDailyLogView();
@@ -1007,16 +1062,18 @@ function setDailyLogPlanAllDay() {
 }
 
 const FULL_DAY_PLAN_TEMPLATE = [
-  { start: '00:00', end: '06:30', name: 'Ngủ đêm phục hồi', category: 'axis-health' },
-  { start: '06:30', end: '07:30', name: 'Ăn sáng và lập kế hoạch trong ngày', category: 'axis-time' },
+  { start: '00:00', end: '06:00', name: 'VSCN + Ngủ', category: 'axis-health' },
+  { start: '06:00', end: '07:30', name: 'Ăn sáng và lập kế hoạch trong ngày', category: 'axis-time' },
   { start: '07:30', end: '11:30', name: 'Học trên lớp / Tự học sáng', category: 'axis-study' },
-  { start: '11:30', end: '13:30', name: 'Ăn trưa & Nghỉ trưa', category: 'axis-health' },
-  { start: '13:30', end: '17:00', name: 'Tập trung làm bài hoặc hoàn thành dự án', category: 'axis-focus' },
-  { start: '17:00', end: '18:00', name: 'Thể dục / Đi bộ', category: 'axis-health' },
-  { start: '18:00', end: '19:30', name: 'Ăn tối và rà soát chi tiêu', category: 'axis-finance' },
-  { start: '19:30', end: '22:00', name: 'Tự học & Ôn tập buổi tối', category: 'axis-study' },
-  { start: '22:00', end: '23:00', name: 'Rà soát thói quen và chuẩn bị ngày mai', category: 'axis-discipline' },
-  { start: '23:00', end: '23:59', name: 'Nghỉ ngơi & Đi ngủ', category: 'axis-health' },
+  { start: '11:30', end: '12:00', name: 'Ăn trưa', category: 'axis-health' },
+  { start: '12:00', end: '13:30', name: 'Nghỉ trưa phục hồi', category: 'axis-health' },
+  { start: '13:30', end: '16:30', name: 'Tập trung làm bài hoặc hoàn thành dự án', category: 'axis-focus' },
+  { start: '16:30', end: '17:00', name: 'Thể dục', category: 'axis-health' },
+  { start: '17:10', end: '18:00', name: 'Tắm + Ăn tối', category: 'axis-health' },
+  { start: '18:00', end: '19:30', name: 'Nghỉ ngơi và rà soát chi tiêu', category: 'axis-finance' },
+  { start: '19:30', end: '21:30', name: 'Tự học & Ôn tập buổi tối', category: 'axis-study' },
+  { start: '21:30', end: '22:30', name: 'Rà soát thói quen và chuẩn bị ngày mai', category: 'axis-discipline' },
+  { start: '22:30', end: '23:59', name: 'Ngủ', category: 'axis-health' },
 ];
 
 function getFullDayPlanTemplate() {
@@ -1840,6 +1897,7 @@ function deleteDailyLogEntry(id, type = 'actual') {
       removed &&
       (removed.fromTimetable ||
         removed.fromExam ||
+        removed.fromFixedRoutine ||
         String(removed.name || '').startsWith('[TKB] ') ||
         String(removed.name || '').startsWith('[Thi] '))
         ? buildTkbPlanSignature(removed.date, removed.startTime, removed.endTime, removed.name)
@@ -2442,9 +2500,10 @@ function renderDailyLogView({ alignPlan = false } = {}) {
   const planPosition = isPlanView ? dailyLogPlanPositions.get(dailyLogSelectedDate) : null;
   const extraItemsOpen = !isPlanView && sameList &&
     previousList.querySelector('#dailyLogExtraItems')?.open;
-  // Automatically sync that day's Timetable classes & Exams into the 24h plan (skips duplicates & user-deleted items)
+  // Automatically sync that day's Timetable classes, Exams & Fixed Daily Routine into the 24h plan (skips duplicates, overlaps & user-deleted items)
   autoSyncTimetableForDate(dailyLogSelectedDate);
   autoSyncExamsForDate(dailyLogSelectedDate);
+  autoSyncFixedRoutineForDate(dailyLogSelectedDate);
   // Auto-start/end default scheduled activities (Timetable classes & Exams) for today
   syncAutoTrackedDailyActivities(Date.now(), { skipRender: true, silent: true });
   ensureDailyLogAutoTrackScheduler();

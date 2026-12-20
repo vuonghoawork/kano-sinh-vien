@@ -766,6 +766,9 @@ function syncProfileScoresLive() {
   if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'progress') {
     renderProgressTab();
   }
+  if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'executive' && typeof window.renderPlaybooksHub === 'function') {
+    window.renderPlaybooksHub();
+  }
 }
 
 function isValidProgressDateKey(key) {

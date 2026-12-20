@@ -1901,8 +1901,8 @@
                 }
               </div>
 
-              <!-- Right Sidebar Info (Flat Monochrome Cards) -->
-              <div class="space-y-4 min-w-0">
+              <!-- Right Sidebar Info (Sticky Flat Monochrome Cards) -->
+              <div class="jd-right-sticky space-y-4 min-w-0">
                 <div class="sj-flat-card p-4 space-y-3">
                   <div class="flex items-center gap-2.5">
                     ${
