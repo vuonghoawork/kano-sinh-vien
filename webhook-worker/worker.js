@@ -1142,20 +1142,33 @@ CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
 Yêu cầu: answer là số nguyên 0..3 ứng với vị trí đáp án đúng trong options.`;
   }
   if (mode === 'exam_pdf') {
-    return `Bạn là giảng viên đại học Việt Nam chuyên biên soạn đề thi trắc nghiệm bám sát giáo trình.
-Nhiệm vụ: Đọc kỹ nội dung bookText (hoặc các ảnh tài liệu đính kèm) và tạo đúng số lượng câu hỏi trắc nghiệm 4 đáp án (A/B/C/D) chất lượng cao bằng tiếng Việt chuẩn chính tả.
-LƯU Ý QUAN TRỌNG VỀ CHÍNH TẢ: Nếu văn bản trích xuất từ PDF bị lỗi font/nhân đôi nguyên âm có dấu (ví dụ: "Áánh Húi", "Chaập", "UÀ Lờ"), BẮT BUỘC tự sửa về chính tả tiếng Việt chuẩn (như "Ánh Húi", "Chập", "Ù Òa" / tên nhân vật đúng ngữ cảnh) trước khi viết câu hỏi, đáp án và giải thích — TUYỆT ĐỐI không sao chép lỗi font vào đề thi.
+    return `Bạn là giảng viên đại học chuyên biên soạn đề thi trắc nghiệm bám sát giáo trình.
+Nhiệm vụ: Đọc kỹ nội dung bookText (hoặc các ảnh tài liệu đính kèm) và tạo đúng số lượng câu hỏi trắc nghiệm 4 đáp án (A/B/C/D) chất lượng cao.
+
+QUY TẮC NGÔN NGỮ & MÔN NGOẠI NGỮ (BẮT BUỘC TUÂN THỦ):
+1. Nếu tài liệu là Tiếng Anh / Ngữ pháp Tiếng Anh (Grammar, Vocabulary, Reading, bài tập điền từ, chia động từ, Present perfect continuous, Present passive, Second conditional, Verb + object + verb...):
+   - BẮT BUỘC viết câu hỏi (question) và cả 4 lựa chọn (options) bằng TIẾNG ANH để kiểm tra đúng cấu trúc ngữ pháp / từ vựng (dạng điền vào chỗ trống "____", chia động từ, chọn câu đúng ngữ pháp, nhận diện động từ không dùng tiếp diễn như believe/know/love/need/want...).
+   - TUYỆT ĐỐI KHÔNG dịch đề tiếng Anh sang tiếng Việt và KHÔNG biến câu ví dụ ngữ pháp thành câu hỏi kiến thức đời sống/giao tiếp tiếng Việt (ví dụ: KHÔNG hỏi "Bánh empanada được làm như thế nào?" hay "Bạn đã làm gì để cải thiện tiếng Anh?", mà phải hỏi dạng "How long ____ you ____ (study) English?" hoặc "Empanadas ____ in oil.").
+   - BỎ QUA các mục thảo luận mở không có đáp án cố định như Speaking, Pair work, Group work, Class activity, Keep talking! Chỉ tập trung vào Grammar rules, bảng ghi nhớ (Remember...), công thức và bài tập điền từ/chọn đáp án.
+   - Phần "hint" và "explanation" viết bằng tiếng Việt ngắn gọn, giải thích rõ công thức ngữ pháp và dấu hiệu nhận biết.
+2. Nếu tài liệu là môn học tiếng Việt: viết toàn bộ question, options, hint, explanation bằng tiếng Việt chuẩn chính tả.
+
+QUY TẮC CHÍNH TẢ & ĐỊNH DẠNG:
+- Viết thẳng nội dung câu hỏi vào "question", TUYỆT ĐỐI KHÔNG thêm tiền tố thừa như "Câu hỏi trắc nghiệm:" hoặc "Câu 1:".
+- Nếu văn bản trích xuất từ PDF bị lỗi font/nhân đôi nguyên âm có dấu (ví dụ: "Áánh Húi", "Chaập"), BẮT BUỘC tự sửa về chính tả tiếng Việt chuẩn trước khi viết đề.
+- Nếu snapshot có mảng "avoidQuestions", TUYỆT ĐỐI không hỏi trùng câu hỏi hoặc trùng ý với các câu đã có.
+
 CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
 {
   "questions": [
     {
-      "question": "Câu hỏi trắc nghiệm rõ ràng, bám sát kiến thức trọng tâm",
-      "options": ["Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D"],
+      "question": "Nội dung câu hỏi trực tiếp (tiếng Anh nếu là tài liệu Grammar/Tiếng Anh, tiếng Việt nếu là tài liệu tiếng Việt)",
+      "options": ["Lựa chọn A", "Lựa chọn B", "Lựa chọn C", "Lựa chọn D"],
       "answer": 0,
-      "hint": "Gợi ý ngắn giúp người học tự suy luận (không lộ đáp án)",
-      "explanation": "Giải thích ngắn gọn tại sao đáp án đúng (1-2 câu)",
+      "hint": "Gợi ý ngắn bằng tiếng Việt giúp người học tự suy luận (không lộ đáp án)",
+      "explanation": "Giải thích ngắn gọn bằng tiếng Việt tại sao đáp án đúng (1-2 câu)",
       "page": 1,
-      "chapter": "Tên chương tương ứng",
+      "chapter": "Tên chương / chủ điểm ngữ pháp tương ứng",
       "quote": "Trích dẫn ngắn nguyên văn từ tài liệu (tối đa 160 ký tự)"
     }
   ]
@@ -1378,20 +1391,33 @@ CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
 Yêu cầu: answer là số nguyên 0..3 ứng với vị trí đáp án đúng trong options.`;
   }
   if (mode === 'exam_pdf') {
-    return `Bạn là giảng viên đại học Việt Nam chuyên biên soạn đề thi trắc nghiệm bám sát giáo trình.
-Nhiệm vụ: Đọc kỹ nội dung bookText (hoặc các ảnh tài liệu đính kèm) và tạo đúng số lượng câu hỏi trắc nghiệm 4 đáp án (A/B/C/D) chất lượng cao bằng tiếng Việt chuẩn chính tả.
-LƯU Ý QUAN TRỌNG VỀ CHÍNH TẢ: Nếu văn bản trích xuất từ PDF bị lỗi font/nhân đôi nguyên âm có dấu (ví dụ: "Áánh Húi", "Chaập", "UÀ Lờ"), BẮT BUỘC tự sửa về chính tả tiếng Việt chuẩn (như "Ánh Húi", "Chập", "Ù Òa" / tên nhân vật đúng ngữ cảnh) trước khi viết câu hỏi, đáp án và giải thích — TUYỆT ĐỐI không sao chép lỗi font vào đề thi.
+    return `Bạn là giảng viên đại học chuyên biên soạn đề thi trắc nghiệm bám sát giáo trình.
+Nhiệm vụ: Đọc kỹ nội dung bookText (hoặc các ảnh tài liệu đính kèm) và tạo đúng số lượng câu hỏi trắc nghiệm 4 đáp án (A/B/C/D) chất lượng cao.
+
+QUY TẮC NGÔN NGỮ & MÔN NGOẠI NGỮ (BẮT BUỘC TUÂN THỦ):
+1. Nếu tài liệu là Tiếng Anh / Ngữ pháp Tiếng Anh (Grammar, Vocabulary, Reading, bài tập điền từ, chia động từ, Present perfect continuous, Present passive, Second conditional, Verb + object + verb...):
+   - BẮT BUỘC viết câu hỏi (question) và cả 4 lựa chọn (options) bằng TIẾNG ANH để kiểm tra đúng cấu trúc ngữ pháp / từ vựng (dạng điền vào chỗ trống "____", chia động từ, chọn câu đúng ngữ pháp, nhận diện động từ không dùng tiếp diễn như believe/know/love/need/want...).
+   - TUYỆT ĐỐI KHÔNG dịch đề tiếng Anh sang tiếng Việt và KHÔNG biến câu ví dụ ngữ pháp thành câu hỏi kiến thức đời sống/giao tiếp tiếng Việt (ví dụ: KHÔNG hỏi "Bánh empanada được làm như thế nào?" hay "Bạn đã làm gì để cải thiện tiếng Anh?", mà phải hỏi dạng "How long ____ you ____ (study) English?" hoặc "Empanadas ____ in oil.").
+   - BỎ QUA các mục thảo luận mở không có đáp án cố định như Speaking, Pair work, Group work, Class activity, Keep talking! Chỉ tập trung vào Grammar rules, bảng ghi nhớ (Remember...), công thức và bài tập điền từ/chọn đáp án.
+   - Phần "hint" và "explanation" viết bằng tiếng Việt ngắn gọn, giải thích rõ công thức ngữ pháp và dấu hiệu nhận biết.
+2. Nếu tài liệu là môn học tiếng Việt: viết toàn bộ question, options, hint, explanation bằng tiếng Việt chuẩn chính tả.
+
+QUY TẮC CHÍNH TẢ & ĐỊNH DẠNG:
+- Viết thẳng nội dung câu hỏi vào "question", TUYỆT ĐỐI KHÔNG thêm tiền tố thừa như "Câu hỏi trắc nghiệm:" hoặc "Câu 1:".
+- Nếu văn bản trích xuất từ PDF bị lỗi font/nhân đôi nguyên âm có dấu (ví dụ: "Áánh Húi", "Chaập"), BẮT BUỘC tự sửa về chính tả tiếng Việt chuẩn trước khi viết đề.
+- Nếu snapshot có mảng "avoidQuestions", TUYỆT ĐỐI không hỏi trùng câu hỏi hoặc trùng ý với các câu đã có.
+
 CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
 {
   "questions": [
     {
-      "question": "Câu hỏi trắc nghiệm rõ ràng, bám sát kiến thức trọng tâm",
-      "options": ["Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D"],
+      "question": "Nội dung câu hỏi trực tiếp (tiếng Anh nếu là tài liệu Grammar/Tiếng Anh, tiếng Việt nếu là tài liệu tiếng Việt)",
+      "options": ["Lựa chọn A", "Lựa chọn B", "Lựa chọn C", "Lựa chọn D"],
       "answer": 0,
-      "hint": "Gợi ý ngắn giúp người học tự suy luận (không lộ đáp án)",
-      "explanation": "Giải thích ngắn gọn tại sao đáp án đúng (1-2 câu)",
+      "hint": "Gợi ý ngắn bằng tiếng Việt giúp người học tự suy luận (không lộ đáp án)",
+      "explanation": "Giải thích ngắn gọn bằng tiếng Việt tại sao đáp án đúng (1-2 câu)",
       "page": 1,
-      "chapter": "Tên chương tương ứng",
+      "chapter": "Tên chương / chủ điểm ngữ pháp tương ứng",
       "quote": "Trích dẫn ngắn nguyên văn từ tài liệu (tối đa 160 ký tự)"
     }
   ]
@@ -1508,7 +1534,7 @@ async function handleTelegramAiCommand(env, authQuery, senderChatId, isOwnerAdmi
     const storage = userData?.storage || userData || {};
     const snapshot = buildSnapshotFromFirebaseStorage(storage, mode, extraText);
     const modeKeys = await loadAiModeKeys(env, authQuery);
-    const { result } = await callGeminiAdvisor(env, snapshot, mode, aiConfig, modeKeys?.[mode] || '');
+    const { result } = await callGeminiAdvisor(env, snapshot, mode, aiConfig, modeKeys?.[mode] || '', modeKeys);
     const nextUsed = used + 1;
     await rtdbRequest(env, authQuery, `ai_usage/${uid}/${weekKey}`, 'PUT', nextUsed).catch(() => {});
     const reply = formatAiResultForTelegram(mode, result, { used: nextUsed, limit, remaining: Math.max(0, limit - nextUsed) });
@@ -1927,20 +1953,33 @@ CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
 Yêu cầu: answer là số nguyên 0..3 ứng với vị trí đáp án đúng trong options.`;
   }
   if (mode === 'exam_pdf') {
-    return `Bạn là giảng viên đại học Việt Nam chuyên biên soạn đề thi trắc nghiệm bám sát giáo trình.
-Nhiệm vụ: Đọc kỹ nội dung bookText (hoặc các ảnh tài liệu đính kèm) và tạo đúng số lượng câu hỏi trắc nghiệm 4 đáp án (A/B/C/D) chất lượng cao bằng tiếng Việt chuẩn chính tả.
-LƯU Ý QUAN TRỌNG VỀ CHÍNH TẢ: Nếu văn bản trích xuất từ PDF bị lỗi font/nhân đôi nguyên âm có dấu (ví dụ: "Áánh Húi", "Chaập", "UÀ Lờ"), BẮT BUỘC tự sửa về chính tả tiếng Việt chuẩn (như "Ánh Húi", "Chập", "Ù Òa" / tên nhân vật đúng ngữ cảnh) trước khi viết câu hỏi, đáp án và giải thích — TUYỆT ĐỐI không sao chép lỗi font vào đề thi.
+    return `Bạn là giảng viên đại học chuyên biên soạn đề thi trắc nghiệm bám sát giáo trình.
+Nhiệm vụ: Đọc kỹ nội dung bookText (hoặc các ảnh tài liệu đính kèm) và tạo đúng số lượng câu hỏi trắc nghiệm 4 đáp án (A/B/C/D) chất lượng cao.
+
+QUY TẮC NGÔN NGỮ & MÔN NGOẠI NGỮ (BẮT BUỘC TUÂN THỦ):
+1. Nếu tài liệu là Tiếng Anh / Ngữ pháp Tiếng Anh (Grammar, Vocabulary, Reading, bài tập điền từ, chia động từ, Present perfect continuous, Present passive, Second conditional, Verb + object + verb...):
+   - BẮT BUỘC viết câu hỏi (question) và cả 4 lựa chọn (options) bằng TIẾNG ANH để kiểm tra đúng cấu trúc ngữ pháp / từ vựng (dạng điền vào chỗ trống "____", chia động từ, chọn câu đúng ngữ pháp, nhận diện động từ không dùng tiếp diễn như believe/know/love/need/want...).
+   - TUYỆT ĐỐI KHÔNG dịch đề tiếng Anh sang tiếng Việt và KHÔNG biến câu ví dụ ngữ pháp thành câu hỏi kiến thức đời sống/giao tiếp tiếng Việt (ví dụ: KHÔNG hỏi "Bánh empanada được làm như thế nào?" hay "Bạn đã làm gì để cải thiện tiếng Anh?", mà phải hỏi dạng "How long ____ you ____ (study) English?" hoặc "Empanadas ____ in oil.").
+   - BỎ QUA các mục thảo luận mở không có đáp án cố định như Speaking, Pair work, Group work, Class activity, Keep talking! Chỉ tập trung vào Grammar rules, bảng ghi nhớ (Remember...), công thức và bài tập điền từ/chọn đáp án.
+   - Phần "hint" và "explanation" viết bằng tiếng Việt ngắn gọn, giải thích rõ công thức ngữ pháp và dấu hiệu nhận biết.
+2. Nếu tài liệu là môn học tiếng Việt: viết toàn bộ question, options, hint, explanation bằng tiếng Việt chuẩn chính tả.
+
+QUY TẮC CHÍNH TẢ & ĐỊNH DẠNG:
+- Viết thẳng nội dung câu hỏi vào "question", TUYỆT ĐỐI KHÔNG thêm tiền tố thừa như "Câu hỏi trắc nghiệm:" hoặc "Câu 1:".
+- Nếu văn bản trích xuất từ PDF bị lỗi font/nhân đôi nguyên âm có dấu (ví dụ: "Áánh Húi", "Chaập"), BẮT BUỘC tự sửa về chính tả tiếng Việt chuẩn trước khi viết đề.
+- Nếu snapshot có mảng "avoidQuestions", TUYỆT ĐỐI không hỏi trùng câu hỏi hoặc trùng ý với các câu đã có.
+
 CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
 {
   "questions": [
     {
-      "question": "Câu hỏi trắc nghiệm rõ ràng, bám sát kiến thức trọng tâm",
-      "options": ["Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D"],
+      "question": "Nội dung câu hỏi trực tiếp (tiếng Anh nếu là tài liệu Grammar/Tiếng Anh, tiếng Việt nếu là tài liệu tiếng Việt)",
+      "options": ["Lựa chọn A", "Lựa chọn B", "Lựa chọn C", "Lựa chọn D"],
       "answer": 0,
-      "hint": "Gợi ý ngắn giúp người học tự suy luận (không lộ đáp án)",
-      "explanation": "Giải thích ngắn gọn tại sao đáp án đúng (1-2 câu)",
+      "hint": "Gợi ý ngắn bằng tiếng Việt giúp người học tự suy luận (không lộ đáp án)",
+      "explanation": "Giải thích ngắn gọn bằng tiếng Việt tại sao đáp án đúng (1-2 câu)",
       "page": 1,
-      "chapter": "Tên chương tương ứng",
+      "chapter": "Tên chương / chủ điểm ngữ pháp tương ứng",
       "quote": "Trích dẫn ngắn nguyên văn từ tài liệu (tối đa 160 ký tự)"
     }
   ]
@@ -2184,17 +2223,37 @@ async function loadAiRuntimeConfig(env, authQuery) {
   return fallback;
 }
 
-const AI_MODE_KEY_WHITELIST = ['flashcards', 'quiz', 'exam_pdf', 'dayplan', 'dailylog', 'study', 'chat', 'kanban', 'finance', 'health', 'jobs', 'academic'];
+const AI_MODE_KEY_WHITELIST = [
+  'flashcards', 'quiz', 'exam_pdf', 'dayplan', 'dailylog', 'study',
+  'chat', 'kanban', 'finance', 'health', 'jobs', 'academic',
+  '_provider_google', '_provider_mistral', '_provider_alibaba', '_provider_byteplus',
+];
 let cachedAiModeKeys = null;
 let cachedAiModeKeysAt = 0;
 
-function detectAiKeyProvider(rawKey) {
+function detectAiKeyProvider(rawKey, slotHint = '') {
   const k = String(rawKey || '').trim();
   if (!k) return '';
+  if (/^mistral:/i.test(k)) return 'mistral';
+  if (/^(?:alibaba|qwen|dashscope):/i.test(k)) return 'alibaba';
+  if (/^(?:byteplus|ark|doubao):/i.test(k)) return 'byteplus';
+  if (/^(?:gemini|google):/i.test(k)) return 'gemini';
   if (/^AIza[0-9A-Za-z_-]{15,}$/.test(k)) return 'gemini';
   if (/^gsk_[0-9A-Za-z_-]{15,}$/.test(k)) return 'groq';
   if (/^[a-f0-9]{20,40}[:|][^\s]{15,}$/i.test(k)) return 'cloudflare';
+  if (slotHint === '_provider_mistral') return 'mistral';
+  if (slotHint === '_provider_alibaba') return 'alibaba';
+  if (slotHint === '_provider_byteplus') return 'byteplus';
+  if (slotHint === '_provider_google') return 'gemini';
+  if (/^sk-[0-9A-Za-z_-]{18,}$/.test(k)) return 'alibaba';
   return 'gemini';
+}
+
+function stripAiProviderPrefix(rawKey) {
+  return String(rawKey || '')
+    .trim()
+    .replace(/^(?:mistral|alibaba|qwen|dashscope|byteplus|ark|doubao|gemini|google):/i, '')
+    .trim();
 }
 
 function maskAiSecretKey(rawKey) {
@@ -2277,7 +2336,7 @@ async function handleAdminAiKeysRequest(request, env) {
     AI_MODE_KEY_WHITELIST.forEach((m) => {
       const k = latest[m] || '';
       summary[m] = k
-        ? { hasKey: true, provider: detectAiKeyProvider(k), masked: maskAiSecretKey(k) }
+        ? { hasKey: true, provider: detectAiKeyProvider(k, m), masked: maskAiSecretKey(stripAiProviderPrefix(k)) }
         : { hasKey: false, provider: '', masked: '' };
     });
     return jsonResponse({ ok: true, keys: summary }, 200);
@@ -2383,31 +2442,40 @@ function normalizeAiDayPlanResult(parsed) {
   };
 }
 
-async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = null, modeKeyOverride = '') {
-  const sharedGeminiKey = String(env.GEMINI_API_KEY || '').trim();
-  const customKey = String(modeKeyOverride || '').trim();
-  const customProvider = customKey ? detectAiKeyProvider(customKey) : '';
+async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = null, modeKeyOverride = '', allModeKeys = null) {
+  const providerKeys = allModeKeys && typeof allModeKeys === 'object' ? allModeKeys : {};
+  const sharedGeminiKey = stripAiProviderPrefix(providerKeys._provider_google || env.GEMINI_API_KEY || '');
+  const sharedMistralKey = stripAiProviderPrefix(providerKeys._provider_mistral || env.MISTRAL_API_KEY || '');
+  const sharedAlibabaKey = stripAiProviderPrefix(providerKeys._provider_alibaba || env.ALIBABA_API_KEY || '');
+  const sharedByteplusKey = stripAiProviderPrefix(providerKeys._provider_byteplus || env.BYTEPLUS_API_KEY || '');
+  const customKeyRaw = String(modeKeyOverride || '').trim();
+  const customProvider = customKeyRaw ? detectAiKeyProvider(customKeyRaw) : '';
+  const customKey = stripAiProviderPrefix(customKeyRaw);
   const systemPrompt = buildAiSystemPromptForMode(mode);
   const modeSpecificModel = String(aiConfig?.modeModels?.[mode] || '').trim();
-  const preferred = modeSpecificModel || String(aiConfig?.primaryModel || 'gemini_auto').trim();
-  const geminiModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
+  const preferred = modeSpecificModel || String(aiConfig?.primaryModel || 'gemini:gemini-3.8-flash').trim();
+  const preferredGeminiModel = preferred.startsWith('gemini:') ? preferred.slice(7).trim() : '';
+  const baseGeminiModels = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.5-flash'];
+  const geminiModels = preferredGeminiModel
+    ? [preferredGeminiModel, ...baseGeminiModels.filter((m) => m !== preferredGeminiModel)]
+    : baseGeminiModels;
   const cfVisionModels = [
     '@cf/meta/llama-4-scout-17b-16e-instruct',
-    '@cf/google/gemma-3-12b-it',
     '@cf/mistralai/mistral-small-3.1-24b-instruct',
     '@cf/meta/llama-3.2-11b-vision-instruct',
   ];
   const allCfModels = [
     '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
     '@cf/meta/llama-4-scout-17b-16e-instruct',
-    '@cf/google/gemma-3-12b-it',
+    '@cf/mistralai/mistral-small-3.1-24b-instruct',
     '@cf/meta/llama-3.1-8b-instruct-fast',
     '@cf/meta/llama-3.1-8b-instruct',
   ];
   const errors = [];
 
   const parseStructuredAiText = (rawText, modelLabel) => {
-    const cleaned = String(rawText || '').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+    const noThink = String(rawText || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    const cleaned = noThink.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
     const startIdx = cleaned.indexOf('{');
     const endIdx = cleaned.lastIndexOf('}');
     const jsonSlice = startIdx >= 0 && endIdx > startIdx ? cleaned.slice(startIdx, endIdx + 1) : cleaned;
@@ -2547,10 +2615,12 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
 
   const runCfRestCustom = async (accountId, apiToken, orderedModels) => {
     const modelsToTry = rawImages.length
-      ? (cfVisionModels.includes(preferred) ? [preferred, ...cfVisionModels.filter((m) => m !== preferred)] : cfVisionModels)
+      ? (cfVisionModels.includes(preferred) ? [preferred, ...cfVisionModels.filter((m) => m !== preferred)] : cfVisionModels).slice(0, 2)
       : orderedModels;
     for (const cfModel of modelsToTry) {
       const label = `${cfModel} (CF riêng)`;
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), rawImages.length ? 42000 : 25000);
       try {
         const resp = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${cfModel}`, {
           method: 'POST',
@@ -2558,13 +2628,14 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
             'Content-Type': 'application/json',
             Authorization: `Bearer ${apiToken}`,
           },
+          signal: ctrl.signal,
           body: JSON.stringify({
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: buildVisionOpenAiContent() },
             ],
             temperature: mode === 'dayplan' ? 0.15 : 0.3,
-            max_tokens: mode === 'flashcards' || mode === 'exam_pdf' || mode === 'quiz' ? 3400 : 1800,
+            max_tokens: rawImages.length ? 2200 : (mode === 'flashcards' || mode === 'exam_pdf' || mode === 'quiz' ? 3000 : 1800),
           }),
         });
         const data = await resp.json();
@@ -2574,12 +2645,7 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
           continue;
         }
         const aiResp = data?.result;
-        const rawText =
-          typeof aiResp?.response === 'string'
-            ? aiResp.response
-            : typeof aiResp?.choices?.[0]?.message?.content === 'string'
-            ? aiResp.choices[0].message.content
-            : '';
+        const rawText = extractCfAiText(aiResp);
         if (!rawText) {
           errors.push(`${label}: Empty response`);
           continue;
@@ -2588,32 +2654,48 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
         if (hit) return hit;
       } catch (err) {
         errors.push(`${label}: ${String(err?.message || err)}`);
+      } finally {
+        clearTimeout(t);
       }
     }
     return null;
   };
 
+  const extractCfAiText = (aiResp) => {
+    if (!aiResp) return '';
+    if (typeof aiResp.response === 'string') return aiResp.response;
+    if (aiResp.response && typeof aiResp.response === 'object') return JSON.stringify(aiResp.response);
+    const choiceContent = aiResp?.choices?.[0]?.message?.content;
+    if (typeof choiceContent === 'string') return choiceContent;
+    if (Array.isArray(choiceContent)) {
+      return choiceContent.map((p) => (typeof p === 'string' ? p : String(p?.text || ''))).join('\n').trim();
+    }
+    return '';
+  };
+
   const runCfList = async (orderedModels) => {
     if (!env.AI || typeof env.AI.run !== 'function') return null;
     const modelsToTry = rawImages.length
-      ? (cfVisionModels.includes(preferred) ? [preferred, ...cfVisionModels.filter((m) => m !== preferred)] : cfVisionModels)
+      ? (cfVisionModels.includes(preferred) ? [preferred, ...cfVisionModels.filter((m) => m !== preferred)] : cfVisionModels).slice(0, 2)
       : orderedModels;
+    const perModelTimeoutMs = rawImages.length ? 42000 : 25000;
     for (const cfModel of modelsToTry) {
+      let timeoutId = null;
       try {
-        const aiResp = await env.AI.run(cfModel, {
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: buildVisionOpenAiContent() },
-          ],
-          temperature: mode === 'dayplan' ? 0.15 : 0.3,
-          max_tokens: mode === 'flashcards' || mode === 'exam_pdf' || mode === 'quiz' ? 3400 : 1800,
-        });
-        const rawText =
-          typeof aiResp?.response === 'string'
-            ? aiResp.response
-            : typeof aiResp?.choices?.[0]?.message?.content === 'string'
-            ? aiResp.choices[0].message.content
-            : '';
+        const aiResp = await Promise.race([
+          env.AI.run(cfModel, {
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: buildVisionOpenAiContent() },
+            ],
+            temperature: mode === 'dayplan' ? 0.15 : 0.3,
+            max_tokens: rawImages.length ? 2200 : (mode === 'flashcards' || mode === 'exam_pdf' || mode === 'quiz' ? 3000 : 1800),
+          }),
+          new Promise((_, reject) => {
+            timeoutId = setTimeout(() => reject(new Error(`Timeout ${Math.round(perModelTimeoutMs / 1000)}s`)), perModelTimeoutMs);
+          }),
+        ]);
+        const rawText = extractCfAiText(aiResp);
         if (!rawText) {
           errors.push(`${cfModel}: Empty response`);
           continue;
@@ -2622,9 +2704,98 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
         if (hit) return hit;
       } catch (err) {
         errors.push(`${cfModel}: ${String(err?.message || err)}`);
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
       }
     }
     return null;
+  };
+
+  const runOpenAiCompatList = async ({ baseUrl, apiKey, models, providerLabel, supportsJsonFormat = true }) => {
+    const rawClean = stripAiProviderPrefix(apiKey);
+    if (!rawClean) return null;
+    // Support optional "API_KEY|ENDPOINT_ID" (useful for BytePlus ModelArk custom endpoints ep-...)
+    const pipeIdx = rawClean.indexOf('|');
+    const tokenOnly = pipeIdx > 0 ? rawClean.slice(0, pipeIdx).trim() : rawClean;
+    const customEndpointId = pipeIdx > 0 ? rawClean.slice(pipeIdx + 1).trim() : '';
+    const finalModels = customEndpointId
+      ? [customEndpointId, ...models.filter((m) => m !== customEndpointId)]
+      : models;
+
+    for (const mdl of finalModels) {
+      const label = `${providerLabel}/${mdl}`;
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), rawImages.length ? 42000 : 30000);
+      try {
+        const bodyObj = {
+          model: mdl,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: buildVisionOpenAiContent() },
+          ],
+          temperature: mode === 'dayplan' ? 0.15 : 0.3,
+          max_tokens: mode === 'flashcards' || mode === 'exam_pdf' || mode === 'quiz' ? 3200 : 2048,
+        };
+        if (supportsJsonFormat && mode !== 'chat' && !/qwq|thinking|magistral/i.test(mdl)) {
+          bodyObj.response_format = { type: 'json_object' };
+        }
+        const resp = await fetch(baseUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${tokenOnly}`,
+          },
+          signal: ctrl.signal,
+          body: JSON.stringify(bodyObj),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          errors.push(`${label}: ${data?.error?.message || data?.message || `HTTP ${resp.status}`}`);
+          continue;
+        }
+        const choiceMsg = data?.choices?.[0]?.message;
+        let rawText = '';
+        if (typeof choiceMsg?.content === 'string') rawText = choiceMsg.content;
+        else if (Array.isArray(choiceMsg?.content)) {
+          rawText = choiceMsg.content.map((p) => (typeof p === 'string' ? p : String(p?.text || ''))).join('\n').trim();
+        }
+        if (!rawText) {
+          errors.push(`${label}: Empty response`);
+          continue;
+        }
+        const hit = parseStructuredAiText(rawText, label);
+        if (hit) return hit;
+      } catch (err) {
+        errors.push(`${label}: ${String(err?.message || err)}`);
+      } finally {
+        clearTimeout(t);
+      }
+    }
+    return null;
+  };
+
+  const getMistralModels = () => {
+    const pref = preferred.startsWith('mistral:') ? preferred.slice(8).trim() : '';
+    const defaults = rawImages.length
+      ? ['mistral-small-latest', 'pixtral-12b-2409', 'magistral-medium-latest']
+      : ['magistral-medium-latest', 'magistral-small-latest', 'mistral-small-latest', 'codestral-latest'];
+    return pref ? [pref, ...defaults.filter((m) => m !== pref)] : defaults;
+  };
+
+  const getAlibabaModels = () => {
+    const pref = preferred.startsWith('alibaba:') ? preferred.slice(8).trim() : '';
+    const defaults = rawImages.length
+      ? ['qwen-vl-max', 'qwen-vl-plus']
+      : ['qwq-plus', 'qwen-max', 'qwen-plus'];
+    return pref ? [pref, ...defaults.filter((m) => m !== pref)] : defaults;
+  };
+
+  const getByteplusModels = () => {
+    const pref = preferred.startsWith('byteplus:') ? preferred.slice(9).trim() : '';
+    const defaults = rawImages.length
+      ? ['dola-seed-2-1-turbo-260628', 'seed-2-0-lite-260428', 'seed-2-0-pro-260328']
+      : ['dola-seed-2-1-turbo-260628', 'seed-2-0-pro-260328', 'seed-2-0-lite-260428', 'dola-seed-2-0-code'];
+    return pref ? [pref, ...defaults.filter((m) => m !== pref)] : defaults;
   };
 
   const orderedCf = preferred.startsWith('@cf/')
@@ -2644,14 +2815,73 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
     } else if (customProvider === 'groq') {
       const groqHit = await runGroqCustom(customKey);
       if (groqHit) return groqHit;
+    } else if (customProvider === 'mistral') {
+      const hit = await runOpenAiCompatList({
+        baseUrl: 'https://api.mistral.ai/v1/chat/completions',
+        apiKey: customKey,
+        models: getMistralModels(),
+        providerLabel: 'mistral (key riêng)',
+      });
+      if (hit) return hit;
+    } else if (customProvider === 'alibaba') {
+      const hit = await runOpenAiCompatList({
+        baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions',
+        apiKey: customKey,
+        models: getAlibabaModels(),
+        providerLabel: 'alibaba (key riêng)',
+      });
+      if (hit) return hit;
+    } else if (customProvider === 'byteplus') {
+      const hit = await runOpenAiCompatList({
+        baseUrl: 'https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions',
+        apiKey: customKey,
+        models: getByteplusModels(),
+        providerLabel: 'byteplus (key riêng)',
+        supportsJsonFormat: true,
+      });
+      if (hit) return hit;
     } else {
       const customGemHit = await runGeminiList(customKey, 'key riêng');
       if (customGemHit) return customGemHit;
     }
   }
 
-  // Priority 2: Shared default Worker AI / Gemini fallback
-  if (preferred.startsWith('@cf/')) {
+  // Priority 2: Route by selected primary/mode model provider
+  if (preferred.startsWith('mistral:')) {
+    const hit = await runOpenAiCompatList({
+      baseUrl: 'https://api.mistral.ai/v1/chat/completions',
+      apiKey: sharedMistralKey,
+      models: getMistralModels(),
+      providerLabel: 'mistral',
+    });
+    if (hit) return hit;
+    if (!sharedMistralKey) errors.push('mistral: Chưa nhập API Key Mistral AI trong Cấu hình AI');
+    const cfHit = await runCfList(allCfModels);
+    if (cfHit) return cfHit;
+  } else if (preferred.startsWith('alibaba:')) {
+    const hit = await runOpenAiCompatList({
+      baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions',
+      apiKey: sharedAlibabaKey,
+      models: getAlibabaModels(),
+      providerLabel: 'alibaba',
+    });
+    if (hit) return hit;
+    if (!sharedAlibabaKey) errors.push('alibaba: Chưa nhập API Key Alibaba Cloud Model Studio trong Cấu hình AI');
+    const cfHit = await runCfList(allCfModels);
+    if (cfHit) return cfHit;
+  } else if (preferred.startsWith('byteplus:')) {
+    const hit = await runOpenAiCompatList({
+      baseUrl: 'https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions',
+      apiKey: sharedByteplusKey,
+      models: getByteplusModels(),
+      providerLabel: 'byteplus',
+      supportsJsonFormat: true,
+    });
+    if (hit) return hit;
+    if (!sharedByteplusKey) errors.push('byteplus: Chưa nhập API Key BytePlus ModelArk trong Cấu hình AI');
+    const cfHit = await runCfList(allCfModels);
+    if (cfHit) return cfHit;
+  } else if (preferred.startsWith('@cf/')) {
     const cfHit = await runCfList(orderedCf);
     if (cfHit) return cfHit;
     const gemHit = await runGeminiList(sharedGeminiKey);
@@ -2838,7 +3068,7 @@ async function handleAiAdvisorRequest(request, env) {
       ? aiConfig
       : { ...aiConfig, primaryModel: '@cf/meta/llama-3.1-8b-instruct-fast' };
 
-    const { model, result } = await callGeminiAdvisor(env, effectiveSnapshot, mode, effectiveAiConfig, modeKeyOverride);
+    const { model, result } = await callGeminiAdvisor(env, effectiveSnapshot, mode, effectiveAiConfig, modeKeyOverride, modeKeys);
     const nextUsed = used + 1;
     await rtdbRequest(env, authQuery, `ai_usage/${uid}/${weekKey}`, 'PUT', nextUsed).catch(() => {});
 
