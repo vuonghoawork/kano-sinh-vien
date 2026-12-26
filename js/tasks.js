@@ -267,6 +267,7 @@ function renderDashboard() {
   updateStudyNavBadge();
   if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
   else renderLifePulseStrip();
+  if (typeof renderTimeTrendSection === 'function') renderTimeTrendSection();
   renderActiveDashboardView();
   lucide.createIcons();
 }
@@ -581,7 +582,7 @@ document.getElementById('onboardingForm').addEventListener('submit', (e) => {
   const bud = parseInt(document.getElementById('onboardBudget').value, 10);
   const keepSample = document.getElementById('onboardKeepSample').checked;
 
-  if (hrs >= 5 && hrs <= 80) {
+  if (hrs >= 5 && hrs <= 168) {
     weeklyBudget = hrs;
     saveBudget();
   }
@@ -696,6 +697,7 @@ function cycleTimeOfDayPreview() {
   const idx = TIME_OF_DAY_CYCLE.indexOf(timeOfDayMode);
   timeOfDayMode = TIME_OF_DAY_CYCLE[(idx + 1) % TIME_OF_DAY_CYCLE.length];
   localStorage.setItem('kano_sv_tod_mode', timeOfDayMode);
+  if (typeof window.markKanoUiStateUpdated === 'function') window.markKanoUiStateUpdated(true);
   applyTimeOfDayVisuals(new Date());
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
   if (typeof showToast === 'function') {
@@ -809,6 +811,568 @@ function getTaskTimerThresholdState(task, elapsedSec) {
   return { state: 'normal', estSec, pct, remainSec, overSec: 0 };
 }
 
+function formatCompactElapsed(totalSec) {
+  const sec = Math.max(0, Math.floor(Number(totalSec) || 0));
+  if (sec < 60) return `${sec}s`;
+  if (sec < 3600) return `${Math.floor(sec / 60)}m`;
+  const hrs = Math.round((sec / 3600) * 10) / 10;
+  return `${hrs}h`;
+}
+
+function normalizeTaskScore(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  if (Number.isNaN(n)) return null;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function getTaskScoreMeta(score) {
+  if (score >= 80) {
+    return {
+      pillCls: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
+      barColor: '#10b981',
+      label: 'Tốt',
+    };
+  }
+  if (score >= 50) {
+    return {
+      pillCls: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
+      barColor: '#f59e0b',
+      label: 'Khá',
+    };
+  }
+  return {
+    pillCls: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
+    barColor: '#f43f5e',
+    label: 'Cần cải thiện',
+  };
+}
+
+function renderTaskScoreBadge(t) {
+  const score = normalizeTaskScore(t?.score);
+  const target = normalizeTaskScore(t?.targetScore);
+  if (score === null && target === null) {
+    return `<button type="button" onclick="event.stopPropagation(); openTaskQuickScorePopover(event, '${t.id}')" onmousedown="event.stopPropagation()"
+      title="Đặt mục tiêu & điểm hoàn thành /100 cho công việc này" aria-label="Đặt điểm hoàn thành trên 100"
+      class="task-hover-only task-flat-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold text-slate-400 hover:text-indigo-600 transition">
+      <i data-lucide="flag" class="w-3 h-3"></i>
+      <span>/100</span>
+    </button>`;
+  }
+  if (score === null && target !== null) {
+    return `<button type="button" onclick="event.stopPropagation(); openTaskQuickScorePopover(event, '${t.id}')" onmousedown="event.stopPropagation()"
+      title="Mục tiêu đạt: ${target}/100 · Bấm để cập nhật điểm hoàn thành" aria-label="Mục tiêu đạt ${target} trên 100"
+      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold border tabular-nums transition bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100">
+      <i data-lucide="target" class="w-3 h-3 shrink-0"></i>
+      <span>${target}/100</span>
+    </button>`;
+  }
+  const metTarget = target !== null ? score >= target : null;
+  const meta = metTarget === true
+    ? { pillCls: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100', barColor: '#10b981', label: 'Đạt mục tiêu' }
+    : metTarget === false
+    ? getTaskScoreMeta(score)
+    : getTaskScoreMeta(score);
+  const targetHtml = target !== null
+    ? `<i data-lucide="target" class="w-3 h-3 shrink-0"></i><span>${target}</span><span class="opacity-50">·</span>`
+    : '';
+  const targetTick = target !== null
+    ? `<span style="position:absolute; left:${target}%; top:0; bottom:0; width:1.5px; background:#1e293b; opacity:0.65;"></span>`
+    : '';
+  return `<button type="button" onclick="event.stopPropagation(); openTaskQuickScorePopover(event, '${t.id}')" onmousedown="event.stopPropagation()"
+    title="${target !== null ? `Mục tiêu: ${target}/100 · ` : ''}Điểm hoàn thành: ${score}/100${target !== null ? ` (${metTarget ? 'Đạt' : 'Chưa đạt'})` : ` (${meta.label})`} · Bấm để điều chỉnh nhanh" aria-label="Điểm hoàn thành ${score} trên 100"
+    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold border tabular-nums transition ${meta.pillCls}">
+    ${targetHtml}
+    <span class="relative inline-block w-8 h-1.5 rounded-full overflow-hidden shrink-0 mx-0.5" style="background: rgba(148,163,184,0.28);">
+      <span class="block h-full rounded-full" style="width:${score}%; background:${meta.barColor};"></span>
+      ${targetTick}
+    </span>
+    <i data-lucide="flag" class="w-3 h-3 shrink-0"></i>
+    <span>${score}/100</span>
+  </button>`;
+}
+
+function closeTaskQuickScorePopover() {
+  const existing = document.getElementById('taskQuickScorePopover');
+  if (existing) existing.remove();
+}
+window.closeTaskQuickScorePopover = closeTaskQuickScorePopover;
+
+function updateTaskScoreImmediate(taskId, rawVal, closeAfter = false) {
+  const task = tasks.find((t) => t.id === taskId);
+  if (!task) return;
+  const nextScore = normalizeTaskScore(rawVal);
+  if (nextScore === null) {
+    delete task.score;
+  } else {
+    task.score = nextScore;
+  }
+  task.updatedAt = Date.now();
+  saveTasks();
+  renderDashboard();
+  if (closeAfter) {
+    closeTaskQuickScorePopover();
+    if (typeof showToast === 'function') {
+      showToast(nextScore === null ? `Đã bỏ điểm "${task.title}"` : `Đã cập nhật điểm "${task.title}": ${nextScore}/100`);
+    }
+  } else {
+    const lbl = document.getElementById('taskQuickScoreLiveVal');
+    const num = document.getElementById('taskQuickScoreNum');
+    const rng = document.getElementById('taskQuickScoreRange');
+    if (lbl) lbl.textContent = nextScore === null ? 'Chưa đặt' : `${nextScore}/100`;
+    if (num && document.activeElement !== num) num.value = nextScore === null ? '' : String(nextScore);
+    if (rng && document.activeElement !== rng) rng.value = nextScore === null ? '0' : String(nextScore);
+  }
+}
+window.updateTaskScoreImmediate = updateTaskScoreImmediate;
+
+function openTaskQuickScorePopover(event, taskId) {
+  const task = tasks.find((t) => t.id === taskId);
+  if (!task) return;
+  const existing = document.getElementById('taskQuickScorePopover');
+  if (existing && existing.dataset.taskId === taskId) {
+    existing.remove();
+    return;
+  }
+  closeTaskQuickScorePopover();
+
+  const cur = normalizeTaskScore(task.score);
+  const pop = document.createElement('div');
+  pop.id = 'taskQuickScorePopover';
+  pop.dataset.taskId = taskId;
+  pop.className = 'fixed z-[95] w-64 rounded-2xl bg-white border border-slate-200 shadow-2xl p-3 space-y-2.5';
+  pop.onclick = (e) => e.stopPropagation();
+  pop.innerHTML = `
+    <div class="flex items-center justify-between gap-2">
+      <div class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+        <i data-lucide="flag" class="w-3.5 h-3.5 text-indigo-600"></i>
+        <span>Điểm hoàn thành</span>
+      </div>
+      <span id="taskQuickScoreLiveVal" class="text-xs font-extrabold text-indigo-700 tabular-nums">${cur === null ? 'Chưa đặt' : `${cur}/100`}</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <input type="range" id="taskQuickScoreRange" min="0" max="100" step="5" value="${cur === null ? 0 : cur}"
+        oninput="updateTaskScoreImmediate('${taskId}', this.value, false)"
+        class="flex-1 accent-indigo-600 cursor-pointer" />
+      <input type="number" id="taskQuickScoreNum" min="0" max="100" step="1" value="${cur === null ? '' : cur}" placeholder="--"
+        oninput="updateTaskScoreImmediate('${taskId}', this.value, false)"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();closeTaskQuickScorePopover();}"
+        class="w-14 px-1.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-center text-xs font-extrabold tabular-nums" />
+    </div>
+    <div class="flex items-center justify-between gap-1">
+      ${[0, 25, 50, 75, 100].map((v) => `
+        <button type="button" onclick="updateTaskScoreImmediate('${taskId}', ${v}, true)"
+          class="flex-1 py-1 rounded-lg bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-800 text-[11px] font-extrabold tabular-nums transition">${v}</button>
+      `).join('')}
+    </div>
+    <div class="flex items-center justify-between pt-1 border-t border-slate-100">
+      <button type="button" onclick="updateTaskScoreImmediate('${taskId}', null, true)"
+        class="text-[11px] font-bold text-rose-500 hover:underline">Bỏ điểm</button>
+      <button type="button" onclick="closeTaskQuickScorePopover()"
+        class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold">Xong</button>
+    </div>
+  `;
+  document.body.appendChild(pop);
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+
+  const rect = event?.currentTarget?.getBoundingClientRect?.();
+  const popW = 256;
+  const popH = 165;
+  let left = rect ? rect.left : window.innerWidth / 2 - popW / 2;
+  let top = rect ? rect.bottom + 6 : window.innerHeight / 2 - popH / 2;
+  if (left + popW > window.innerWidth - 10) left = window.innerWidth - popW - 10;
+  if (left < 10) left = 10;
+  if (top + popH > window.innerHeight - 10) top = Math.max(10, (rect ? rect.top : window.innerHeight / 2) - popH - 6);
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+
+  setTimeout(() => {
+    const onOutside = (ev) => {
+      if (!pop.contains(ev.target)) {
+        closeTaskQuickScorePopover();
+        document.removeEventListener('mousedown', onOutside);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+  }, 0);
+}
+window.openTaskQuickScorePopover = openTaskQuickScorePopover;
+
+function syncQuickTaskTargetScoreUI() {
+  const numEl = document.getElementById('quickTaskTargetScore');
+  const rngEl = document.getElementById('quickTaskTargetScoreRange');
+  const prevEl = document.getElementById('quickTargetScorePreview');
+  const clrEl = document.getElementById('quickTaskTargetScoreClearBtn');
+  if (!numEl) return;
+  const val = normalizeTaskScore(numEl.value);
+  if (rngEl) rngEl.value = val === null ? '0' : String(val);
+  if (clrEl) clrEl.classList.toggle('hidden', val === null);
+  if (prevEl) {
+    if (val === null) {
+      prevEl.textContent = 'Chưa đặt';
+      prevEl.className = 'text-[11px] font-extrabold text-slate-400 tabular-nums';
+    } else {
+      prevEl.textContent = `${val}/100`;
+      prevEl.className = 'text-[11px] font-extrabold tabular-nums text-blue-700';
+    }
+  }
+}
+window.syncQuickTaskTargetScoreUI = syncQuickTaskTargetScoreUI;
+
+function onQuickTaskTargetScoreRangeInput(v) {
+  const numEl = document.getElementById('quickTaskTargetScore');
+  if (numEl) numEl.value = String(normalizeTaskScore(v) ?? 0);
+  syncQuickTaskTargetScoreUI();
+}
+window.onQuickTaskTargetScoreRangeInput = onQuickTaskTargetScoreRangeInput;
+
+function setQuickTaskTargetScorePreset(val) {
+  const numEl = document.getElementById('quickTaskTargetScore');
+  if (numEl) numEl.value = val === null ? '' : String(val);
+  syncQuickTaskTargetScoreUI();
+}
+window.setQuickTaskTargetScorePreset = setQuickTaskTargetScorePreset;
+
+function syncQuickTaskScoreUI() {
+  const numEl = document.getElementById('quickTaskScore');
+  const rngEl = document.getElementById('quickTaskScoreRange');
+  const prevEl = document.getElementById('quickScorePreview');
+  const clrEl = document.getElementById('quickTaskScoreClearBtn');
+  if (!numEl) return;
+  const val = normalizeTaskScore(numEl.value);
+  if (rngEl) rngEl.value = val === null ? '0' : String(val);
+  if (clrEl) clrEl.classList.toggle('hidden', val === null);
+  if (prevEl) {
+    if (val === null) {
+      prevEl.textContent = 'Chưa đặt';
+      prevEl.className = 'text-[11px] font-extrabold text-slate-400 tabular-nums';
+    } else {
+      const meta = getTaskScoreMeta(val);
+      prevEl.textContent = `${val}/100 · ${meta.label}`;
+      prevEl.className = `text-[11px] font-extrabold tabular-nums ${val >= 80 ? 'text-emerald-700' : val >= 50 ? 'text-amber-700' : 'text-rose-600'}`;
+    }
+  }
+}
+window.syncQuickTaskScoreUI = syncQuickTaskScoreUI;
+
+function onQuickTaskScoreRangeInput(v) {
+  const numEl = document.getElementById('quickTaskScore');
+  if (numEl) numEl.value = String(normalizeTaskScore(v) ?? 0);
+  syncQuickTaskScoreUI();
+}
+window.onQuickTaskScoreRangeInput = onQuickTaskScoreRangeInput;
+
+function setQuickTaskScorePreset(val) {
+  const numEl = document.getElementById('quickTaskScore');
+  if (numEl) numEl.value = val === null ? '' : String(val);
+  syncQuickTaskScoreUI();
+}
+window.setQuickTaskScorePreset = setQuickTaskScorePreset;
+
+function renderTaskHoursTimerButton(t) {
+  const elapsed = getTaskElapsedSec(t);
+  const info = getTaskTimerThresholdState(t, elapsed);
+  const hrs = Number(t.hours) || 0;
+  const compactElapsed = formatCompactElapsed(elapsed);
+  const isRunning = Boolean(t.inProgress && !t.completed);
+
+  if (isRunning) {
+    const bgCls = info.state === 'over'
+      ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-600'
+      : info.state === 'near'
+      ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-500'
+      : 'bg-blue-600 hover:bg-blue-700 text-white border-blue-600';
+    return `
+      <button type="button" data-task-timer-badge="${t.id}" data-timer-state="${info.state}"
+        onclick="event.stopPropagation(); toggleTaskInProgress('${t.id}')" onmousedown="event.stopPropagation()"
+        title="Đang thực hiện (${info.pct}% dự kiến ${hrs}h) — Bấm để tạm dừng"
+        class="task-hours-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-extrabold border shadow-xs transition ${bgCls}">
+        <span class="relative flex h-2 w-2 shrink-0">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+        </span>
+        <span data-task-timer="${t.id}" data-task-hours="${hrs}" class="font-mono tabular-nums">${compactElapsed}/${hrs}h</span>
+      </button>
+    `;
+  }
+
+  if (elapsed > 0) {
+    const isOver = info.state === 'over';
+    return `
+      <button type="button"
+        onclick="event.stopPropagation(); toggleTaskInProgress('${t.id}')" onmousedown="event.stopPropagation()"
+        title="${t.completed ? `Đã thực hiện ${compactElapsed} / ${hrs}h` : `Đã chạy ${compactElapsed} / ${hrs}h — Bấm để tiếp tục`}"
+        class="task-hours-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border shadow-xs transition font-mono tabular-nums ${
+          isOver
+            ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+            : 'bg-blue-50 text-blue-700 border-blue-200/80 hover:bg-blue-100'
+        }">
+        <i data-lucide="clock" class="w-3 h-3 ${isOver ? 'text-rose-600' : 'text-blue-600'}"></i>
+        <span>${compactElapsed}/${hrs}h</span>
+      </button>
+    `;
+  }
+
+  return `
+    <button type="button"
+      onclick="event.stopPropagation(); toggleTaskInProgress('${t.id}')" onmousedown="event.stopPropagation()"
+      title="Thời lượng dự kiến: ${hrs}h — Bấm để bắt đầu thực hiện"
+      class="task-hours-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/80 shadow-xs transition">
+      <i data-lucide="clock" class="w-3 h-3 text-blue-600"></i>
+      <span>${hrs}h</span>
+    </button>
+  `;
+}
+
+function isExactDuplicateCopyWithDeadline(t) {
+  if (!t || !t.deadline) return false;
+  if (!t.isCopyDuplicate) return false;
+  const normTitle = String(t.title || '').trim().toLowerCase();
+  const normContent = String(t.content || '').trim().toLowerCase();
+  return tasks.some(
+    (other) =>
+      other &&
+      other.id !== t.id &&
+      String(other.title || '').trim().toLowerCase() === normTitle &&
+      String(other.content || '').trim().toLowerCase() === normContent
+  );
+}
+
+function bumpTaskDeadlineOneDay(taskId) {
+  const task = tasks.find((t) => t.id === taskId);
+  if (!task || !task.deadline) return;
+  const baseDate = new Date(task.deadline + 'T00:00:00');
+  if (Number.isNaN(baseDate.getTime())) return;
+  baseDate.setDate(baseDate.getDate() + 1);
+  const yyyy = baseDate.getFullYear();
+  const mm = String(baseDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(baseDate.getDate()).padStart(2, '0');
+  task.deadline = `${yyyy}-${mm}-${dd}`;
+  task.updatedAt = Date.now();
+  saveTasks();
+  renderDashboard();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+  const label = typeof formatShortDate === 'function' ? formatShortDate(task.deadline) : task.deadline;
+  showToast(`Đã tăng hạn chót "${task.title}" lên ${label}`);
+}
+window.bumpTaskDeadlineOneDay = bumpTaskDeadlineOneDay;
+
+let taskClipboard = null; // { mode: 'cut'|'copy', taskIds: string[], snapshots: object[] }
+
+function closeTaskContextMenu() {
+  const menu = document.getElementById('taskContextMenu');
+  if (!menu) return;
+  menu.classList.add('hidden');
+  menu.innerHTML = '';
+}
+window.closeTaskContextMenu = closeTaskContextMenu;
+
+function cutTasksToClipboard(taskId) {
+  const ids = kanbanMultiSelectMode && selectedKanbanTaskIds.has(taskId) && selectedKanbanTaskIds.size > 1
+    ? Array.from(selectedKanbanTaskIds)
+    : [taskId];
+  const snapshots = ids.map((id) => tasks.find((t) => t.id === id)).filter(Boolean);
+  if (!snapshots.length) return;
+  taskClipboard = { mode: 'cut', taskIds: snapshots.map((t) => t.id), snapshots };
+  closeTaskContextMenu();
+  showToast(snapshots.length === 1 ? `Đã cắt: "${snapshots[0].title}"` : `Đã cắt ${snapshots.length} công việc`);
+}
+
+function copyTasksToClipboard(taskId) {
+  const ids = kanbanMultiSelectMode && selectedKanbanTaskIds.has(taskId) && selectedKanbanTaskIds.size > 1
+    ? Array.from(selectedKanbanTaskIds)
+    : [taskId];
+  const snapshots = ids
+    .map((id) => tasks.find((t) => t.id === id))
+    .filter(Boolean)
+    .map((t) => JSON.parse(JSON.stringify(t)));
+  if (!snapshots.length) return;
+  taskClipboard = { mode: 'copy', taskIds: snapshots.map((t) => t.id), snapshots };
+  closeTaskContextMenu();
+  showToast(snapshots.length === 1 ? `Đã sao chép: "${snapshots[0].title}"` : `Đã sao chép ${snapshots.length} công việc`);
+}
+
+function pasteTasksFromClipboard(targetCat) {
+  if (!taskClipboard || !Array.isArray(taskClipboard.snapshots) || !taskClipboard.snapshots.length) {
+    showToast('Bộ nhớ tạm đang trống — hãy Cắt hoặc Sao chép một công việc trước.');
+    closeTaskContextMenu();
+    return;
+  }
+  const destCat = KANO_CATEGORIES[targetCat] ? targetCat : (taskClipboard.snapshots[0].category || 'perf');
+  closeTaskContextMenu();
+
+  if (taskClipboard.mode === 'cut') {
+    const ids = taskClipboard.taskIds;
+    taskClipboard = null;
+    const moved = moveTasksToCategoryWithPriority(ids, destCat);
+    if (!moved) showToast(`Công việc đã ở sẵn nhóm ${KANO_CATEGORIES[destCat].name}`);
+    return;
+  }
+
+  const now = Date.now();
+  const createdIds = [];
+  taskClipboard.snapshots.forEach((orig, idx) => {
+    const clone = JSON.parse(JSON.stringify(orig));
+    clone.id = `t_${now + idx}_${Math.random().toString(36).slice(2, 5)}`;
+    clone.category = destCat;
+    clone.completed = false;
+    clone.inProgress = false;
+    clone.startedAt = null;
+    clone.elapsedSec = 0;
+    clone.createdAt = now + idx;
+    clone.updatedAt = now + idx;
+    clone.isCopyDuplicate = true;
+    clone.copiedFromId = orig.id;
+    delete clone.sortOrder;
+    tasks.unshift(clone);
+    createdIds.push(clone.id);
+  });
+
+  // Sort destination column by priority
+  const colTasks = tasks
+    .filter((t) => t.category === destCat)
+    .sort((a, b) => compareTasksSmart(a, b, true));
+  colTasks.forEach((t, idx) => {
+    t.sortOrder = (idx + 1) * 10;
+  });
+
+  saveTasks();
+  renderDashboard();
+  scrollToKanbanTaskCard(createdIds[0], destCat, createdIds);
+  showToast(
+    createdIds.length === 1
+      ? `Đã dán: "${taskClipboard.snapshots[0].title}"`
+      : `Đã dán ${createdIds.length} công việc vào nhóm ${KANO_CATEGORIES[destCat].name}`
+  );
+}
+window.cutTasksToClipboard = cutTasksToClipboard;
+window.copyTasksToClipboard = copyTasksToClipboard;
+window.pasteTasksFromClipboard = pasteTasksFromClipboard;
+
+function positionContextMenu(menu, clientX, clientY) {
+  menu.classList.remove('hidden');
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const rect = menu.getBoundingClientRect();
+  const left = Math.max(8, Math.min(clientX, vw - rect.width - 8));
+  const top = Math.max(8, Math.min(clientY, vh - rect.height - 8));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+}
+
+function openTaskContextMenu(event, taskId) {
+  event.preventDefault();
+  event.stopPropagation();
+  const task = tasks.find((t) => t.id === taskId);
+  const menu = document.getElementById('taskContextMenu');
+  if (!task || !menu) return;
+
+  const hasClip = Boolean(taskClipboard && taskClipboard.snapshots && taskClipboard.snapshots.length);
+  const showStudyBtn = ['must', 'perf', 'attr'].includes(task.category);
+  const isActive = Boolean(task.inProgress && !task.completed);
+
+  const catItemsHtml = CATEGORY_ORDER.map((cid) => {
+    const c = KANO_CATEGORIES[cid];
+    const isCur = cid === task.category;
+    return `
+      <button type="button" onclick="closeTaskContextMenu(); moveTaskToCategory('${task.id}', '${cid}')"
+        class="kano-ctx-item ${isCur ? 'text-blue-600 font-bold' : ''}">
+        <span class="flex items-center gap-2 min-w-0">
+          <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${c.colorHex}"></span>
+          <span class="truncate">${c.name}</span>
+        </span>
+        ${isCur ? '<i data-lucide="check" class="w-3.5 h-3.5 shrink-0"></i>' : ''}
+      </button>
+    `;
+  }).join('');
+
+  menu.innerHTML = `
+    <div class="kano-ctx-toolbar" role="group" aria-label="Thao tác nhanh Explorer">
+      <button type="button" class="kano-ctx-icon-btn" title="Cắt" onclick="cutTasksToClipboard('${task.id}')">
+        <i data-lucide="scissors" class="w-4 h-4"></i>
+        <span>Cắt</span>
+      </button>
+      <button type="button" class="kano-ctx-icon-btn" title="Sao chép" onclick="copyTasksToClipboard('${task.id}')">
+        <i data-lucide="copy" class="w-4 h-4"></i>
+        <span>Chép</span>
+      </button>
+      <button type="button" class="kano-ctx-icon-btn" title="Dán vào nhóm này" ${hasClip ? '' : 'disabled'} onclick="pasteTasksFromClipboard('${task.category}')">
+        <i data-lucide="clipboard-paste" class="w-4 h-4"></i>
+        <span>Dán</span>
+      </button>
+      <button type="button" class="kano-ctx-icon-btn" title="Chỉnh sửa" onclick="closeTaskContextMenu(); openEditTaskModal('${task.id}')">
+        <i data-lucide="pencil" class="w-4 h-4 text-blue-600"></i>
+        <span>Sửa</span>
+      </button>
+      <button type="button" class="kano-ctx-icon-btn" title="Xóa" onclick="closeTaskContextMenu(); deleteTask('${task.id}')">
+        <i data-lucide="trash-2" class="w-4 h-4 text-rose-600"></i>
+        <span>Xóa</span>
+      </button>
+    </div>
+
+    <div class="space-y-0.5">
+      <button type="button" class="kano-ctx-item" onclick="closeTaskContextMenu(); toggleTaskComplete('${task.id}')">
+        <span class="flex items-center gap-2"><i data-lucide="${task.completed ? 'rotate-ccw' : 'check-circle-2'}" class="w-3.5 h-3.5 text-emerald-600"></i><span>${task.completed ? 'Mở lại công việc' : 'Đánh dấu hoàn thành'}</span></span>
+      </button>
+      ${
+        !task.completed
+          ? `<button type="button" class="kano-ctx-item" onclick="closeTaskContextMenu(); toggleTaskInProgress('${task.id}')">
+              <span class="flex items-center gap-2"><i data-lucide="${isActive ? 'pause' : 'play-circle'}" class="w-3.5 h-3.5 text-blue-600"></i><span>${isActive ? 'Tạm dừng đồng hồ' : 'Bắt đầu thực hiện'}</span></span>
+            </button>`
+          : ''
+      }
+      ${
+        showStudyBtn
+          ? `<button type="button" class="kano-ctx-item" onclick="closeTaskContextMenu(); openStudyLogForTask('${task.id}')">
+              <span class="flex items-center gap-2"><i data-lucide="brain" class="w-3.5 h-3.5 text-indigo-600"></i><span>Ghi chép tự học</span></span>
+            </button>`
+          : ''
+      }
+    </div>
+
+    <div class="my-1.5 border-t border-slate-200/80 dark:border-slate-700/80"></div>
+    <div class="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Chuyển nhóm Kano</div>
+    <div class="space-y-0.5">${catItemsHtml}</div>
+  `;
+
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+  positionContextMenu(menu, event.clientX, event.clientY);
+}
+window.openTaskContextMenu = openTaskContextMenu;
+
+function openKanbanColContextMenu(event, catId) {
+  if (event.target.closest('.task-card')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const menu = document.getElementById('taskContextMenu');
+  if (!menu || !KANO_CATEGORIES[catId]) return;
+  const hasClip = Boolean(taskClipboard && taskClipboard.snapshots && taskClipboard.snapshots.length);
+
+  menu.innerHTML = `
+    <div class="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">${KANO_CATEGORIES[catId].name}</div>
+    <button type="button" class="kano-ctx-item" ${hasClip ? '' : 'disabled'} onclick="pasteTasksFromClipboard('${catId}')">
+      <span class="flex items-center gap-2"><i data-lucide="clipboard-paste" class="w-3.5 h-3.5 text-blue-600"></i><span>Dán công việc vào đây</span></span>
+    </button>
+    <button type="button" class="kano-ctx-item" onclick="closeTaskContextMenu(); openInlineForm('${catId}')">
+      <span class="flex items-center gap-2"><i data-lucide="plus" class="w-3.5 h-3.5 text-emerald-600"></i><span>Thêm công việc mới</span></span>
+    </button>
+  `;
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+  positionContextMenu(menu, event.clientX, event.clientY);
+}
+window.openKanbanColContextMenu = openKanbanColContextMenu;
+
+document.addEventListener('click', (e) => {
+  const menu = document.getElementById('taskContextMenu');
+  if (menu && !menu.classList.contains('hidden') && !menu.contains(e.target)) {
+    closeTaskContextMenu();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeTaskContextMenu();
+});
+window.addEventListener('scroll', closeTaskContextMenu, { capture: true, passive: true });
+
 function tickActiveTaskTimers() {
   if (typeof tasks === 'undefined' || !Array.isArray(tasks)) return;
 
@@ -851,25 +1415,20 @@ function tickActiveTaskTimers() {
     const timer = activeTimers.get(el.dataset.taskTimer);
     if (!timer) return;
     const { elapsed, info } = timer;
-    const text = info.state === 'over'
-      ? `${formatTaskElapsed(elapsed)} (+${formatTaskElapsed(info.overSec)})`
-      : formatTaskElapsed(elapsed);
+    const hrs = el.dataset.taskHours || '';
+    const text = hrs ? `${formatCompactElapsed(elapsed)}/${hrs}h` : formatCompactElapsed(elapsed);
     if (el.textContent !== text) el.textContent = text;
 
     const badge = el.closest('[data-task-timer-badge]');
-    const labelEl = badge ? badge.querySelector('[data-task-timer-label]') : null;
     if (badge && badge.dataset.timerState !== info.state) {
       badge.dataset.timerState = info.state;
-      badge.classList.remove('bg-blue-600', 'bg-amber-500', 'bg-rose-600');
+      badge.classList.remove('bg-blue-600', 'hover:bg-blue-700', 'border-blue-600', 'bg-amber-500', 'hover:bg-amber-600', 'border-amber-500', 'bg-rose-600', 'hover:bg-rose-700', 'border-rose-600');
       if (info.state === 'over') {
-        badge.classList.add('bg-rose-600');
-        if (labelEl) labelEl.textContent = 'Quá giờ';
+        badge.classList.add('bg-rose-600', 'hover:bg-rose-700', 'border-rose-600');
       } else if (info.state === 'near') {
-        badge.classList.add('bg-amber-500');
-        if (labelEl) labelEl.textContent = 'Sắp hết giờ';
+        badge.classList.add('bg-amber-500', 'hover:bg-amber-600', 'border-amber-500');
       } else {
-        badge.classList.add('bg-blue-600');
-        if (labelEl) labelEl.textContent = 'Đang thực hiện';
+        badge.classList.add('bg-blue-600', 'hover:bg-blue-700', 'border-blue-600');
       }
     }
   });
@@ -916,49 +1475,158 @@ function renderInProgressBadge(t) {
   return '';
 }
 
+function renderTaskContentBlock(t, spacingCls = 'mt-1', strikeCls = '') {
+  const raw = String(t?.content || '');
+  if (!raw) return '';
+
+  const urlRegex = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+  let html = '';
+  let lastIdx = 0;
+  let firstHref = '';
+
+  raw.replace(urlRegex, (match, _g1, offset) => {
+    if (offset > lastIdx) {
+      html += escapeHtml(raw.slice(lastIdx, offset));
+    }
+    let urlPart = match;
+    let trailing = '';
+    const trailMatch = urlPart.match(/[.,!?;:)\]]+$/);
+    if (trailMatch) {
+      trailing = trailMatch[0];
+      urlPart = urlPart.slice(0, -trailing.length);
+    }
+    const href = /^https?:\/\//i.test(urlPart) ? urlPart : `https://${urlPart}`;
+    if (!firstHref) firstHref = href;
+    html += `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" onmousedown="event.stopPropagation()" class="text-blue-600 hover:text-blue-700 underline break-all">${escapeHtml(urlPart)}</a>${escapeHtml(trailing)}`;
+    lastIdx = offset + match.length;
+    return match;
+  });
+
+  if (lastIdx < raw.length) {
+    html += escapeHtml(raw.slice(lastIdx));
+  }
+
+  if (!firstHref) {
+    return `<p title="${escapeHtml(raw)}" class="task-content-text ${spacingCls} text-xs text-slate-500 leading-snug whitespace-pre-line break-words ${strikeCls}">${html}</p>`;
+  }
+
+  return `
+    <div class="${spacingCls} flex items-end gap-1 max-w-full">
+      <p title="${escapeHtml(raw)}" class="task-content-text min-w-0 text-xs text-slate-500 leading-snug whitespace-pre-line break-words ${strikeCls}">${html}</p>
+      <a href="${escapeHtml(firstHref)}" target="_blank" rel="noopener noreferrer"
+        onclick="event.stopPropagation()" onmousedown="event.stopPropagation()"
+        title="Mở liên kết: ${escapeHtml(firstHref)}" aria-label="Mở liên kết"
+        class="inline-flex items-center justify-center text-blue-600 hover:text-blue-700 shrink-0 pb-[1px] transition">
+        <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+      </a>
+    </div>
+  `;
+}
+
+function handleConsequenceKeydown(event) {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  const el = event.currentTarget || event.target;
+  if (!el) return;
+
+  const val = el.value || '';
+  const start = el.selectionStart ?? val.length;
+  const end = el.selectionEnd ?? start;
+  const before = val.slice(0, start);
+  const after = val.slice(end);
+
+  const lineStart = before.lastIndexOf('\n') + 1;
+  const currentLine = before.slice(lineStart);
+  const numMatch = currentLine.match(/^(\s*)(\d+)\.\s*(.*)$/);
+
+  let newBefore = before;
+  let insertion = '\n';
+
+  if (numMatch) {
+    const indent = numMatch[1] || '';
+    const curNum = parseInt(numMatch[2], 10);
+    const bodyText = (numMatch[3] || '').trim();
+    if (!bodyText) {
+      // Pressing Enter on an empty numbered line inserts a plain newline
+      insertion = '\n';
+    } else {
+      insertion = `\n${indent}${curNum + 1}. `;
+    }
+  } else if (currentLine.trim()) {
+    // Auto-number the first/plain line as 1. and start line 2.
+    const prevLines = before.slice(0, lineStart);
+    const prevNumMatch = prevLines.match(/(?:^|\n)\s*(\d+)\.\s*[^\n]*\n$/);
+    const curNum = prevNumMatch ? parseInt(prevNumMatch[1], 10) + 1 : 1;
+    newBefore = `${prevLines}${curNum}. ${currentLine.trimStart()}`;
+    insertion = `\n${curNum + 1}. `;
+  } else if (!val.trim()) {
+    insertion = '1. ';
+  }
+
+  el.value = `${newBefore}${insertion}${after}`;
+  const cursorPos = newBefore.length + insertion.length;
+  el.selectionStart = cursorPos;
+  el.selectionEnd = cursorPos;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+window.handleConsequenceKeydown = handleConsequenceKeydown;
+
+function formatTaskSaveToast(actionLabel, task) {
+  return `${actionLabel}: "${task.title}"`;
+}
+
 function renderCompactTaskRow(t) {
   const cat = KANO_CATEGORIES[t.category] || KANO_CATEGORIES.perf;
   const dl = getDeadlineMeta(t.deadline, t.completed);
   const isActive = Boolean(t.inProgress && !t.completed);
+  const showDupPlus = isExactDuplicateCopyWithDeadline(t);
   return `
-    <div class="hover-card bg-white rounded-xl border ${isActive ? 'task-card-active' : 'border-slate-200/80 hover:border-blue-300'} p-3 flex items-center justify-between gap-3 transition ${t.completed ? 'opacity-65' : ''}">
-      <div class="flex items-start gap-2.5 min-w-0 flex-1">
-        <label class="task-check-wrap shrink-0" title="Đánh dấu hoàn thành">
-          <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTaskComplete('${t.id}')"
-            class="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
-        </label>
-        <div class="min-w-0 flex-1">
-          <p data-scroll-name class="text-sm font-semibold text-slate-800 leading-snug break-words ${t.completed ? 'line-through text-slate-400' : ''}">
-            ${escapeHtml(t.title)}
-          </p>
-          ${t.content ? `<p class="task-content-text mt-0.5 text-xs text-slate-500 leading-snug whitespace-pre-line break-words">${escapeHtml(t.content)}</p>` : ''}
-          <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
-            ${renderInProgressBadge(t)}
-            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${cat.badgeBg}">${cat.name}</span>
-            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">${t.hours}h</span>
-            ${dl ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border ${dl.cls}">${dl.label}</span>` : ''}
-          </div>
-          ${renderMustConsequenceBlock(t)}
-          ${renderTaskPlanBlock(t)}
-        </div>
+    <div class="task-swipe-shell relative rounded-xl overflow-hidden">
+      <div class="task-swipe-backdrop absolute inset-0 flex items-center justify-between px-4 pointer-events-none opacity-0" aria-hidden="true">
+        <span class="swipe-label-complete inline-flex items-center gap-1"><i data-lucide="check-circle-2" class="w-4 h-4"></i>${t.completed ? 'Mở lại' : 'Hoàn thành'}</span>
+        <span class="swipe-label-delete inline-flex items-center gap-1">Xóa<i data-lucide="trash-2" class="w-4 h-4"></i></span>
       </div>
-      <div class="hover-reveal-inline flex items-center gap-1 shrink-0">
+      <div data-task-id="${t.id}" oncontextmenu="openTaskContextMenu(event, '${t.id}')"
+        class="task-card hover-card group relative z-10 bg-white rounded-xl border ${isActive ? 'task-card-active' : 'border-slate-200/80 hover:border-blue-300'} p-3 flex items-center justify-between gap-3 transition ${t.completed ? 'opacity-65' : ''}">
+        <div class="flex items-start gap-2.5 min-w-0 flex-1">
+          <label class="task-check-wrap shrink-0" title="Đánh dấu hoàn thành">
+            <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTaskComplete('${t.id}')"
+              class="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
+          </label>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1 min-w-0">
+              <p data-scroll-name title="${escapeHtml(t.title)}" class="truncate flex-1 min-w-0 text-sm font-semibold text-slate-800 leading-snug ${t.completed ? 'line-through text-slate-400' : ''}">
+                ${escapeHtml(t.title)}
+              </p>
+              <span class="task-hover-only flex items-center gap-0.5 shrink-0">
+                <button type="button" onclick="event.stopPropagation(); openEditTaskModal('${t.id}')" onmousedown="event.stopPropagation()"
+                  title="Chỉnh sửa" aria-label="Chỉnh sửa"
+                  class="task-flat-btn p-1 rounded-md text-slate-400 hover:text-blue-600">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+              </span>
+            </div>
+            ${renderTaskContentBlock(t, 'mt-0.5')}
+            <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${cat.badgeBg}">${cat.name}</span>
+              ${renderTaskHoursTimerButton(t)}
+              ${renderTaskScoreBadge(t)}
+              ${dl ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border ${dl.cls}">${dl.label}</span>` : ''}
+            </div>
+            ${renderMustConsequenceBlock(t)}
+            ${renderTaskPlanBlock(t)}
+          </div>
+        </div>
         ${
-          !t.completed
-            ? `<button type="button" onclick="toggleTaskInProgress('${t.id}')" title="${isActive ? 'Tạm dừng thực hiện' : 'Chuyển sang Đang thực hiện'}"
-                class="p-2 rounded-lg ${isActive ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600 hover:bg-blue-100'} transition">
-                <i data-lucide="${isActive ? 'pause' : 'play-circle'}" class="w-3.5 h-3.5"></i>
+          showDupPlus
+            ? `<button type="button" onclick="event.stopPropagation(); bumpTaskDeadlineOneDay('${t.id}')" onmousedown="event.stopPropagation()"
+                title="Tăng hạn chót thêm 1 ngày" aria-label="Tăng hạn chót thêm 1 ngày"
+                style="position:absolute; right:0.5rem; bottom:0.5rem; z-index:2;"
+                class="w-6 h-6 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-xs inline-flex items-center justify-center transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
               </button>`
             : ''
         }
-        <button type="button" onclick="startFocusForTask('${t.id}')" title="Chạy Deep Work ngay"
-          class="p-2 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition">
-          <i data-lucide="timer" class="w-3.5 h-3.5"></i>
-        </button>
-        <button type="button" onclick="openEditTaskModal('${t.id}')" title="Sửa"
-          class="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition">
-          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-        </button>
       </div>
     </div>
   `;
@@ -1182,9 +1850,259 @@ function jumpToKanbanCategory(catId) {
   });
 }
 
+let kanbanMultiSelectMode = false;
+const selectedKanbanTaskIds = new Set();
+
+function syncKanbanMultiSelectUI() {
+  const btn = document.getElementById('kanbanMultiSelectBtn');
+  const bar = document.getElementById('kanbanBatchBar');
+  const countBadge = document.getElementById('kanbanBatchCountBadge');
+  // Remove stale IDs that no longer exist
+  const validIds = new Set(tasks.map((t) => t.id));
+  for (const id of [...selectedKanbanTaskIds]) {
+    if (!validIds.has(id)) selectedKanbanTaskIds.delete(id);
+  }
+  if (btn) {
+    btn.setAttribute('aria-pressed', kanbanMultiSelectMode ? 'true' : 'false');
+    btn.className = kanbanMultiSelectMode
+      ? 'inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 border border-blue-600 text-white text-xs font-bold shrink-0 transition'
+      : 'inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-700 text-xs font-bold shrink-0 transition';
+  }
+  if (bar) {
+    bar.classList.toggle('hidden', !kanbanMultiSelectMode);
+  }
+  if (countBadge) {
+    countBadge.textContent = `Đã chọn ${selectedKanbanTaskIds.size} việc`;
+  }
+}
+
+function toggleKanbanMultiSelectMode(forceVal) {
+  kanbanMultiSelectMode = typeof forceVal === 'boolean' ? forceVal : !kanbanMultiSelectMode;
+  if (!kanbanMultiSelectMode) selectedKanbanTaskIds.clear();
+  syncKanbanMultiSelectUI();
+  renderKanbanBoard();
+}
+window.toggleKanbanMultiSelectMode = toggleKanbanMultiSelectMode;
+
+function toggleKanbanTaskSelection(taskId) {
+  if (!taskId) return;
+  if (selectedKanbanTaskIds.has(taskId)) selectedKanbanTaskIds.delete(taskId);
+  else selectedKanbanTaskIds.add(taskId);
+  syncKanbanMultiSelectUI();
+  const card = document.querySelector(`#kanbanBoard .task-card[data-task-id="${taskId}"]`);
+  if (card) {
+    const isSel = selectedKanbanTaskIds.has(taskId);
+    card.classList.toggle('is-multi-selected', isSel);
+    const selBtn = card.querySelector('[data-multi-select-btn]');
+    if (selBtn) {
+      selBtn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+      selBtn.innerHTML = `<i data-lucide="${isSel ? 'check-square' : 'square'}" class="w-4 h-4"></i>`;
+      selBtn.className = `p-1 rounded-md shrink-0 transition ${isSel ? 'text-blue-600' : 'text-slate-400 hover:text-blue-600'}`;
+      lucide.createIcons();
+    }
+  } else {
+    renderKanbanBoard();
+  }
+}
+window.toggleKanbanTaskSelection = toggleKanbanTaskSelection;
+
+function selectAllVisibleKanbanTasks() {
+  const cards = document.querySelectorAll('#kanbanBoard .task-card[data-task-id]');
+  cards.forEach((c) => {
+    if (c.dataset.taskId) selectedKanbanTaskIds.add(c.dataset.taskId);
+  });
+  syncKanbanMultiSelectUI();
+  renderKanbanBoard();
+}
+window.selectAllVisibleKanbanTasks = selectAllVisibleKanbanTasks;
+
+function clearKanbanTaskSelection() {
+  selectedKanbanTaskIds.clear();
+  syncKanbanMultiSelectUI();
+  renderKanbanBoard();
+}
+window.clearKanbanTaskSelection = clearKanbanTaskSelection;
+
+function scrollToKanbanTaskCard(primaryTaskId, catId, highlightIds = []) {
+  if (!primaryTaskId || !catId) return;
+  const flashIds = highlightIds.length ? highlightIds : [primaryTaskId];
+
+  const attemptScroll = (allowExpand) => {
+    const col = document.querySelector(`#kanbanBoard .kanban-col[data-category="${catId}"]`);
+    if (!col) return;
+    const list = getKanbanColList(col);
+    const card = col.querySelector(`.task-card[data-task-id="${primaryTaskId}"]`);
+    if (!card) return;
+
+    if (list) {
+      const cardTop = card.offsetTop;
+      const cardBottom = cardTop + card.offsetHeight;
+      const viewTop = list.scrollTop;
+      const viewBottom = viewTop + list.clientHeight;
+      const isHiddenInList = cardBottom > viewBottom - 4 || cardTop < viewTop + 4;
+
+      if (isHiddenInList) {
+        if (allowExpand && !expandedKanbanCols.has(catId) && list.scrollHeight > 298) {
+          expandedKanbanCols.add(catId);
+          renderKanbanBoard();
+          requestAnimationFrame(() => requestAnimationFrame(() => attemptScroll(false)));
+          return;
+        }
+        const targetTop = Math.max(0, cardTop - Math.max(12, (list.clientHeight - card.offsetHeight) / 2));
+        list.scrollTo({ top: targetTop, behavior: 'smooth' });
+      }
+    }
+
+    const rect = card.getBoundingClientRect();
+    const headerH = 88;
+    if (rect.top < headerH || rect.bottom > window.innerHeight - 24) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    flashIds.forEach((id) => {
+      const el = col.querySelector(`.task-card[data-task-id="${id}"]`);
+      if (!el) return;
+      el.classList.remove('is-moved-flash');
+      void el.offsetWidth;
+      el.classList.add('is-moved-flash');
+      setTimeout(() => el.classList.remove('is-moved-flash'), 1900);
+    });
+  };
+
+  requestAnimationFrame(() => requestAnimationFrame(() => attemptScroll(true)));
+}
+
+function moveTasksToCategoryWithPriority(taskIds, newCat) {
+  const idSet = new Set(Array.isArray(taskIds) ? taskIds : [taskIds]);
+  if (!idSet.size || !KANO_CATEGORIES[newCat]) return false;
+
+  const movedTasks = [];
+  const now = Date.now();
+  tasks.forEach((t) => {
+    if (idSet.has(t.id) && t.category !== newCat) {
+      t.category = newCat;
+      t.updatedAt = now;
+      delete t.sortOrder;
+      movedTasks.push(t);
+    }
+  });
+  if (!movedTasks.length) return false;
+
+  // Always sort the destination column strictly by priority regardless of where the user dropped
+  const targetTasks = tasks
+    .filter((t) => t.category === newCat)
+    .sort((a, b) => compareTasksSmart(a, b, true));
+  targetTasks.forEach((t, idx) => {
+    t.sortOrder = (idx + 1) * 10;
+  });
+
+  saveTasks();
+  if (typeof recordTimeTrendEvent === 'function') {
+    const isGood = ['must', 'perf', 'attr'].includes(newCat);
+    const label = movedTasks.length === 1
+      ? `Chuyển "${movedTasks[0].title}" → ${KANO_CATEGORIES[newCat].name}`
+      : `Chuyển ${movedTasks.length} việc → ${KANO_CATEGORIES[newCat].name}`;
+    recordTimeTrendEvent(label, isGood ? 5 : -8, isGood ? 'positive' : 'negative', `${movedTasks.length} công việc`, newCat);
+  }
+
+  // On small screens, make sure the target column is visible if filtered
+  if (window.innerWidth < 1024 && mobileKanbanFilter !== 'all' && mobileKanbanFilter !== newCat) {
+    mobileKanbanFilter = newCat;
+  }
+
+  renderDashboard();
+  if (typeof triggerHaptic === 'function') triggerHaptic(10);
+
+  const primaryId = targetTasks.find((t) => idSet.has(t.id))?.id || movedTasks[0].id;
+  scrollToKanbanTaskCard(primaryId, newCat, movedTasks.map((t) => t.id));
+  showToast(
+    movedTasks.length === 1
+      ? `Đã chuyển "${movedTasks[0].title}" sang nhóm ${KANO_CATEGORIES[newCat].name}`
+      : `Đã chuyển ${movedTasks.length} công việc sang nhóm ${KANO_CATEGORIES[newCat].name}`
+  );
+  return true;
+}
+
+function batchMoveSelectedTasks() {
+  if (selectedKanbanTaskIds.size === 0) {
+    showToast('Hãy chọn ít nhất 1 công việc trước!');
+    return;
+  }
+  const targetCat = document.getElementById('kanbanBatchTargetCat')?.value || 'perf';
+  const ids = Array.from(selectedKanbanTaskIds);
+  const moved = moveTasksToCategoryWithPriority(ids, targetCat);
+  if (!moved) {
+    showToast(`Các công việc đã chọn đang ở sẵn nhóm ${KANO_CATEGORIES[targetCat].name}`);
+    return;
+  }
+  selectedKanbanTaskIds.clear();
+  syncKanbanMultiSelectUI();
+  renderKanbanBoard();
+}
+window.batchMoveSelectedTasks = batchMoveSelectedTasks;
+
+function batchCompleteSelectedTasks() {
+  if (selectedKanbanTaskIds.size === 0) {
+    showToast('Hãy chọn ít nhất 1 công việc trước!');
+    return;
+  }
+  let changed = 0;
+  tasks.forEach((t) => {
+    if (selectedKanbanTaskIds.has(t.id) && !t.completed) {
+      t.completed = true;
+      if (t.inProgress) {
+        t.elapsedSec = getTaskElapsedSec(t);
+        t.startedAt = null;
+        t.inProgress = false;
+      }
+      t.updatedAt = Date.now();
+      changed++;
+    }
+  });
+  if (changed > 0) {
+    saveTasks();
+    if (typeof recordTimeTrendEvent === 'function') {
+      recordTimeTrendEvent(`Hoàn thành hàng loạt ${changed} công việc`, Math.min(30, changed * 10), 'positive', 'Thao tác chọn nhiều', 'perf');
+    }
+    selectedKanbanTaskIds.clear();
+    syncKanbanMultiSelectUI();
+    renderDashboard();
+    showToast(`Đã đánh dấu hoàn thành ${changed} công việc`);
+  } else {
+    showToast('Các công việc đã chọn đều đã hoàn thành.');
+  }
+}
+window.batchCompleteSelectedTasks = batchCompleteSelectedTasks;
+
+function batchDeleteSelectedTasks() {
+  if (selectedKanbanTaskIds.size === 0) {
+    showToast('Hãy chọn ít nhất 1 công việc trước!');
+    return;
+  }
+  const ids = new Set(selectedKanbanTaskIds);
+  const count = ids.size;
+  openConfirmModal(
+    `Xóa ${count} công việc đã chọn?`,
+    `Bạn có chắc muốn xóa ${count} công việc đang chọn khỏi bảng Kanban không?`,
+    () => {
+      ids.forEach((id) => {
+        if (typeof recordSyncDeletion === 'function') recordSyncDeletion(id);
+      });
+      tasks = tasks.filter((t) => !ids.has(t.id));
+      saveTasks();
+      selectedKanbanTaskIds.clear();
+      syncKanbanMultiSelectUI();
+      renderDashboard();
+      showToast(`Đã xóa ${count} công việc`);
+    }
+  );
+}
+window.batchDeleteSelectedTasks = batchDeleteSelectedTasks;
+
 function renderKanbanBoard() {
   // Never rebuild the board mid-drag (would destroy the live drop preview)
   if (kanbanDragState) return;
+  syncKanbanMultiSelectUI();
   renderMobileKanbanFilterBar();
 
   const board = document.getElementById('kanbanBoard');
@@ -1223,6 +2141,7 @@ function renderKanbanBoard() {
       if (!colEl.contains(e.relatedTarget)) colEl.classList.remove('drag-over');
     });
     colEl.addEventListener('drop', (e) => handleKanbanColDrop(e, colEl, catId));
+    colEl.addEventListener('contextmenu', (e) => openKanbanColContextMenu(e, catId));
 
     const headerHtml = `
       <div class="flex items-center justify-between gap-2 px-1">
@@ -1252,80 +2171,99 @@ function renderKanbanBoard() {
           ).join('');
 
           const isActive = Boolean(t.inProgress && !t.completed);
+          const isSelected = kanbanMultiSelectMode && selectedKanbanTaskIds.has(t.id);
+          const showDupPlus = isExactDuplicateCopyWithDeadline(t);
+          const imgsHtml = Array.isArray(t.images) && t.images.length > 0
+            ? `<div class="mt-1.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto max-w-full pb-0.5" onmousedown="event.stopPropagation()" onwheel="handleHorizontalImageStripWheel(event, this)">
+                ${t.images.map((src, idx) => `
+                  <button type="button" onclick="event.stopPropagation(); openTaskImageLightboxFromTask('${t.id}', ${idx})" title="Xem Ảnh ${idx + 1}"
+                    style="width:56px; height:56px; border-radius:12px; flex:0 0 auto;"
+                    class="block overflow-hidden border border-slate-200/80 bg-slate-100 hover:opacity-90 transition cursor-zoom-in">
+                    <img src="${src}" alt="Ảnh ${idx + 1}" class="w-full h-full object-cover" />
+                  </button>`).join('')}
+              </div>`
+            : '';
           return `
-            <div data-task-id="${t.id}"
-              class="task-card hover-card group bg-white rounded-xl border ${isActive ? 'task-card-active' : 'border-slate-200/80 hover:border-blue-300'} p-3 shadow-xs hover:shadow transition ${t.completed ? 'opacity-65' : ''}">
-              <div class="flex items-start gap-2.5">
-                <label class="task-check-wrap shrink-0" title="Đánh dấu hoàn thành" onmousedown="event.stopPropagation()">
-                  <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTaskComplete('${t.id}')"
-                    class="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
-                </label>
-                <div class="flex-1 min-w-0">
-                  <p data-scroll-name class="text-sm font-semibold text-slate-800 leading-snug break-words ${t.completed ? 'line-through text-slate-400' : ''}">
-                    ${escapeHtml(t.title)}
-                  </p>
-                  ${t.content ? `<p class="task-content-text mt-1 text-xs text-slate-500 leading-snug whitespace-pre-line break-words ${t.completed ? 'line-through opacity-70' : ''}">${escapeHtml(t.content)}</p>` : ''}
-                  <div class="flex flex-wrap items-center gap-1.5 mt-2">
-                    ${renderInProgressBadge(t)}
-                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
-                      <i data-lucide="clock" class="w-3 h-3 text-slate-400"></i>
-                      ${t.hours}h
-                    </span>
-                    ${dl
-              ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border ${dl.cls}">
-                            <i data-lucide="calendar" class="w-3 h-3"></i>
-                            ${dl.label}
-                          </span>`
-              : ''
-            }
-                  </div>
-                  ${renderMustConsequenceBlock(t)}
-                  ${renderTaskPlanBlock(t)}
-                </div>
-                <span role="button" tabindex="-1" draggable="true"
-                  ondragstart="handleDragStart(event, '${t.id}')"
-                  ondragend="handleDragEnd(event)"
-                  title="Kéo để di chuyển hoặc sắp xếp nhiệm vụ" aria-label="Kéo để di chuyển nhiệm vụ"
-                  class="kanban-drag-handle inline-flex items-center justify-center w-8 h-8 lg:w-5 lg:h-6 -mr-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-grab active:cursor-grabbing shrink-0 select-none">
-                  <i data-lucide="grip-vertical" class="w-4 h-4 pointer-events-none"></i>
-                </span>
+            <div class="task-swipe-shell relative rounded-xl overflow-hidden">
+              <div class="task-swipe-backdrop absolute inset-0 flex items-center justify-between px-4 pointer-events-none opacity-0" aria-hidden="true">
+                <span class="swipe-label-complete inline-flex items-center gap-1"><i data-lucide="check-circle-2" class="w-4 h-4"></i>${t.completed ? 'Mở lại' : 'Hoàn thành'}</span>
+                <span class="swipe-label-delete inline-flex items-center gap-1">Xóa<i data-lucide="trash-2" class="w-4 h-4"></i></span>
               </div>
-              <div class="hover-reveal-row mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
-                <!-- Touch-friendly quick move category selector -->
-                <select aria-label="Chuyển nhóm Kano" onchange="moveTaskToCategory('${t.id}', this.value)"
-                  class="min-w-0 max-w-[104px] text-[11px] font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500/30">
-                  ${moveOptions}
-                </select>
-                <div class="flex items-center gap-0.5 shrink-0">
+              <div data-task-id="${t.id}" oncontextmenu="openTaskContextMenu(event, '${t.id}')"
+                class="task-card hover-card group relative z-10 bg-white rounded-xl border ${isSelected ? 'is-multi-selected' : isActive ? 'task-card-active' : 'border-slate-200/80 hover:border-blue-300'} p-3 shadow-xs hover:shadow transition ${t.completed ? 'opacity-65' : ''}">
+                <div class="flex items-start gap-2.5">
                   ${
-                    !t.completed
-                      ? `<button type="button" onclick="toggleTaskInProgress('${t.id}')" title="${isActive ? 'Tạm dừng thực hiện' : 'Chuyển sang Đang thực hiện'}"
-                          class="px-1.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition ${
-                            isActive ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
-                          }">
-                          <i data-lucide="${isActive ? 'pause' : 'play-circle'}" class="w-3.5 h-3.5"></i>
-                          <span class="hidden xl:inline">${isActive ? 'Dừng' : 'Bắt đầu'}</span>
+                    kanbanMultiSelectMode
+                      ? `<button type="button" data-multi-select-btn onclick="event.stopPropagation(); toggleKanbanTaskSelection('${t.id}')" onmousedown="event.stopPropagation()"
+                          aria-pressed="${isSelected ? 'true' : 'false'}" title="Chọn công việc này"
+                          class="p-1 rounded-md shrink-0 transition ${isSelected ? 'text-blue-600' : 'text-slate-400 hover:text-blue-600'}">
+                          <i data-lucide="${isSelected ? 'check-square' : 'square'}" class="w-4 h-4"></i>
+                        </button>`
+                      : `<label class="task-check-wrap shrink-0" title="Đánh dấu hoàn thành" onmousedown="event.stopPropagation()">
+                          <input type="checkbox" ${t.completed ? 'checked' : ''} onchange="toggleTaskComplete('${t.id}')"
+                            class="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
+                        </label>`
+                  }
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-1 min-w-0">
+                      <p data-scroll-name title="${escapeHtml(t.title)}" class="truncate flex-1 min-w-0 text-sm font-semibold text-slate-800 leading-snug ${t.completed ? 'line-through text-slate-400' : ''}">
+                        ${escapeHtml(t.title)}
+                      </p>
+                      <span class="task-hover-only flex items-center gap-0.5 shrink-0">
+                        <button type="button" onclick="event.stopPropagation(); openEditTaskModal('${t.id}')" onmousedown="event.stopPropagation()"
+                          title="Chỉnh sửa" aria-label="Chỉnh sửa"
+                          class="task-flat-btn p-1 rounded-md text-slate-400 hover:text-blue-600 shrink-0">
+                          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
+                        ${
+                          showStudyBtn
+                            ? `<button type="button" onclick="event.stopPropagation(); openStudyLogForTask('${t.id}')" onmousedown="event.stopPropagation()"
+                                title="Ghi chép tự học" aria-label="Ghi chép tự học"
+                                class="task-flat-btn p-1 rounded-md text-emerald-600 hover:text-emerald-700 shrink-0">
+                                <i data-lucide="brain" class="w-3.5 h-3.5"></i>
+                              </button>`
+                            : ''
+                        }
+                      </span>
+                    </div>
+                    ${imgsHtml}
+                    ${renderTaskContentBlock(t, 'mt-1', t.completed ? 'line-through opacity-70' : '')}
+                    <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                      ${renderTaskHoursTimerButton(t)}
+                      ${renderTaskScoreBadge(t)}
+                      ${dl
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] border ${dl.cls}">
+                              <i data-lucide="calendar" class="w-3 h-3"></i>
+                              ${dl.label}
+                            </span>`
+                : ''
+              }
+                    </div>
+                    ${renderMustConsequenceBlock(t)}
+                    ${renderTaskPlanBlock(t)}
+                  </div>
+                  <span role="button" tabindex="-1" draggable="true"
+                    ondragstart="handleDragStart(event, '${t.id}')"
+                    ondragend="handleDragEnd(event)"
+                    title="${isSelected && selectedKanbanTaskIds.size > 1 ? `Kéo để di chuyển ${selectedKanbanTaskIds.size} công việc đã chọn` : 'Kéo để di chuyển · Chuột phải để mở menu'}" aria-label="Kéo để di chuyển nhiệm vụ"
+                    class="kanban-drag-handle task-flat-btn inline-flex items-center justify-center w-7 h-7 lg:w-5 lg:h-6 -mr-1 rounded-md text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing shrink-0 select-none">
+                    <i data-lucide="grip-vertical" class="w-4 h-4 pointer-events-none"></i>
+                  </span>
+                </div>
+                <div style="position:absolute; right:0.5rem; bottom:0.5rem; z-index:2;" class="flex items-center gap-1">
+                  ${
+                    showDupPlus
+                      ? `<button type="button" onclick="event.stopPropagation(); bumpTaskDeadlineOneDay('${t.id}')" onmousedown="event.stopPropagation()"
+                          title="Tăng hạn chót thêm 1 ngày" aria-label="Tăng hạn chót thêm 1 ngày"
+                          class="w-6 h-6 rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-xs inline-flex items-center justify-center transition">
+                          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                         </button>`
                       : ''
                   }
-                  <button type="button" onclick="startFocusForTask('${t.id}')" title="Chạy Deep Work ngay"
-                    class="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition">
-                    <i data-lucide="timer" class="w-3.5 h-3.5"></i>
-                  </button>
-                  ${showStudyBtn
-              ? `<button type="button" onclick="openStudyLogForTask('${t.id}')" title="Ghi chép tự học"
-                          class="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition">
-                          <i data-lucide="brain" class="w-3.5 h-3.5"></i>
-                        </button>`
-              : ''
-            }
-                  <button type="button" onclick="openEditTaskModal('${t.id}')" title="Chỉnh sửa"
-                    class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition">
-                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                  </button>
-                  <button type="button" onclick="deleteTask('${t.id}')" title="Xóa"
-                    class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  <button type="button" onclick="event.stopPropagation(); deleteTask('${t.id}')" onmousedown="event.stopPropagation()"
+                    title="Xóa công việc" aria-label="Xóa công việc"
+                    class="task-hover-only task-flat-btn w-7 h-7 rounded-md text-slate-400 hover:text-rose-600 inline-flex items-center justify-center shrink-0">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
                   </button>
                 </div>
               </div>
@@ -1352,34 +2290,32 @@ function renderKanbanBoard() {
               onchange="updateDeadlinePreview('inline-deadline-${catId}', 'inline-dl-preview-${catId}')"
               class="w-full min-h-[38px] px-2 py-1.5 rounded-lg border border-slate-200 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
           </div>
-          <div class="flex flex-wrap items-center gap-1">
+          <div class="flex items-center gap-1 flex-nowrap overflow-x-auto no-scrollbar">
             <button type="button" onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'today')"
-              class="px-2 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-bold">Hôm nay</button>
+              class="px-1.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-bold whitespace-nowrap shrink-0">Hôm nay</button>
             <button type="button" onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'add', 1)"
-              class="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold">+1</button>
+              class="px-1.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold whitespace-nowrap shrink-0">+1</button>
             <button type="button" onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'add', 5)"
-              class="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold">+5</button>
+              class="px-1.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold whitespace-nowrap shrink-0">+5</button>
             <button type="button" onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'add', 7)"
-              class="px-2 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold">+7</button>
+              class="px-1.5 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold whitespace-nowrap shrink-0">+7</button>
+            <button type="button" onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'add', -1)"
+              class="px-1.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap shrink-0">-1</button>
             <button type="button" data-clear-for="inline-deadline-${catId}"
               onclick="adjustTaskDeadline('inline-deadline-${catId}', 'inline-dl-preview-${catId}', 'none')"
-              class="hidden px-2 py-1 rounded-md bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-[10px] font-bold">× Bỏ</button>
-            <span id="inline-dl-preview-${catId}" class="ml-auto text-[10px] font-bold text-slate-400">Không hạn</span>
+              class="hidden px-1.5 py-1 rounded-md bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-[10px] font-bold whitespace-nowrap shrink-0">× Bỏ</button>
+            <span id="inline-dl-preview-${catId}" class="ml-auto text-[10px] font-bold text-slate-400 whitespace-nowrap shrink-0">Không hạn</span>
           </div>
           ${
             catId === 'must'
               ? `<div id="inline-cons-wrap-must" class="consequence-surface p-2.5 rounded-lg bg-orange-50 border border-orange-200 text-orange-900 space-y-1.5 transition-colors">
                   <div class="flex items-center justify-between gap-1.5">
                     <span id="inline-cons-label-must" class="text-[10px] font-extrabold text-orange-800">⚠ Hậu quả nếu bỏ qua *</span>
-                    <select id="inline-cons-level-must" onchange="syncInlineMustConsequenceTheme()" class="px-1.5 py-0.5 rounded border border-orange-200 bg-white text-[10px] font-bold text-orange-800">
-                      <option value="medium">🟡 Trung bình</option>
-                      <option value="high" selected>🟠 Nghiêm trọng</option>
-                      <option value="critical">🔴 Rất nghiêm trọng</option>
-                    </select>
+                    <span class="px-1.5 py-0.5 rounded border border-orange-200 bg-white text-[10px] font-bold text-orange-800 shrink-0">🟠 Nghiêm trọng</span>
                   </div>
-                  <input type="text" id="inline-cons-must" required oninput="syncInlineMustSubmit()"
-                    placeholder="Nhập hậu quả cụ thể để mở khóa nút Lưu..."
-                    class="w-full min-h-[34px] px-2.5 py-1 rounded-lg border border-orange-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-orange-400/40" />
+                  <textarea id="inline-cons-must" rows="2" required oninput="syncInlineMustSubmit()" onkeydown="handleConsequenceKeydown(event)"
+                    placeholder="Nhập hậu quả cụ thể để mở khóa nút Lưu... (Enter xuống dòng & tự đánh số 1., 2., 3.)"
+                    class="w-full min-h-[54px] px-2.5 py-1.5 rounded-lg border border-orange-200 bg-white text-xs leading-snug resize-y focus:outline-none focus:ring-2 focus:ring-orange-400/40"></textarea>
                 </div>`
               : ''
           }
@@ -1482,32 +2418,42 @@ function submitInlineTask(e, catId) {
   if (!title) return;
 
   let consequence = '';
-  let consequenceLevel = 'high';
+  const consequenceLevel = 'high';
   if (catId === 'must') {
     const consInp = document.getElementById('inline-cons-must');
-    const lvlSel = document.getElementById('inline-cons-level-must');
     consequence = consInp ? consInp.value.trim() : '';
-    consequenceLevel = lvlSel ? lvlSel.value : 'high';
     if (!consequence) {
       showToast('Hãy điền hậu quả nếu bỏ qua cho nhiệm vụ Sống còn!');
       return;
     }
   }
 
-  tasks.unshift({
+  const newTask = {
     id: 't_' + Date.now(),
     title,
     ...(content ? { content } : {}),
+    ...(quickTaskDraftImages.length > 0 ? { images: [...quickTaskDraftImages] } : {}),
     hours,
     category: catId,
     deadline: dlEl.value || '',
     completed: false,
     ...(catId === 'must' ? { consequence, consequenceLevel } : {}),
-  });
+  };
+  tasks.unshift(newTask);
   saveTasks();
+  if (typeof recordTimeTrendEvent === 'function') {
+    const isGood = ['must', 'perf', 'attr'].includes(catId);
+    recordTimeTrendEvent(
+      `Thêm: ${title}`,
+      isGood ? 8 : -10,
+      isGood ? 'positive' : 'negative',
+      `${KANO_CATEGORIES[catId]?.name || catId} · ${hours}h`,
+      catId
+    );
+  }
   openInlineFormCat = null;
   renderDashboard();
-  showToast(`Đã thêm vào nhóm ${KANO_CATEGORIES[catId].name}`);
+  showToast(formatTaskSaveToast('Đã thêm', newTask));
 }
 
 // ============================================================================
@@ -1516,11 +2462,6 @@ function submitInlineTask(e, catId) {
 var kanbanDragState = null; // { taskId, card, placeholder, height }
 
 function compareKanbanOrder(a, b) {
-  if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1;
-  const ha = Number.isFinite(a.sortOrder);
-  const hb = Number.isFinite(b.sortOrder);
-  if (ha && hb && a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-  if (ha !== hb) return ha ? 1 : -1; // Newly added (unsorted) tasks appear on top
   return compareTasksSmart(a, b, true);
 }
 
@@ -1542,7 +2483,7 @@ function flipKanbanMutation(lists, mutate) {
   const cards = [];
   lists.forEach((list) => {
     if (!list) return;
-    list.querySelectorAll('.task-card:not(.kanban-drag-source)').forEach((c) => cards.push(c));
+    list.querySelectorAll(':scope > .task-swipe-shell:not(.kanban-drag-source), :scope > .task-card:not(.kanban-drag-source)').forEach((c) => cards.push(c));
   });
   const before = new Map(cards.map((c) => [c, c.getBoundingClientRect().top]));
   mutate();
@@ -1575,7 +2516,7 @@ function autoScrollKanbanList(list, clientY) {
 }
 
 function handleDragStart(e, taskId) {
-  const card = e.currentTarget.closest('.task-card');
+  const card = e.currentTarget.closest('.task-swipe-shell') || e.currentTarget.closest('.task-card');
   if (!card || kanbanDragState) {
     e.preventDefault();
     return;
@@ -1591,10 +2532,16 @@ function handleDragStart(e, taskId) {
 
 function beginKanbanDrag(taskId, card, nativeDrag = false) {
   draggedTaskId = taskId;
+  const draggedIds = kanbanMultiSelectMode && selectedKanbanTaskIds.has(taskId) && selectedKanbanTaskIds.size > 1
+    ? Array.from(selectedKanbanTaskIds)
+    : [taskId];
   const placeholder = document.createElement('div');
-  placeholder.className = 'kanban-drop-placeholder';
+  placeholder.className = 'kanban-drop-placeholder flex items-center justify-center text-[11px] font-extrabold text-blue-700';
   placeholder.style.height = `${card.offsetHeight}px`;
-  kanbanDragState = { taskId, card, placeholder, height: card.offsetHeight };
+  if (draggedIds.length > 1) {
+    placeholder.textContent = `Di chuyển ${draggedIds.length} công việc`;
+  }
+  kanbanDragState = { taskId, draggedIds, card, placeholder, height: card.offsetHeight };
   document.documentElement.classList.add('kanban-dragging');
 
   // Defer hiding the source so the browser captures the full card as the drag image
@@ -1622,7 +2569,7 @@ function previewKanbanDrop(colEl, clientY) {
   if (!list) return;
 
   const ph = kanbanDragState.placeholder;
-  const cards = [...list.querySelectorAll('.task-card:not(.kanban-drag-source)')];
+  const cards = [...list.querySelectorAll(':scope > .task-swipe-shell:not(.kanban-drag-source), :scope > .task-card:not(.kanban-drag-source)')];
   let beforeCard = null;
   for (const c of cards) {
     const r = c.getBoundingClientRect();
@@ -1636,7 +2583,7 @@ function previewKanbanDrop(colEl, clientY) {
   if (ph.parentNode === list) {
     let next = ph.nextElementSibling;
     while (next && next.classList.contains('kanban-drag-source')) next = next.nextElementSibling;
-    const nextCard = next && next.classList.contains('task-card') ? next : null;
+    const nextCard = next && (next.classList.contains('task-swipe-shell') || next.classList.contains('task-card')) ? next : null;
     if (nextCard === beforeCard) return;
   }
 
@@ -1660,7 +2607,8 @@ function handleKanbanColDrop(e, colEl, catId) {
 function commitKanbanDrop(colEl, catId) {
   colEl.classList.remove('drag-over');
   const list = getKanbanColList(colEl);
-  const { taskId, placeholder } = kanbanDragState;
+  const { taskId, draggedIds, placeholder } = kanbanDragState;
+  const movingIds = Array.isArray(draggedIds) && draggedIds.length ? draggedIds : [taskId];
 
   // Visible order of the target column with the dragged task inserted at the preview slot
   const orderedIds = [];
@@ -1670,8 +2618,9 @@ function commitKanbanDrop(colEl, catId) {
       if (el === placeholder) {
         orderedIds.push(taskId);
         inserted = true;
-      } else if (el.classList.contains('task-card') && !el.classList.contains('kanban-drag-source')) {
-        const id = el.dataset.taskId;
+      } else if ((el.classList.contains('task-swipe-shell') || el.classList.contains('task-card')) && !el.classList.contains('kanban-drag-source')) {
+        const inner = el.classList.contains('task-card') ? el : el.querySelector('.task-card');
+        const id = inner?.dataset?.taskId || el.dataset?.taskId;
         if (id && id !== taskId) orderedIds.push(id);
       }
     });
@@ -1679,18 +2628,32 @@ function commitKanbanDrop(colEl, catId) {
   if (!inserted) orderedIds.push(taskId);
 
   cleanupKanbanDrag();
-  reorderTaskInKanban(taskId, catId, orderedIds);
+  reorderTaskInKanban(taskId, catId, orderedIds, movingIds);
 }
 
-function reorderTaskInKanban(taskId, catId, orderedIds) {
+function reorderTaskInKanban(taskId, catId, orderedIds, movingIds = [taskId]) {
   const task = tasks.find((t) => t.id === taskId);
   if (!task) {
     renderKanbanBoard();
     return;
   }
-  const prevCat = task.category;
+  const hasCrossGroupMove = movingIds.some((id) => {
+    const item = tasks.find((x) => x.id === id);
+    return item && item.category !== catId;
+  });
+
+  if (hasCrossGroupMove) {
+    moveTasksToCategoryWithPriority(movingIds, catId);
+    if (movingIds.length > 1) {
+      selectedKanbanTaskIds.clear();
+      syncKanbanMultiSelectUI();
+      renderKanbanBoard();
+    }
+    return;
+  }
+
+  // Same-column manual reorder
   const now = Date.now();
-  task.category = catId;
   orderedIds.forEach((id, idx) => {
     const t = tasks.find((x) => x.id === id);
     if (!t) return;
@@ -1703,9 +2666,6 @@ function reorderTaskInKanban(taskId, catId, orderedIds) {
   saveTasks();
   renderDashboard();
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
-  if (prevCat !== catId) {
-    showToast(`Đã chuyển sang nhóm ${KANO_CATEGORIES[catId].name}`);
-  }
 }
 
 function cleanupKanbanDrag() {
@@ -1732,44 +2692,97 @@ function handleDragEnd() {
 function moveTaskToCategory(taskId, newCat) {
   const task = tasks.find((t) => t.id === taskId);
   if (!task || task.category === newCat) return;
-  task.category = newCat;
+  moveTasksToCategoryWithPriority([taskId], newCat);
+}
+
+function pauseKanbanTaskFromDailyLog(taskId, stopMs = Date.now()) {
+  const t = tasks.find((x) => x.id === taskId);
+  if (!t || !t.inProgress) return;
+  const elapsed = t.startedAt
+    ? (Number(t.elapsedSec) || 0) + Math.max(0, Math.floor((stopMs - t.startedAt) / 1000))
+    : getTaskElapsedSec(t);
+  t.elapsedSec = elapsed;
+  t.startedAt = null;
+  t.inProgress = false;
+  t.updatedAt = Date.now();
   saveTasks();
   renderDashboard();
-  showToast(`Đã chuyển sang nhóm ${KANO_CATEGORIES[newCat].name}`);
 }
+window.pauseKanbanTaskFromDailyLog = pauseKanbanTaskFromDailyLog;
 
 function toggleTaskInProgress(taskId) {
   const task = tasks.find((t) => t.id === taskId);
   if (!task) return;
+  const nowMs = Date.now();
+  let syncInfo = null;
   if (task.inProgress) {
     task.elapsedSec = getTaskElapsedSec(task);
     task.startedAt = null;
     task.inProgress = false;
+    task.updatedAt = nowMs;
+    saveTasks();
+    if (typeof window.syncTaskStopToDailyLog === 'function') {
+      window.syncTaskStopToDailyLog(task.id, nowMs);
+    }
   } else {
+    // Pause any other currently running Kanban task so only one active activity runs in sync
+    tasks.forEach((other) => {
+      if (other.id !== task.id && other.inProgress) {
+        other.elapsedSec = getTaskElapsedSec(other);
+        other.startedAt = null;
+        other.inProgress = false;
+        other.updatedAt = nowMs;
+      }
+    });
     task.inProgress = true;
     task.completed = false;
-    task.startedAt = Date.now();
+    task.startedAt = nowMs;
+    task.updatedAt = nowMs;
+    saveTasks();
+    if (typeof window.syncTaskStartToDailyLog === 'function') {
+      syncInfo = window.syncTaskStartToDailyLog(task);
+    }
   }
-  saveTasks();
   if (typeof triggerHaptic === 'function') triggerHaptic(12);
   renderDashboard();
-  showToast(
-    task.inProgress
-      ? `Đang thực hiện: "${task.title}"`
-      : `Đã tạm dừng (${formatTaskElapsed(task.elapsedSec || 0)}): "${task.title}"`
-  );
+  if (task.inProgress) {
+    const prevName = syncInfo?.finishedNames?.[0];
+    showToast(
+      prevName
+        ? `Đã chốt "${prevName}" và bắt đầu ghi "${task.title}" vào Nhật ký hoạt động`
+        : `Đang thực hiện & ghi vào Nhật ký hoạt động: "${task.title}"`
+    );
+  } else {
+    showToast(`Đã tạm dừng & chốt Nhật ký (${formatTaskElapsed(task.elapsedSec || 0)}): "${task.title}"`);
+  }
 }
 
 function toggleTaskComplete(taskId) {
   const task = tasks.find((t) => t.id === taskId);
   if (!task) return;
   task.completed = !task.completed;
+  const wasInProgress = Boolean(task.inProgress);
   if (task.completed && task.inProgress) {
     task.elapsedSec = getTaskElapsedSec(task);
     task.startedAt = null;
     task.inProgress = false;
   }
+  task.updatedAt = Date.now();
   saveTasks();
+  if (task.completed && wasInProgress && typeof window.syncTaskStopToDailyLog === 'function') {
+    window.syncTaskStopToDailyLog(task.id, Date.now());
+  }
+  if (typeof recordTimeTrendEvent === 'function') {
+    const isGood = ['must', 'perf', 'attr'].includes(task.category);
+    const delta = task.completed ? (isGood ? 15 : -5) : (isGood ? -10 : 5);
+    recordTimeTrendEvent(
+      `${task.completed ? 'Hoàn thành' : 'Mở lại'}: ${task.title}`,
+      delta,
+      delta >= 0 ? 'positive' : 'negative',
+      `${KANO_CATEGORIES[task.category]?.name || task.category} · ${task.hours || 0}h`,
+      task.category
+    );
+  }
   renderDashboard();
   if (task.completed && typeof recordGamificationEvent === 'function') {
     triggerHaptic(15);
@@ -1787,6 +2800,15 @@ function deleteTask(taskId) {
   if (typeof recordSyncDeletion === 'function') recordSyncDeletion(taskId);
   tasks = tasks.filter((t) => t.id !== taskId);
   saveTasks();
+  if (typeof recordTimeTrendEvent === 'function') {
+    recordTimeTrendEvent(
+      `Xóa việc: ${removed.title || 'công việc'}`,
+      0,
+      'neutral',
+      `${KANO_CATEGORIES[removed.category]?.name || removed.category} · ${removed.hours || 0}h`,
+      removed.category
+    );
+  }
   renderDashboard();
   if (typeof pushUndoAction === 'function') {
     pushUndoAction(`Đã xóa "${removed.title || 'công việc'}"`, () => {
@@ -1861,7 +2883,7 @@ function syncQuickConsequenceUI() {
   const btn = document.getElementById('quickAddSubmitBtn');
   const hint = document.getElementById('quickConsequenceHint');
   const isMust = cat === 'must';
-  const lvl = (typeof CONSEQUENCE_LEVELS !== 'undefined' && CONSEQUENCE_LEVELS[sel?.value]) || (typeof CONSEQUENCE_LEVELS !== 'undefined' ? CONSEQUENCE_LEVELS.high : null);
+  const lvl = typeof CONSEQUENCE_LEVELS !== 'undefined' ? CONSEQUENCE_LEVELS.high : null;
   if (wrap) {
     if (lvl) {
       wrap.className = `${isMust ? '' : 'hidden '}consequence-surface p-3.5 rounded-xl border space-y-2.5 transition-colors ${lvl.boxCls}`;
@@ -1872,7 +2894,7 @@ function syncQuickConsequenceUI() {
   if (lvl) {
     if (lbl) lbl.className = `text-xs font-extrabold flex items-center gap-1.5 ${lvl.titleCls}`;
     if (icon) icon.setAttribute('class', `w-3.5 h-3.5 ${lvl.iconCls}`);
-    if (sel) sel.className = `px-2 py-1 rounded-lg border bg-white text-[11px] font-bold ${lvl.selectCls}`;
+    if (sel) sel.value = 'high';
     if (inp) inp.className = `w-full px-3 py-2 rounded-xl border bg-white text-base sm:text-xs focus:outline-none focus:ring-2 resize-none ${lvl.inputCls}`;
   }
   const hasVal = Boolean(inp && inp.value.trim());
@@ -1945,10 +2967,407 @@ function collectPlanSteps(listId) {
   return result;
 }
 
+let quickTaskDraftImages = [];
+let quickPlanExpanded = false;
+
+function compressTaskImageFile(file) {
+  return new Promise((resolve) => {
+    if (!file || !file.type || !file.type.startsWith('image/')) {
+      resolve(null);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 900;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          resolve(canvas.toDataURL('image/jpeg', 0.78));
+        } catch (_) {
+          resolve(typeof reader.result === 'string' ? reader.result : null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = reader.result;
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
+let taskLightboxState = { images: [], index: 0, title: '', canDelete: false, zoom: 1 };
+
+function closeTaskImageLightbox() {
+  const el = document.getElementById('taskImageLightbox');
+  if (!el) return;
+  el.classList.add('hidden');
+  el.innerHTML = '';
+}
+window.closeTaskImageLightbox = closeTaskImageLightbox;
+
+function openTaskImageLightbox(images, startIndex = 0, title = '', canDelete = false) {
+  if (!Array.isArray(images) || images.length === 0) return;
+  taskLightboxState = {
+    images: [...images],
+    index: Math.max(0, Math.min(images.length - 1, Number(startIndex) || 0)),
+    title: String(title || '').trim(),
+    canDelete: Boolean(canDelete),
+    zoom: 1,
+  };
+  renderTaskImageLightbox();
+}
+window.openTaskImageLightbox = openTaskImageLightbox;
+
+function openTaskImageLightboxFromTask(taskId, startIndex = 0) {
+  const t = tasks.find((x) => x.id === taskId);
+  if (!t || !Array.isArray(t.images) || !t.images.length) return;
+  openTaskImageLightbox(t.images, startIndex, t.title || '', false);
+}
+window.openTaskImageLightboxFromTask = openTaskImageLightboxFromTask;
+
+function openTaskImageLightboxFromDraft(startIndex = 0) {
+  const titleVal = document.getElementById('quickTaskTitle')?.value.trim() || 'Nội dung công việc';
+  openTaskImageLightbox(quickTaskDraftImages, startIndex, titleVal, true);
+}
+window.openTaskImageLightboxFromDraft = openTaskImageLightboxFromDraft;
+
+function stepTaskImageLightbox(delta) {
+  const n = taskLightboxState.images.length;
+  if (n <= 1) return;
+  taskLightboxState.index = (taskLightboxState.index + delta + n) % n;
+  taskLightboxState.zoom = 1;
+  renderTaskImageLightbox();
+}
+window.stepTaskImageLightbox = stepTaskImageLightbox;
+
+function jumpTaskImageLightbox(idx) {
+  taskLightboxState.index = Math.max(0, Math.min(taskLightboxState.images.length - 1, idx));
+  taskLightboxState.zoom = 1;
+  renderTaskImageLightbox();
+}
+window.jumpTaskImageLightbox = jumpTaskImageLightbox;
+
+function zoomTaskImageLightbox(delta, originX = null, originY = null) {
+  taskLightboxState.zoom = delta === 0 ? 1 : Math.max(0.5, Math.min(4, Math.round((taskLightboxState.zoom + delta) * 10) / 10));
+  const img = document.getElementById('kanoLbMainImg');
+  const lbl = document.getElementById('kanoLbZoomLbl');
+  if (img) {
+    if (taskLightboxState.zoom === 1) {
+      img.style.transformOrigin = '50% 50%';
+    } else if (originX !== null && originY !== null) {
+      img.style.transformOrigin = `${originX}% ${originY}%`;
+    }
+    img.style.transform = `scale(${taskLightboxState.zoom})`;
+  }
+  if (lbl) lbl.textContent = `${Math.round(taskLightboxState.zoom * 100)}%`;
+}
+window.zoomTaskImageLightbox = zoomTaskImageLightbox;
+
+function handleTaskLightboxWheel(event) {
+  event.preventDefault();
+  const img = document.getElementById('kanoLbMainImg');
+  let ox = 50;
+  let oy = 50;
+  if (img) {
+    const r = img.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      ox = Math.max(0, Math.min(100, Math.round(((event.clientX - r.left) / r.width) * 100)));
+      oy = Math.max(0, Math.min(100, Math.round(((event.clientY - r.top) / r.height) * 100)));
+    }
+  }
+  const step = event.deltaY < 0 ? 0.2 : -0.2;
+  zoomTaskImageLightbox(step, ox, oy);
+}
+window.handleTaskLightboxWheel = handleTaskLightboxWheel;
+
+function handleHorizontalImageStripWheel(event, stripEl) {
+  if (!stripEl || event.ctrlKey || event.altKey) return;
+  const maxScroll = stripEl.scrollWidth - stripEl.clientWidth;
+  if (maxScroll <= 1) return;
+  const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+  if (!delta) return;
+  event.preventDefault();
+  event.stopPropagation();
+  stripEl.scrollLeft = Math.max(0, Math.min(maxScroll, stripEl.scrollLeft + delta));
+}
+window.handleHorizontalImageStripWheel = handleHorizontalImageStripWheel;
+
+function handleDraftThumbWheelZoom(event, boxEl) {
+  if (!event.ctrlKey && !event.altKey) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const img = boxEl?.querySelector('img');
+  if (!img) return;
+  const cur = Number(boxEl.dataset.zoom || '1') || 1;
+  const next = Math.max(1, Math.min(3.5, Math.round((cur + (event.deltaY < 0 ? 0.25 : -0.25)) * 100) / 100));
+  const r = boxEl.getBoundingClientRect();
+  const ox = r.width > 0 ? Math.max(0, Math.min(100, Math.round(((event.clientX - r.left) / r.width) * 100))) : 50;
+  const oy = r.height > 0 ? Math.max(0, Math.min(100, Math.round(((event.clientY - r.top) / r.height) * 100))) : 50;
+  boxEl.dataset.zoom = String(next);
+  img.style.transformOrigin = next === 1 ? '50% 50%' : `${ox}% ${oy}%`;
+  img.style.transform = `scale(${next})`;
+  const badge = boxEl.querySelector('.draft-zoom-badge');
+  if (badge) {
+    badge.textContent = `${Math.round(next * 100)}%`;
+    badge.classList.toggle('hidden', next <= 1);
+  }
+}
+window.handleDraftThumbWheelZoom = handleDraftThumbWheelZoom;
+
+function resetDraftThumbWheelZoom(boxEl) {
+  const img = boxEl?.querySelector('img');
+  if (!img) return;
+  boxEl.dataset.zoom = '1';
+  img.style.transformOrigin = '50% 50%';
+  img.style.transform = 'scale(1)';
+  const badge = boxEl.querySelector('.draft-zoom-badge');
+  if (badge) badge.classList.add('hidden');
+}
+window.resetDraftThumbWheelZoom = resetDraftThumbWheelZoom;
+
+async function copyTaskLightboxImage() {
+  const src = taskLightboxState.images[taskLightboxState.index];
+  if (!src) return;
+  try {
+    const res = await fetch(src);
+    const blob = await res.blob();
+    if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+      await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+      showToast('Đã copy hình ảnh vào bộ nhớ tạm!');
+      return;
+    }
+  } catch (_) {}
+  showToast('Trình duyệt không hỗ trợ copy ảnh trực tiếp — hãy dùng Lưu về máy.');
+}
+window.copyTaskLightboxImage = copyTaskLightboxImage;
+
+function downloadTaskLightboxImage() {
+  const src = taskLightboxState.images[taskLightboxState.index];
+  if (!src) return;
+  const a = document.createElement('a');
+  a.href = src;
+  a.download = `anh-${taskLightboxState.index + 1}.jpg`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+window.downloadTaskLightboxImage = downloadTaskLightboxImage;
+
+function deleteTaskLightboxDraftImage() {
+  if (!taskLightboxState.canDelete) return;
+  const idx = taskLightboxState.index;
+  removeQuickTaskDraftImage(idx);
+  if (quickTaskDraftImages.length === 0) {
+    closeTaskImageLightbox();
+    return;
+  }
+  taskLightboxState.images = [...quickTaskDraftImages];
+  taskLightboxState.index = Math.min(idx, taskLightboxState.images.length - 1);
+  taskLightboxState.zoom = 1;
+  renderTaskImageLightbox();
+}
+window.deleteTaskLightboxDraftImage = deleteTaskLightboxDraftImage;
+
+function renderTaskImageLightbox() {
+  const el = document.getElementById('taskImageLightbox');
+  if (!el || !taskLightboxState.images.length) return;
+  const { images, index, title, canDelete, zoom } = taskLightboxState;
+  const curSrc = images[index];
+  const imgLabel = `Ảnh ${index + 1}`;
+
+  el.innerHTML = `
+    <div class="kano-lb-topbar">
+      <div class="w-8"></div>
+      <div class="text-xs sm:text-sm font-bold text-slate-100 truncate">
+        ${escapeHtml(imgLabel)}${images.length > 1 ? ` / ${images.length}` : ''}
+      </div>
+      <button type="button" onclick="closeTaskImageLightbox()" aria-label="Đóng"
+        class="w-8 h-8 rounded-lg hover:bg-white/15 text-slate-200 inline-flex items-center justify-center transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <div class="kano-lb-body">
+      <div class="kano-lb-stage" onclick="if(event.target===this) closeTaskImageLightbox()" onwheel="handleTaskLightboxWheel(event)">
+        ${
+          images.length > 1
+            ? `<button type="button" onclick="stepTaskImageLightbox(-1)" aria-label="Ảnh trước"
+                style="position:absolute; left:1rem; top:50%; transform:translateY(-50%); z-index:2;"
+                class="w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white inline-flex items-center justify-center transition">
+                <i data-lucide="chevron-left" class="w-5 h-5"></i>
+              </button>`
+            : ''
+        }
+        <img id="kanoLbMainImg" src="${curSrc}" alt="${escapeHtml(imgLabel)}" class="kano-lb-img" style="transform:scale(${zoom});"
+          ondblclick="zoomTaskImageLightbox(taskLightboxState.zoom === 1 ? 1 : 0)" />
+        ${
+          images.length > 1
+            ? `<button type="button" onclick="stepTaskImageLightbox(1)" aria-label="Ảnh sau"
+                style="position:absolute; right:1rem; top:50%; transform:translateY(-50%); z-index:2;"
+                class="w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white inline-flex items-center justify-center transition">
+                <i data-lucide="chevron-right" class="w-5 h-5"></i>
+              </button>`
+            : ''
+        }
+      </div>
+
+      <aside class="kano-lb-rail">
+        <div class="text-[10px] font-bold text-slate-400 text-center uppercase tracking-wider mb-0.5">Danh sách</div>
+        ${images
+          .map(
+            (src, i) => `
+          <button type="button" onclick="jumpTaskImageLightbox(${i})" class="kano-lb-thumb ${i === index ? 'is-active' : ''}" title="Ảnh ${i + 1}">
+            <img src="${src}" alt="Ảnh ${i + 1}" class="w-full h-full object-cover" />
+            <span style="position:absolute; left:4px; bottom:3px;" class="px-1 rounded bg-black/65 text-[9px] font-bold text-white">Ảnh ${i + 1}</span>
+          </button>`
+          )
+          .join('')}
+      </aside>
+    </div>
+
+    <div class="kano-lb-footer">
+      <div class="min-w-0 flex items-center gap-2">
+        <span class="w-7 h-7 rounded-full bg-white/10 inline-flex items-center justify-center shrink-0">
+          <i data-lucide="image" class="w-3.5 h-3.5 text-blue-400"></i>
+        </span>
+        <div class="min-w-0">
+          <div class="text-xs font-bold text-slate-100 truncate">${escapeHtml(title || imgLabel)}</div>
+          <div class="text-[10px] text-slate-400">${escapeHtml(imgLabel)} · Bấm nền tối hoặc Esc để đóng</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+        <button type="button" onclick="zoomTaskImageLightbox(-0.2)" class="kano-lb-btn" title="Thu nhỏ">−</button>
+        <button type="button" id="kanoLbZoomLbl" onclick="zoomTaskImageLightbox(0)" class="kano-lb-btn tabular-nums" title="Đặt lại 100%">${Math.round(zoom * 100)}%</button>
+        <button type="button" onclick="zoomTaskImageLightbox(0.2)" class="kano-lb-btn" title="Phóng to">+</button>
+        <button type="button" onclick="copyTaskLightboxImage()" class="kano-lb-btn" title="Copy hình ảnh">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Copy ảnh</span>
+        </button>
+        <button type="button" onclick="downloadTaskLightboxImage()" class="kano-lb-btn" title="Lưu về máy">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Lưu về máy</span>
+        </button>
+        ${
+          canDelete
+            ? `<button type="button" onclick="deleteTaskLightboxDraftImage()" class="kano-lb-btn is-danger" title="Xóa ảnh này">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Xóa</span>
+              </button>`
+            : ''
+        }
+      </div>
+    </div>
+  `;
+  el.classList.remove('hidden');
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+document.addEventListener('keydown', (e) => {
+  const el = document.getElementById('taskImageLightbox');
+  if (!el || el.classList.contains('hidden')) return;
+  if (e.key === 'Escape') {
+    e.stopPropagation();
+    closeTaskImageLightbox();
+  } else if (e.key === 'ArrowLeft') {
+    stepTaskImageLightbox(-1);
+  } else if (e.key === 'ArrowRight') {
+    stepTaskImageLightbox(1);
+  }
+});
+
+function renderQuickTaskImagesPreview() {
+  const wrap = document.getElementById('quickTaskImagesPreview');
+  const countEl = document.getElementById('quickTaskImageCount');
+  if (!wrap) return;
+  if (!quickTaskDraftImages.length) {
+    wrap.classList.add('hidden');
+    wrap.innerHTML = '';
+    if (countEl) countEl.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  wrap.innerHTML = quickTaskDraftImages
+    .map(
+      (src, idx) => `
+      <div data-zoom="1" onwheel="handleDraftThumbWheelZoom(event, this)" onmouseleave="resetDraftThumbWheelZoom(this)"
+        style="width:68px; height:68px; border-radius:14px; flex:0 0 auto;"
+        class="relative group overflow-hidden border border-slate-200 bg-slate-100 shadow-xs">
+        <button type="button" onclick="openTaskImageLightboxFromDraft(${idx})" title="Bấm để phóng to Ảnh ${idx + 1} · Cuộn chuột để zoom"
+          class="w-full h-full block cursor-zoom-in overflow-hidden">
+          <img src="${src}" alt="Ảnh ${idx + 1}" class="w-full h-full object-cover transition-transform duration-100" />
+        </button>
+        <span class="draft-zoom-badge hidden pointer-events-none px-1 rounded bg-slate-900/80 text-[9px] font-bold text-white tabular-nums"
+          style="position:absolute; left:4px; top:4px;">100%</span>
+        <button type="button" onclick="event.stopPropagation(); removeQuickTaskDraftImage(${idx})" title="Gỡ Ảnh ${idx + 1}" aria-label="Gỡ ảnh"
+          style="position:absolute; top:3px; right:3px;"
+          class="w-5 h-5 rounded-full bg-slate-900/80 hover:bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center transition">×</button>
+      </div>`
+    )
+    .join('');
+  if (countEl) {
+    countEl.textContent = `${quickTaskDraftImages.length} ảnh`;
+    countEl.classList.remove('hidden');
+  }
+}
+
+function removeQuickTaskDraftImage(idx) {
+  quickTaskDraftImages.splice(idx, 1);
+  renderQuickTaskImagesPreview();
+}
+window.removeQuickTaskDraftImage = removeQuickTaskDraftImage;
+
+async function handleQuickTaskImageFiles(fileList) {
+  const files = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith('image/'));
+  if (!files.length) return;
+  for (const file of files) {
+    const dataUrl = await compressTaskImageFile(file);
+    if (dataUrl) quickTaskDraftImages.push(dataUrl);
+  }
+  renderQuickTaskImagesPreview();
+}
+window.handleQuickTaskImageFiles = handleQuickTaskImageFiles;
+
+function handleQuickTaskContentPaste(event) {
+  const items = event?.clipboardData?.items;
+  if (!items) return;
+  const imgFiles = [];
+  for (const item of items) {
+    if (item && item.kind === 'file' && item.type && item.type.startsWith('image/')) {
+      const f = item.getAsFile();
+      if (f) imgFiles.push(f);
+    }
+  }
+  if (imgFiles.length > 0) {
+    event.preventDefault();
+    handleQuickTaskImageFiles(imgFiles);
+  }
+}
+window.handleQuickTaskContentPaste = handleQuickTaskContentPaste;
+
+function toggleQuickPlanExpanded(forceVal) {
+  quickPlanExpanded = typeof forceVal === 'boolean' ? forceVal : !quickPlanExpanded;
+  const body = document.getElementById('quickPlanBody');
+  const btn = document.getElementById('quickPlanToggleBtn');
+  const lbl = document.getElementById('quickPlanToggleLabel');
+  if (body) body.classList.toggle('hidden', !quickPlanExpanded);
+  if (btn) btn.setAttribute('aria-expanded', quickPlanExpanded ? 'true' : 'false');
+  if (lbl) lbl.textContent = quickPlanExpanded ? 'Thu gọn ▴' : 'Mở ▾';
+}
+window.toggleQuickPlanExpanded = toggleQuickPlanExpanded;
+
 function syncQuickPlanSection() {
   const title = document.getElementById('quickTaskTitle')?.value.trim() || '';
   const wrap = document.getElementById('quickPlanWrap');
   const list = document.getElementById('quickPlanStepsList');
+  const titleEl = document.getElementById('quickPlanToggleTitle');
   if (!wrap || !list) return;
   const show = title.length > 0;
   wrap.classList.toggle('hidden', !show);
@@ -1956,16 +3375,28 @@ function syncQuickPlanSection() {
     addPlanStepRow('quickPlanStepsList');
     addPlanStepRow('quickPlanStepsList');
   }
+  const filledCount = collectPlanSteps('quickPlanStepsList').length;
+  if (titleEl) {
+    titleEl.textContent = filledCount > 0 ? `Lên kế hoạch từng bước (${filledCount} bước)` : 'Lên kế hoạch từng bước';
+  }
 }
 
 // Unified Add / Edit Task Modal
-function openQuickAddModal() {
+function openQuickAddModal(prefillDeadline = '') {
   const form = document.getElementById('quickAddForm');
   if (form) form.reset();
   document.getElementById('quickTaskId').value = '';
   document.getElementById('quickTaskHours').value = 2;
+  const targetScoreInp = document.getElementById('quickTaskTargetScore');
+  if (targetScoreInp) targetScoreInp.value = '';
+  syncQuickTaskTargetScoreUI();
+  const scoreInp = document.getElementById('quickTaskScore');
+  if (scoreInp) scoreInp.value = '';
+  syncQuickTaskScoreUI();
   document.getElementById('quickTaskCategory').value = 'perf';
-  document.getElementById('quickTaskDeadline').value = '';
+  document.getElementById('quickTaskDeadline').value = typeof prefillDeadline === 'string' ? prefillDeadline : '';
+  quickTaskDraftImages = [];
+  renderQuickTaskImagesPreview();
   const consInp = document.getElementById('quickTaskConsequence');
   const consLvl = document.getElementById('quickConsequenceLevel');
   if (consInp) consInp.value = '';
@@ -1980,6 +3411,7 @@ function openQuickAddModal() {
 
   const list = document.getElementById('quickPlanStepsList');
   if (list) list.innerHTML = '';
+  toggleQuickPlanExpanded(false);
   syncQuickPlanSection();
   updateDeadlinePreview('quickTaskDeadline', 'quickDeadlinePreview');
   syncQuickConsequenceUI();
@@ -1998,13 +3430,27 @@ function openEditTaskModal(taskId) {
   document.getElementById('quickTaskTitle').value = task.title;
   const contentEl = document.getElementById('quickTaskContent');
   if (contentEl) contentEl.value = task.content || '';
+  quickTaskDraftImages = Array.isArray(task.images) ? [...task.images] : [];
+  renderQuickTaskImagesPreview();
   document.getElementById('quickTaskHours').value = task.hours;
+  const targetScoreInp = document.getElementById('quickTaskTargetScore');
+  if (targetScoreInp) {
+    const tVal = normalizeTaskScore(task.targetScore);
+    targetScoreInp.value = tVal === null ? '' : String(tVal);
+  }
+  syncQuickTaskTargetScoreUI();
+  const scoreInp = document.getElementById('quickTaskScore');
+  if (scoreInp) {
+    const sVal = normalizeTaskScore(task.score);
+    scoreInp.value = sVal === null ? '' : String(sVal);
+  }
+  syncQuickTaskScoreUI();
   document.getElementById('quickTaskDeadline').value = task.deadline || '';
   document.getElementById('quickTaskCategory').value = task.category;
   const consInp = document.getElementById('quickTaskConsequence');
   const consLvl = document.getElementById('quickConsequenceLevel');
   if (consInp) consInp.value = task.consequence || '';
-  if (consLvl) consLvl.value = task.consequenceLevel || 'high';
+  if (consLvl) consLvl.value = 'high';
 
   const titleEl = document.getElementById('quickModalTitleText');
   const submitLbl = document.getElementById('quickAddSubmitLabel');
@@ -2023,6 +3469,7 @@ function openEditTaskModal(taskId) {
       addPlanStepRow('quickPlanStepsList');
     }
   }
+  toggleQuickPlanExpanded(false);
   syncQuickPlanSection();
   updateDeadlinePreview('quickTaskDeadline', 'quickDeadlinePreview');
   syncQuickConsequenceUI();
@@ -2050,10 +3497,12 @@ document.getElementById('quickAddForm').addEventListener('submit', (e) => {
   const title = document.getElementById('quickTaskTitle').value.trim();
   const content = (document.getElementById('quickTaskContent')?.value || '').trim();
   const hours = parseFloat(document.getElementById('quickTaskHours').value) || 1;
+  const taskTargetScore = normalizeTaskScore(document.getElementById('quickTaskTargetScore')?.value);
+  const taskScore = normalizeTaskScore(document.getElementById('quickTaskScore')?.value);
   const deadline = document.getElementById('quickTaskDeadline').value || '';
   const category = document.getElementById('quickTaskCategory').value;
   const consequence = document.getElementById('quickTaskConsequence')?.value.trim() || '';
-  const consequenceLevel = document.getElementById('quickConsequenceLevel')?.value || 'high';
+  const consequenceLevel = 'high';
   const steps = collectPlanSteps('quickPlanStepsList');
   if (!title) return;
   if (category === 'must' && !consequence) {
@@ -2067,8 +3516,14 @@ document.getElementById('quickAddForm').addEventListener('submit', (e) => {
     task.title = title;
     if (content) task.content = content;
     else delete task.content;
+    if (quickTaskDraftImages.length > 0) task.images = [...quickTaskDraftImages];
+    else delete task.images;
     task.updatedAt = Date.now();
     task.hours = hours;
+    if (taskTargetScore !== null) task.targetScore = taskTargetScore;
+    else delete task.targetScore;
+    if (taskScore !== null) task.score = taskScore;
+    else delete task.score;
     task.deadline = deadline;
     task.category = category;
     if (steps.length > 0) task.steps = steps;
@@ -2083,22 +3538,36 @@ document.getElementById('quickAddForm').addEventListener('submit', (e) => {
     saveTasks();
     closeQuickAddModal();
     renderDashboard();
-    showToast('Đã cập nhật công việc');
+    showToast(formatTaskSaveToast('Đã lưu', task));
     return;
   }
 
-  tasks.unshift({
+  const newTask = {
     id: 't_' + Date.now(),
     title,
     ...(content ? { content } : {}),
+    ...(quickTaskDraftImages.length > 0 ? { images: [...quickTaskDraftImages] } : {}),
     hours,
+    ...(taskTargetScore !== null ? { targetScore: taskTargetScore } : {}),
+    ...(taskScore !== null ? { score: taskScore } : {}),
     category,
     deadline,
     completed: false,
     ...(steps.length > 0 ? { steps } : {}),
     ...(category === 'must' ? { consequence, consequenceLevel } : {}),
-  });
+  };
+  tasks.unshift(newTask);
   saveTasks();
+  if (typeof recordTimeTrendEvent === 'function') {
+    const isGood = ['must', 'perf', 'attr'].includes(category);
+    recordTimeTrendEvent(
+      `Thêm: ${title}`,
+      isGood ? 8 : -10,
+      isGood ? 'positive' : 'negative',
+      `${KANO_CATEGORIES[category]?.name || category} · ${hours}h`,
+      category
+    );
+  }
   e.target.reset();
   document.getElementById('quickTaskId').value = '';
   document.getElementById('quickTaskHours').value = 2;
@@ -2108,7 +3577,7 @@ document.getElementById('quickAddForm').addEventListener('submit', (e) => {
   syncQuickConsequenceUI();
   closeQuickAddModal();
   renderDashboard();
-  showToast(`Đã thêm vào nhóm ${KANO_CATEGORIES[category].name}`);
+  showToast(formatTaskSaveToast('Đã thêm', newTask));
 });
 
 // Budget Modal
@@ -2129,7 +3598,7 @@ function closeBudgetModal() {
 document.getElementById('budgetForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const val = parseInt(document.getElementById('weeklyBudgetInput').value, 10);
-  if (val >= 5 && val <= 100) {
+  if (val >= 5 && val <= 168) {
     weeklyBudget = val;
     saveBudget();
     closeBudgetModal();
@@ -2322,3 +3791,504 @@ function animateCountUpElements(rootEl, duration = 950) {
   scope._countUpObserver = obs;
   nodes.forEach((el) => obs.observe(el));
 }
+
+// ============================================================================
+// TIME MANAGEMENT VARIATION CHART + UNIFIED CHART DAY DETAIL DRILL-DOWN MODAL
+// ============================================================================
+const TIME_TREND_STORAGE_KEY = 'kano_sv_time_trend_v1';
+let timeTrendChart = null;
+let timeTrendState = { events: [] };
+
+function getTimeTrendTodayStr() {
+  if (typeof getOffsetDateStr === 'function') return getOffsetDateStr(0);
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function loadTimeTrendState() {
+  try {
+    const raw = localStorage.getItem(TIME_TREND_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed && Array.isArray(parsed.events)) {
+      timeTrendState = { events: parsed.events };
+      return;
+    }
+  } catch (_) {}
+  timeTrendState = { events: [] };
+}
+
+function saveTimeTrendState() {
+  try {
+    localStorage.setItem(TIME_TREND_STORAGE_KEY, JSON.stringify(timeTrendState));
+  } catch (_) {}
+}
+
+function computeTimeTrendNetScore() {
+  loadTimeTrendState();
+  const evs = timeTrendState.events || [];
+  if (evs.length === 0) {
+    return typeof getModuleScore === 'function' ? Number(getModuleScore('time')) || 0 : 0;
+  }
+  return Math.max(-100, Math.min(100, Number(evs[evs.length - 1].score) || 0));
+}
+
+function recordTimeTrendEvent(label, delta, impact = 'positive', detail = '', category = 'perf') {
+  loadTimeTrendState();
+  const cur = timeTrendState.events.length
+    ? Number(timeTrendState.events[timeTrendState.events.length - 1].score) || 0
+    : 0;
+  const d = Number(delta) || 0;
+  const nextScore = Math.max(-100, Math.min(100, cur + d));
+  const now = new Date();
+  const date = getTimeTrendTodayStr();
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  timeTrendState.events.push({
+    id: `tt_${now.getTime()}_${Math.random().toString(36).slice(2, 5)}`,
+    date,
+    time,
+    timestamp: now.getTime(),
+    label: String(label || 'Cập nhật công việc').slice(0, 80),
+    detail: String(detail || '').slice(0, 80),
+    delta: d,
+    score: nextScore,
+    impact: impact === 'negative' ? 'negative' : 'positive',
+    category: String(category || 'perf'),
+  });
+  if (timeTrendState.events.length > 120) {
+    timeTrendState.events = timeTrendState.events.slice(-120);
+  }
+  saveTimeTrendState();
+}
+window.recordTimeTrendEvent = recordTimeTrendEvent;
+
+function clearTimeTrendHistory() {
+  timeTrendState = { events: [] };
+  saveTimeTrendState();
+  renderTimeTrendSection();
+  if (typeof showToast === 'function') showToast('Đã xóa biểu đồ biến động thời gian.');
+}
+window.clearTimeTrendHistory = clearTimeTrendHistory;
+
+function buildFinanceStyleScorePoints(rawEvents, fallbackScore = 0, fallbackEmptyDetail = '') {
+  const today = getTimeTrendTodayStr();
+  const sorted = (Array.isArray(rawEvents) ? rawEvents : [])
+    .filter((e) => e && typeof e === 'object')
+    .map((e) => ({ ...e, date: e.date || today }))
+    .sort((a, b) => {
+      const dc = String(a.date).localeCompare(String(b.date));
+      if (dc !== 0) return dc;
+      return (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0) || String(a.time || '').localeCompare(String(b.time || ''));
+    });
+
+  const seenXDates = new Set();
+  const points = [
+    {
+      label: 'Khởi đầu',
+      fullDateTime: '',
+      score: 0,
+      delta: 0,
+      title: 'Mốc khởi đầu',
+      detail: '',
+      type: 'start',
+      date: '',
+    },
+  ];
+
+  if (sorted.length === 0) {
+    if (fallbackScore !== 0) {
+      points.push({
+        label: typeof formatShortDate === 'function' ? formatShortDate(today) : today,
+        fullDateTime: today.split('-').reverse().join('/'),
+        score: Math.max(-100, Math.min(100, Number(fallbackScore) || 0)),
+        delta: Number(fallbackScore) || 0,
+        title: 'Trạng thái hiện tại',
+        detail: fallbackEmptyDetail,
+        type: fallbackScore >= 0 ? 'positive' : 'negative',
+        date: today,
+      });
+    }
+    return points;
+  }
+
+  sorted.forEach((ev, idx) => {
+    const dStr = ev.date || today;
+    const isPast = dStr < today;
+    const nextDate = sorted[idx + 1]?.date || '';
+    const datePart = dStr.split('-').reverse().join('/');
+    const fullDt = ev.time ? `${datePart} · ${ev.time}` : datePart;
+
+    if (isPast) {
+      if (nextDate !== dStr) {
+        const xLbl = seenXDates.has(dStr) ? '' : (typeof formatShortDate === 'function' ? formatShortDate(dStr) : dStr);
+        seenXDates.add(dStr);
+        points.push({
+          label: xLbl,
+          fullDateTime: fullDt,
+          score: Math.max(-100, Math.min(100, Number(ev.score) || 0)),
+          delta: Number(ev.delta) || 0,
+          title: 'Cuối ngày',
+          detail: ev.detail || '',
+          type: 'closing',
+          date: dStr,
+        });
+      }
+      return;
+    }
+
+    let xLbl = '';
+    if (!seenXDates.has(dStr)) {
+      seenXDates.add(dStr);
+      xLbl = typeof formatShortDate === 'function' ? formatShortDate(dStr) : dStr;
+    }
+    const isNeg = ev.impact === 'negative' || ev.impact === 'harmful' || ev.impact === 'distraction' || (Number(ev.delta) || 0) < 0;
+    points.push({
+      label: xLbl,
+      fullDateTime: fullDt,
+      score: Math.max(-100, Math.min(100, Number(ev.score) || 0)),
+      delta: Number(ev.delta) || 0,
+      title: ev.label || 'Hoạt động',
+      detail: ev.detail || '',
+      type: isNeg ? 'negative' : 'positive',
+      date: dStr,
+    });
+  });
+
+  return points;
+}
+window.buildFinanceStyleScorePoints = buildFinanceStyleScorePoints;
+
+function renderTimeTrendSection() {
+  const wrap = document.getElementById('timeTrendChartContainer');
+  if (!wrap) return;
+  loadTimeTrendState();
+
+  const evs = timeTrendState.events || [];
+  const netScore = computeTimeTrendNetScore();
+  const posCount = evs.filter((e) => e.impact !== 'negative').length;
+  const negCount = evs.filter((e) => e.impact === 'negative').length;
+
+  const badgeCls =
+    netScore >= 60
+      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      : netScore >= 0
+      ? 'bg-amber-50 text-amber-800 border-amber-200'
+      : 'bg-rose-50 text-rose-800 border-rose-200';
+
+  wrap.innerHTML = `
+    <div class="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="${netScore >= 0 ? 'trending-up' : 'trending-down'}" class="w-4 h-4 ${netScore >= 0 ? 'text-emerald-600' : 'text-rose-600'}"></i>
+            Biểu đồ biến động quản lý thời gian
+          </h3>
+          <span class="kano-help-tip">
+            <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả biểu đồ thời gian" aria-expanded="false">?</button>
+            <span class="kano-help-tip-popover" role="tooltip">Tự động đi lên khi bạn thêm/hoàn thành việc <strong>Sống còn · Tích lũy · Đột phá</strong> và đi xuống khi phát sinh việc <strong>Bận rộn ảo / Phản tác dụng</strong>. Bấm vào nét của ngày bất kỳ để xem chi tiết hoạt động ngày đó.</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="timeChartCurrentScoreBadge" class="px-2.5 py-1 rounded-xl text-xs font-extrabold tabular-nums border ${badgeCls}">
+            Điểm: ${netScore}/100${posCount > 0 ? ` · ${posCount} tích cực` : ''}${negCount > 0 ? ` · ${negCount} cảnh báo` : ''}
+          </span>
+          ${
+            evs.length > 0
+              ? `<button type="button" onclick="clearTimeTrendHistory()" title="Xóa biểu đồ biến động thời gian"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 hover:border-rose-200 text-[11px] font-bold transition">
+                  <i data-lucide="trash-2" class="w-3 h-3"></i>
+                  <span>Xóa biểu đồ</span>
+                </button>`
+              : ''
+          }
+        </div>
+      </div>
+      <div class="relative w-full" style="height: clamp(240px, 34vh, 320px);">
+        <canvas id="timeTrendCanvas"></canvas>
+      </div>
+    </div>
+  `;
+
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+  requestAnimationFrame(() => renderTimeTrendChart(netScore));
+}
+window.renderTimeTrendSection = renderTimeTrendSection;
+
+function renderTimeTrendChart(currentScore) {
+  if (timeTrendChart) {
+    timeTrendChart.destroy();
+    timeTrendChart = null;
+  }
+  const canvas = document.getElementById('timeTrendCanvas');
+  if (!canvas || typeof Chart === 'undefined') return;
+
+  const points = buildFinanceStyleScorePoints(timeTrendState.events || [], currentScore, 'Chưa có biến động mới');
+  const minVal = Math.min(...points.map((p) => p.score), 0);
+  const maxVal = Math.max(...points.map((p) => p.score), 0);
+  const dark = typeof isDarkMode === 'function' ? isDarkMode() : false;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.parentElement?.clientHeight || 300);
+  if (currentScore >= 0) {
+    grad.addColorStop(0, dark ? 'rgba(16, 185, 129, 0.28)' : 'rgba(16, 185, 129, 0.22)');
+    grad.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
+  } else {
+    grad.addColorStop(0, dark ? 'rgba(244, 63, 94, 0.26)' : 'rgba(244, 63, 94, 0.20)');
+    grad.addColorStop(1, 'rgba(244, 63, 94, 0.01)');
+  }
+
+  const lastIdx = points.length - 1;
+  timeTrendChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: points.map((p) => p.label),
+      datasets: [
+        {
+          label: 'Điểm thời gian',
+          data: points.map((p) => p.score),
+          fill: true,
+          backgroundColor: grad,
+          borderColor: currentScore >= 0 ? '#10b981' : '#f43f5e',
+          borderWidth: 2.5,
+          tension: 0.28,
+          segment: {
+            borderColor: (segCtx) => {
+              const y0 = segCtx.p0?.parsed?.y ?? 0;
+              const y1 = segCtx.p1?.parsed?.y ?? 0;
+              return y1 >= y0 ? '#10b981' : '#f43f5e';
+            },
+          },
+          pointBackgroundColor: points.map((p) =>
+            p.type === 'positive' ? '#10b981' : p.type === 'negative' ? '#f43f5e' : '#94a3b8'
+          ),
+          pointBorderColor: dark ? '#0f172a' : '#ffffff',
+          pointBorderWidth: points.map((_, i) => (i === lastIdx ? 2.5 : 1.5)),
+          pointRadius: points.map((_, i) => (i === lastIdx ? 5.5 : points.length > 20 ? 2.5 : 4)),
+          pointHoverRadius: 6.5,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      onHover: (event, elements) => {
+        if (event?.native?.target) {
+          event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+        }
+      },
+      onClick: (event, _elements, chart) => {
+        const hits = chart.getElementsAtEventForMode(event, 'index', { intersect: false }, true);
+        if (!hits.length) return;
+        const p = points[hits[0].index];
+        const targetDate = p?.date || points.find((x) => x.date)?.date || getTimeTrendTodayStr();
+        openChartDayDetailModal('time', targetDate);
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(15, 23, 42, 0.94)',
+          padding: 10,
+          cornerRadius: 10,
+          callbacks: {
+            title: (items) => {
+              const p = points[items[0]?.dataIndex ?? 0];
+              if (!p) return '';
+              if (p.type === 'start') return 'Mốc khởi đầu';
+              return `${p.title}${p.fullDateTime ? ` (${p.fullDateTime})` : ''}`;
+            },
+            label: (item) => {
+              const p = points[item.dataIndex];
+              if (!p) return '';
+              const lines = [];
+              if (p.type === 'positive' || p.type === 'negative') {
+                const sign = p.delta >= 0 ? '+' : '';
+                lines.push(` Biến động: ${sign}${p.delta}đ${p.detail ? ` · ${p.detail}` : ''}`);
+              }
+              lines.push(` Điểm thời gian: ${p.score}/100`);
+              if (p.date) lines.push(' 👆 Bấm để xem hoạt động ngày này');
+              return lines;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: dark ? '#94a3b8' : '#64748b',
+            font: { size: 10, weight: '600' },
+            autoSkip: false,
+            maxRotation: 0,
+            callback: function (_val, index) {
+              return points[index]?.label || '';
+            },
+          },
+        },
+        y: {
+          suggestedMin: minVal < 0 ? Math.max(-100, Math.floor(minVal / 10) * 10 - 10) : 0,
+          suggestedMax: Math.min(100, Math.max(maxVal + 10, minVal < 0 ? 25 : 100)),
+          grid: {
+            color: (gridCtx) =>
+              gridCtx.tick?.value === 0
+                ? dark ? 'rgba(148, 163, 184, 0.45)' : 'rgba(100, 116, 139, 0.35)'
+                : dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.18)',
+          },
+          ticks: {
+            color: dark ? '#94a3b8' : '#64748b',
+            font: { size: 10, weight: '600' },
+            maxTicksLimit: 5,
+            callback: (val) => `${val}đ`,
+          },
+        },
+      },
+    },
+  });
+}
+
+function closeChartDayDetailModal() {
+  const modal = document.getElementById('chartDayDetailModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+window.closeChartDayDetailModal = closeChartDayDetailModal;
+
+function openChartDayDetailModal(moduleType, dateStr) {
+  const modal = document.getElementById('chartDayDetailModal');
+  const badgeEl = document.getElementById('chartDayDetailBadge');
+  const titleEl = document.getElementById('chartDayDetailTitle');
+  const subEl = document.getElementById('chartDayDetailSub');
+  const listEl = document.getElementById('chartDayDetailList');
+  if (!modal || !listEl) return;
+
+  const isoDate = dateStr || getTimeTrendTodayStr();
+  const displayDate = isoDate.split('-').reverse().join('/');
+  const moduleMeta = {
+    time: { name: 'Quản lý thời gian', badgeCls: 'bg-blue-50 text-blue-700', icon: 'clock' },
+    study: { name: 'Tự học chủ động', badgeCls: 'bg-indigo-50 text-indigo-700', icon: 'brain' },
+    health: { name: 'Sức khỏe', badgeCls: 'bg-emerald-50 text-emerald-700', icon: 'heart-pulse' },
+    finance: { name: 'Tài chính', badgeCls: 'bg-amber-50 text-amber-800', icon: 'wallet' },
+  };
+  const meta = moduleMeta[moduleType] || moduleMeta.time;
+
+  if (badgeEl) {
+    badgeEl.className = `inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold mb-1 ${meta.badgeCls}`;
+    badgeEl.innerHTML = `<i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i><span>${meta.name}</span>`;
+  }
+  if (titleEl) titleEl.textContent = `Chi tiết hoạt động ngày ${displayDate}`;
+
+  let items = [];
+  let summaryText = '';
+
+  if (moduleType === 'finance') {
+    const allCats = typeof getAllFinanceCategories === 'function' ? getAllFinanceCategories() : {};
+    const txs = (typeof financeState !== 'undefined' && Array.isArray(financeState.transactions) ? financeState.transactions : [])
+      .filter((tx) => String(tx.date || '').slice(0, 10) === isoDate);
+    let net = 0;
+    items = txs.map((tx) => {
+      const amt = Math.max(0, Number(tx.amount) || 0);
+      const isInc = tx.type === 'income';
+      net += isInc ? amt : -amt;
+      const catName = allCats[tx.category]?.name || '';
+      const ts = Number(tx.createdAt || tx.updatedAt);
+      const timeStr = ts && !Number.isNaN(ts)
+        ? `${String(new Date(ts).getHours()).padStart(2, '0')}:${String(new Date(ts).getMinutes()).padStart(2, '0')}`
+        : '';
+      return {
+        time: timeStr,
+        title: tx.title || (isInc ? 'Khoản thu' : 'Khoản chi'),
+        detail: catName,
+        valueText: `${isInc ? '+' : '-'}${typeof formatVnd === 'function' ? formatVnd(amt) : amt}`,
+        positive: isInc,
+      };
+    });
+    const netFmt = typeof formatVnd === 'function' ? formatVnd(Math.abs(net)) : Math.abs(net);
+    summaryText = `${items.length} giao dịch · Biến động ròng: ${net >= 0 ? '+' : '-'}${netFmt}`;
+  } else if (moduleType === 'time') {
+    loadTimeTrendState();
+    const evs = (timeTrendState.events || []).filter((e) => (e.date || getTimeTrendTodayStr()) === isoDate);
+    let net = 0;
+    items = evs.map((e) => {
+      const d = Number(e.delta) || 0;
+      net += d;
+      return {
+        time: e.time || '',
+        title: e.label || 'Hoạt động thời gian',
+        detail: e.detail || '',
+        valueText: `${d >= 0 ? '+' : ''}${d}đ`,
+        positive: e.impact !== 'negative' && d >= 0,
+      };
+    });
+    summaryText = `${items.length} hoạt động · Biến động: ${net >= 0 ? '+' : ''}${net}đ`;
+  } else if (moduleType === 'study') {
+    if (typeof loadStudyTrendState === 'function') loadStudyTrendState();
+    const hist = (typeof studyTrendState !== 'undefined' && Array.isArray(studyTrendState.history) ? studyTrendState.history : [])
+      .filter((h) => (h.date || studyTrendState.date || getTimeTrendTodayStr()) === isoDate);
+    let net = 0;
+    items = hist.map((h) => {
+      const d = Number(h.delta) || 0;
+      net += d;
+      return {
+        time: h.time || '',
+        title: h.label || 'Hoạt động tự học',
+        detail: h.detail || '',
+        valueText: `${d >= 0 ? '+' : ''}${d}đ`,
+        positive: h.impact !== 'distraction' && d >= 0,
+      };
+    });
+    summaryText = `${items.length} hoạt động tự học · Biến động: ${net >= 0 ? '+' : ''}${net}đ`;
+  } else if (moduleType === 'health') {
+    const today = getTimeTrendTodayStr();
+    const pool = isoDate === (typeof healthState !== 'undefined' ? healthState.date : today)
+      ? (Array.isArray(healthState?.history) ? healthState.history : [])
+      : (Array.isArray(healthState?.dailyArchive?.[isoDate]) ? healthState.dailyArchive[isoDate] : []);
+    let net = 0;
+    items = pool.map((h) => {
+      const d = Number(h.delta) || 0;
+      net += d;
+      return {
+        time: h.time || '',
+        title: h.label || 'Cập nhật sức khỏe',
+        detail: h.detail || '',
+        valueText: `${d >= 0 ? '+' : ''}${d}đ`,
+        positive: h.impact !== 'harmful' && d >= 0,
+      };
+    });
+    summaryText = `${items.length} ghi nhận sức khỏe · Biến động: ${net >= 0 ? '+' : ''}${net}đ`;
+  }
+
+  if (subEl) subEl.textContent = summaryText;
+
+  if (items.length === 0) {
+    listEl.innerHTML = `
+      <div class="py-10 px-4 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">
+        Chưa có hoạt động chi tiết nào được ghi nhận trong ngày ${escapeHtml(displayDate)}.
+      </div>
+    `;
+  } else {
+    listEl.innerHTML = items
+      .slice()
+      .reverse()
+      .map(
+        (it) => `
+        <div class="p-3 rounded-xl border border-slate-200/80 bg-slate-50/70 flex items-center justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${it.time ? `<span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-500 tabular-nums">${escapeHtml(it.time)}</span>` : ''}
+              <span class="text-xs sm:text-sm font-bold text-slate-800 break-words">${escapeHtml(it.title)}</span>
+            </div>
+            ${it.detail ? `<div class="text-[11px] text-slate-500 mt-0.5 truncate">${escapeHtml(it.detail)}</div>` : ''}
+          </div>
+          <span class="px-2 py-1 rounded-lg text-xs font-extrabold tabular-nums shrink-0 ${
+            it.positive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'
+          }">${escapeHtml(it.valueText)}</span>
+        </div>
+      `
+      )
+      .join('');
+  }
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+window.openChartDayDetailModal = openChartDayDetailModal;

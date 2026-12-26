@@ -11,6 +11,7 @@
   let capturedApiCount = 0;
   let capturedGradesApiPayload = null;
   let capturedExamsApiPayload = null;
+  let capturedTuitionApiPayload = null;
   let lastCapturedExamMaHk = '';
 
   function isTimetablePage() {
@@ -25,8 +26,12 @@
     return /lich-thi/i.test(window.location.pathname + window.location.hash);
   }
 
+  function isTuitionPage() {
+    return /hoc-phi/i.test(window.location.pathname + window.location.hash);
+  }
+
   function isSupportedHutechPage() {
-    return isTimetablePage() || isGradesPage() || isExamsPage();
+    return isTimetablePage() || isGradesPage() || isExamsPage() || isTuitionPage();
   }
 
   function formatDateToIsoLocal(d) {
@@ -274,7 +279,329 @@
   }
 
   let silentAutoSyncTimer = null;
-  const lastSilentSyncHashes = { tkb: '', exams: '', grades: '' };
+  const lastSilentSyncHashes = { tkb: '', exams: '', grades: '', tuition: '' };
+
+  function parseVnMoneyNumber(val) {
+    if (typeof val === 'number' && Number.isFinite(val)) return Math.round(val);
+    const s = String(val ?? '').trim();
+    if (!s) return 0;
+    const neg = /^-/.test(s) || /\(.*\)/.test(s);
+    const digits = s.replace(/[^\d]/g, '');
+    if (!digits) return 0;
+    const n = parseInt(digits, 10) || 0;
+    return neg ? -n : n;
+  }
+
+  function extractTuitionDetailItems(node) {
+    if (!node || typeof node !== 'object') return [];
+    const arrCandidates = [
+      pickField(node, ['ds_phai_thu', 'danh_sach_phai_thu', 'dsPhaiThu', 'chi_tiet', 'chiTiet', 'ds_mon_hoc', 'dsMonHoc', 'items', 'details']),
+    ].filter(Array.isArray);
+    if (!arrCandidates.length) {
+      for (const v of Object.values(node)) {
+        if (Array.isArray(v) && v.length > 0 && typeof v[0] === 'object') {
+          const sample = v[0];
+          if (pickField(sample, ['ma_mon', 'maMon', 'ma_mh', 'maMH', 'dien_giai', 'dienGiai', 'ten_mon', 'tenMon', 'phai_thu', 'phaiThu'])) {
+            arrCandidates.push(v);
+            break;
+          }
+        }
+      }
+    }
+    const list = arrCandidates[0] || [];
+    return list
+      .map((it) => {
+        if (!it || typeof it !== 'object') return null;
+        const code = String(pickField(it, ['ma_mon', 'maMon', 'ma_mh', 'maMH', 'ma_hoc_phan', 'maHocPhan']) || '').trim();
+        const name = String(pickField(it, ['dien_giai', 'dienGiai', 'ten_mon', 'tenMon', 'ten_hoc_phan', 'tenHocPhan', 'noi_dung', 'noiDung']) || '').trim();
+        if (!code && !name) return null;
+        return {
+          code,
+          name,
+          credits: Number(pickField(it, ['so_tchp', 'soTCHP', 'so_tin_chi', 'soTinChi', 'stc', 'tc_hp']) || 0) || 0,
+          docCredits: Number(pickField(it, ['stc_tai_lieu', 'stcTaiLieu', 'so_tc_tai_lieu']) || 0) || 0,
+          factorK: Number(pickField(it, ['he_so_k', 'heSoK', 'he_so', 'heSo']) || 1) || 1,
+          amount: parseVnMoneyNumber(pickField(it, ['so_tien', 'soTien', 'hoc_phi', 'hocPhi', 'thanh_tien', 'thanhTien'])),
+          discount: parseVnMoneyNumber(pickField(it, ['mien_giam', 'mienGiam', 'giam_tru', 'giamTru'])),
+          payable: parseVnMoneyNumber(pickField(it, ['phai_thu', 'phaiThu', 'phai_dong', 'phaiDong', 'con_phai_thu'])),
+        };
+      })
+      .filter(Boolean);
+  }
+
+  function extractTuitionReceipts(node) {
+    if (!node || typeof node !== 'object') return [];
+    const arr = pickField(node, ['ds_phieu_thu', 'dsPhieuThu', 'phieu_thu', 'phieuThu', 'ds_da_thu', 'dsDaThu', 'receipts']);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .map((r) => {
+        if (!r || typeof r !== 'object') return null;
+        const no = String(pickField(r, ['so_phieu', 'soPhieu', 'ma_phieu', 'maPhieu', 'so_bien_lai']) || '').trim();
+        const date = String(pickField(r, ['ngay_thu', 'ngayThu', 'ngay_dong', 'ngayDong', 'ngay']) || '').trim();
+        const amount = parseVnMoneyNumber(pickField(r, ['so_tien', 'soTien', 'da_thu', 'daThu', 'so_tien_thu']));
+        if (!no && !amount) return null;
+        return { no, date, amount };
+      })
+      .filter(Boolean);
+  }
+
+  function parseTuitionApiPayload(rawJson) {
+    if (!rawJson || typeof rawJson !== 'object') return null;
+    const root = rawJson.data !== undefined ? rawJson.data : rawJson;
+    const rows = [];
+
+    const collectArrays = (node) => {
+      if (!node || typeof node !== 'object') return [];
+      if (Array.isArray(node)) return [node];
+      const found = [];
+      for (const v of Object.values(node)) {
+        if (Array.isArray(v) && v.length > 0 && typeof v[0] === 'object') {
+          found.push(v);
+        } else if (v && typeof v === 'object') {
+          found.push(...collectArrays(v));
+        }
+      }
+      return found;
+    };
+
+    const candidateLists = collectArrays(root);
+    const bestList = candidateLists.find((arr) =>
+      arr.some(
+        (item) =>
+          item &&
+          typeof item === 'object' &&
+          (pickField(item, ['ten_hoc_ky', 'tenHocKy', 'nien_hoc_hoc_ky', 'nienHocHocKy', 'hoc_ky', 'hocKy', 'ma_hoc_ky', 'maHocKy']) !== undefined ||
+            pickField(item, ['phai_thu', 'phaiThu', 'hoc_phi', 'hocPhi', 'con_no', 'conNo', 'da_thu', 'daThu']) !== undefined)
+      )
+    );
+
+    if (Array.isArray(bestList)) {
+      bestList.forEach((item, idx) => {
+        if (!item || typeof item !== 'object') return;
+        const semester = String(
+          pickField(item, ['ten_hoc_ky', 'tenHocKy', 'nien_hoc_hoc_ky', 'nienHocHocKy', 'hoc_ky', 'hocKy', 'ten_hk', 'tenHK', 'ma_hoc_ky', 'maHocKy']) || ''
+        ).trim();
+        const installment = String(
+          pickField(item, ['dot', 'ten_dot', 'tenDot', 'dot_dong', 'dotDong', 'han_dong', 'hanDong', 'thoi_gian_dong']) || ''
+        ).trim();
+        const gross = parseVnMoneyNumber(pickField(item, ['hoc_phi_chua_giam', 'hocPhiChuaGiam', 'hp_chua_giam', 'hpChuaGiam', 'hoc_phi', 'hocPhi', 'tong_hoc_phi', 'tongHocPhi']));
+        const discount = parseVnMoneyNumber(pickField(item, ['mien_giam', 'mienGiam', 'so_tien_mien_giam', 'soTienMienGiam']));
+        const carryOver = parseVnMoneyNumber(pickField(item, ['ton_no_hk_truoc', 'tonNoHkTruoc', 'no_hk_truoc', 'noHkTruoc', 'ton_no', 'tonNo']));
+        const payable = parseVnMoneyNumber(pickField(item, ['phai_thu', 'phaiThu', 'tong_phai_thu', 'tongPhaiThu', 'phai_dong', 'phaiDong']));
+        const paid = parseVnMoneyNumber(pickField(item, ['da_thu', 'daThu', 'da_dong', 'daDong', 'tong_da_thu', 'tongDaThu']));
+        const remainingRaw = pickField(item, ['con_no', 'conNo', 'con_phai_dong', 'conPhaiDong', 'con_lai', 'conLai']);
+        const remaining = remainingRaw !== undefined ? parseVnMoneyNumber(remainingRaw) : payable - paid;
+        if (!semester && !gross && !payable && !paid && !remaining) return;
+        rows.push({
+          id: `hp_${idx}_${Date.now()}`,
+          semester: semester || `Học kỳ ${idx + 1}`,
+          installment,
+          gross,
+          discount,
+          carryOver,
+          payable,
+          paid,
+          remaining,
+          details: extractTuitionDetailItems(item),
+          receipts: extractTuitionReceipts(item),
+        });
+      });
+    }
+
+    if (rows.length === 0) return null;
+    return {
+      source: 'hutech-tuition-api',
+      mode: 'tuition',
+      syncedAt: Date.now(),
+      updatedNote: '',
+      totalRows: rows.length,
+      rows,
+    };
+  }
+
+  function scrapeTuitionDom() {
+    const tables = Array.from(document.querySelectorAll('table'));
+    const targetTable = tables.find((tbl) => {
+      const txt = (tbl.innerText || '').toLowerCase();
+      return (txt.includes('phải thu') || txt.includes('đã thu') || txt.includes('còn nợ')) && (txt.includes('học kỳ') || txt.includes('niên học'));
+    });
+    if (!targetTable) return null;
+
+    const headerCells = Array.from(targetTable.querySelectorAll('thead th, thead td, tr:first-child th')).map((c) =>
+      (c.innerText || '').trim().toLowerCase()
+    );
+    const findCol = (patterns, fallback) => {
+      const idx = headerCells.findIndex((h) => patterns.some((p) => h.includes(p)));
+      return idx >= 0 ? idx : fallback;
+    };
+    const colStt = findCol(['stt'], 0);
+    const colSem = findCol(['niên học', 'học kỳ'], 1);
+    const colInst = findCol(['đợt', 'hạn đóng'], 2);
+    const colGross = findCol(['chưa giảm', 'học phí'], 3);
+    const colDisc = findCol(['miễn giảm'], 4);
+    const colCarry = findCol(['tồn nợ', 'hk trước'], 5);
+    const colPayable = findCol(['phải thu'], 6);
+    const colPaid = findCol(['đã thu', 'đã đóng'], 7);
+    const colRem = findCol(['còn nợ', 'còn lại'], 8);
+
+    const rows = [];
+    let footerTotals = null;
+    const allTrs = Array.from(targetTable.querySelectorAll('tbody tr, tfoot tr'));
+    let lastStt = '';
+    let lastSemester = '';
+
+    allTrs.forEach((tr, idx) => {
+      const cellEls = Array.from(tr.querySelectorAll('td, th'));
+      const cells = cellEls.map((td) => (td.innerText || '').trim());
+      if (cells.length < 4) return;
+      const joined = cells.join(' ').toLowerCase();
+
+      if (joined.includes('tổng cộng')) {
+        // Parse footer totals row (colspan on first cell)
+        const nums = cells.filter((c) => /^-?[\d.,]+$/.test(c.replace(/\s+/g, ''))).map(parseVnMoneyNumber);
+        if (nums.length >= 5) {
+          footerTotals = {
+            gross: nums[0],
+            discount: nums[1],
+            payable: nums[nums.length - 3],
+            paid: nums[nums.length - 2],
+            remaining: nums[nums.length - 1],
+          };
+        }
+        return;
+      }
+
+      // Handle rowspan where sub-installment rows omit STT and Semester cells
+      const expectedCols = Math.max(headerCells.length, 10);
+      const offset = cells.length < expectedCols ? expectedCols - cells.length : 0;
+      const getCell = (colIdx) => {
+        const real = colIdx - offset;
+        return real >= 0 && real < cells.length ? cells[real] : '';
+      };
+
+      const sttRaw = getCell(colStt);
+      const semRaw = getCell(colSem).replace(/^\s*[-•]\s*/, '').trim();
+      if (sttRaw) lastStt = sttRaw;
+      if (semRaw) lastSemester = semRaw;
+
+      const sttText = sttRaw || lastStt || String(rows.length + 1);
+      const semText = semRaw || lastSemester || `Học kỳ ${rows.length + 1}`;
+      const instRaw = getCell(colInst);
+      const instLines = instRaw
+        .split(/\n+/)
+        .map((s) => s.trim())
+        .filter((s) => s && s !== '-');
+
+      let installmentBadge = '';
+      let installmentDate = '';
+      let installmentMulti = [];
+      if (instLines.length === 2 && /^[A-Z]$/i.test(instLines[0])) {
+        installmentBadge = instLines[0].toUpperCase();
+        installmentDate = instLines[1];
+      } else if (instLines.length > 0) {
+        installmentMulti = instLines;
+      }
+
+      const instEl = cellEls[colInst - offset];
+      const isUrgentInst = Boolean(
+        instEl && /orange|amber|red|rose|#f97316|#ea580c|#d97706/i.test((instEl.innerHTML || '') + ' ' + (instEl.className || ''))
+      );
+
+      const gross = parseVnMoneyNumber(getCell(colGross));
+      const discount = parseVnMoneyNumber(getCell(colDisc));
+      const carryOver = parseVnMoneyNumber(getCell(colCarry));
+      const payable = parseVnMoneyNumber(getCell(colPayable));
+      const paid = parseVnMoneyNumber(getCell(colPaid));
+      const remaining = parseVnMoneyNumber(getCell(colRem));
+
+      if (!semText && !payable && !paid && !remaining) return;
+      rows.push({
+        id: `hp_dom_${idx}_${Date.now()}`,
+        stt: sttText,
+        semester: semText,
+        installment: instLines.join(' · '),
+        installmentBadge,
+        installmentDate,
+        installmentMulti,
+        isUrgentInst,
+        gross,
+        discount,
+        carryOver,
+        payable,
+        paid,
+        remaining,
+        details: [],
+        receipts: [],
+      });
+    });
+
+    if (rows.length === 0) return null;
+    const noteMatch = (document.body.innerText || '').match(/Dữ liệu cập nhật vào lúc:[^\n)]+/i);
+    return {
+      source: 'hutech-tuition-dom',
+      mode: 'tuition',
+      syncedAt: Date.now(),
+      updatedNote: noteMatch ? noteMatch[0].trim() : '',
+      footerTotals,
+      totalRows: rows.length,
+      rows,
+    };
+  }
+
+  function mergeTuitionDomAndApi(domPayload, apiPayload) {
+    if (domPayload && domPayload.totalRows > 0) {
+      const apiRows = apiPayload && Array.isArray(apiPayload.rows) ? apiPayload.rows : [];
+      if (apiRows.length > 0) {
+        domPayload.rows.forEach((dr) => {
+          const normSem = String(dr.semester || '').toLowerCase().replace(/\s+/g, ' ').trim();
+          const matched = apiRows.find((ar) => {
+            const aSem = String(ar.semester || '').toLowerCase().replace(/\s+/g, ' ').trim();
+            return aSem && (aSem === normSem || aSem.includes(normSem) || normSem.includes(aSem));
+          });
+          if (matched) {
+            if (!dr.details.length && Array.isArray(matched.details) && matched.details.length) {
+              dr.details = matched.details;
+            }
+            if (!dr.receipts.length && Array.isArray(matched.receipts) && matched.receipts.length) {
+              dr.receipts = matched.receipts;
+            }
+          }
+        });
+      }
+      return domPayload;
+    }
+    return apiPayload;
+  }
+
+  function fetchTuitionViaDirectApi() {
+    return new Promise((resolve) => {
+      const reqId = 'kano_tuition_' + Date.now();
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        window.removeEventListener('message', onMsg);
+        resolve(null);
+      }, 10000);
+
+      function onMsg(event) {
+        if (!event || !event.data || event.data.type !== 'KANO_FETCH_HUTECH_TUITION_RESULT') return;
+        if (event.data.reqId !== reqId) return;
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        window.removeEventListener('message', onMsg);
+        if (!event.data.ok || !event.data.data) {
+          resolve(null);
+          return;
+        }
+        resolve(parseTuitionApiPayload(event.data.data));
+      }
+
+      window.addEventListener('message', onMsg);
+      window.postMessage({ type: 'KANO_FETCH_HUTECH_TUITION', reqId }, '*');
+    });
+  }
 
   function buildPayloadHash(kind, payload) {
     try {
@@ -292,7 +619,13 @@
       let payload = null;
       let summaryLabel = '';
 
-      if (kind === 'exams' && capturedExamsApiPayload && capturedExamsApiPayload.totalRows > 0) {
+      if (kind === 'tuition') {
+        const merged = mergeTuitionDomAndApi(scrapeTuitionDom(), capturedTuitionApiPayload);
+        if (merged && merged.totalRows > 0) {
+          payload = Object.assign({}, merged, { syncedAt: Date.now() });
+          summaryLabel = `Học phí (${payload.totalRows} học kỳ/đợt)`;
+        }
+      } else if (kind === 'exams' && capturedExamsApiPayload && capturedExamsApiPayload.totalRows > 0) {
         payload = Object.assign({}, capturedExamsApiPayload, { syncedAt: Date.now() });
         summaryLabel = `${payload.totalRows} môn Lịch thi`;
       } else if (kind === 'grades' && capturedGradesApiPayload && capturedGradesApiPayload.totalRows > 0) {
@@ -348,6 +681,15 @@
   // Listen for API JSON captures from page-api-hook.js
   window.addEventListener('message', (event) => {
     if (!event || !event.data) return;
+    if (event.data.type === 'KANO_HUTECH_TUITION_API_CAPTURED') {
+      const parsed = parseTuitionApiPayload(event.data.data);
+      if (parsed && parsed.totalRows > 0) {
+        capturedTuitionApiPayload = parsed;
+        updateSyncButtonBadge();
+        scheduleSilentAutoSync('tuition');
+      }
+      return;
+    }
     if (event.data.type === 'KANO_HUTECH_EXAMS_API_CAPTURED') {
       const mUrl = String(event.data.url || '').match(/[?&]maHK=([^&]+)/i);
       if (mUrl && mUrl[1]) lastCapturedExamMaHk = decodeURIComponent(mUrl[1]);
@@ -1338,6 +1680,15 @@
   function updateSyncButtonBadge() {
     const multiBtn = document.getElementById('kano-hutech-multi-btn');
     if (!multiBtn) return;
+    if (isTuitionPage()) {
+      const tFound = capturedTuitionApiPayload || scrapeTuitionDom();
+      if (tFound && tFound.totalRows > 0) {
+        multiBtn.innerHTML = `💰 Đồng bộ Học phí (${tFound.totalRows} đợt)`;
+      } else {
+        multiBtn.innerHTML = '💰 Đồng bộ Học phí → Kano';
+      }
+      return;
+    }
     if (isExamsPage()) {
       const eFound = capturedExamsApiPayload || scrapeExamsDom();
       if (eFound && eFound.totalRows > 0) {
@@ -1446,8 +1797,44 @@
     multiBtn.addEventListener('click', async () => {
       multiBtn.disabled = true;
       try {
+        // 0T. If user is on "HỌC PHÍ" page, combine exact DOM table (A/B installments, carry-over, totals) + API details
+        if (isTuitionPage()) {
+          multiBtn.textContent = '⚡ Đang lấy Học phí từ HUTECH...';
+          let apiTuition = capturedTuitionApiPayload;
+          if (!apiTuition || apiTuition.totalRows === 0) {
+            apiTuition = await fetchTuitionViaDirectApi();
+            if (apiTuition && apiTuition.totalRows > 0) {
+              capturedTuitionApiPayload = apiTuition;
+            }
+          }
+          const domTuition = scrapeTuitionDom();
+          const tuitionPayload = mergeTuitionDomAndApi(domTuition, apiTuition);
+          if (!tuitionPayload || tuitionPayload.totalRows === 0) {
+            showInlineToast('Không tìm thấy dữ liệu Học phí — hãy tải lại trang (F5) rồi thử lại!', true);
+            return;
+          }
+          multiBtn.textContent = `⏳ Đang đẩy ${tuitionPayload.totalRows} đợt Học phí...`;
+          sendPayloadToKano(tuitionPayload, (ok, errMsg) => {
+            if (ok) {
+              showInlineToast(`Đã đẩy Học phí (${tuitionPayload.totalRows} học kỳ/đợt) sang Kano Sinh Viên!`);
+            } else if (errMsg) {
+              showInlineToast(`Không gửi được dữ liệu (${errMsg}) — kiểm tra địa chỉ Kano trong icon Extension.`, true);
+            }
+          });
+          return;
+        }
+
         // 0A. If user is on "LỊCH THI" page (works on BOTH "Xem theo ngày" and "Xem theo danh sách")
-        if (isExamsPage()) {
+        if (isTuitionPage()) {
+      const tFound = capturedTuitionApiPayload || scrapeTuitionDom();
+      if (tFound && tFound.totalRows > 0) {
+        multiBtn.innerHTML = `💰 Đồng bộ Học phí (${tFound.totalRows} đợt)`;
+      } else {
+        multiBtn.innerHTML = '💰 Đồng bộ Học phí → Kano';
+      }
+      return;
+    }
+    if (isExamsPage()) {
           multiBtn.textContent = '⚡ Đang lấy Lịch thi từ HUTECH...';
           let examsPayload = capturedExamsApiPayload;
           if (!examsPayload || examsPayload.totalRows === 0) {

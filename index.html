@@ -8,13 +8,63 @@
   <meta name="description"
     content="Ứng dụng quản lý quỹ thời gian 40-40-20, Kanban Kano, Deep Work và kỹ năng tự học chủ động cho sinh viên trên cả Laptop và Điện thoại." />
 
-  <!-- PWA & Mobile Web App Meta -->
+  <!-- PWA & Mobile Web App Meta + Anti-FOUC UI State Bootstrap -->
   <script>
     try {
+      const root = document.documentElement;
+      const savedPack = localStorage.getItem('kano_sv_theme_pack_v1');
+      if (savedPack && /^[a-z0-9_-]{1,32}$/i.test(savedPack)) {
+        root.setAttribute('data-theme', savedPack);
+      }
+      const savedColorMode = localStorage.getItem('kano_sv_theme_v1');
+      if (savedColorMode === 'dark') {
+        root.classList.add('dark');
+      } else if (savedColorMode === 'light') {
+        root.classList.remove('dark');
+      } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        root.classList.add('dark');
+      }
+      const rawPrefs = localStorage.getItem('kano_sv_theme_prefs_v1');
+      if (rawPrefs) {
+        const parsedPrefs = JSON.parse(rawPrefs);
+        if (parsedPrefs && typeof parsedPrefs.fontScale === 'string') {
+          root.setAttribute('data-font-scale', parsedPrefs.fontScale);
+        }
+      }
+      if (localStorage.getItem('kano_sv_sidebar_collapsed_v1') === '1') {
+        root.classList.add('sidebar-collapsed');
+      }
+      const savedSidebarW = Number(localStorage.getItem('kano_sv_sidebar_width_v1'));
+      if (savedSidebarW >= 180 && savedSidebarW <= 420) {
+        root.style.setProperty('--sidebar-width', `${Math.round(savedSidebarW)}px`);
+      }
       if (localStorage.getItem('kano_sv_privacy_mode_v1') === '1') {
-        document.documentElement.classList.add('privacy-mode');
+        root.classList.add('privacy-mode');
       }
     } catch (_) {}
+    (function initSidebarOpenStateHelpers() {
+      const KEY = 'kano_sv_sidebar_open_state_v1';
+      function readAll() {
+        try {
+          const raw = localStorage.getItem(KEY);
+          const parsed = raw ? JSON.parse(raw) : null;
+          return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (_) {
+          return {};
+        }
+      }
+      window.getSidebarOpenState = function (name, fallback) {
+        const all = readAll();
+        return Object.prototype.hasOwnProperty.call(all, name) ? all[name] : fallback;
+      };
+      window.setSidebarOpenState = function (name, value) {
+        try {
+          const all = readAll();
+          all[name] = value;
+          localStorage.setItem(KEY, JSON.stringify(all));
+        } catch (_) {}
+      };
+    })();
     if (location.protocol === 'http:' || location.protocol === 'https:') {
       const manifest = document.createElement('link');
       manifest.rel = 'manifest';
@@ -39,7 +89,7 @@
 
   <!-- Compiled Tailwind utilities and theme styles -->
   <link rel="stylesheet" href="./css/tailwind.css" />
-  <link rel="stylesheet" href="./css/themes.css?v=616" />
+  <link rel="stylesheet" href="./css/themes.css?v=669" />
 
   <!-- Preconnect to jsDelivr CDN (shared HTTP/2 connection for Chart.js, QR & Lucide) -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
@@ -216,10 +266,94 @@
       #appSidebar { width: var(--sidebar-width, 256px); }
       #appMainShell { padding-left: var(--sidebar-width, 256px); }
       html.sidebar-collapsed #appSidebar {
-        transform: translateX(-100%) !important;
+        width: 68px !important;
+        transform: translateX(0) !important;
       }
       html.sidebar-collapsed #appMainShell {
+        padding-left: 68px !important;
+      }
+      html.sidebar-collapsed #appSidebar #sidebarBrandSubtitle,
+      html.sidebar-collapsed #appSidebar .kano-brand-name,
+      html.sidebar-collapsed #appSidebar .kano-about-trigger,
+      html.sidebar-collapsed #appSidebar #sidebarCloseBtn,
+      html.sidebar-collapsed #appSidebar [data-nav-action-group] > .uppercase,
+      html.sidebar-collapsed #appSidebar .nav-btn span.truncate,
+      html.sidebar-collapsed #appSidebar #navStudyDueBadge,
+      html.sidebar-collapsed #appSidebar #timetableSubmenuToggleBtn,
+      html.sidebar-collapsed #appSidebar #sidebarProfileBtn,
+      html.sidebar-collapsed #appSidebar #sidebarFontSizeGroup,
+      html.sidebar-collapsed #appSidebar #sidebarFontSizeLabel,
+      html.sidebar-collapsed #appSidebar #sidebarAppGroupAccount,
+      html.sidebar-collapsed #appSidebar #sidebarBudgetSummary,
+      html.sidebar-collapsed #appSidebar #pwaModeStatusHint,
+      html.sidebar-collapsed #appSidebar details > :not(summary),
+      html.sidebar-collapsed #appSidebar details > summary > span,
+      html.sidebar-collapsed #appSidebar details > summary > .sidebar-app-group-arrow,
+      html.sidebar-collapsed #appSidebar .sidebar-footer-hide-mini {
+        display: none !important;
+      }
+      html.sidebar-collapsed #appSidebar details > summary {
+        justify-content: center !important;
+        padding: 0.55rem !important;
+        gap: 0 !important;
+      }
+      html.sidebar-collapsed #appSidebar .nav-btn {
+        position: relative !important;
+      }
+      html.sidebar-collapsed #appSidebar .nav-btn .kano-nav-unread-dot {
+        position: absolute !important;
+        top: 6px !important;
+        right: 6px !important;
+        margin: 0 !important;
+      }
+      html.sidebar-collapsed #appSidebar > div[data-season-surface] {
+        padding: 0.5rem !important;
+        display: flex !important;
+        justify-content: center !important;
+      }
+      html.sidebar-collapsed #appSidebar #sidebarAccountCard {
+        display: flex !important;
+        justify-content: center !important;
+        padding-top: 0 !important;
+        border-top: none !important;
+        width: 100% !important;
+      }
+      html.sidebar-collapsed #appSidebar #sidebarAccountCard > button {
+        width: 42px !important;
+        height: 42px !important;
+        padding: 0 !important;
+        justify-content: center !important;
+        border-radius: 9999px !important;
+        gap: 0 !important;
+      }
+      html.sidebar-collapsed #appSidebar #sidebarAccountCard > button > .min-w-0,
+      html.sidebar-collapsed #appSidebar #sidebarAccountCard > button > svg,
+      html.sidebar-collapsed #appSidebar #sidebarAccountCard > button > span:not(.relative) {
+        display: none !important;
+      }
+      html.sidebar-collapsed #appSidebar #timetableSubmenuItems {
+        display: flex !important;
+        flex-direction: column;
         padding-left: 0 !important;
+        margin-left: 0 !important;
+        border-left: 0 !important;
+      }
+      html.sidebar-collapsed #appSidebar .nav-btn {
+        justify-content: center !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        width: 44px !important;
+        height: 44px !important;
+        margin-left: auto;
+        margin-right: auto;
+      }
+      html.sidebar-collapsed #appSidebar .nav-btn > span {
+        justify-content: center !important;
+      }
+      html.sidebar-collapsed #appSidebar #sidebarBrandHeader {
+        justify-content: center !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
       }
       html:not(.sidebar-collapsed) #sidebarResizeHandle {
         display: block;
@@ -396,7 +530,7 @@
 
     html.dark header,
     html.dark footer,
-    html.dark aside,
+    html.dark aside:not(.study-right-rail),
     html.dark nav.mobile-bottom-nav {
       background-color: rgba(15, 23, 42, 0.96) !important;
       border-color: rgba(51, 65, 85, 0.8) !important;
@@ -706,10 +840,11 @@
     <!-- Brand Header -->
     <div id="sidebarBrandHeader" class="relative isolate overflow-hidden px-4 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-3 min-w-0">
-        <div id="sidebarBrandIcon"
-          class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-600/20 shrink-0">
-          <i data-lucide="layers" class="w-5 h-5"></i>
-        </div>
+        <button type="button" id="sidebarBrandIcon" onclick="handleHeaderMenuClick()"
+          title="Đóng / mở thanh menu" aria-label="Đóng hoặc mở thanh menu"
+          class="w-9 h-9 rounded-xl overflow-hidden bg-slate-100 hover:scale-105 active:scale-95 shadow-sm ring-1 ring-slate-200/80 flex items-center justify-center shrink-0 transition cursor-pointer">
+          <img src="./icons/icon-192.png" alt="Kano Sinh Viên" class="w-full h-full object-cover" />
+        </button>
         <div class="min-w-0">
           <div class="flex min-w-0 items-center gap-1.5">
             <span class="kano-brand-name theme-display-font text-base font-extrabold tracking-tight text-slate-900 leading-tight">
@@ -725,10 +860,6 @@
           </div>
         </div>
       </div>
-      <button type="button" onclick="closeSidebarFromHeader()" aria-label="Đóng thanh menu" title="Đóng thanh menu"
-        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-500 transition">
-        <i data-lucide="x" class="w-5 h-5" aria-hidden="true"></i>
-      </button>
     </div>
 
     <!-- Navigation Links -->
@@ -738,122 +869,137 @@
           Phân hệ cốt lõi
         </div>
         <nav class="space-y-1" aria-label="Điều hướng chính">
-          <button type="button" onclick="switchTab('executive')" id="nav-executive"
+          <button type="button" onclick="switchTab('dashboard')" id="nav-dashboard" title="Quản lý thời gian" data-nav-color="#2563eb" style="--nav-accent:#2563eb;"
             class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
             <span class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="building-2" class="w-4 h-4 shrink-0"></i>
-              <span id="nav-label-executive" class="truncate">Kano Executive OS</span>
-            </span>
-          </button>
-
-          <button type="button" onclick="switchTab('dashboard')" id="nav-dashboard"
-            class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
-            <span class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="clock" class="w-4 h-4 shrink-0"></i>
+              <i data-lucide="clock" class="nav-item-icon w-4 h-4 shrink-0"></i>
               <span id="nav-label-dashboard" class="truncate">Quản lý thời gian</span>
             </span>
           </button>
 
-          <button type="button" onclick="switchTab('study')" id="nav-study"
+          <button type="button" onclick="switchTab('study')" id="nav-study" title="Kỹ năng tự học" data-nav-color="#7c3aed" style="--nav-accent:#7c3aed;"
             class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
             <span class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="brain" class="w-4 h-4 shrink-0"></i>
+              <i data-lucide="brain" class="nav-item-icon w-4 h-4 shrink-0"></i>
               <span id="nav-label-study" class="truncate">Kỹ năng tự học</span>
             </span>
             <span id="navStudyDueBadge"
               class="hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-slate-900 leading-none shrink-0">0</span>
           </button>
 
-          <button type="button" onclick="switchTab('health')" id="nav-health"
+          <button type="button" onclick="switchTab('health')" id="nav-health" title="Quản lý sức khỏe" data-nav-color="#10b981" style="--nav-accent:#10b981;"
             class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
             <span class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="heart-pulse" class="w-4 h-4 shrink-0"></i>
+              <i data-lucide="heart-pulse" class="nav-item-icon w-4 h-4 shrink-0"></i>
               <span id="nav-label-health" class="truncate">Quản lý sức khỏe</span>
             </span>
           </button>
 
-          <button type="button" onclick="switchTab('finance')" id="nav-finance"
+          <button type="button" onclick="switchTab('finance')" id="nav-finance" title="Quản lý tài chính" data-nav-color="#d97706" style="--nav-accent:#d97706;"
             class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
             <span class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="wallet" class="w-4 h-4 shrink-0"></i>
+              <i data-lucide="wallet" class="nav-item-icon w-4 h-4 shrink-0"></i>
               <span id="nav-label-finance" class="truncate">Quản lý tài chính</span>
             </span>
           </button>
 
-          <button type="button" onclick="switchTab('mindset')" id="nav-mindset"
+          <button type="button" onclick="switchTab('mindset')" id="nav-mindset" title="Tư duy & Thói quen" data-nav-color="#0284c7" style="--nav-accent:#0284c7;"
             class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
             <span class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="award" class="w-4 h-4 shrink-0"></i>
+              <i data-lucide="award" class="nav-item-icon w-4 h-4 shrink-0"></i>
               <span id="nav-label-mindset" class="truncate">Tư duy &amp; Thói quen</span>
+            </span>
+          </button>
+
+          <button type="button" onclick="switchTab('executive')" id="nav-executive" title="Kano Executive OS" data-nav-color="#6366f1" style="--nav-accent:#6366f1;"
+            class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
+            <span class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="building-2" class="nav-item-icon w-4 h-4 shrink-0"></i>
+              <span id="nav-label-executive" class="truncate">Kano Executive OS</span>
             </span>
           </button>
 
           <div data-nav-action-group class="pt-1.5 mt-1.5 border-t border-slate-200/70 space-y-1">
             <div class="space-y-1">
               <div class="flex items-center gap-1">
-                <button type="button" onclick="switchTab('timetable')" id="nav-timetable"
+                <button type="button" onclick="switchTab('timetable')" id="nav-timetable" title="Thời khóa biểu" data-nav-color="#0891b2" style="--nav-accent:#0891b2;"
                   class="nav-btn flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
                   <span class="flex items-center gap-2.5 min-w-0">
-                    <i data-lucide="calendar-clock" class="w-4 h-4 shrink-0"></i>
+                    <i data-lucide="calendar-clock" class="nav-item-icon w-4 h-4 shrink-0"></i>
                     <span id="nav-label-timetable" class="truncate">Thời khóa biểu</span>
                   </span>
                 </button>
                 <button type="button" id="timetableSubmenuToggleBtn" onclick="toggleTimetableSubmenu()"
-                  aria-expanded="false" aria-controls="timetableSubmenuItems" title="Mở rộng học vụ"
-                  class="shrink-0 inline-flex items-center gap-0.5 px-2 py-2 rounded-xl text-[10px] font-bold text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
-                  <span id="timetableSubmenuToggleLabel">Thêm</span>
-                  <i id="timetableSubmenuToggleIcon" data-lucide="chevron-down" class="w-3.5 h-3.5 transition-transform duration-200"></i>
+                  aria-expanded="false" aria-controls="timetableSubmenuItems" aria-label="Mở rộng học vụ" title="Mở rộng học vụ"
+                  class="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+                  <i id="timetableSubmenuToggleIcon" data-lucide="chevron-down" class="w-4 h-4 transition-transform duration-200"></i>
                 </button>
               </div>
 
-              <!-- Collapsible Academic Sub-items under Thời khóa biểu (Lịch thi → Bảng điểm) -->
+              <!-- Collapsible Academic Sub-items under Thời khóa biểu (Lịch thi → Bảng điểm → Học phí) -->
               <div id="timetableSubmenuItems" data-nav-action-group class="hidden pl-3 ml-3 border-l border-slate-200/80 space-y-1">
-                <button type="button" onclick="switchTab('exams')" id="nav-exams"
+                <button type="button" onclick="switchTab('exams')" id="nav-exams" title="Lịch thi" data-nav-color="#ea580c" style="--nav-accent:#ea580c;"
                   class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
                   <span class="flex items-center gap-2.5 min-w-0">
-                    <i data-lucide="calendar-check-2" class="w-4 h-4 shrink-0"></i>
+                    <i data-lucide="calendar-check-2" class="nav-item-icon w-4 h-4 shrink-0"></i>
                     <span id="nav-label-exams" class="truncate">Lịch thi</span>
                   </span>
                 </button>
 
-                <button type="button" onclick="switchTab('grades')" id="nav-grades"
+                <button type="button" onclick="switchTab('grades')" id="nav-grades" title="Bảng điểm" data-nav-color="#e11d48" style="--nav-accent:#e11d48;"
                   class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
                   <span class="flex items-center gap-2.5 min-w-0">
-                    <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
+                    <i data-lucide="bar-chart-3" class="nav-item-icon w-4 h-4 shrink-0"></i>
                     <span id="nav-label-grades" class="truncate">Bảng điểm</span>
+                  </span>
+                </button>
+
+                <button type="button" onclick="switchTab('tuition')" id="nav-tuition" title="Học phí" data-nav-color="#059669" style="--nav-accent:#059669;"
+                  class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+                  <span class="flex items-center gap-2.5 min-w-0">
+                    <i data-lucide="receipt" class="nav-item-icon w-4 h-4 shrink-0"></i>
+                    <span id="nav-label-tuition" class="truncate">Học phí</span>
                   </span>
                 </button>
               </div>
             </div>
 
-            <button type="button" onclick="switchTab('dailylog')" id="nav-dailylog"
+            <button type="button" onclick="switchTab('dailylog')" id="nav-dailylog" title="Nhật ký sinh hoạt" data-nav-color="#db2777" style="--nav-accent:#db2777;"
               class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
               <span class="flex items-center gap-2.5 min-w-0">
-                <i data-lucide="pie-chart" class="w-4 h-4 shrink-0"></i>
+                <i data-lucide="pie-chart" class="nav-item-icon w-4 h-4 shrink-0"></i>
                 <span id="nav-label-dailylog" class="truncate">Nhật ký sinh hoạt</span>
               </span>
             </button>
 
-            <button type="button" onclick="switchTab('reserves')" id="nav-reserves"
+            <button type="button" onclick="switchTab('calendar')" id="nav-calendar" title="Lịch" data-nav-color="#9333ea" style="--nav-accent:#9333ea;"
               class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
               <span class="flex items-center gap-2.5 min-w-0">
-                <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i>
+                <i data-lucide="calendar-days" class="nav-item-icon w-4 h-4 shrink-0"></i>
+                <span id="nav-label-calendar" class="truncate">Lịch</span>
+              </span>
+            </button>
+
+            <button type="button" onclick="switchTab('reserves')" id="nav-reserves" title="Tài nguyên dự phòng" data-nav-color="#4f46e5" style="--nav-accent:#4f46e5;"
+              class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="shield-check" class="nav-item-icon w-4 h-4 shrink-0"></i>
                 <span id="nav-label-reserves" class="truncate">Tài nguyên dự phòng</span>
               </span>
             </button>
 
-            <button type="button" onclick="switchTab('progress')" id="nav-progress"
+            <button type="button" onclick="switchTab('progress')" id="nav-progress" title="Tiến bộ của bạn" data-nav-color="#16a34a" style="--nav-accent:#16a34a;"
               class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
               <span class="flex items-center gap-2.5 min-w-0">
-                <i data-lucide="trending-up" class="w-4 h-4 shrink-0"></i>
+                <i data-lucide="trending-up" class="nav-item-icon w-4 h-4 shrink-0"></i>
                 <span id="nav-label-progress" class="truncate">Tiến bộ của bạn</span>
               </span>
             </button>
 
-            <button type="button" onclick="switchTab('guide')" id="nav-guide"
+            <button type="button" onclick="switchTab('guide')" id="nav-guide" title="Cẩm nang Kano" data-nav-color="#2563eb" style="--nav-accent:#2563eb;"
               class="nav-btn w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left">
               <span class="flex items-center gap-2.5 min-w-0">
-                <i data-lucide="book-open" class="w-4 h-4 shrink-0"></i>
+                <i data-lucide="book-open" class="nav-item-icon w-4 h-4 shrink-0"></i>
                 <span id="nav-label-guide" class="truncate">Cẩm nang Kano</span>
               </span>
             </button>
@@ -889,23 +1035,6 @@
             <span id="sidebarProfileLinkLabel" class="text-blue-600">Lộ trình Level →</span>
           </div>
         </button>
-
-        <!-- Chọn kích thước chữ web trực tiếp -->
-        <div class="p-2 rounded-xl bg-slate-50 border border-slate-200/80 mb-2 space-y-1.5" data-season-surface>
-          <div class="flex items-center justify-between px-1 text-[11px] font-bold text-slate-600">
-            <span class="inline-flex items-center gap-1.5">
-              <i data-lucide="type" class="w-3.5 h-3.5 text-blue-600"></i>
-              <span>Cỡ chữ web</span>
-            </span>
-            <span id="sidebarFontSizeLabel" class="text-[10px] font-extrabold text-blue-600">Chuẩn</span>
-          </div>
-          <div id="sidebarFontSizeGroup" class="grid grid-cols-4 gap-1" role="group" aria-label="Chọn kích thước chữ">
-            <button type="button" data-font-scale="sm" onclick="setKanoFontScale('sm')" class="kano-font-scale-btn py-1 rounded-lg text-[11px] font-bold border transition">Nhỏ</button>
-            <button type="button" data-font-scale="md" onclick="setKanoFontScale('md')" class="kano-font-scale-btn is-active py-1 rounded-lg text-[11px] font-bold border transition">Chuẩn</button>
-            <button type="button" data-font-scale="lg" onclick="setKanoFontScale('lg')" class="kano-font-scale-btn py-1 rounded-lg text-[11px] font-bold border transition">Lớn</button>
-            <button type="button" data-font-scale="xl" onclick="setKanoFontScale('xl')" class="kano-font-scale-btn py-1 rounded-lg text-[11px] font-bold border transition">Rất lớn</button>
-          </div>
-        </div>
 
         <div class="space-y-1.5">
           <!-- Nhóm 1: Tài khoản & Pro -->
@@ -946,10 +1075,26 @@
             <summary class="flex items-center gap-2 px-3 py-2 text-xs font-bold cursor-pointer select-none">
               <i data-lucide="palette" class="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden="true"></i>
               <span class="flex-1 truncate">Giao diện &amp; Hiệu ứng</span>
-              <span class="sidebar-app-group-count nav-action-count text-[10px] font-bold tabular-nums">3</span>
+              <span class="sidebar-app-group-count nav-action-count text-[10px] font-bold tabular-nums">4</span>
               <i data-lucide="chevron-down" class="sidebar-app-group-arrow w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200" aria-hidden="true"></i>
             </summary>
             <div class="px-2 pb-2 pt-0.5 space-y-1">
+              <!-- Chọn kích thước chữ web trực tiếp -->
+              <div class="p-2 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5" data-season-surface>
+                <div class="flex items-center justify-between px-0.5 text-[11px] font-bold text-slate-600">
+                  <span class="inline-flex items-center gap-1.5">
+                    <i data-lucide="type" class="w-3.5 h-3.5 text-blue-600"></i>
+                    <span>Cỡ chữ web</span>
+                  </span>
+                  <span id="sidebarFontSizeLabel" class="text-[10px] font-extrabold text-blue-600">Chuẩn</span>
+                </div>
+                <div id="sidebarFontSizeGroup" class="grid grid-cols-4 gap-1" role="group" aria-label="Chọn kích thước chữ">
+                  <button type="button" data-font-scale="sm" onclick="setKanoFontScale('sm')" class="kano-font-scale-btn py-1 rounded-lg text-[11px] font-bold border transition">Nhỏ</button>
+                  <button type="button" data-font-scale="md" onclick="setKanoFontScale('md')" class="kano-font-scale-btn is-active py-1 rounded-lg text-[11px] font-bold border transition">Chuẩn</button>
+                  <button type="button" data-font-scale="lg" onclick="setKanoFontScale('lg')" class="kano-font-scale-btn py-1 rounded-lg text-[11px] font-bold border transition">Lớn</button>
+                  <button type="button" data-font-scale="xl" onclick="setKanoFontScale('xl')" class="kano-font-scale-btn py-1 rounded-lg text-[11px] font-bold border transition">Rất lớn</button>
+                </div>
+              </div>
               <button type="button" id="sidebarThemeBtn" onclick="openThemeStudioModal('themes')"
                 class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 transition text-left">
                 <span class="flex items-center gap-2 min-w-0">
@@ -1121,11 +1266,11 @@
           <!-- Left: Mobile Drawer Toggle + Desktop Sidebar Toggle + Page Title -->
           <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             <button type="button" onclick="handleHeaderMenuClick()" id="sidebarToggleBtn" aria-label="Mở thanh menu"
-              title="Mở thanh menu"
-              class="relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition shrink-0">
-              <i data-lucide="menu" class="w-5 h-5"></i>
+              title="Mở / đóng thanh menu"
+              class="lg:hidden relative inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden bg-slate-100 hover:scale-105 active:scale-95 ring-1 ring-slate-200/80 transition shrink-0">
+              <img src="./icons/icon-192.png" alt="Mở menu Kano" class="w-full h-full object-cover" />
               <span id="menuDueDot"
-                class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white"></span>
+                class="hidden absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-white"></span>
             </button>
 
             <div class="min-w-0 flex-1">
@@ -1229,9 +1374,7 @@
       <!-- ========================================================== -->
       <!-- TAB 1: DASHBOARD QUẢN LÝ CÔNG VIỆC & TỶ LỆ 40-40-20        -->
       <!-- ========================================================== -->
-      <section id="tab-dashboard" class="tab-panel">
-        <div class="study-workspace-grid">
-          <div class="space-y-4 sm:space-y-5 min-w-0">
+      <section id="tab-dashboard" class="tab-panel space-y-4 sm:space-y-5">
         <!-- Top Summary & 40-40-20 Ratio Card -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 sm:mb-5">
@@ -1301,6 +1444,9 @@
               <!-- Segments with inline % injected by JS -->
             </div>
           </div>
+
+          <!-- Biểu đồ biến động quản lý thời gian (đồng bộ thiết kế Tài chính) -->
+          <div id="timeTrendChartContainer" class="mt-4"></div>
         </div>
 
         <!-- Kanban Toolbar -->
@@ -1393,6 +1539,52 @@
                 <i data-lucide="eye" class="kano-eye-open w-4 h-4 transition-transform duration-150"></i>
                 <i data-lucide="eye-off" class="kano-eye-closed w-4 h-4 transition-transform duration-150"></i>
               </label>
+              <button type="button" id="kanbanMultiSelectBtn" onclick="toggleKanbanMultiSelectMode()"
+                aria-pressed="false" title="Chọn nhiều công việc để kéo hoặc chuyển nhóm hàng loạt"
+                class="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200/80 text-slate-700 text-xs font-bold shrink-0 transition">
+                <i data-lucide="check-square" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">Chọn nhiều</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Multi-Select Batch Operations Bar -->
+          <div id="kanbanBatchBar" class="hidden pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="kanbanBatchCountBadge" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-extrabold tabular-nums">Đã chọn 0 việc</span>
+              <button type="button" onclick="selectAllVisibleKanbanTasks()"
+                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition">Chọn tất cả</button>
+              <button type="button" onclick="clearKanbanTaskSelection()"
+                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold transition">Bỏ chọn</button>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <select id="kanbanBatchTargetCat" aria-label="Chọn nhóm đích"
+                class="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700">
+                <option value="must">Sống còn</option>
+                <option value="perf" selected>Tích lũy</option>
+                <option value="attr">Đột phá</option>
+                <option value="indiff">Bận rộn ảo</option>
+                <option value="rev">Phản tác dụng</option>
+              </select>
+              <button type="button" onclick="batchMoveSelectedTasks()"
+                class="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition">
+                <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
+                <span>Chuyển nhóm</span>
+              </button>
+              <button type="button" onclick="batchCompleteSelectedTasks()"
+                class="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+                <span>Xong</span>
+              </button>
+              <button type="button" onclick="batchDeleteSelectedTasks()"
+                class="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Xóa</span>
+              </button>
+              <button type="button" onclick="toggleKanbanMultiSelectMode(false)"
+                class="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold transition">
+                Đóng
+              </button>
             </div>
           </div>
 
@@ -1419,13 +1611,9 @@
         <div id="agendaViewWrap" class="hidden pb-2 space-y-4">
           <!-- Populated dynamically by renderAgendaView() -->
         </div>
-          </div>
 
-          <!-- Right Sticky Rail: Team Work & Contribution Tracker -->
-          <aside class="study-right-rail study-scroll min-w-0">
-            <div id="teamWorkToolkitContainer"></div>
-          </aside>
-        </div>
+        <!-- Team Work & Contribution Tracker (below Kanban board) -->
+        <div id="teamWorkToolkitContainer"></div>
       </section>
 
       <!-- ========================================================== -->
@@ -1440,6 +1628,20 @@
       <!-- ========================================================== -->
       <section id="tab-grades" class="tab-panel hidden space-y-5 sm:space-y-6">
         <div id="gradesViewWrap"></div>
+      </section>
+
+      <!-- ========================================================== -->
+      <!-- TAB TUITION: HỌC PHÍ SINH VIÊN (DƯỚI BẢNG ĐIỂM)            -->
+      <!-- ========================================================== -->
+      <section id="tab-tuition" class="tab-panel hidden space-y-5 sm:space-y-6">
+        <div id="tuitionViewWrap"></div>
+      </section>
+
+      <!-- ========================================================== -->
+      <!-- TAB CALENDAR: LỊCH TỔNG HỢP (ĐỒNG BỘ GIAO DIỆN WEB)        -->
+      <!-- ========================================================== -->
+      <section id="tab-calendar" class="tab-panel hidden space-y-5 sm:space-y-6">
+        <div id="calendarViewWrap"></div>
       </section>
 
       <!-- ========================================================== -->
@@ -1515,11 +1717,14 @@
 
           <!-- Biểu đồ biến động tự học hôm nay (gộp liền trong cùng thẻ tổng quan như Sức khỏe) -->
           <div id="studyTrendChartContainer"></div>
+
+          <!-- Đường cong quên lãng Ebbinghaus & Lặp lại ngắt quãng -->
+          <div id="forgettingCurveSection"></div>
         </div>
 
         <!-- Section 1: Self-Study Methods Mapped to Kano -->
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-6">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 sm:mb-5">
+          <div id="studyMethodsHeader" class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
               <div class="flex items-center gap-2 flex-wrap">
                 <h3 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -1534,11 +1739,18 @@
                 </span>
               </div>
             </div>
-            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" id="studyMethodsFilter">
-              <!-- Filter buttons injected by JS -->
+            <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+              <div class="hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="studyMethodsFilter">
+                <!-- Filter buttons injected by JS -->
+              </div>
+              <button type="button" id="studyMethodsToggleBtn" onclick="toggleStudyMethodsCollapsed()"
+                aria-expanded="false" aria-controls="studyMethodsGrid"
+                class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-600 shrink-0">
+                Mở ▾
+              </button>
             </div>
           </div>
-          <div id="studyMethodsGrid" class="study-book-host">
+          <div id="studyMethodsGrid" class="study-book-host hidden mt-4 sm:mt-5">
             <!-- Interactive lesson flip-book injected by JS -->
           </div>
         </div>
@@ -1594,6 +1806,9 @@
             Cuộn xuống để xem thêm các chủ đề ôn tập khác
           </div>
         </div>
+
+        <!-- Section 3: Integrated Exam Practice from PDF / Text (Lumina Exam Engine) -->
+        <div id="studyExamPracticeSection"></div>
           </div>
 
           <!-- Right Sticky Rail: Checklist 60s · Flashcard AI · Academic Toolkit -->
@@ -1601,14 +1816,14 @@
             <!-- Pre-Study Audit Checklist (Collapsed by default; click Mở to expand) -->
             <div id="preStudyChecklistCard"
               class="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-2xl shadow-xs p-4 space-y-3">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <div class="flex items-center gap-2 flex-wrap min-w-0">
-                  <h3 class="text-xs sm:text-sm font-bold flex items-center gap-1.5 text-indigo-200">
+              <div class="flex items-center justify-between gap-2 flex-nowrap">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <h3 class="text-xs sm:text-sm font-bold flex items-center gap-1.5 text-indigo-200 min-w-0">
                     <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-                    <span>Checklist 60s chống "Bận rộn ảo"</span>
+                    <span class="truncate">Checklist 60s chống "Bận rộn ảo"</span>
                   </h3>
                   <span id="preStudyProgress"
-                    class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-indigo-200">0/4</span>
+                    class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-indigo-200 shrink-0">0/4</span>
                 </div>
                 <button type="button" id="preStudyToggleBtn" onclick="togglePreStudyChecklist()"
                   class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-indigo-100 text-[11px] font-bold transition shrink-0">
@@ -1662,6 +1877,9 @@
                 </div>
               </div>
             </div>
+
+            <!-- Interactive AI Practice Quiz (Gemini-style) -->
+            <div id="studyAiQuizSection"></div>
 
             <!-- Interactive AI 3D Flashcard Deck -->
             <div id="studyAiFlashcardsSection"></div>
@@ -2074,7 +2292,7 @@
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label for="onboardHours" class="block text-xs font-semibold text-slate-700 mb-1">Quỹ giờ tuần (giờ)</label>
-            <input type="number" id="onboardHours" min="5" max="80" step="1" value="35" required
+            <input type="number" id="onboardHours" min="5" max="168" step="1" value="35" required
               class="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-base sm:text-sm font-bold" />
           </div>
           <div>
@@ -2455,29 +2673,50 @@
 
         <div>
           <label for="quickTaskContent" class="block text-xs font-semibold text-slate-700 mb-1.5">
-            Nội dung <span class="text-slate-400 font-normal">(tuỳ chọn)</span>
+            Nội dung <span class="text-slate-400 font-normal">(tuỳ chọn · hỗ trợ dán Ctrl+V hoặc tải ảnh)</span>
           </label>
-          <textarea id="quickTaskContent" rows="2"
-            placeholder="VD: Tên: Giải toán → Nội dung: Bài 1, bài 2 trang 45..."
-            class="w-full min-h-[60px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm leading-snug resize-y focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition"></textarea>
+          <div class="rounded-xl border border-slate-200 bg-white focus-within:ring-2 focus-within:ring-blue-500/30 focus-within:border-blue-500 overflow-hidden transition">
+            <!-- Uploaded / Pasted Image Previews appear at TOP of content box (horizontal scroll strip) -->
+            <div id="quickTaskImagesPreview" onwheel="handleHorizontalImageStripWheel(event, this)"
+              class="hidden flex flex-nowrap items-center gap-2 p-2.5 pb-2 border-b border-slate-100 bg-slate-50/60 overflow-x-auto"></div>
+            <textarea id="quickTaskContent" rows="4" style="min-height: 112px;" onpaste="handleQuickTaskContentPaste(event)"
+              placeholder="VD: Tên: Giải toán → Nội dung: Bài 1, bài 2 trang 45... (Có thể dán ảnh trực tiếp Ctrl+V)"
+              class="w-full px-3.5 py-2.5 border-0 bg-transparent text-base sm:text-sm leading-snug resize-y focus:outline-none"></textarea>
+            <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t border-slate-100 bg-slate-50/40">
+              <div class="flex items-center gap-1.5">
+                <input type="file" id="quickTaskImageInput" accept="image/*" multiple class="hidden" onchange="handleQuickTaskImageFiles(this.files); this.value='';" />
+                <button type="button" onclick="document.getElementById('quickTaskImageInput').click()"
+                  title="Thêm ảnh từ máy (hoặc dán trực tiếp Ctrl+V)" aria-label="Thêm ảnh"
+                  class="theme-accent-gradient w-7 h-7 rounded-full inline-flex items-center justify-center shadow-xs hover:brightness-110 active:scale-95 transition">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                </button>
+                <span class="text-[11px] text-slate-400 font-medium">Thêm / dán ảnh</span>
+              </div>
+              <span id="quickTaskImageCount" class="hidden text-[10px] font-bold text-slate-400 tabular-nums"></span>
+            </div>
+          </div>
         </div>
 
-        <!-- Expandable Step-by-Step Plan (auto-reveals after entering task title) -->
-        <div id="quickPlanWrap" class="hidden p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-2.5">
-          <div>
+        <!-- Collapsible Step-by-Step Plan (collapsed by default, click to expand) -->
+        <div id="quickPlanWrap" class="hidden rounded-xl bg-blue-50/70 border border-blue-200/80 p-3 space-y-2.5">
+          <button type="button" id="quickPlanToggleBtn" onclick="toggleQuickPlanExpanded()" aria-expanded="false"
+            class="w-full flex items-center justify-between gap-2 text-left">
             <span class="text-xs font-extrabold text-blue-700 flex items-center gap-1.5">
               <i data-lucide="list-checks" class="w-3.5 h-3.5 text-blue-600"></i>
-              Lên kế hoạch từng bước
+              <span id="quickPlanToggleTitle">Lên kế hoạch từng bước</span>
             </span>
-            <p class="text-[11px] text-slate-500 leading-snug mt-0.5">
+            <span id="quickPlanToggleLabel" class="px-2 py-0.5 rounded-lg bg-white border border-blue-200 text-[11px] font-bold text-blue-700">Mở ▾</span>
+          </button>
+          <div id="quickPlanBody" class="hidden space-y-2 pt-1 border-t border-blue-200/60">
+            <p class="text-[11px] text-slate-500 leading-snug">
               Chia nhỏ thành từng bước cụ thể giúp giảm trì hoãn và bắt tay làm ngay.
             </p>
+            <div id="quickPlanStepsList" class="space-y-1.5"></div>
+            <button type="button" onclick="addPlanStepRow('quickPlanStepsList', '', false, true)"
+              class="w-full py-1.5 px-3 rounded-lg bg-white hover:bg-blue-100 text-blue-700 border border-dashed border-blue-300 text-[11px] font-bold flex items-center justify-center gap-1 transition">
+              <span>+ Thêm bước</span>
+            </button>
           </div>
-          <div id="quickPlanStepsList" class="space-y-1.5"></div>
-          <button type="button" onclick="addPlanStepRow('quickPlanStepsList', '', false, true)"
-            class="w-full py-1.5 px-3 rounded-lg bg-white hover:bg-blue-100 text-blue-700 border border-dashed border-blue-300 text-[11px] font-bold flex items-center justify-center gap-1 transition">
-            <span>+ Thêm bước</span>
-          </button>
         </div>
 
         <div class="space-y-3">
@@ -2502,29 +2741,95 @@
             </div>
           </div>
 
-          <!-- 1-Tap Smart Deadline Chips (Today | +1d | +5d | +7d; Clear appears only when a date is set) -->
-          <div class="flex flex-wrap items-center gap-1.5">
+          <!-- 1-Tap Smart Deadline Chips (Single row: Today | +1d | +5d | +7d | -1d | Clear) -->
+          <div class="flex items-center gap-1 flex-nowrap overflow-x-auto no-scrollbar">
             <button type="button" onclick="adjustTaskDeadline('quickTaskDeadline', 'quickDeadlinePreview', 'today')"
-              class="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/70 text-[11px] font-bold transition">
+              class="px-2 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/70 text-[11px] font-bold whitespace-nowrap shrink-0 transition">
               Hôm nay
             </button>
             <button type="button" onclick="adjustTaskDeadline('quickTaskDeadline', 'quickDeadlinePreview', 'add', 1)"
-              class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/70 text-[11px] font-bold transition">
+              class="px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/70 text-[11px] font-bold whitespace-nowrap shrink-0 transition">
               +1 ngày
             </button>
             <button type="button" onclick="adjustTaskDeadline('quickTaskDeadline', 'quickDeadlinePreview', 'add', 5)"
-              class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/70 text-[11px] font-bold transition">
+              class="px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/70 text-[11px] font-bold whitespace-nowrap shrink-0 transition">
               +5 ngày
             </button>
             <button type="button" onclick="adjustTaskDeadline('quickTaskDeadline', 'quickDeadlinePreview', 'add', 7)"
-              class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 text-[11px] font-bold transition">
+              class="px-2 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 text-[11px] font-bold whitespace-nowrap shrink-0 transition">
               +7 ngày
+            </button>
+            <button type="button" onclick="adjustTaskDeadline('quickTaskDeadline', 'quickDeadlinePreview', 'add', -1)"
+              class="px-2 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/70 text-[11px] font-bold whitespace-nowrap shrink-0 transition">
+              -1 ngày
             </button>
             <button type="button" data-clear-for="quickTaskDeadline"
               onclick="adjustTaskDeadline('quickTaskDeadline', 'quickDeadlinePreview', 'none')"
-              class="hidden px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-[11px] font-bold transition">
+              class="hidden px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-[11px] font-bold whitespace-nowrap shrink-0 transition">
               × Bỏ hạn
             </button>
+          </div>
+
+          <!-- Optional Target Score (/100) -->
+          <div class="p-3 rounded-xl bg-blue-50/60 border border-blue-200/70 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="quickTaskTargetScore" class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="target" class="w-3.5 h-3.5 text-blue-600"></i>
+                <span>Mục tiêu đạt:</span>
+                <span class="text-[11px] font-normal text-slate-400">(tuỳ chọn)</span>
+              </label>
+              <span id="quickTargetScorePreview" class="text-[11px] font-extrabold text-slate-400 tabular-nums">Chưa đặt</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <input type="range" id="quickTaskTargetScoreRange" min="0" max="100" step="5" value="0"
+                oninput="onQuickTaskTargetScoreRangeInput(this.value)"
+                class="flex-1 accent-blue-600 cursor-pointer" />
+              <div class="flex items-center gap-1 shrink-0">
+                <input type="number" id="quickTaskTargetScore" min="0" max="100" step="1" placeholder="--"
+                  oninput="syncQuickTaskTargetScoreUI()"
+                  class="w-16 px-2 py-1 rounded-lg border border-slate-200 bg-white text-center text-xs font-extrabold tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
+                <span class="text-xs font-bold text-slate-500">/100</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 flex-nowrap overflow-x-auto no-scrollbar">
+              <button type="button" onclick="setQuickTaskTargetScorePreset(0)" class="px-2 py-1 rounded-md bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">0</button>
+              <button type="button" onclick="setQuickTaskTargetScorePreset(25)" class="px-2 py-1 rounded-md bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">25</button>
+              <button type="button" onclick="setQuickTaskTargetScorePreset(50)" class="px-2 py-1 rounded-md bg-white hover:bg-amber-50 text-slate-600 hover:text-amber-700 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">50</button>
+              <button type="button" onclick="setQuickTaskTargetScorePreset(75)" class="px-2 py-1 rounded-md bg-white hover:bg-amber-50 text-slate-600 hover:text-amber-700 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">75</button>
+              <button type="button" onclick="setQuickTaskTargetScorePreset(100)" class="px-2 py-1 rounded-md bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">100</button>
+              <button type="button" onclick="setQuickTaskTargetScorePreset(null)" id="quickTaskTargetScoreClearBtn" class="hidden px-2 py-1 rounded-md bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">× Bỏ mục tiêu</button>
+            </div>
+          </div>
+
+          <!-- Optional Self-Assessed Completion Score (/100) -->
+          <div class="p-3 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="quickTaskScore" class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="flag" class="w-3.5 h-3.5 text-indigo-600"></i>
+                <span>Điểm hoàn thành /100</span>
+                <span class="text-[11px] font-normal text-slate-400">(tuỳ chọn)</span>
+              </label>
+              <span id="quickScorePreview" class="text-[11px] font-extrabold text-slate-400 tabular-nums">Chưa đặt</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <input type="range" id="quickTaskScoreRange" min="0" max="100" step="5" value="0"
+                oninput="onQuickTaskScoreRangeInput(this.value)"
+                class="flex-1 accent-indigo-600 cursor-pointer" />
+              <div class="flex items-center gap-1 shrink-0">
+                <input type="number" id="quickTaskScore" min="0" max="100" step="1" placeholder="--"
+                  oninput="syncQuickTaskScoreUI()"
+                  class="w-16 px-2 py-1 rounded-lg border border-slate-200 bg-white text-center text-xs font-extrabold tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/30" />
+                <span class="text-xs font-bold text-slate-500">/100</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 flex-nowrap overflow-x-auto no-scrollbar">
+              <button type="button" onclick="setQuickTaskScorePreset(0)" class="px-2 py-1 rounded-md bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">0</button>
+              <button type="button" onclick="setQuickTaskScorePreset(25)" class="px-2 py-1 rounded-md bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-700 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">25</button>
+              <button type="button" onclick="setQuickTaskScorePreset(50)" class="px-2 py-1 rounded-md bg-white hover:bg-amber-50 text-slate-600 hover:text-amber-700 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">50</button>
+              <button type="button" onclick="setQuickTaskScorePreset(75)" class="px-2 py-1 rounded-md bg-white hover:bg-amber-50 text-slate-600 hover:text-amber-700 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">75</button>
+              <button type="button" onclick="setQuickTaskScorePreset(100)" class="px-2 py-1 rounded-md bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">100</button>
+              <button type="button" onclick="setQuickTaskScorePreset(null)" id="quickTaskScoreClearBtn" class="hidden px-2 py-1 rounded-md bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 text-[10.5px] font-bold whitespace-nowrap shrink-0">× Bỏ điểm</button>
+            </div>
           </div>
         </div>
 
@@ -2532,20 +2837,19 @@
         <div id="quickConsequenceWrap"
           class="hidden consequence-surface p-3.5 rounded-xl bg-orange-50 border border-orange-200 text-orange-900 space-y-2.5 transition-colors">
           <div class="flex items-center justify-between gap-2">
-            <label id="quickConsequenceLabel" for="quickConsequenceLevel" class="text-xs font-extrabold text-orange-800 flex items-center gap-1.5">
+            <label id="quickConsequenceLabel" for="quickTaskConsequence" class="text-xs font-extrabold text-orange-800 flex items-center gap-1.5">
               <i id="quickConsequenceIcon" data-lucide="alert-triangle" class="w-3.5 h-3.5 text-orange-600"></i>
               Hậu quả nếu KHÔNG thực hiện <span class="text-red-500">*</span>
             </label>
-            <select id="quickConsequenceLevel" onchange="syncQuickConsequenceUI()"
-              class="px-2 py-1 rounded-lg border border-orange-200 bg-white text-[11px] font-bold text-orange-800">
-              <option value="medium">🟡 Trung bình</option>
-              <option value="high" selected>🟠 Nghiêm trọng</option>
-              <option value="critical">🔴 Rất nghiêm trọng</option>
-            </select>
+            <input type="hidden" id="quickConsequenceLevel" value="high" />
+            <span class="px-2 py-1 rounded-lg border border-orange-200 bg-white text-[11px] font-bold text-orange-800 shrink-0">
+              🟠 Nghiêm trọng
+            </span>
           </div>
-          <textarea id="quickTaskConsequence" rows="2" oninput="syncQuickConsequenceUI()"
-            placeholder="VD: Bị trừ 20% điểm quá trình, mất uy tín nhóm, hoặc bị cấm thi cuối kỳ..."
-            class="w-full px-3 py-2 rounded-xl border border-orange-200 bg-white text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-orange-400/40 resize-none"></textarea>
+          <textarea id="quickTaskConsequence" rows="4" oninput="syncQuickConsequenceUI()" onkeydown="handleConsequenceKeydown(event)"
+            style="min-height: 92px; max-height: 280px;"
+            placeholder="VD: Bị trừ 20% điểm quá trình, mất uy tín nhóm, hoặc bị cấm thi cuối kỳ... (Enter để xuống dòng & tự đánh số 1., 2., 3.)"
+            class="w-full px-3 py-2 rounded-xl border border-orange-200 bg-white text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-orange-400/40 resize-y"></textarea>
           <p id="quickConsequenceHint" class="text-[11px] font-semibold text-orange-800">
             Điền rõ hậu quả nếu bỏ qua để tăng nhận thức và kích hoạt nút Thêm công việc.
           </p>
@@ -2629,9 +2933,9 @@
 
         <div>
           <label for="studyGapInput" class="block text-xs font-semibold text-slate-700 mb-1">
-            Lỗ hổng kiến thức còn mơ hồ (cần ôn kỹ lần tới)
+            Mẹo ghi nhớ nhanh
           </label>
-          <input type="text" id="studyGapInput" placeholder="VD: Hay nhầm độ phức tạp trường hợp xấu nhất..."
+          <input type="text" id="studyGapInput" placeholder="VD: Từ khóa nhận biết, công thức rút gọn, câu thần chú dễ nhớ..."
             class="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
         </div>
 
@@ -3356,11 +3660,11 @@
             <span id="dailyLogAxisIcon" class="daily-log-icon absolute start-2 top-1/2 -translate-y-1/2 w-7 h-7 pointer-events-none" aria-hidden="true">
               <i data-lucide="clock" class="w-4 h-4"></i>
             </span>
-            <select id="dailyLogCatSelect" required onchange="syncDailyLogQuickPick()"
+            <select id="dailyLogCatSelect" required onchange="handleDailyLogCatChange()"
               aria-describedby="dailyLogAxisHint"
               class="w-full min-h-[42px] ps-11 pe-2 py-2 rounded-xl text-base sm:text-xs font-semibold cursor-pointer"></select>
           </div>
-          <p id="dailyLogAxisHint" class="mt-1 text-[11px] text-slate-500">Hoạt động thực tế hôm nay cộng điểm cho chỉ số đã chọn.</p>
+          <p id="dailyLogAxisHint" class="mt-1 text-[11px] text-slate-500">Mặc định là Khác (không thuộc nhóm chỉ số). Hệ thống tự chuyển sang nhóm phù hợp khi nhận diện được tên hoạt động.</p>
         </div>
 
         <div>
@@ -3368,7 +3672,7 @@
             <i data-lucide="type" class="w-3.5 h-3.5 text-[var(--theme-accent)]" aria-hidden="true"></i>
             Tên hoạt động <span class="text-red-500">*</span>
           </label>
-          <input type="text" id="dailyLogNameInput" required autocomplete="off" placeholder="Nhập tên hoạt động"
+          <input type="text" id="dailyLogNameInput" required autocomplete="off" oninput="autoClassifyDailyLogName()" placeholder="Nhập tên hoạt động"
             class="theme-field w-full min-h-[42px] px-3 py-2 rounded-xl border text-base sm:text-xs font-medium" />
         </div>
 
@@ -3555,9 +3859,9 @@
       <form id="budgetForm" class="space-y-4">
         <div>
           <label for="weeklyBudgetInput" class="block text-xs font-semibold text-slate-700 mb-1.5">
-            Hạn mức tối đa (giờ / tuần)
+            Hạn mức tối đa (giờ / tuần · tối đa 168 giờ)
           </label>
-          <input type="number" id="weeklyBudgetInput" required min="5" max="100" step="1" value="35"
+          <input type="number" id="weeklyBudgetInput" required min="5" max="168" step="1" value="35"
             class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-base sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
         </div>
         <div class="flex justify-end gap-2">
@@ -3860,6 +4164,36 @@
   <!-- ==================== MICRO-FX CELEBRATION LAYER ==================== -->
   <div id="themeFxLayer" aria-hidden="true"></div>
 
+  <!-- ==================== FULLSCREEN IMAGE LIGHTBOX VIEWER (ZALO-STYLE) ==================== -->
+  <div id="taskImageLightbox" class="kano-img-lightbox hidden" role="dialog" aria-modal="true" aria-label="Xem ảnh phóng to"></div>
+
+  <!-- ==================== EXPLORER-STYLE TASK CONTEXT MENU ==================== -->
+  <div id="taskContextMenu" class="kano-context-menu hidden" role="menu" aria-label="Menu thao tác công việc"></div>
+
+  <!-- ==================== CHART DAY DETAIL MODAL (SYNCED ACROSS ALL CHARTS) ==================== -->
+  <div id="chartDayDetailModal"
+    onclick="if(event.target===this) closeChartDayDetailModal()"
+    class="fixed inset-0 z-[75] hidden items-end sm:items-center justify-center bg-slate-900/55 backdrop-blur-sm sm:p-4">
+    <div style="max-height: 86vh;" class="modal-sheet bg-white rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-200 flex flex-col gap-3.5">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div id="chartDayDetailBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 mb-1">
+            Chi tiết hoạt động trong ngày
+          </div>
+          <h3 id="chartDayDetailTitle" class="text-base font-extrabold text-slate-900 leading-snug truncate">Hoạt động ngày --/--/----</h3>
+          <p id="chartDayDetailSub" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="closeChartDayDetailModal()" aria-label="Đóng"
+          class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="chartDayDetailList" style="min-height: 120px;" class="study-scroll overflow-y-auto space-y-2 pr-1 flex-1">
+        <!-- Populated dynamically by openChartDayDetailModal -->
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== TOAST NOTIFICATION ==================== -->
   <details id="desktopReminderInbox" class="desktop-reminder-inbox" hidden>
     <summary class="theme-studio-option desktop-reminder-button" aria-label="Hộp thông báo">
@@ -3875,16 +4209,16 @@
     </section>
   </details>
   <div id="toast"
-    class="fixed bottom-20 right-3 left-3 sm:left-auto sm:right-5 lg:bottom-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-xl transition-all">
-    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-    <span id="toastMessage" class="truncate">Đã lưu!</span>
+    class="fixed bottom-20 right-3 left-3 sm:left-auto sm:right-5 sm:max-w-md lg:bottom-5 z-50 hidden items-start gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium shadow-xl transition-all">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+    <span id="toastMessage" class="whitespace-pre-line break-words leading-snug">Đã lưu!</span>
   </div>
 
   <!-- ==================== PERSISTENT STORAGE, THEME, GAMIFICATION, LIFE, WARMUP & PROFILE MODULES ==================== -->
   <script src="./js/storage-engine.js?v=531"></script>
-  <script src="./js/themes.js?v=615"></script>
+  <script src="./js/themes.js?v=627"></script>
   <script src="./js/achievements.js"></script>
-  <script src="./js/life-modules.js?v=612"></script>
+  <script src="./js/life-modules.js?v=653"></script>
   <script src="./js/warmup-games.js?v=531"></script>
   <script src="./js/profile.js?v=614"></script>
 
@@ -4607,6 +4941,29 @@
         dailyMetrics: typeof dailyMetrics !== 'undefined' ? dailyMetrics : null,
         activeThemePack: typeof activeThemePack !== 'undefined' ? activeThemePack : 'default',
         themePrefs: typeof themePrefs !== 'undefined' ? themePrefs : {},
+        uiState: {
+          colorMode: (() => {
+            try {
+              const saved = localStorage.getItem(THEME_KEY);
+              if (saved === 'dark' || saved === 'light') return saved;
+            } catch (_) {}
+            return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+          })(),
+          sidebarCollapsed: (() => {
+            try { return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'; } catch (_) {}
+            return document.documentElement.classList.contains('sidebar-collapsed');
+          })(),
+          sidebarWidth: (() => {
+            try { return Number(localStorage.getItem(SIDEBAR_WIDTH_KEY)) || 0; } catch (_) {}
+            return 0;
+          })(),
+          timeOfDayMode: (() => {
+            if (typeof timeOfDayMode !== 'undefined') return timeOfDayMode;
+            try { return localStorage.getItem('kano_sv_tod_mode') || 'auto'; } catch (_) {}
+            return 'auto';
+          })(),
+          updatedAt: Number(typeof themePrefs !== 'undefined' ? themePrefs?.uiUpdatedAt : 0) || 0,
+        },
         gamificationState: typeof gamificationState !== 'undefined' ? gamificationState : null,
         reservesState: typeof window.getReservesStateForCloud === 'function' ? window.getReservesStateForCloud() : null,
       };
@@ -4858,14 +5215,58 @@
       if (data.reservesState && typeof window.applyReservesStateFromCloud === 'function') {
         window.applyReservesStateFromCloud(data.reservesState, isMerge);
       }
-      let themePreferencesChanged = false;
-      if (data.themePrefs && typeof themePrefs !== 'undefined') {
-        themePreferencesChanged = Object.entries(data.themePrefs).some(([key, value]) => themePrefs[key] !== value);
-        themePrefs = { ...themePrefs, ...data.themePrefs };
-      }
-      if (data.activeThemePack && typeof applyThemePack === 'function' &&
-        (!activeViewOnly || themePreferencesChanged || data.activeThemePack !== activeThemePack)) {
-        applyThemePack(data.activeThemePack, true);
+      const remoteUiTs = Math.max(
+        Number(data.uiState?.updatedAt) || 0,
+        Number(data.themePrefs?.uiUpdatedAt) || 0
+      );
+      const localUiTs = Number(typeof themePrefs !== 'undefined' ? themePrefs?.uiUpdatedAt : 0) || 0;
+      const shouldApplyRemoteUi = !isMerge || remoteUiTs >= localUiTs || localUiTs === 0;
+      if (shouldApplyRemoteUi) {
+        let themePreferencesChanged = false;
+        if (data.themePrefs && typeof themePrefs !== 'undefined') {
+          themePreferencesChanged = Object.entries(data.themePrefs).some(([key, value]) => themePrefs[key] !== value);
+          themePrefs = {
+            ...themePrefs,
+            ...data.themePrefs,
+            uiUpdatedAt: Math.max(localUiTs, remoteUiTs),
+          };
+          if (typeof saveThemePackSettings === 'function') saveThemePackSettings();
+        }
+        if (data.uiState && typeof data.uiState === 'object') {
+          if (data.uiState.colorMode === 'dark' || data.uiState.colorMode === 'light') {
+            const wantDark = data.uiState.colorMode === 'dark';
+            try { localStorage.setItem(THEME_KEY, data.uiState.colorMode); } catch (_) {}
+            if (document.documentElement.classList.contains('dark') !== wantDark) {
+              applyTheme(wantDark);
+            }
+          }
+          if (typeof data.uiState.sidebarCollapsed === 'boolean') {
+            try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, data.uiState.sidebarCollapsed ? '1' : '0'); } catch (_) {}
+            if (document.documentElement.classList.contains('sidebar-collapsed') !== data.uiState.sidebarCollapsed) {
+              applyDesktopSidebarState(data.uiState.sidebarCollapsed);
+            }
+          }
+          const remoteWidth = Number(data.uiState.sidebarWidth);
+          if (remoteWidth >= 180 && remoteWidth <= 420) {
+            const roundedW = Math.round(remoteWidth);
+            try { localStorage.setItem(SIDEBAR_WIDTH_KEY, String(roundedW)); } catch (_) {}
+            document.documentElement.style.setProperty('--sidebar-width', `${roundedW}px`);
+            const resizeHandle = document.getElementById('sidebarResizeHandle');
+            if (resizeHandle) resizeHandle.setAttribute('aria-valuenow', String(roundedW));
+          }
+          if (typeof data.uiState.timeOfDayMode === 'string' && data.uiState.timeOfDayMode) {
+            try { localStorage.setItem('kano_sv_tod_mode', data.uiState.timeOfDayMode); } catch (_) {}
+            if (typeof timeOfDayMode !== 'undefined') timeOfDayMode = data.uiState.timeOfDayMode;
+            if (typeof applyTimeOfDayVisuals === 'function') applyTimeOfDayVisuals(new Date());
+          }
+        }
+        if (data.activeThemePack && typeof applyThemePack === 'function' &&
+          (!activeViewOnly || themePreferencesChanged || data.activeThemePack !== activeThemePack)) {
+          applyThemePack(data.activeThemePack, true, { persist: true, deferLockCheck: true });
+        } else if (themePreferencesChanged) {
+          if (typeof applyKanoFontScale === 'function') applyKanoFontScale(themePrefs.fontScale || 'md');
+          if (typeof refreshSeasonalEffects === 'function') refreshSeasonalEffects();
+        }
       }
       saveTasks();
       saveBudget();
@@ -5297,6 +5698,7 @@
       } catch (err) {
         // Ignore storage errors
       }
+      if (typeof window.markKanoUiStateUpdated === 'function') window.markKanoUiStateUpdated(true);
       showToast(nextDark ? 'Đã bật Chế độ tối' : 'Đã bật Chế độ sáng');
     }
 
@@ -5444,33 +5846,26 @@
       };
     }
 
-    function showToast(msg) {
+    function showToast(msg, durationOrType) {
       const toast = document.getElementById('toast');
       const msgEl = document.getElementById('toastMessage');
       if (!toast || !msgEl) return;
-      msgEl.textContent = msg;
+      const text = String(msg ?? '');
+      msgEl.textContent = text;
       toast.classList.remove('hidden');
       toast.classList.add('flex');
       lucide.createIcons();
       if (toastTimeout) clearTimeout(toastTimeout);
+      const ms = typeof durationOrType === 'number'
+        ? durationOrType
+        : (text.includes('\n') || text.length > 75 ? 4500 : 2600);
       toastTimeout = setTimeout(() => {
         toast.classList.add('hidden');
         toast.classList.remove('flex');
-      }, 2600);
+      }, ms);
     }
 
     const CONSEQUENCE_LEVELS = {
-      medium: {
-        label: 'Mức Trung bình',
-        short: 'Trung bình',
-        badgeCls: 'bg-amber-100 text-amber-800 border-amber-200',
-        boxCls: 'bg-amber-50 border-amber-200 text-amber-900',
-        pillCls: 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200',
-        titleCls: 'text-amber-800',
-        iconCls: 'text-amber-600',
-        selectCls: 'border-amber-200 text-amber-800',
-        inputCls: 'border-amber-200 focus:ring-amber-400/40',
-      },
       high: {
         label: 'Mức Nghiêm trọng',
         short: 'Nghiêm trọng',
@@ -5481,17 +5876,6 @@
         iconCls: 'text-orange-600',
         selectCls: 'border-orange-200 text-orange-800',
         inputCls: 'border-orange-200 focus:ring-orange-400/40',
-      },
-      critical: {
-        label: 'Mức Rất nghiêm trọng',
-        short: 'Rất nghiêm trọng',
-        badgeCls: 'bg-rose-100 text-rose-800 border-rose-200',
-        boxCls: 'bg-rose-50 border-rose-200 text-rose-900',
-        pillCls: 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200',
-        titleCls: 'text-rose-800',
-        iconCls: 'text-rose-600',
-        selectCls: 'border-rose-200 text-rose-800',
-        inputCls: 'border-rose-200 focus:ring-rose-400/40',
       },
     };
     const expandedConsequenceIds = new Set();
@@ -5533,13 +5917,13 @@
       const allDone = done === total;
       const isOpen = expandedPlanIds.has(t.id);
       const pillCls = allDone
-        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
-        : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200';
+        ? 'text-emerald-700'
+        : 'text-blue-700';
 
       return `
         <div class="mt-2" onmousedown="event.stopPropagation()">
           <button type="button" onclick="toggleTaskPlanView('${t.id}')"
-            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition ${pillCls}">
+            class="task-flat-btn inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold transition ${pillCls}">
             <span>📋 Kế hoạch · ${done}/${total} bước</span>
             <span>${isOpen ? '▴' : '▾'}</span>
           </button>
@@ -5565,13 +5949,13 @@
 
     function renderMustConsequenceBlock(t) {
       if (t.category !== 'must') return '';
-      const lvl = CONSEQUENCE_LEVELS[t.consequenceLevel] || CONSEQUENCE_LEVELS.high;
+      const lvl = CONSEQUENCE_LEVELS.high;
       const isOpen = expandedConsequenceIds.has(t.id);
       const hasText = Boolean(t.consequence && t.consequence.trim());
       return `
         <div class="mt-2" onmousedown="event.stopPropagation()">
           <button type="button" onclick="toggleTaskConsequence('${t.id}')"
-            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition ${lvl.pillCls}">
+            class="task-flat-btn inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold transition ${lvl.titleCls}">
             <span>⚠ Hậu quả nếu bỏ qua · ${lvl.short}</span>
             <span>${isOpen ? '▴' : '▾'}</span>
           </button>
@@ -5616,7 +6000,7 @@
           category: 'must',
           deadline: getOffsetDateStr(2),
           completed: false,
-          consequenceLevel: 'critical',
+          consequenceLevel: 'high',
           consequence: 'Kéo chậm tiến độ thuyết trình cả nhóm, mất uy tín với thành viên và nguy cơ bị trừ điểm đóng góp.',
         },
         {
@@ -5626,7 +6010,7 @@
           category: 'must',
           deadline: getOffsetDateStr(4),
           completed: true,
-          consequenceLevel: 'medium',
+          consequenceLevel: 'high',
           consequence: 'Bỏ lỡ kiến thức nền trên lớp và thiếu điểm chuyên cần cuối học kỳ.',
         },
         { id: 't_4', title: 'Tự giải 10 bài Cấu trúc dữ liệu & Giải thuật', hours: 6, category: 'perf', deadline: getOffsetDateStr(3), completed: false },
@@ -5736,7 +6120,9 @@
       mindset: 'Tư duy & Thói quen',
       timetable: 'Thời khóa biểu',
       grades: 'Bảng điểm',
+      tuition: 'Học phí',
       exams: 'Lịch thi',
+      calendar: 'Lịch',
       dailylog: 'Nhật ký sinh hoạt',
       progress: 'Tiến bộ của bạn',
       feedback: 'Phản hồi & Đánh giá',
@@ -5890,6 +6276,7 @@
     function toggleDesktopSidebar() {
       const next = !document.documentElement.classList.contains('sidebar-collapsed');
       try { localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0'); } catch (e) {}
+      if (typeof window.markKanoUiStateUpdated === 'function') window.markKanoUiStateUpdated(true);
       applyDesktopSidebarState(next);
     }
 
@@ -5920,6 +6307,7 @@
 
       function saveWidth() {
         try { localStorage.setItem(SIDEBAR_WIDTH_KEY, handle.getAttribute('aria-valuenow')); } catch (e) {}
+        if (typeof window.markKanoUiStateUpdated === 'function') window.markKanoUiStateUpdated(true);
         if (typeof positionFloatingHexHud === 'function') positionFloatingHexHud(false);
         if (typeof applySavedFocusPosition === 'function') applySavedFocusPosition(false);
       }
@@ -5982,7 +6370,12 @@
       if (!items) return;
       const shouldOpen = !items.hidden && (typeof forceOpen === 'boolean' ? forceOpen : items.classList.contains('hidden'));
       items.classList.toggle('hidden', !shouldOpen);
-      if (btn) btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+      if (btn) {
+        btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+        btn.setAttribute('title', shouldOpen ? 'Thu gọn học vụ' : 'Mở rộng học vụ');
+        btn.setAttribute('aria-label', shouldOpen ? 'Thu gọn học vụ' : 'Mở rộng học vụ');
+      }
+      if (typeof window.setSidebarOpenState === 'function') window.setSidebarOpenState('timetableSubmenuOpen', shouldOpen);
       if (lbl) lbl.textContent = shouldOpen ? 'Ẩn' : 'Thêm';
       if (icon) icon.style.transform = shouldOpen ? 'rotate(180deg)' : 'rotate(0deg)';
     }
@@ -6142,7 +6535,8 @@
       }
       toggleMobileAcademicSheet(false);
       currentActiveTab = tabId;
-      if (tabId === 'exams' || tabId === 'grades') {
+      if (typeof window.setSidebarOpenState === 'function') window.setSidebarOpenState('activeTab', tabId);
+      if (tabId === 'exams' || tabId === 'grades' || tabId === 'tuition') {
         toggleTimetableSubmenu(true);
       }
 
@@ -6150,15 +6544,15 @@
       const target = document.getElementById(`tab-${tabId}`);
       if (target) target.classList.remove('hidden');
 
-      // Update Desktop Sidebar nav buttons
+      // Update Desktop Sidebar nav buttons (Soft pastel flat active pill + per-item icon colors)
       document.querySelectorAll('.nav-btn').forEach((btn) => {
-        btn.classList.remove('bg-blue-600', 'text-white', 'shadow-sm');
+        btn.classList.remove('is-nav-active', 'bg-blue-600', 'text-white', 'shadow-sm');
         btn.classList.add('text-slate-600', 'hover:bg-slate-100', 'hover:text-slate-900');
       });
       const activeBtn = document.getElementById(`nav-${tabId}`);
       if (activeBtn && activeBtn.classList.contains('nav-btn')) {
         activeBtn.classList.remove('text-slate-600', 'hover:bg-slate-100', 'hover:text-slate-900');
-        activeBtn.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+        activeBtn.classList.add('is-nav-active');
       }
       const feedbackNavBtn = document.getElementById('nav-feedback');
       if (feedbackNavBtn) {
@@ -6197,6 +6591,10 @@
         if (typeof renderTimetableView === 'function') renderTimetableView();
       } else if (tabId === 'grades') {
         if (typeof renderGradesView === 'function') renderGradesView();
+      } else if (tabId === 'tuition') {
+        if (typeof renderTuitionTab === 'function') renderTuitionTab();
+      } else if (tabId === 'calendar') {
+        if (typeof renderCalendarTab === 'function') renderCalendarTab();
       } else if (tabId === 'exams') {
         if (typeof renderExamsView === 'function') renderExamsView();
         if (typeof window.renderExamRevisionBanner === 'function') window.renderExamRevisionBanner();
@@ -6246,21 +6644,23 @@
     }
 
   </script>
-  <script src="./js/tasks.js?v=578"></script>
+  <script src="./js/tasks.js?v=647"></script>
   <script src="./js/floating-ui.js?v=553"></script>
-  <script src="./js/study.js?v=590"></script>
-  <script src="./js/daily-log.js?v=594"></script>
+  <script src="./js/study.js?v=673"></script>
+  <script src="./js/exam-practice.js?v=676"></script>
+  <script src="./js/daily-log.js?v=634"></script>
   <script src="./js/grades.js?v=531"></script>
   <script src="./js/exams.js?v=531"></script>
   <script src="./js/smart-reminders.js?v=531"></script>
   <script src="./js/command-palette.js?v=531"></script>
-  <script src="./js/mobile-gestures.js?v=565"></script>
+  <script src="./js/mobile-gestures.js?v=643"></script>
   <script src="./js/vietqr-assets.js?v=531"></script>
-  <script src="./js/cloud-sync.js?v=596"></script>
-  <script src="./js/pro-plan.js?v=532"></script>
+  <script src="./js/cloud-sync.js?v=675"></script>
+  <script src="./js/pro-plan.js?v=627"></script>
   <script src="./js/ai-advisor.js?v=531"></script>
-  <script src="./js/study-flashcards.js?v=590"></script>
-  <script src="./js/ai-chatbot.js?v=531"></script>
+  <script src="./js/study-quiz.js?v=672"></script>
+  <script src="./js/study-flashcards.js?v=663"></script>
+  <script src="./js/ai-chatbot.js?v=667"></script>
   <script src="./js/celestial-sky.js?v=531"></script>
   <script src="./js/activity-ticker.js?v=552"></script>
   <script src="./js/feedback.js?v=532"></script>
@@ -6269,7 +6669,7 @@
   <script src="./js/student-toolkits.js?v=590"></script>
   <script src="./js/playbooks.js?v=614"></script>
   <script src="./js/reserves.js?v=600"></script>
-  <script src="./js/seasonal-fx.js"></script>
+  <script src="./js/seasonal-fx.js?v=627"></script>
   <script src="./js/navigation-actions.js?v=532"></script>
   <script src="./js/name-marquee.js"></script>
   <script>
@@ -6707,8 +7107,8 @@
       loadGamification();
       loadThemePackSettings();
 
-      // Apply saved theme pack (defaults to 'default' standard UI)
-      applyThemePack(activeThemePack, true);
+      // Apply saved theme pack without clobbering localStorage before Firebase Auth/Pro resolves
+      applyThemePack(activeThemePack, true, { persist: false, deferLockCheck: true });
 
       renderDashboard();
       renderStudyTab();
@@ -6722,9 +7122,30 @@
       renderGamificationWidgets();
       checkAndUnlockAchievements();
 
-      // Support PWA shortcut hash deep-links (#dashboard, #study, etc.)
+      // Restore left sidebar open state (active tab, Học vụ submenu, and collapsible <details> groups)
+      if (typeof window.getSidebarOpenState === 'function') {
+        const savedDetails = window.getSidebarOpenState('details', {});
+        document.querySelectorAll('#appSidebar details[id]').forEach((det) => {
+          if (savedDetails && typeof savedDetails[det.id] === 'boolean') {
+            det.open = savedDetails[det.id];
+          }
+          det.addEventListener('toggle', () => {
+            const cur = window.getSidebarOpenState('details', {});
+            const next = cur && typeof cur === 'object' ? { ...cur } : {};
+            next[det.id] = Boolean(det.open);
+            window.setSidebarOpenState('details', next);
+          });
+        });
+        if (window.getSidebarOpenState('timetableSubmenuOpen', false)) {
+          toggleTimetableSubmenu(true);
+        }
+        if (window.getSidebarOpenState('preStudyChecklistOpen', false) && typeof togglePreStudyChecklist === 'function') {
+          togglePreStudyChecklist(true);
+        }
+      }
       const hashTab = window.location.hash.replace('#', '');
-      switchTab(TAB_TITLES[hashTab] ? hashTab : 'dashboard');
+      const savedTab = typeof window.getSidebarOpenState === 'function' ? window.getSidebarOpenState('activeTab', 'dashboard') : 'dashboard';
+      switchTab(TAB_TITLES[hashTab] ? hashTab : (TAB_TITLES[savedTab] ? savedTab : 'dashboard'));
       if (typeof initTimetableSyncReceiver === 'function') initTimetableSyncReceiver();
       if (typeof initGradesSyncReceiver === 'function') initGradesSyncReceiver();
       if (typeof initExamsSyncReceiver === 'function') initExamsSyncReceiver();

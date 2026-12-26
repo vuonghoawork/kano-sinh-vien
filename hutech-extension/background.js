@@ -58,7 +58,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // Store pending payload so any open/new Kano tab receives it via content-kano.js
       const isGrades = payload && payload.mode === 'grades';
       const isExams = payload && payload.mode === 'exams';
-      const count = isGrades || isExams
+      const isTuition = payload && payload.mode === 'tuition';
+      const count = isTuition
+        ? (Array.isArray(payload.rows) ? payload.rows.length : 0)
+        : isGrades || isExams
         ? Object.values(payload.semesters || {}).reduce(
             (sum, sem) => sum + (sem && Array.isArray(sem.rows) ? sem.rows.length : 0),
             0
@@ -70,14 +73,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         : Array.isArray(payload.items)
         ? payload.items.length
         : 0;
-      const metaLabel = isExams
+      const metaLabel = isTuition
+        ? `Học phí (${count} học kỳ/đợt)`
+        : isExams
         ? `Lịch thi (${payload.activeSemester || 'HUTECH'})`
         : isGrades
         ? `Bảng điểm (${payload.activeSemester || 'HUTECH'})`
         : payload.semesterLabel || payload.weekLabel || '';
 
       const silent = Boolean(msg.silent);
-      const slotKey = isExams ? 'exams' : isGrades ? 'grades' : 'tkb';
+      const slotKey = isTuition ? 'tuition' : isExams ? 'exams' : isGrades ? 'grades' : 'tkb';
       const prevStore = await chrome.storage.local.get(['kano_pending_hutech_map']).catch(() => ({}));
       const nextMap = Object.assign({}, prevStore.kano_pending_hutech_map || {});
       nextMap[slotKey] = payload;
@@ -95,8 +100,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // Check if a Kano Sinh Vien tab is already open on the target URL
       const cleanBase = baseUrl.replace(/#.*$/, '');
       const isFileUrl = /^file:\/\//i.test(cleanBase);
-      const hashPrefix = isExams ? '#import-exams=' : isGrades ? '#import-grades=' : '#import-tkb=';
-      const cleanTabHash = isExams ? '#exams' : isGrades ? '#grades' : '';
+      const hashPrefix = isTuition ? '#import-tuition=' : isExams ? '#import-exams=' : isGrades ? '#import-grades=' : '#import-tkb=';
+      const cleanTabHash = isTuition ? '#timetable' : isExams ? '#exams' : isGrades ? '#grades' : '';
       const buildImportUrl = (hashData) =>
         /\.html?$/i.test(cleanBase)
           ? `${cleanBase}${hashPrefix}${hashData}`

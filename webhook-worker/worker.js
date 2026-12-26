@@ -1123,6 +1123,45 @@ QUY TẮC BẮT BUỘC (VI PHẠM SẼ BỊ TỪ CHỐI):
 5. "category" CHỈ chọn 1 trong: "sleep", "study", "class", "work", "exercise", "meal", "relax", "personal", "other".`;
   }
 
+  if (mode === 'quiz') {
+    return `Bạn là trợ lý thiết kế bài tập trắc nghiệm tương tác chuẩn học thuật.
+Dựa trên chủ đề trong "topic", số câu trong "count" (mặc định 8, tối đa 25), độ khó "difficulty" ("easier" | "same" | "harder") và trọng tâm "focus" ("all" | "weak", nếu có "weakNotes" hãy xoáy sâu vào các lỗi sai đó), hãy tạo bộ câu hỏi trắc nghiệm 4 lựa chọn A/B/C/D chất lượng cao (ngôn ngữ khớp với chủ đề, giải thích & gợi ý bằng tiếng Việt ngắn gọn).
+CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
+{
+  "title": "Tiêu đề ngắn gọn cho bộ bài tập",
+  "questions": [
+    {
+      "question": "Nội dung câu hỏi rõ ràng",
+      "options": ["Lựa chọn A", "Lựa chọn B", "Lựa chọn C", "Lựa chọn D"],
+      "answer": 0,
+      "hint": "Gợi ý ngắn giúp người học tự suy luận (không lộ thẳng đáp án)",
+      "explanation": "Giải thích ngắn gọn 1-2 câu tại sao đáp án đó đúng"
+    }
+  ]
+}
+Yêu cầu: answer là số nguyên 0..3 ứng với vị trí đáp án đúng trong options.`;
+  }
+  if (mode === 'exam_pdf') {
+    return `Bạn là giảng viên đại học Việt Nam chuyên biên soạn đề thi trắc nghiệm bám sát giáo trình.
+Nhiệm vụ: Đọc kỹ nội dung bookText (hoặc các ảnh tài liệu đính kèm) và tạo đúng số lượng câu hỏi trắc nghiệm 4 đáp án (A/B/C/D) chất lượng cao bằng tiếng Việt chuẩn chính tả.
+LƯU Ý QUAN TRỌNG VỀ CHÍNH TẢ: Nếu văn bản trích xuất từ PDF bị lỗi font/nhân đôi nguyên âm có dấu (ví dụ: "Áánh Húi", "Chaập", "UÀ Lờ"), BẮT BUỘC tự sửa về chính tả tiếng Việt chuẩn (như "Ánh Húi", "Chập", "Ù Òa" / tên nhân vật đúng ngữ cảnh) trước khi viết câu hỏi, đáp án và giải thích — TUYỆT ĐỐI không sao chép lỗi font vào đề thi.
+CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
+{
+  "questions": [
+    {
+      "question": "Câu hỏi trắc nghiệm rõ ràng, bám sát kiến thức trọng tâm",
+      "options": ["Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D"],
+      "answer": 0,
+      "hint": "Gợi ý ngắn giúp người học tự suy luận (không lộ đáp án)",
+      "explanation": "Giải thích ngắn gọn tại sao đáp án đúng (1-2 câu)",
+      "page": 1,
+      "chapter": "Tên chương tương ứng",
+      "quote": "Trích dẫn ngắn nguyên văn từ tài liệu (tối đa 160 ký tự)"
+    }
+  ]
+}
+Yêu cầu: answer là số nguyên 0..3 tương ứng vị trí đáp án đúng trong mảng options (luôn đủ 4 lựa chọn khác nhau, không lặp nội dung).`;
+  }
   if (mode === 'flashcards') {
     return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
 Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 5, tối đa 12), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
@@ -1320,6 +1359,45 @@ QUY TẮC BẮT BUỘC (VI PHẠM SẼ BỊ TỪ CHỐI):
 5. "category" CHỈ chọn 1 trong: "sleep", "study", "class", "work", "exercise", "meal", "relax", "personal", "other".`;
   }
 
+  if (mode === 'quiz') {
+    return `Bạn là trợ lý thiết kế bài tập trắc nghiệm tương tác chuẩn học thuật.
+Dựa trên chủ đề trong "topic", số câu trong "count" (mặc định 8, tối đa 25), độ khó "difficulty" ("easier" | "same" | "harder") và trọng tâm "focus" ("all" | "weak", nếu có "weakNotes" hãy xoáy sâu vào các lỗi sai đó), hãy tạo bộ câu hỏi trắc nghiệm 4 lựa chọn A/B/C/D chất lượng cao (ngôn ngữ khớp với chủ đề, giải thích & gợi ý bằng tiếng Việt ngắn gọn).
+CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
+{
+  "title": "Tiêu đề ngắn gọn cho bộ bài tập",
+  "questions": [
+    {
+      "question": "Nội dung câu hỏi rõ ràng",
+      "options": ["Lựa chọn A", "Lựa chọn B", "Lựa chọn C", "Lựa chọn D"],
+      "answer": 0,
+      "hint": "Gợi ý ngắn giúp người học tự suy luận (không lộ thẳng đáp án)",
+      "explanation": "Giải thích ngắn gọn 1-2 câu tại sao đáp án đó đúng"
+    }
+  ]
+}
+Yêu cầu: answer là số nguyên 0..3 ứng với vị trí đáp án đúng trong options.`;
+  }
+  if (mode === 'exam_pdf') {
+    return `Bạn là giảng viên đại học Việt Nam chuyên biên soạn đề thi trắc nghiệm bám sát giáo trình.
+Nhiệm vụ: Đọc kỹ nội dung bookText (hoặc các ảnh tài liệu đính kèm) và tạo đúng số lượng câu hỏi trắc nghiệm 4 đáp án (A/B/C/D) chất lượng cao bằng tiếng Việt chuẩn chính tả.
+LƯU Ý QUAN TRỌNG VỀ CHÍNH TẢ: Nếu văn bản trích xuất từ PDF bị lỗi font/nhân đôi nguyên âm có dấu (ví dụ: "Áánh Húi", "Chaập", "UÀ Lờ"), BẮT BUỘC tự sửa về chính tả tiếng Việt chuẩn (như "Ánh Húi", "Chập", "Ù Òa" / tên nhân vật đúng ngữ cảnh) trước khi viết câu hỏi, đáp án và giải thích — TUYỆT ĐỐI không sao chép lỗi font vào đề thi.
+CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
+{
+  "questions": [
+    {
+      "question": "Câu hỏi trắc nghiệm rõ ràng, bám sát kiến thức trọng tâm",
+      "options": ["Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D"],
+      "answer": 0,
+      "hint": "Gợi ý ngắn giúp người học tự suy luận (không lộ đáp án)",
+      "explanation": "Giải thích ngắn gọn tại sao đáp án đúng (1-2 câu)",
+      "page": 1,
+      "chapter": "Tên chương tương ứng",
+      "quote": "Trích dẫn ngắn nguyên văn từ tài liệu (tối đa 160 ký tự)"
+    }
+  ]
+}
+Yêu cầu: answer là số nguyên 0..3 tương ứng vị trí đáp án đúng trong mảng options (luôn đủ 4 lựa chọn khác nhau, không lặp nội dung).`;
+  }
   if (mode === 'flashcards') {
     return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
 Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 5, tối đa 12), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
@@ -1429,7 +1507,8 @@ async function handleTelegramAiCommand(env, authQuery, senderChatId, isOwnerAdmi
   try {
     const storage = userData?.storage || userData || {};
     const snapshot = buildSnapshotFromFirebaseStorage(storage, mode, extraText);
-    const { result } = await callGeminiAdvisor(env, snapshot, mode, aiConfig);
+    const modeKeys = await loadAiModeKeys(env, authQuery);
+    const { result } = await callGeminiAdvisor(env, snapshot, mode, aiConfig, modeKeys?.[mode] || '');
     const nextUsed = used + 1;
     await rtdbRequest(env, authQuery, `ai_usage/${uid}/${weekKey}`, 'PUT', nextUsed).catch(() => {});
     const reply = formatAiResultForTelegram(mode, result, { used: nextUsed, limit, remaining: Math.max(0, limit - nextUsed) });
@@ -1829,6 +1908,45 @@ QUY TẮC BẮT BUỘC (VI PHẠM SẼ BỊ TỪ CHỐI):
 5. "category" CHỈ chọn 1 trong: "sleep", "study", "class", "work", "exercise", "meal", "relax", "personal", "other".`;
   }
 
+  if (mode === 'quiz') {
+    return `Bạn là trợ lý thiết kế bài tập trắc nghiệm tương tác chuẩn học thuật.
+Dựa trên chủ đề trong "topic", số câu trong "count" (mặc định 8, tối đa 25), độ khó "difficulty" ("easier" | "same" | "harder") và trọng tâm "focus" ("all" | "weak", nếu có "weakNotes" hãy xoáy sâu vào các lỗi sai đó), hãy tạo bộ câu hỏi trắc nghiệm 4 lựa chọn A/B/C/D chất lượng cao (ngôn ngữ khớp với chủ đề, giải thích & gợi ý bằng tiếng Việt ngắn gọn).
+CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
+{
+  "title": "Tiêu đề ngắn gọn cho bộ bài tập",
+  "questions": [
+    {
+      "question": "Nội dung câu hỏi rõ ràng",
+      "options": ["Lựa chọn A", "Lựa chọn B", "Lựa chọn C", "Lựa chọn D"],
+      "answer": 0,
+      "hint": "Gợi ý ngắn giúp người học tự suy luận (không lộ thẳng đáp án)",
+      "explanation": "Giải thích ngắn gọn 1-2 câu tại sao đáp án đó đúng"
+    }
+  ]
+}
+Yêu cầu: answer là số nguyên 0..3 ứng với vị trí đáp án đúng trong options.`;
+  }
+  if (mode === 'exam_pdf') {
+    return `Bạn là giảng viên đại học Việt Nam chuyên biên soạn đề thi trắc nghiệm bám sát giáo trình.
+Nhiệm vụ: Đọc kỹ nội dung bookText (hoặc các ảnh tài liệu đính kèm) và tạo đúng số lượng câu hỏi trắc nghiệm 4 đáp án (A/B/C/D) chất lượng cao bằng tiếng Việt chuẩn chính tả.
+LƯU Ý QUAN TRỌNG VỀ CHÍNH TẢ: Nếu văn bản trích xuất từ PDF bị lỗi font/nhân đôi nguyên âm có dấu (ví dụ: "Áánh Húi", "Chaập", "UÀ Lờ"), BẮT BUỘC tự sửa về chính tả tiếng Việt chuẩn (như "Ánh Húi", "Chập", "Ù Òa" / tên nhân vật đúng ngữ cảnh) trước khi viết câu hỏi, đáp án và giải thích — TUYỆT ĐỐI không sao chép lỗi font vào đề thi.
+CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc:
+{
+  "questions": [
+    {
+      "question": "Câu hỏi trắc nghiệm rõ ràng, bám sát kiến thức trọng tâm",
+      "options": ["Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D"],
+      "answer": 0,
+      "hint": "Gợi ý ngắn giúp người học tự suy luận (không lộ đáp án)",
+      "explanation": "Giải thích ngắn gọn tại sao đáp án đúng (1-2 câu)",
+      "page": 1,
+      "chapter": "Tên chương tương ứng",
+      "quote": "Trích dẫn ngắn nguyên văn từ tài liệu (tối đa 160 ký tự)"
+    }
+  ]
+}
+Yêu cầu: answer là số nguyên 0..3 tương ứng vị trí đáp án đúng trong mảng options (luôn đủ 4 lựa chọn khác nhau, không lặp nội dung).`;
+  }
   if (mode === 'flashcards') {
     return `Bạn là Chuyên gia thiết kế bộ Flashcard Active Recall của Kano Sinh Viên.
 Dựa trên ĐÚNG chủ đề trong "topic" và số lượng thẻ trong "count" (mặc định 5, tối đa 12), hãy tạo bộ thẻ ghi nhớ 2 mặt (Flashcard) chất lượng cao và trả về DUY NHẤT một JSON hợp lệ (không markdown, không văn bản ngoài JSON):
@@ -2039,14 +2157,23 @@ async function loadAiRuntimeConfig(env, authQuery) {
     primaryModel: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
     freeWeeklyLimit: AI_WEEKLY_LIMIT_FREE,
     proWeeklyLimit: AI_WEEKLY_LIMIT_PRO,
+    modeModels: {},
   };
   try {
     const raw = await rtdbRequest(env, authQuery, 'announcements/ai_config', 'GET');
     if (raw && typeof raw === 'object') {
+      const modeModels = {};
+      if (raw.modeModels && typeof raw.modeModels === 'object') {
+        Object.entries(raw.modeModels).forEach(([k, v]) => {
+          const clean = String(v || '').trim();
+          if (clean) modeModels[String(k).trim().toLowerCase()] = clean;
+        });
+      }
       cachedAiConfig = {
         primaryModel: String(raw.primaryModel || fallback.primaryModel).trim(),
         freeWeeklyLimit: Math.max(1, Math.min(100, Number(raw.freeWeeklyLimit) || AI_WEEKLY_LIMIT_FREE)),
         proWeeklyLimit: Math.max(1, Math.min(500, Number(raw.proWeeklyLimit) || AI_WEEKLY_LIMIT_PRO)),
+        modeModels,
       };
       cachedAiConfigAt = now;
       return cachedAiConfig;
@@ -2055,6 +2182,108 @@ async function loadAiRuntimeConfig(env, authQuery) {
   cachedAiConfig = fallback;
   cachedAiConfigAt = now;
   return fallback;
+}
+
+const AI_MODE_KEY_WHITELIST = ['flashcards', 'quiz', 'exam_pdf', 'dayplan', 'dailylog', 'study', 'chat', 'kanban', 'finance', 'health', 'jobs', 'academic'];
+let cachedAiModeKeys = null;
+let cachedAiModeKeysAt = 0;
+
+function detectAiKeyProvider(rawKey) {
+  const k = String(rawKey || '').trim();
+  if (!k) return '';
+  if (/^AIza[0-9A-Za-z_-]{15,}$/.test(k)) return 'gemini';
+  if (/^gsk_[0-9A-Za-z_-]{15,}$/.test(k)) return 'groq';
+  if (/^[a-f0-9]{20,40}[:|][^\s]{15,}$/i.test(k)) return 'cloudflare';
+  return 'gemini';
+}
+
+function maskAiSecretKey(rawKey) {
+  const k = String(rawKey || '').trim();
+  if (!k) return '';
+  if (k.length <= 10) return '••••••';
+  return `${k.slice(0, 6)}•••${k.slice(-4)}`;
+}
+
+async function loadAiModeKeys(env, authQuery, forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedAiModeKeys && now - cachedAiModeKeysAt < 60000) {
+    return cachedAiModeKeys;
+  }
+  const out = {};
+  try {
+    const raw = await rtdbRequest(env, authQuery, 'admin_secrets/ai_mode_keys', 'GET');
+    if (raw && typeof raw === 'object') {
+      AI_MODE_KEY_WHITELIST.forEach((m) => {
+        const val = typeof raw[m] === 'string' ? raw[m].trim() : '';
+        if (val) out[m] = val;
+      });
+    }
+  } catch (_) {}
+  cachedAiModeKeys = out;
+  cachedAiModeKeysAt = now;
+  return out;
+}
+
+async function handleAdminAiKeysRequest(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch (_) {
+    return jsonResponse({ ok: false, error: 'Dữ liệu yêu cầu không hợp lệ.' }, 400);
+  }
+  const uid = String(body?.uid || '').trim();
+  const authHeader = String(request.headers.get('Authorization') || '').trim();
+  const idToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : String(body?.idToken || '').trim();
+  const action = String(body?.action || 'get').trim().toLowerCase();
+
+  if (!uid || !idToken) {
+    return jsonResponse({ ok: false, error: 'Thiếu thông tin xác thực quản trị viên.' }, 401);
+  }
+  const verified = await verifyFirebaseUserIdToken(env, uid, idToken);
+  if (!verified) {
+    return jsonResponse({ ok: false, error: 'Phiên đăng nhập không hợp lệ.' }, 401);
+  }
+
+  try {
+    const authQuery = await getFirebaseAuthQuery(env);
+    const adminVal = await rtdbRequest(env, authQuery, `admins/${uid}`, 'GET').catch(() => false);
+    if (adminVal !== true) {
+      return jsonResponse({ ok: false, error: 'Chỉ Quản trị viên chính mới được cấu hình API Key riêng.' }, 403);
+    }
+
+    const currentKeys = await loadAiModeKeys(env, authQuery, true);
+    if (action === 'save') {
+      const nextKeys = { ...currentKeys };
+      const updates = body?.keys && typeof body.keys === 'object' ? body.keys : {};
+      const clears = Array.isArray(body?.clearModes) ? body.clearModes : [];
+      clears.forEach((m) => {
+        const keyName = String(m || '').trim().toLowerCase();
+        if (AI_MODE_KEY_WHITELIST.includes(keyName)) delete nextKeys[keyName];
+      });
+      AI_MODE_KEY_WHITELIST.forEach((m) => {
+        if (Object.hasOwn(updates, m)) {
+          const val = String(updates[m] || '').trim();
+          if (val) nextKeys[m] = val;
+        }
+      });
+      await rtdbRequest(env, authQuery, 'admin_secrets/ai_mode_keys', 'PUT', nextKeys);
+      cachedAiModeKeys = nextKeys;
+      cachedAiModeKeysAt = Date.now();
+      cachedAiConfigAt = 0; // Bust model config cache immediately
+    }
+
+    const latest = cachedAiModeKeys || currentKeys;
+    const summary = {};
+    AI_MODE_KEY_WHITELIST.forEach((m) => {
+      const k = latest[m] || '';
+      summary[m] = k
+        ? { hasKey: true, provider: detectAiKeyProvider(k), masked: maskAiSecretKey(k) }
+        : { hasKey: false, provider: '', masked: '' };
+    });
+    return jsonResponse({ ok: true, keys: summary }, 200);
+  } catch (err) {
+    return jsonResponse({ ok: false, error: String(err?.message || err || 'Lỗi xử lý API Key riêng.') }, 500);
+  }
 }
 
 function normalizeAiDayPlanResult(parsed) {
@@ -2154,22 +2383,86 @@ function normalizeAiDayPlanResult(parsed) {
   };
 }
 
-async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = null) {
-  const apiKey = String(env.GEMINI_API_KEY || '').trim();
+async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = null, modeKeyOverride = '') {
+  const sharedGeminiKey = String(env.GEMINI_API_KEY || '').trim();
+  const customKey = String(modeKeyOverride || '').trim();
+  const customProvider = customKey ? detectAiKeyProvider(customKey) : '';
   const systemPrompt = buildAiSystemPromptForMode(mode);
-  const preferred = String(aiConfig?.primaryModel || 'gemini_auto').trim();
-  const geminiModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash'];
+  const modeSpecificModel = String(aiConfig?.modeModels?.[mode] || '').trim();
+  const preferred = modeSpecificModel || String(aiConfig?.primaryModel || 'gemini_auto').trim();
+  const geminiModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
+  const cfVisionModels = [
+    '@cf/meta/llama-4-scout-17b-16e-instruct',
+    '@cf/google/gemma-3-12b-it',
+    '@cf/mistralai/mistral-small-3.1-24b-instruct',
+    '@cf/meta/llama-3.2-11b-vision-instruct',
+  ];
   const allCfModels = [
     '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    '@cf/meta/llama-4-scout-17b-16e-instruct',
     '@cf/google/gemma-3-12b-it',
     '@cf/meta/llama-3.1-8b-instruct-fast',
     '@cf/meta/llama-3.1-8b-instruct',
   ];
   const errors = [];
 
-  const runGeminiList = async () => {
-    if (!apiKey) return null;
+  const parseStructuredAiText = (rawText, modelLabel) => {
+    const cleaned = String(rawText || '').replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+    const startIdx = cleaned.indexOf('{');
+    const endIdx = cleaned.lastIndexOf('}');
+    const jsonSlice = startIdx >= 0 && endIdx > startIdx ? cleaned.slice(startIdx, endIdx + 1) : cleaned;
+    let parsed;
+    try {
+      parsed = JSON.parse(jsonSlice);
+    } catch (jsonErr) {
+      if (mode === 'chat') {
+        parsed = { reply: cleaned, actions: [], followUps: [] };
+      } else {
+        throw jsonErr;
+      }
+    }
+    if (mode === 'dayplan') {
+      parsed = normalizeAiDayPlanResult(parsed);
+      if (!parsed) {
+        errors.push(`${modelLabel}: Incomplete dayplan slots`);
+        return null;
+      }
+    }
+    return { model: modelLabel, result: parsed };
+  };
+
+  const rawImages = Array.isArray(snapshot?.images)
+    ? snapshot.images.filter((s) => typeof s === 'string' && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(s)).slice(0, 4)
+    : [];
+  const snapshotForPrompt = rawImages.length
+    ? { ...snapshot, images: `[${rawImages.length} ảnh tài liệu đính kèm]` }
+    : snapshot;
+  const userTextPayload = JSON.stringify(snapshotForPrompt);
+
+  const buildGeminiUserParts = () => {
+    const parts = [{ text: userTextPayload }];
+    rawImages.forEach((dataUrl) => {
+      const m = dataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+      if (m) {
+        parts.push({ inline_data: { mime_type: m[1], data: m[2] } });
+      }
+    });
+    return parts;
+  };
+
+  const buildVisionOpenAiContent = () => {
+    if (!rawImages.length) return userTextPayload;
+    return [
+      { type: 'text', text: userTextPayload },
+      ...rawImages.map((url) => ({ type: 'image_url', image_url: { url } })),
+    ];
+  };
+
+  const runGeminiList = async (keyToUse, tag = '') => {
+    const activeKey = String(keyToUse || '').trim();
+    if (!activeKey) return null;
     for (const model of geminiModels) {
+      const label = tag ? `${model} (${tag})` : model;
       try {
         const resp = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -2177,14 +2470,14 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'x-goog-api-key': apiKey,
+              'x-goog-api-key': activeKey,
             },
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
-              contents: [{ role: 'user', parts: [{ text: JSON.stringify(snapshot) }] }],
+              contents: [{ role: 'user', parts: buildGeminiUserParts() }],
               generationConfig: {
                 temperature: 0.35,
-                maxOutputTokens: mode === 'flashcards' ? 3200 : 2048,
+                maxOutputTokens: mode === 'flashcards' || mode === 'exam_pdf' || mode === 'quiz' ? 3200 : 2048,
                 responseMimeType: 'application/json',
               },
             }),
@@ -2192,35 +2485,109 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
         );
         const data = await resp.json();
         if (!resp.ok) {
-          errors.push(`${model}: ${data?.error?.message || `HTTP ${resp.status}`}`);
+          errors.push(`${label}: ${data?.error?.message || `HTTP ${resp.status}`}`);
           continue;
         }
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
         if (!rawText) {
-          errors.push(`${model}: Empty response`);
+          errors.push(`${label}: Empty response`);
           continue;
         }
-        const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-        let parsed;
-        try {
-          parsed = JSON.parse(cleaned);
-        } catch (jsonErr) {
-          if (mode === 'chat') {
-            parsed = { reply: cleaned, actions: [], followUps: [] };
-          } else {
-            throw jsonErr;
-          }
-        }
-        if (mode === 'dayplan') {
-          parsed = normalizeAiDayPlanResult(parsed);
-          if (!parsed) {
-            errors.push(`${model}: Incomplete dayplan slots`);
-            continue;
-          }
-        }
-        return { model, result: parsed };
+        const hit = parseStructuredAiText(rawText, label);
+        if (hit) return hit;
       } catch (err) {
-        errors.push(`${model}: ${String(err?.message || err)}`);
+        errors.push(`${label}: ${String(err?.message || err)}`);
+      }
+    }
+    return null;
+  };
+
+  const runGroqCustom = async (groqKey) => {
+    const groqModels = rawImages.length
+      ? ['meta-llama/llama-4-maverick-17b-128e-instruct', 'meta-llama/llama-4-scout-17b-16e-instruct']
+      : ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+    for (const gModel of groqModels) {
+      const label = `groq/${gModel} (key riêng)`;
+      try {
+        const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${groqKey}`,
+          },
+          body: JSON.stringify({
+            model: gModel,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: buildVisionOpenAiContent() },
+            ],
+            temperature: mode === 'dayplan' ? 0.15 : 0.3,
+            max_tokens: mode === 'flashcards' || mode === 'exam_pdf' || mode === 'quiz' ? 3200 : 2048,
+            response_format: mode === 'chat' ? undefined : { type: 'json_object' },
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          errors.push(`${label}: ${data?.error?.message || `HTTP ${resp.status}`}`);
+          continue;
+        }
+        const rawText = data?.choices?.[0]?.message?.content || '';
+        if (!rawText) {
+          errors.push(`${label}: Empty response`);
+          continue;
+        }
+        const hit = parseStructuredAiText(rawText, label);
+        if (hit) return hit;
+      } catch (err) {
+        errors.push(`${label}: ${String(err?.message || err)}`);
+      }
+    }
+    return null;
+  };
+
+  const runCfRestCustom = async (accountId, apiToken, orderedModels) => {
+    const modelsToTry = rawImages.length
+      ? (cfVisionModels.includes(preferred) ? [preferred, ...cfVisionModels.filter((m) => m !== preferred)] : cfVisionModels)
+      : orderedModels;
+    for (const cfModel of modelsToTry) {
+      const label = `${cfModel} (CF riêng)`;
+      try {
+        const resp = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${cfModel}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiToken}`,
+          },
+          body: JSON.stringify({
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: buildVisionOpenAiContent() },
+            ],
+            temperature: mode === 'dayplan' ? 0.15 : 0.3,
+            max_tokens: mode === 'flashcards' || mode === 'exam_pdf' || mode === 'quiz' ? 3400 : 1800,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || data?.success === false) {
+          const msg = data?.errors?.[0]?.message || `HTTP ${resp.status}`;
+          errors.push(`${label}: ${msg}`);
+          continue;
+        }
+        const aiResp = data?.result;
+        const rawText =
+          typeof aiResp?.response === 'string'
+            ? aiResp.response
+            : typeof aiResp?.choices?.[0]?.message?.content === 'string'
+            ? aiResp.choices[0].message.content
+            : '';
+        if (!rawText) {
+          errors.push(`${label}: Empty response`);
+          continue;
+        }
+        const hit = parseStructuredAiText(rawText, label);
+        if (hit) return hit;
+      } catch (err) {
+        errors.push(`${label}: ${String(err?.message || err)}`);
       }
     }
     return null;
@@ -2228,15 +2595,18 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
 
   const runCfList = async (orderedModels) => {
     if (!env.AI || typeof env.AI.run !== 'function') return null;
-    for (const cfModel of orderedModels) {
+    const modelsToTry = rawImages.length
+      ? (cfVisionModels.includes(preferred) ? [preferred, ...cfVisionModels.filter((m) => m !== preferred)] : cfVisionModels)
+      : orderedModels;
+    for (const cfModel of modelsToTry) {
       try {
         const aiResp = await env.AI.run(cfModel, {
           messages: [
             { role: 'system', content: systemPrompt },
-            { role: 'user', content: JSON.stringify(snapshot) },
+            { role: 'user', content: buildVisionOpenAiContent() },
           ],
           temperature: mode === 'dayplan' ? 0.15 : 0.3,
-          max_tokens: mode === 'flashcards' ? 3400 : 1800,
+          max_tokens: mode === 'flashcards' || mode === 'exam_pdf' || mode === 'quiz' ? 3400 : 1800,
         });
         const rawText =
           typeof aiResp?.response === 'string'
@@ -2248,28 +2618,8 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
           errors.push(`${cfModel}: Empty response`);
           continue;
         }
-        const startIdx = rawText.indexOf('{');
-        const endIdx = rawText.lastIndexOf('}');
-        const jsonSlice = startIdx >= 0 && endIdx > startIdx ? rawText.slice(startIdx, endIdx + 1) : rawText;
-        let parsed;
-        try {
-          parsed = JSON.parse(jsonSlice);
-        } catch (jsonErr) {
-          if (mode === 'chat') {
-            const plain = rawText.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
-            parsed = { reply: plain, actions: [], followUps: [] };
-          } else {
-            throw jsonErr;
-          }
-        }
-        if (mode === 'dayplan') {
-          parsed = normalizeAiDayPlanResult(parsed);
-          if (!parsed) {
-            errors.push(`${cfModel}: Incomplete dayplan slots`);
-            continue;
-          }
-        }
-        return { model: cfModel, result: parsed };
+        const hit = parseStructuredAiText(rawText, cfModel);
+        if (hit) return hit;
       } catch (err) {
         errors.push(`${cfModel}: ${String(err?.message || err)}`);
       }
@@ -2277,14 +2627,37 @@ async function callGeminiAdvisor(env, snapshot, mode = 'academic', aiConfig = nu
     return null;
   };
 
+  const orderedCf = preferred.startsWith('@cf/')
+    ? [preferred, ...allCfModels.filter((m) => m !== preferred)]
+    : allCfModels;
+
+  // Priority 1: If Admin configured a dedicated API Key for this AI mode, use its account quota first!
+  if (customKey) {
+    if (customProvider === 'cloudflare') {
+      const sepIdx = customKey.indexOf(':') >= 0 ? customKey.indexOf(':') : customKey.indexOf('|');
+      const accId = sepIdx > 0 ? customKey.slice(0, sepIdx).trim() : '';
+      const cfTok = sepIdx > 0 ? customKey.slice(sepIdx + 1).trim() : '';
+      if (accId && cfTok) {
+        const customCfHit = await runCfRestCustom(accId, cfTok, orderedCf);
+        if (customCfHit) return customCfHit;
+      }
+    } else if (customProvider === 'groq') {
+      const groqHit = await runGroqCustom(customKey);
+      if (groqHit) return groqHit;
+    } else {
+      const customGemHit = await runGeminiList(customKey, 'key riêng');
+      if (customGemHit) return customGemHit;
+    }
+  }
+
+  // Priority 2: Shared default Worker AI / Gemini fallback
   if (preferred.startsWith('@cf/')) {
-    const orderedCf = [preferred, ...allCfModels.filter((m) => m !== preferred)];
     const cfHit = await runCfList(orderedCf);
     if (cfHit) return cfHit;
-    const gemHit = await runGeminiList();
+    const gemHit = await runGeminiList(sharedGeminiKey);
     if (gemHit) return gemHit;
   } else {
-    const gemHit = await runGeminiList();
+    const gemHit = await runGeminiList(sharedGeminiKey);
     if (gemHit) return gemHit;
     const cfHit = await runCfList(allCfModels);
     if (cfHit) return cfHit;
@@ -2385,7 +2758,7 @@ async function handleAiAdvisorRequest(request, env) {
   const idToken = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : String(body?.idToken || '').trim();
   const snapshot = body?.snapshot;
   const rawMode = String(body?.mode || 'academic').trim().toLowerCase();
-  const mode = ['academic', 'study', 'flashcards', 'dayplan', 'chat', 'finance', 'kanban', 'dailylog', 'health', 'jobs'].includes(rawMode) ? rawMode : 'academic';
+  const mode = ['academic', 'study', 'flashcards', 'quiz', 'exam_pdf', 'dayplan', 'chat', 'finance', 'kanban', 'dailylog', 'health', 'jobs'].includes(rawMode) ? rawMode : 'academic';
 
   if (!uid || !idToken) {
     return jsonResponse({ ok: false, error: 'Vui lòng đăng nhập Google để sử dụng Trợ lý AI.' }, 401);
@@ -2409,11 +2782,12 @@ async function handleAiAdvisorRequest(request, env) {
   try {
     const authQuery = await getFirebaseAuthQuery(env);
     const weekKey = getIsoWeekKeyVn();
-    const [isAdminVal, subVal, usedVal, aiConfig] = await Promise.all([
+    const [isAdminVal, subVal, usedVal, aiConfig, modeKeys] = await Promise.all([
       rtdbRequest(env, authQuery, `admins/${uid}`, 'GET').catch(() => false),
       rtdbRequest(env, authQuery, `subscriptions/${uid}`, 'GET').catch(() => null),
       rtdbRequest(env, authQuery, `ai_usage/${uid}/${weekKey}`, 'GET').catch(() => 0),
       loadAiRuntimeConfig(env, authQuery),
+      loadAiModeKeys(env, authQuery),
     ]);
 
     const isAdmin = isAdminVal === true || isAdminVal === 'sub';
@@ -2459,11 +2833,12 @@ async function handleAiAdvisorRequest(request, env) {
         }
       }
     }
-    const effectiveAiConfig = isPro
+    const modeKeyOverride = modeKeys?.[mode] || '';
+    const effectiveAiConfig = isPro || modeKeyOverride || aiConfig?.modeModels?.[mode]
       ? aiConfig
       : { ...aiConfig, primaryModel: '@cf/meta/llama-3.1-8b-instruct-fast' };
 
-    const { model, result } = await callGeminiAdvisor(env, effectiveSnapshot, mode, effectiveAiConfig);
+    const { model, result } = await callGeminiAdvisor(env, effectiveSnapshot, mode, effectiveAiConfig, modeKeyOverride);
     const nextUsed = used + 1;
     await rtdbRequest(env, authQuery, `ai_usage/${uid}/${weekKey}`, 'PUT', nextUsed).catch(() => {});
 
@@ -3903,9 +4278,14 @@ export default {
       return handleFeedbackNotification(request, env);
     }
 
-    // Route 3: AI Academic Advisor (Gemini)
+    // Route 3: AI Academic Advisor (Gemini / Cloudflare / Groq)
     if (path === '/ai-advisor') {
       return handleAiAdvisorRequest(request, env);
+    }
+
+    // Route 3b: Super-Admin Per-Mode AI API Keys (secure private RTDB storage)
+    if (path === '/admin-ai-keys') {
+      return handleAdminAiKeysRequest(request, env);
     }
 
     // Route 4: Self-service Cancel Kano Pro

@@ -6,6 +6,9 @@
 (function initKanoBridge() {
   function isValidPayload(payload) {
     if (!payload || typeof payload !== 'object') return false;
+    if (payload.mode === 'tuition' && Array.isArray(payload.rows) && payload.rows.length > 0) {
+      return true;
+    }
     if ((payload.mode === 'grades' || payload.mode === 'exams') && payload.semesters && typeof payload.semesters === 'object' && Object.keys(payload.semesters).length > 0) {
       return true;
     }
@@ -39,7 +42,9 @@
     window.postMessage(
       {
         type:
-          payload.mode === 'exams'
+          payload.mode === 'tuition'
+            ? 'KANO_IMPORT_TUITION'
+            : payload.mode === 'exams'
             ? 'KANO_IMPORT_EXAMS'
             : payload.mode === 'grades'
             ? 'KANO_IMPORT_GRADES'
@@ -60,7 +65,7 @@
         : null;
       let deliveredAny = false;
       if (map) {
-        for (const key of ['tkb', 'exams', 'grades']) {
+        for (const key of ['tkb', 'exams', 'grades', 'tuition']) {
           if (map[key]) {
             deliverPayload(map[key]);
             deliveredAny = true;

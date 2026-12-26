@@ -12,6 +12,7 @@
   const HUTECH_TKB_ENDPOINT = 'https://apisvhvdt.hutech.edu.vn/api/thoikhoabieu/LayTKBDaHocKyTheoTuan';
   const HUTECH_GRADES_ENDPOINT = 'https://apisvhvdt.hutech.edu.vn/api/sinhvien/bangdiemsinhvien';
   const HUTECH_EXAMS_ENDPOINT = 'https://apisvhvdt.hutech.edu.vn/api/lichthi/LichThiSinhVien';
+  const HUTECH_TUITION_ENDPOINT = 'https://apisvhvdt.hutech.edu.vn/api/SinhVien/LayDSHocPhiTheoHocKy';
   let inMemoryAuthHeader = ''; // Kept strictly in RAM for this tab only
   let origFetchRef = typeof window.fetch === 'function' ? window.fetch.bind(window) : null;
 
@@ -28,6 +29,11 @@
   function looksLikeExamsUrl(url) {
     const u = String(url || '').toLowerCase();
     return /lichthisinhvien|\/lichthi\//i.test(u);
+  }
+
+  function looksLikeTuitionUrl(url) {
+    const u = String(url || '').toLowerCase();
+    return /laydshocphitheohocky|layhockyhocphi|hocphi/i.test(u) && !/kiemtraxemhocphi/i.test(u);
   }
 
   function looksLikeSemesterListUrl(url) {
@@ -125,11 +131,14 @@
     const isTkb = looksLikeTimetableUrl(url);
     const isGrades = looksLikeGradesUrl(url);
     const isExams = looksLikeExamsUrl(url);
-    if (!isTkb && !isGrades && !isExams) return;
+    const isTuition = looksLikeTuitionUrl(url);
+    if (!isTkb && !isGrades && !isExams && !isTuition) return;
     try {
       window.postMessage(
         {
-          type: isExams
+          type: isTuition
+            ? 'KANO_HUTECH_TUITION_API_CAPTURED'
+            : isExams
             ? 'KANO_HUTECH_EXAMS_API_CAPTURED'
             : isGrades
             ? 'KANO_HUTECH_GRADES_API_CAPTURED'
@@ -159,7 +168,7 @@
       const promise = origFetch.apply(this, arguments);
       promise
         .then((res) => {
-          if (res && res.ok && (looksLikeTimetableUrl(reqUrl) || looksLikeGradesUrl(reqUrl) || looksLikeExamsUrl(reqUrl) || looksLikeSemesterListUrl(reqUrl))) {
+          if (res && res.ok && (looksLikeTimetableUrl(reqUrl) || looksLikeGradesUrl(reqUrl) || looksLikeExamsUrl(reqUrl) || looksLikeTuitionUrl(reqUrl) || looksLikeSemesterListUrl(reqUrl))) {
             res
               .clone()
               .json()
@@ -197,7 +206,7 @@
         try {
           if (this.status < 200 || this.status >= 300) return;
           const url = this.__kanoUrl || this.responseURL || '';
-          if (!looksLikeTimetableUrl(url) && !looksLikeGradesUrl(url) && !looksLikeExamsUrl(url) && !looksLikeSemesterListUrl(url)) return;
+          if (!looksLikeTimetableUrl(url) && !looksLikeGradesUrl(url) && !looksLikeExamsUrl(url) && !looksLikeTuitionUrl(url) && !looksLikeSemesterListUrl(url)) return;
           const txt = typeof this.responseText === 'string' ? this.responseText : '';
           if (!txt || (txt[0] !== '{' && txt[0] !== '[')) return;
           emitApiCapture(url, JSON.parse(txt));
@@ -210,6 +219,53 @@
   // 3. Direct multi-week fetch handler (throttled in small batches to avoid HUTECH 504 Gateway Timeout)
   window.addEventListener('message', async (event) => {
     if (!event || !event.data) return;
+
+    // 3A-TUITION. Fetch tuition summary & per-semester details (reuses in-memory HUTECH Bearer auth)
+    if (event.data.type === 'KANO_FETCH_HUTECH_TUITION') {
+      const reqId = event.data.reqId;
+      const auth = inMemoryAuthHeader || tryGrabTokenFromStorage();
+      if (!auth || !origFetchRef) {
+        window.postMessage(
+          { type: 'KANO_FETCH_HUTECH_TUITION_RESULT', reqId, ok: false, reason: 'NO_AUTH', data: null },
+          '*'
+        );
+        return;
+      }
+      try {
+        const url = `${HUTECH_TUITION_ENDPOINT}?timestamp=${Date.now()}`;
+        const res = await origFetchRef(url, {
+          method: 'GET',
+          headers: {
+            accept: 'application/json, text/plain, */*',
+            authorization: auth,
+          },
+        });
+        if (!res.ok) {
+          window.postMessage(
+            { type: 'KANO_FETCH_HUTECH_TUITION_RESULT', reqId, ok: false, reason: `HTTP_${res.status}`, data: null },
+            '*'
+          );
+          return;
+        }
+        const json = await res.json();
+        window.postMessage(
+          { type: 'KANO_FETCH_HUTECH_TUITION_RESULT', reqId, ok: true, data: json },
+          '*'
+        );
+      } catch (err) {
+        window.postMessage(
+          {
+            type: 'KANO_FETCH_HUTECH_TUITION_RESULT',
+            reqId,
+            ok: false,
+            reason: String(err && err.message ? err.message : err),
+            data: null,
+          },
+          '*'
+        );
+      }
+      return;
+    }
 
     // 3A-EXAMS. Fetch exam schedule (auto-detects maHK from captured semester list or current year even on "Xem theo ngày")
     if (event.data.type === 'KANO_FETCH_HUTECH_EXAMS') {

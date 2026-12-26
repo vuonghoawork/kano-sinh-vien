@@ -906,6 +906,23 @@ function getTabDisplayTitle(tabId) {
   );
 }
 
+let pendingDesiredThemePack = null;
+
+function isKanoAuthAndProReady() {
+  const roleReady = typeof window.isKanoUserRoleResolved !== 'function' || window.isKanoUserRoleResolved();
+  const proReady = typeof window.isKanoProAuthResolved !== 'function' || window.isKanoProAuthResolved();
+  return roleReady && proReady;
+}
+
+function markKanoUiStateUpdated(persistPrefs = true) {
+  if (typeof window.isKanoApplyingRemoteSync === 'function' && window.isKanoApplyingRemoteSync()) return;
+  themePrefs.uiUpdatedAt = Date.now();
+  if (persistPrefs) {
+    saveThemePackSettings();
+  }
+}
+window.markKanoUiStateUpdated = markKanoUiStateUpdated;
+
 function isThemeUnlocked(themeId) {
   if (!Object.hasOwn(THEME_PACKS, themeId)) return false;
   if (typeof window.isKanoProTheme === 'function' && window.isKanoProTheme(themeId)) {
@@ -940,6 +957,25 @@ function saveThemePackSettings() {
     // Ignore storage errors
   }
 }
+
+function reconcilePendingThemePack() {
+  if (!isKanoAuthAndProReady()) return;
+  const candidate = pendingDesiredThemePack || activeThemePack;
+  if (!candidate || !Object.hasOwn(THEME_PACKS, candidate)) {
+    pendingDesiredThemePack = null;
+    return;
+  }
+  if (isThemeUnlocked(candidate)) {
+    pendingDesiredThemePack = null;
+    if (activeThemePack !== candidate || document.documentElement.getAttribute('data-theme') !== candidate) {
+      applyThemePack(candidate, true, { persist: false, deferLockCheck: false });
+    }
+  } else if (candidate !== 'default') {
+    pendingDesiredThemePack = null;
+    applyThemePack('default', true, { persist: true, deferLockCheck: false });
+  }
+}
+window.reconcilePendingThemePack = reconcilePendingThemePack;
 
 function syncThemeMetaColor() {
   const themeMeta = document.querySelector('meta[name="theme-color"]');
@@ -981,7 +1017,7 @@ function applyKanoFontScale(scale = themePrefs.fontScale || 'md') {
 
 function setKanoFontScale(scale) {
   applyKanoFontScale(scale);
-  saveThemePackSettings();
+  markKanoUiStateUpdated(true);
   if (typeof showToast === 'function') {
     showToast(`Đã đổi cỡ chữ web: ${KANO_FONT_SCALE_LABELS[themePrefs.fontScale] || 'Chuẩn'}`);
   }
@@ -989,15 +1025,34 @@ function setKanoFontScale(scale) {
 window.applyKanoFontScale = applyKanoFontScale;
 window.setKanoFontScale = setKanoFontScale;
 
-function applyThemePack(themeId, silent = false) {
-  if (!isThemeUnlocked(themeId)) {
+function applyThemePack(themeId, silent = false, opts = {}) {
+  if (!Object.hasOwn(THEME_PACKS, themeId)) {
     themeId = 'default';
+  }
+  const persist = opts.persist !== false;
+  const deferLockCheck = Boolean(opts.deferLockCheck);
+  const isProPack = typeof window.isKanoProTheme === 'function' && window.isKanoProTheme(themeId);
+
+  if (!isThemeUnlocked(themeId)) {
+    if (deferLockCheck || (isProPack && !isKanoAuthAndProReady())) {
+      pendingDesiredThemePack = themeId;
+    } else {
+      pendingDesiredThemePack = null;
+      themeId = 'default';
+    }
+  } else {
+    pendingDesiredThemePack = null;
   }
 
   activeThemePack = themeId;
   if (themeId !== 'default') themePrefs.lastThemePack = themeId;
   else if (!Object.hasOwn(THEME_PACKS, themePrefs.lastThemePack)) themePrefs.lastThemePack = null;
-  saveThemePackSettings();
+  if (persist) {
+    if (!silent && !(typeof window.isKanoApplyingRemoteSync === 'function' && window.isKanoApplyingRemoteSync())) {
+      themePrefs.uiUpdatedAt = Date.now();
+    }
+    saveThemePackSettings();
+  }
   applyKanoFontScale(themePrefs.fontScale || 'md');
 
   const pack = getCurrentThemePack();
@@ -1178,7 +1233,8 @@ function cycleNextThemePack() {
 
 function toggleThemePref(key) {
   themePrefs[key] = !themePrefs[key];
-  applyThemePack(activeThemePack, true);
+  themePrefs.uiUpdatedAt = Date.now();
+  applyThemePack(activeThemePack, true, { persist: true });
   if (typeof showToast === 'function') {
     if (key === 'roleplayLabels') {
       showToast(themePrefs.roleplayLabels ? 'Đã bật ngôn ngữ nhập vai theo theme' : 'Đã giữ nhãn Kano tiêu chuẩn');

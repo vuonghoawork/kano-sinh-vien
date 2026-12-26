@@ -72,8 +72,14 @@ function renderStudyTab() {
   if (typeof renderStudyTrendSection === 'function') {
     renderStudyTrendSection();
   }
+  if (typeof renderForgettingCurveSection === 'function') {
+    renderForgettingCurveSection();
+  }
   if (typeof window.renderStudyFlashcardsSection === 'function') {
     window.renderStudyFlashcardsSection();
+  }
+  if (typeof window.renderExamPracticeSection === 'function') {
+    window.renderExamPracticeSection();
   }
   updateStudyNavBadge();
   updatePreStudyProgress();
@@ -83,9 +89,18 @@ function renderStudyTab() {
 
 const expandedStudyMethodIds = new Set();
 
+let studyMethodsCollapsed = !(typeof window.getSidebarOpenState === 'function' && window.getSidebarOpenState('studyMethodsOpen', false));
 let studyMethodPageIndex = 0;
 let studyMethodTurnDir = ''; // 'next' | 'prev' | ''
 let studyBookTouchStartX = 0;
+
+function toggleStudyMethodsCollapsed(forceCollapsed) {
+  studyMethodsCollapsed = typeof forceCollapsed === 'boolean' ? forceCollapsed : !studyMethodsCollapsed;
+  if (typeof window.setSidebarOpenState === 'function') window.setSidebarOpenState('studyMethodsOpen', !studyMethodsCollapsed);
+  renderStudyMethods();
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+window.toggleStudyMethodsCollapsed = toggleStudyMethodsCollapsed;
 
 function getFilteredStudyMethods() {
   return STUDY_METHODS.filter((m) => {
@@ -140,7 +155,16 @@ function toggleStudyMethodExpand(methodId) {
 function renderStudyMethods() {
   const filterWrap = document.getElementById('studyMethodsFilter');
   const host = document.getElementById('studyMethodsGrid');
+  const toggleBtn = document.getElementById('studyMethodsToggleBtn');
   if (!filterWrap || !host) return;
+
+  if (toggleBtn) {
+    toggleBtn.textContent = studyMethodsCollapsed ? 'Mở ▾' : 'Thu gọn ▴';
+    toggleBtn.setAttribute('aria-expanded', studyMethodsCollapsed ? 'false' : 'true');
+  }
+  filterWrap.classList.toggle('hidden', studyMethodsCollapsed);
+  host.classList.toggle('hidden', studyMethodsCollapsed);
+  if (studyMethodsCollapsed) return;
 
   const filters = [
     { id: 'all', label: 'Tất cả' },
@@ -595,8 +619,8 @@ function renderStudyLogs() {
                     <span>Tự nhẩm lại kiến thức rồi bấm xem đáp án</span>
                   </button>`
           : `<div class="p-2.5 rounded-xl bg-white border border-slate-200/70 space-y-1.5">
-                    <p class="leading-relaxed"><strong>Diễn đạt:</strong> ${escapeHtml(log.summary)}</p>
-                    ${log.gap ? `<p class="text-amber-800"><strong>Lỗ hổng:</strong> ${escapeHtml(log.gap)}</p>` : ''}
+                    <p class="leading-relaxed" style="white-space: pre-line;"><strong>Diễn đạt:</strong> ${escapeHtml(log.summary)}</p>
+                    ${log.gap ? `<p class="text-amber-800" style="white-space: pre-line;"><strong>Mẹo ghi nhớ nhanh:</strong> ${escapeHtml(log.gap)}</p>` : ''}
                     ${isRecallMode
             ? `<button type="button" onclick="toggleRevealLog('${log.id}')" class="text-[11px] font-semibold text-indigo-600 hover:underline pt-1">Ẩn lại đáp án</button>`
             : ''
@@ -692,8 +716,13 @@ function loadStudyTrendState() {
   try {
     const raw = localStorage.getItem(STUDY_TREND_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
-    if (parsed && parsed.date === today && Array.isArray(parsed.history)) {
-      studyTrendState = parsed;
+    if (parsed && Array.isArray(parsed.history)) {
+      const fallbackDate = parsed.date || today;
+      const migrated = parsed.history.map((h) => ({
+        ...h,
+        date: h.date || fallbackDate,
+      }));
+      studyTrendState = { date: today, history: migrated };
       return;
     }
   } catch (_) {}
@@ -708,19 +737,25 @@ function saveStudyTrendState() {
 
 function computeStudyTrendNetScore() {
   loadStudyTrendState();
-  const hist = studyTrendState.history || [];
-  if (hist.length === 0) return 0;
-  return Math.max(-100, Math.min(100, Number(hist[hist.length - 1].score) || 0));
+  const today = getStudyTrendTodayStr();
+  const todayHist = (studyTrendState.history || []).filter((h) => (h.date || today) === today);
+  const pool = todayHist.length ? todayHist : (studyTrendState.history || []);
+  if (pool.length === 0) return 0;
+  return Math.max(-100, Math.min(100, Number(pool[pool.length - 1].score) || 0));
 }
 
 function recordStudyTrendEvent(label, delta, impact = 'active', detail = '', pillar = 'spaced') {
   loadStudyTrendState();
-  const cur = computeStudyTrendNetScore();
+  const today = getStudyTrendTodayStr();
+  const todayHist = (studyTrendState.history || []).filter((h) => (h.date || today) === today);
+  const cur = todayHist.length ? Number(todayHist[todayHist.length - 1].score) || 0 : 0;
   const d = Number(delta) || 0;
   const nextScore = Math.max(-100, Math.min(100, cur + d));
   const now = new Date();
   const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   studyTrendState.history.push({
+    date: today,
+    timestamp: now.getTime(),
     time,
     label: String(label || 'Hoạt động tự học').slice(0, 60),
     detail: String(detail || '').slice(0, 80),
@@ -729,8 +764,8 @@ function recordStudyTrendEvent(label, delta, impact = 'active', detail = '', pil
     impact: impact === 'distraction' ? 'distraction' : 'active',
     pillar: String(pillar || 'spaced'),
   });
-  if (studyTrendState.history.length > 40) {
-    studyTrendState.history = studyTrendState.history.slice(-40);
+  if (studyTrendState.history.length > 120) {
+    studyTrendState.history = studyTrendState.history.slice(-120);
   }
   saveStudyTrendState();
   renderStudyTrendSection();
@@ -746,15 +781,25 @@ function togglePreStudyChecklist(forceOpen) {
   const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : body.classList.contains('hidden');
   body.classList.toggle('hidden', !shouldOpen);
   btn.textContent = shouldOpen ? 'Thu gọn ▴' : 'Mở ▾';
+  if (typeof window.setSidebarOpenState === 'function') window.setSidebarOpenState('preStudyChecklistOpen', shouldOpen);
 }
 window.togglePreStudyChecklist = togglePreStudyChecklist;
 
 function scrollToStudyPillar(selector, pillarColor = '#6366f1') {
+  if (selector === '#studyMethodsGrid' && typeof window.toggleStudyMethodsCollapsed === 'function') {
+    window.toggleStudyMethodsCollapsed(false);
+  }
   if (selector === '#studyAiFlashcardsSection' && typeof window.toggleStudyFcCollapsed === 'function') {
     window.toggleStudyFcCollapsed(false);
   }
   if (selector === '#academicToolkitContainer' && typeof window.stkToggleAcadCollapsed === 'function') {
     window.stkToggleAcadCollapsed(false);
+  }
+  if (selector === '#studyExamPracticeSection' && typeof window.epToggleCollapsed === 'function') {
+    window.epToggleCollapsed(false);
+  }
+  if (selector === '#forgettingCurveSection' && typeof window.toggleForgettingCurveCollapsed === 'function') {
+    window.toggleForgettingCurveCollapsed(false);
   }
   if (typeof window.kanoScrollAndHighlight === 'function') {
     window.kanoScrollAndHighlight(selector, { block: 'center', color: pillarColor });
@@ -802,6 +847,8 @@ function renderStudyTrendSection() {
     flashcards: { count: 0, pts: 0 },
     academic: { count: 0, pts: 0 },
     methods: { count: 0, pts: 0 },
+    exam_practice: { count: 0, pts: 0 },
+    forgetting_curve: { count: 0, pts: 0 },
   };
   hist.forEach((h) => {
     const key = pillarStats[h.pillar] ? h.pillar : 'spaced';
@@ -842,6 +889,22 @@ function renderStudyTrendSection() {
       sub: 'Áp dụng PP & Deep Work (+10–15đ)',
       target: '#studyMethodsGrid',
     },
+    {
+      key: 'exam_practice',
+      icon: 'file-check-2',
+      color: '#e11d48',
+      title: 'Ôn thi Trắc nghiệm PDF',
+      sub: 'Tạo đề PDF/AI, thi thử & ôn câu sai (+8–15đ)',
+      target: '#studyExamPracticeSection',
+    },
+    {
+      key: 'forgetting_curve',
+      icon: 'activity',
+      color: '#0891b2',
+      title: 'Đường cong quên lãng',
+      sub: 'Mô phỏng trí nhớ Ebbinghaus (1–3–7–14 ngày)',
+      target: '#forgettingCurveSection',
+    },
   ];
 
   wrap.innerHTML = `
@@ -854,7 +917,7 @@ function renderStudyTrendSection() {
           </h3>
           <span class="kano-help-tip">
             <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả biểu đồ tự học" aria-expanded="false">?</button>
-            <span class="kano-help-tip-popover" role="tooltip">Điểm tự động tăng khi bạn hoàn thành hoạt động thật ở <strong>Lịch ôn ngắt quãng (1–3–7–14 ngày)</strong>, <strong>Flashcard AI</strong>, <strong>Trợ lý Đề cương/Tiểu luận/Ôn thi</strong> và <strong>Bản đồ Phương pháp Kano</strong>; giảm khi quên thẻ hoặc đặt lại mốc ôn.</span>
+            <span class="kano-help-tip-popover" role="tooltip">Điểm tự động tăng khi bạn hoàn thành hoạt động thật ở <strong>Lịch ôn ngắt quãng</strong>, <strong>Flashcard AI</strong>, <strong>Đề cương/Tiểu luận/Ôn thi</strong>, <strong>Ôn thi Trắc nghiệm PDF</strong> và <strong>Bản đồ Phương pháp Kano</strong>.<br /><br />💡 <strong>Mẹo:</strong> Bấm vào nét/mốc của một ngày trên biểu đồ để xem chi tiết hoạt động tự học ngày đó.</span>
           </span>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
@@ -873,12 +936,12 @@ function renderStudyTrendSection() {
         </div>
       </div>
 
-      <div class="relative w-full" style="height: clamp(220px, 30vh, 280px);">
+      <div class="relative w-full" style="height: clamp(240px, 34vh, 320px);">
         <canvas id="studyTrendCanvas"></canvas>
       </div>
 
-      <!-- 4 Automatic Study Pillars (Click to jump & complete to earn points) -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100">
+      <!-- 6 Automatic Study Pillars (Click to jump & expand) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100">
         ${pillarCards
           .map((pc) => {
             const st = pillarStats[pc.key];
@@ -915,6 +978,160 @@ function renderStudyTrendSection() {
   requestAnimationFrame(() => renderStudyTrendChart(netScore));
 }
 
+// ============================================================================
+// EBBINGHAUS FORGETTING CURVE (ĐƯỜNG CONG QUÊN LÃNG & LẶP LẠI NGẮT QUÃNG)
+// ============================================================================
+let forgettingCurveChart = null;
+let forgettingCurveCollapsed = !(typeof window.getSidebarOpenState === 'function' && window.getSidebarOpenState('forgettingCurveOpen', false));
+
+function toggleForgettingCurveCollapsed(forceCollapsed) {
+  forgettingCurveCollapsed = typeof forceCollapsed === 'boolean' ? forceCollapsed : !forgettingCurveCollapsed;
+  if (typeof window.setSidebarOpenState === 'function') window.setSidebarOpenState('forgettingCurveOpen', !forgettingCurveCollapsed);
+  renderForgettingCurveSection();
+}
+window.toggleForgettingCurveCollapsed = toggleForgettingCurveCollapsed;
+
+function renderForgettingCurveSection() {
+  const wrap = document.getElementById('forgettingCurveSection');
+  if (!wrap) return;
+
+  const logs = typeof studyLogs !== 'undefined' && Array.isArray(studyLogs) ? studyLogs : [];
+  const activeCount = logs.filter((l) => !l.mastered).length;
+  const masteredCount = logs.filter((l) => l.mastered).length;
+
+  wrap.innerHTML = `
+    <div class="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="activity" class="w-4 h-4 text-indigo-600"></i>
+            Đường cong quên lãng (Ebbinghaus)
+          </h3>
+          <span class="kano-help-tip">
+            <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả đường cong quên lãng" aria-expanded="false">?</button>
+            <span class="kano-help-tip-popover" role="tooltip">Không ôn tập khiến trí nhớ rơi xuống dưới <strong>20% sau 14 ngày</strong>. Ôn tập ngắt quãng đúng điểm rơi (<strong>1 → 3 → 7 → 14 ngày</strong>) giúp kéo trí nhớ lên trên <strong>90%</strong>.</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+            Đang ôn: ${activeCount} · Đã nhớ sâu: ${masteredCount}
+          </span>
+          <button type="button" onclick="toggleForgettingCurveCollapsed()"
+            aria-expanded="${forgettingCurveCollapsed ? 'false' : 'true'}"
+            class="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-600 transition">
+            ${forgettingCurveCollapsed ? 'Mở ▾' : 'Thu gọn ▴'}
+          </button>
+        </div>
+      </div>
+      ${
+        forgettingCurveCollapsed
+          ? ''
+          : `<div class="relative w-full" style="height: clamp(210px, 28vh, 270px);">
+               <canvas id="forgettingCurveCanvas"></canvas>
+             </div>
+             <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+               <div class="flex items-center gap-3 flex-wrap">
+                 <span class="inline-flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Ôn ngắt quãng (1–3–7–14 ngày): ~95%</span>
+                 <span class="inline-flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Không ôn tập: ~18% sau 14 ngày</span>
+               </div>
+             </div>`
+      }
+    </div>
+  `;
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+  if (!forgettingCurveCollapsed) {
+    requestAnimationFrame(() => renderForgettingCurveChart());
+  }
+}
+window.renderForgettingCurveSection = renderForgettingCurveSection;
+
+function renderForgettingCurveChart() {
+  if (forgettingCurveChart) {
+    forgettingCurveChart.destroy();
+    forgettingCurveChart = null;
+  }
+  const canvas = document.getElementById('forgettingCurveCanvas');
+  if (!canvas || typeof Chart === 'undefined') return;
+
+  const dark = typeof isDarkMode === 'function' ? isDarkMode() : false;
+  const labels = ['Ngày 0', 'Ngày 1', 'Ngày 2', 'Ngày 3', 'Ngày 5', 'Ngày 7', 'Ngày 10', 'Ngày 14'];
+  const naturalDecay = [100, 44, 33, 28, 24, 21, 19, 18];
+  const spacedRep = [100, 96, 86, 98, 89, 98, 92, 97];
+
+  const ctx = canvas.getContext('2d');
+  const gradSpaced = ctx.createLinearGradient(0, 0, 0, canvas.parentElement?.clientHeight || 240);
+  gradSpaced.addColorStop(0, dark ? 'rgba(16, 185, 129, 0.25)' : 'rgba(16, 185, 129, 0.20)');
+  gradSpaced.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
+
+  forgettingCurveChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Ôn ngắt quãng (1–3–7–14 ngày)',
+          data: spacedRep,
+          borderColor: '#10b981',
+          backgroundColor: gradSpaced,
+          fill: true,
+          borderWidth: 2.5,
+          tension: 0.32,
+          pointRadius: [4, 5.5, 3, 5.5, 3, 5.5, 3, 5.5],
+          pointBackgroundColor: '#10b981',
+          pointBorderColor: dark ? '#0f172a' : '#ffffff',
+          pointBorderWidth: 1.5,
+        },
+        {
+          label: 'Không ôn tập (Quên tự nhiên)',
+          data: naturalDecay,
+          borderColor: '#f43f5e',
+          backgroundColor: 'transparent',
+          borderDash: [5, 4],
+          borderWidth: 2,
+          tension: 0.35,
+          pointRadius: 3.5,
+          pointBackgroundColor: '#f43f5e',
+          pointBorderColor: dark ? '#0f172a' : '#ffffff',
+          pointBorderWidth: 1.5,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: 'rgba(15, 23, 42, 0.94)',
+          padding: 10,
+          cornerRadius: 10,
+          callbacks: {
+            label: (item) => ` ${item.dataset.label}: ${item.parsed.y}% trí nhớ`,
+          },
+        },
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { color: dark ? '#94a3b8' : '#64748b', font: { size: 10, weight: '600' } },
+        },
+        y: {
+          min: 0,
+          max: 100,
+          grid: { color: dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(148, 163, 184, 0.18)' },
+          ticks: {
+            color: dark ? '#94a3b8' : '#64748b',
+            font: { size: 10, weight: '600' },
+            stepSize: 25,
+            callback: (v) => `${v}%`,
+          },
+        },
+      },
+    },
+  });
+}
+
 function renderStudyTrendChart(currentScore) {
   if (studyTrendChart) {
     studyTrendChart.destroy();
@@ -924,51 +1141,20 @@ function renderStudyTrendChart(currentScore) {
   if (!canvas || typeof Chart === 'undefined') return;
 
   const hist = Array.isArray(studyTrendState.history) ? studyTrendState.history : [];
-  const points = [
-    {
-      label: 'Đầu ngày',
-      score: 0,
-      delta: 0,
-      title: 'Mốc đầu ngày',
-      detail: '',
-      impact: 'start',
-      time: '',
-    },
-  ];
-  if (hist.length > 0) {
-    hist.forEach((h) => {
-      points.push({
-        label: h.time || `#${points.length}`,
-        score: Math.max(-100, Math.min(100, Number(h.score) || 0)),
-        delta: Number(h.delta) || 0,
-        title: h.label || 'Cập nhật tự học',
-        detail: h.detail || '',
-        impact: h.impact === 'distraction' ? 'distraction' : 'active',
-        time: h.time || '',
-      });
-    });
-  } else {
-    points.push({
-      label: 'Hiện tại',
-      score: Math.max(-100, Math.min(100, Number(currentScore) || 0)),
-      delta: Number(currentScore) || 0,
-      title: 'Trạng thái hiện tại',
-      detail: currentScore > 0 ? 'Học chủ động' : currentScore < 0 ? 'Xao nhãng' : 'Chưa ghi phiên học',
-      impact: currentScore > 0 ? 'active' : currentScore < 0 ? 'distraction' : 'start',
-      time: '',
-    });
-  }
+  const points = typeof buildFinanceStyleScorePoints === 'function'
+    ? buildFinanceStyleScorePoints(hist, currentScore, currentScore > 0 ? 'Học chủ động' : currentScore < 0 ? 'Xao nhãng' : 'Chưa ghi phiên học')
+    : [{ label: 'Khởi đầu', fullDateTime: '', score: 0, delta: 0, title: 'Mốc khởi đầu', detail: '', type: 'start', date: '' }];
 
   const minVal = Math.min(...points.map((p) => p.score), 0);
   const maxVal = Math.max(...points.map((p) => p.score), 0);
   const dark = typeof isDarkMode === 'function' ? isDarkMode() : false;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, canvas.parentElement?.clientHeight || 250);
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.parentElement?.clientHeight || 300);
   if (currentScore >= 0) {
     grad.addColorStop(0, dark ? 'rgba(16, 185, 129, 0.28)' : 'rgba(16, 185, 129, 0.22)');
     grad.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
   } else {
-    grad.addColorStop(0, dark ? 'rgba(244, 63, 94, 0.26)' : 'rgba(244, 63, 94, 0.18)');
+    grad.addColorStop(0, dark ? 'rgba(244, 63, 94, 0.26)' : 'rgba(244, 63, 94, 0.20)');
     grad.addColorStop(1, 'rgba(244, 63, 94, 0.01)');
   }
 
@@ -994,7 +1180,7 @@ function renderStudyTrendChart(currentScore) {
             },
           },
           pointBackgroundColor: points.map((p) =>
-            p.impact === 'distraction' ? '#f43f5e' : p.impact === 'active' ? '#10b981' : '#94a3b8'
+            p.type === 'negative' ? '#f43f5e' : p.type === 'positive' ? '#10b981' : '#94a3b8'
           ),
           pointBorderColor: dark ? '#0f172a' : '#ffffff',
           pointBorderWidth: points.map((_, i) => (i === lastIdx ? 2.5 : 1.5)),
@@ -1007,6 +1193,18 @@ function renderStudyTrendChart(currentScore) {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
+      onHover: (event, elements) => {
+        if (event?.native?.target) {
+          event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+        }
+      },
+      onClick: (event, _elements, chart) => {
+        const hits = chart.getElementsAtEventForMode(event, 'index', { intersect: false }, true);
+        if (!hits.length) return;
+        const p = points[hits[0].index];
+        const targetDate = p?.date || points.find((x) => x.date)?.date || getStudyTrendTodayStr();
+        if (typeof openChartDayDetailModal === 'function') openChartDayDetailModal('study', targetDate);
+      },
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -1017,7 +1215,8 @@ function renderStudyTrendChart(currentScore) {
             title: (items) => {
               const p = points[items[0]?.dataIndex ?? 0];
               if (!p) return '';
-              return p.impact === 'start' ? p.title : `${p.title}${p.time ? ` (${p.time})` : ''}`;
+              if (p.type === 'start') return 'Mốc khởi đầu';
+              return `${p.title}${p.fullDateTime ? ` (${p.fullDateTime})` : ''}`;
             },
             label: (item) => {
               if (typeof isPrivacyModeEnabled === 'function' && isPrivacyModeEnabled()) {
@@ -1026,11 +1225,12 @@ function renderStudyTrendChart(currentScore) {
               const p = points[item.dataIndex];
               if (!p) return '';
               const lines = [];
-              if (p.impact !== 'start') {
+              if (p.type === 'positive' || p.type === 'negative') {
                 const sign = p.delta >= 0 ? '+' : '';
                 lines.push(` Biến động: ${sign}${p.delta}đ${p.detail ? ` · ${p.detail}` : ''}`);
               }
               lines.push(` Điểm tự học: ${p.score}/100`);
+              if (p.date) lines.push(' 👆 Bấm để xem hoạt động ngày này');
               return lines;
             },
           },

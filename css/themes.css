@@ -196,7 +196,8 @@ html.dark {
 .ds-orange { background-color: var(--orange-bg); border-color: var(--orange-border); color: var(--orange-text); }
 .ds-danger { background-color: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
 
-[data-smart-scroll],
+.kano-clamp-kanban.is-expanded,
+.kano-clamp-study.is-expanded,
 .modal-sheet,
 #mobileAcademicSheet > div { overscroll-behavior-y: contain; }
 
@@ -1061,6 +1062,374 @@ html.dark .eco-weight-tag {
     grid-template-columns: minmax(0, 1fr) 380px;
   }
 }
+/* Keep right sticky rails transparent so inner rounded-2xl cards show uniform rounded corners */
+aside.study-right-rail {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 1rem;
+}
+
+/* Clamp task description content to a few lines with ellipsis */
+.task-content-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.task-card [data-scroll-name] {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+/* Flat task card buttons & multi-select states */
+.task-flat-btn {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+}
+.task-flat-btn:hover {
+  background: rgba(148, 163, 184, 0.14) !important;
+}
+html.dark .task-flat-btn:hover {
+  background: rgba(148, 163, 184, 0.18) !important;
+}
+.task-flat-btn.is-active {
+  background: rgba(37, 99, 235, 0.12) !important;
+  color: #1d4ed8 !important;
+}
+html.dark .task-flat-btn.is-active {
+  background: rgba(59, 130, 246, 0.22) !important;
+  color: #93c5fd !important;
+}
+.task-card.is-multi-selected {
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.28) !important;
+  background-color: rgba(239, 246, 255, 0.55) !important;
+}
+html.dark .task-card.is-multi-selected {
+  border-color: #60a5fa !important;
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.32) !important;
+  background-color: rgba(30, 58, 138, 0.28) !important;
+}
+.task-card.is-moved-flash {
+  animation: kanoTaskMovedFlash 1.8s ease-out;
+}
+@keyframes kanoTaskMovedFlash {
+  0% { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.65); background-color: rgba(219, 234, 254, 0.85); }
+  100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+}
+
+/* Windows Explorer-style Context Menu for Task Cards */
+.kano-context-menu {
+  position: fixed;
+  z-index: 95;
+  min-width: 236px;
+  max-width: 276px;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  border-radius: 0.875rem;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.08);
+  padding: 0.375rem;
+  color: #1e293b;
+}
+html.dark .kano-context-menu {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: rgba(51, 65, 85, 0.95);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  color: #f1f5f9;
+}
+.kano-ctx-toolbar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding-bottom: 0.375rem;
+  margin-bottom: 0.375rem;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+}
+html.dark .kano-ctx-toolbar {
+  border-bottom-color: rgba(51, 65, 85, 0.85);
+}
+.kano-ctx-icon-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0.4rem 0.2rem;
+  border-radius: 0.5rem;
+  font-size: 10px;
+  font-weight: 700;
+  color: #334155;
+  background: transparent;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.kano-ctx-icon-btn:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.16);
+  color: #0f172a;
+}
+.kano-ctx-icon-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+html.dark .kano-ctx-icon-btn {
+  color: #cbd5e1;
+}
+html.dark .kano-ctx-icon-btn:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.18);
+  color: #f8fafc;
+}
+.kano-ctx-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.5rem;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  transition: background-color 0.14s ease;
+}
+.kano-ctx-item:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.14);
+}
+html.dark .kano-ctx-item:hover:not(:disabled) {
+  background: rgba(148, 163, 184, 0.18);
+}
+
+/* Task Card Swipe Shell (PC + Mobile) */
+.task-swipe-shell {
+  position: relative;
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+.task-swipe-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1rem;
+  pointer-events: none;
+  opacity: 0 !important;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+}
+.task-swipe-shell[data-swipe-dir='complete'] .task-swipe-backdrop {
+  opacity: 1 !important;
+  visibility: visible;
+  background: linear-gradient(90deg, #059669 0%, #10b981 65%, rgba(16, 185, 129, 0.15) 100%);
+}
+.task-swipe-shell[data-swipe-dir='delete'] .task-swipe-backdrop {
+  opacity: 1 !important;
+  visibility: visible;
+  background: linear-gradient(270deg, #e11d48 0%, #f43f5e 65%, rgba(244, 63, 94, 0.15) 100%);
+}
+.task-swipe-shell[data-swipe-dir='complete'] .swipe-label-delete,
+.task-swipe-shell[data-swipe-dir='delete'] .swipe-label-complete {
+  opacity: 0.25;
+}
+.task-swipe-shell > .task-card {
+  position: relative;
+  z-index: 1;
+  touch-action: pan-y;
+}
+
+/* Task card hover-only inline icons (pencil, brain, trash) matching reference */
+.task-hover-only {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+.task-card:hover .task-hover-only,
+.task-card:focus-within .task-hover-only {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .task-hover-only {
+    opacity: 0.72;
+    pointer-events: auto;
+  }
+}
+
+/* Left Sidebar Soft Flat Active State & Per-Item Colored Icons */
+#appSidebar .nav-btn {
+  box-shadow: none !important;
+  border: 1px solid transparent !important;
+}
+#appSidebar .nav-btn .nav-item-icon {
+  color: var(--nav-accent, #64748b);
+  opacity: 0.85;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+#appSidebar .nav-btn:hover .nav-item-icon,
+#appSidebar .nav-btn.is-nav-active .nav-item-icon {
+  opacity: 1;
+}
+#appSidebar .nav-btn.is-nav-active {
+  background: color-mix(in srgb, var(--nav-accent, #4f46e5) 12%, transparent) !important;
+  color: #0f172a !important;
+  font-weight: 700;
+  box-shadow: none !important;
+}
+html.dark #appSidebar .nav-btn.is-nav-active {
+  background: color-mix(in srgb, var(--nav-accent, #6366f1) 20%, transparent) !important;
+  color: #f8fafc !important;
+}
+
+/* Integrated Calendar Layout */
+.kano-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+.kano-calendar-day-cell {
+  min-height: 74px;
+}
+@media (min-width: 640px) {
+  .kano-calendar-day-cell {
+    min-height: 88px;
+  }
+}
+.kano-calendar-events-list {
+  max-height: 420px;
+}
+
+/* Zalo-style Fullscreen Image Lightbox */
+.kano-img-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  background: rgba(18, 19, 22, 0.96);
+  color: #f1f5f9;
+  backdrop-filter: blur(8px);
+}
+.kano-img-lightbox.hidden {
+  display: none !important;
+}
+.kano-lb-topbar {
+  height: 48px;
+  padding: 0 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(24, 25, 29, 0.96);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+.kano-lb-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+.kano-lb-stage {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow: auto;
+}
+.kano-lb-img {
+  max-width: 100%;
+  max-height: calc(100vh - 136px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 0.5rem;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+  transition: transform 0.16s ease;
+}
+.kano-lb-rail {
+  width: 96px;
+  flex-shrink: 0;
+  background: rgba(24, 25, 29, 0.92);
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0.65rem 0.5rem;
+  display: none;
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow-y: auto;
+}
+@media (min-width: 640px) {
+  .kano-lb-rail {
+    display: flex;
+  }
+}
+.kano-lb-thumb {
+  position: relative;
+  width: 100%;
+  height: 64px;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.14s ease, opacity 0.14s ease;
+  opacity: 0.65;
+}
+.kano-lb-thumb:hover,
+.kano-lb-thumb.is-active {
+  opacity: 1;
+  border-color: #3b82f6;
+}
+.kano-lb-footer {
+  height: 54px;
+  padding: 0 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: rgba(24, 25, 29, 0.96);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+.kano-lb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 0.14s ease;
+}
+.kano-lb-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.kano-lb-btn.is-danger {
+  color: #fda4af;
+}
+.kano-lb-btn.is-danger:hover {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fecdd3;
+}
+
 /* Direct Web Font Size Scaling (Nhỏ · Chuẩn · Lớn · Rất lớn) */
 html[data-font-scale='sm'] { font-size: 14.5px; }
 html[data-font-scale='md'] { font-size: 16px; }
@@ -2245,7 +2614,7 @@ html[data-theme='default'].dark body {
   color: var(--text-primary);
 }
 
-:root[data-theme='default'] :is(header, footer, aside, nav.mobile-bottom-nav, .bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/80):not(:where(
+:root[data-theme='default'] :is(header, footer, aside:not(.study-right-rail), nav.mobile-bottom-nav, .bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/80):not(:where(
   html[data-season] :is(#appSidebar, #slimAdaptiveHeader, nav.mobile-bottom-nav, footer[data-season-surface], #appSidebar [data-season-surface])
 )) {
   background-color: var(--bg-surface) !important;
@@ -2577,7 +2946,7 @@ html[data-theme='glass'].dark body {
 html[data-theme='glass'] .bg-white,
 html[data-theme='glass'] .bg-white\/95,
 html[data-theme='glass'] header,
-html[data-theme='glass'] aside,
+html[data-theme='glass'] aside:not(.study-right-rail),
 html[data-theme='glass'] footer,
 html[data-theme='glass'] nav.mobile-bottom-nav {
   background-color: rgba(255, 255, 255, 0.66) !important;
@@ -2590,7 +2959,7 @@ html[data-theme='glass'] nav.mobile-bottom-nav {
 html[data-theme='glass'].dark .bg-white,
 html[data-theme='glass'].dark .bg-white\/95,
 html[data-theme='glass'].dark header,
-html[data-theme='glass'].dark aside,
+html[data-theme='glass'].dark aside:not(.study-right-rail),
 html[data-theme='glass'].dark footer,
 html[data-theme='glass'].dark nav.mobile-bottom-nav {
   background-color: rgba(15, 23, 42, 0.62) !important;
@@ -2753,14 +3122,14 @@ html[data-theme='pixel'].dark .bg-white\/95 {
 }
 
 html[data-theme='pixel'] header,
-html[data-theme='pixel'] aside,
+html[data-theme='pixel'] aside:not(.study-right-rail),
 html[data-theme='pixel'] nav.mobile-bottom-nav {
   border-width: 2.5px !important;
   border-color: #0f172a !important;
   box-shadow: none !important;
 }
 html[data-theme='pixel'].dark header,
-html[data-theme='pixel'].dark aside,
+html[data-theme='pixel'].dark aside:not(.study-right-rail),
 html[data-theme='pixel'].dark nav.mobile-bottom-nav {
   border-color: #334155 !important;
 }
@@ -2840,7 +3209,7 @@ html[data-theme='wuxia'].dark body {
 html[data-theme='wuxia'] .bg-white,
 html[data-theme='wuxia'] .bg-white\/95,
 html[data-theme='wuxia'] header,
-html[data-theme='wuxia'] aside,
+html[data-theme='wuxia'] aside:not(.study-right-rail),
 html[data-theme='wuxia'] footer,
 html[data-theme='wuxia'] nav.mobile-bottom-nav {
   background-color: rgba(253, 247, 233, 0.94) !important;
@@ -2851,7 +3220,7 @@ html[data-theme='wuxia'] nav.mobile-bottom-nav {
 html[data-theme='wuxia'].dark .bg-white,
 html[data-theme='wuxia'].dark .bg-white\/95,
 html[data-theme='wuxia'].dark header,
-html[data-theme='wuxia'].dark aside,
+html[data-theme='wuxia'].dark aside:not(.study-right-rail),
 html[data-theme='wuxia'].dark footer,
 html[data-theme='wuxia'].dark nav.mobile-bottom-nav {
   background-color: rgba(29, 13, 14, 0.94) !important;
@@ -2923,7 +3292,7 @@ html[data-theme='retro'] .rounded-xl {
 html[data-theme='retro'] .bg-white,
 html[data-theme='retro'] .bg-white\/95,
 html[data-theme='retro'] header,
-html[data-theme='retro'] aside,
+html[data-theme='retro'] aside:not(.study-right-rail),
 html[data-theme='retro'] footer,
 html[data-theme='retro'] nav.mobile-bottom-nav {
   background-color: #e5e3dc !important;
@@ -2934,7 +3303,7 @@ html[data-theme='retro'] nav.mobile-bottom-nav {
 html[data-theme='retro'].dark .bg-white,
 html[data-theme='retro'].dark .bg-white\/95,
 html[data-theme='retro'].dark header,
-html[data-theme='retro'].dark aside,
+html[data-theme='retro'].dark aside:not(.study-right-rail),
 html[data-theme='retro'].dark footer,
 html[data-theme='retro'].dark nav.mobile-bottom-nav {
   background-color: #1f2933 !important;
@@ -3086,13 +3455,13 @@ html[data-theme='skeuo'].dark body {
 }
 
 html[data-theme='skeuo'] header,
-html[data-theme='skeuo'] aside {
+html[data-theme='skeuo'] aside:not(.study-right-rail) {
   background: linear-gradient(180deg, #faf7f0 0%, #ede6d8 100%) !important;
   border-color: #cbbda6 !important;
   box-shadow: 0 2px 8px rgba(41, 34, 26, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
 }
 html[data-theme='skeuo'].dark header,
-html[data-theme='skeuo'].dark aside {
+html[data-theme='skeuo'].dark aside:not(.study-right-rail) {
   background: linear-gradient(180deg, #2a241e 0%, #201b16 100%) !important;
   border-color: #44392e !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
@@ -4939,8 +5308,8 @@ html.dark .kano-ai-chat-action-btn.is-done {
 }
 .kano-ai-chat-input {
   flex: 1 1 auto;
-  min-height: 38px;
-  max-height: 96px;
+  min-height: 54px;
+  max-height: 180px;
   resize: none;
   padding: 0.5rem 0.75rem;
   border-radius: 0.85rem;
@@ -5725,4 +6094,23 @@ html.dark #appSidebar button:not(.bg-blue-600):not(.theme-accent-gradient) {
 .kano-icon-toggle:has(input:checked) .kano-eye-closed {
   display: block;
   transform: scale(1.06);
+}
+
+/* Flat, glare-free buttons & options for Exam Practice (suppresses seasonal frost/glass shine) */
+#studyExamPracticeSection .ep-flat-btn,
+#studyExamPracticeSection .ep-flat-opt {
+  background-image: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#studyExamPracticeSection .ep-flat-btn::before,
+#studyExamPracticeSection .ep-flat-btn::after,
+#studyExamPracticeSection .ep-flat-opt::before,
+#studyExamPracticeSection .ep-flat-opt::after {
+  content: none !important;
+  display: none !important;
+}
+#studyExamPracticeSection .ep-flat-opt:hover:not(:disabled) {
+  filter: brightness(1.06);
 }

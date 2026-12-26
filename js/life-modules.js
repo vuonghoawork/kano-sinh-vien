@@ -10,6 +10,7 @@ const MINDSET_KEY = 'kano_sv_mindset_v1';
 const TIMETABLE_KEY = 'kano_sv_timetable_v1';
 const TIMETABLE_WEEKS_KEY = 'kano_sv_timetable_weeks_v1';
 const TIMETABLE_SEMESTER_KEY = 'kano_sv_timetable_semester_v1';
+const TIMETABLE_TUITION_KEY = 'kano_sv_tuition_v1';
 const TIMETABLE_DAY_SELECT_ORDER = [2, 3, 4, 5, 6, 7, 8];
 const TIMETABLE_WEEK_DISPLAY_ORDER = [2, 3, 4, 5, 6, 7, 8];
 
@@ -17,6 +18,8 @@ const TIMETABLE_WEEK_DISPLAY_ORDER = [2, 3, 4, 5, 6, 7, 8];
 let timetableState = [];
 let timetableWeeks = {}; // { 'YYYY-MM-DD' (Monday): [classes...] }
 let timetableSemesterState = { semesterLabel: 'Học kỳ hiện tại', rows: [] };
+let timetableTuitionState = { syncedAt: 0, updatedNote: '', rows: [] };
+let selectedTuitionDetailId = '';
 let timetableViewMode = 'weekly'; // 'weekly' | 'semester'
 let timetableSemesterStatusFilter = 'all'; // 'all' | 'locked' | 'pending'
 let selectedTimetableWeekStart = '';
@@ -28,6 +31,8 @@ let healthState = {
   sleepUpdatedAt: 0,
   waterCups: 0,
   waterGoal: 8,
+  mealsCount: 0,
+  mealGoal: 2,
   exerciseMins: 0,
   exerciseGoal: 30,
   energyLevel: 0, // 0..5
@@ -55,6 +60,25 @@ function ensureDefaultHarmfulHealthMetrics() {
       healthState.customMetrics.push({ ...def });
     }
   });
+  // Deduplicate legacy custom "Ăn uống" (healthy) metric since built-in Ăn uống (2/2 bữa) card exists
+  healthState.mealGoal = 2;
+  const beforeLen = healthState.customMetrics.length;
+  healthState.customMetrics = healthState.customMetrics.filter((m) => {
+    if (!m) return false;
+    const isDupMeal = (m.impact || 'healthy') === 'healthy' && /^ăn\s*uống$/i.test(String(m.name || '').trim());
+    if (isDupMeal) {
+      const legacyVal = Math.max(0, Number(m.value) || 0);
+      if (legacyVal > (Number(healthState.mealsCount) || 0)) {
+        healthState.mealsCount = Math.min(2, legacyVal);
+      }
+      if (m.id && typeof recordSyncDeletion === 'function') recordSyncDeletion(m.id);
+      return false;
+    }
+    return true;
+  });
+  if (healthState.customMetrics.length !== beforeLen && typeof saveHealth === 'function') {
+    saveHealth();
+  }
 }
 
 let financeState = {
@@ -601,10 +625,701 @@ function saveTimetableSemester() {
   } catch (e) {}
 }
 
+function loadTimetableTuition() {
+  try {
+    const raw = localStorage.getItem(TIMETABLE_TUITION_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.rows)) {
+        timetableTuitionState = {
+          syncedAt: Number(parsed.syncedAt) || 0,
+          updatedNote: String(parsed.updatedNote || ''),
+          footerTotals: parsed.footerTotals || null,
+          rows: parsed.rows,
+        };
+      }
+    }
+  } catch (e) {}
+}
+
+function saveTimetableTuition() {
+  try {
+    localStorage.setItem(TIMETABLE_TUITION_KEY, JSON.stringify(timetableTuitionState));
+  } catch (e) {}
+}
+
 function setTimetableViewMode(mode) {
   timetableViewMode = mode === 'semester' ? 'semester' : 'weekly';
   if (typeof triggerHaptic === 'function') triggerHaptic(8);
   renderTimetableView();
+}
+
+function addTuitionRowToMustKanban(rowId) {
+  loadTimetableTuition();
+  const r = (timetableTuitionState.rows || []).find((x) => x.id === rowId);
+  if (!r || typeof tasks === 'undefined' || !Array.isArray(tasks)) return;
+
+  const fmtM = (n) => `${Math.round(Number(n) || 0).toLocaleString('vi-VN')}đ`;
+  const instLabel = r.installmentBadge ? `Đợt ${r.installmentBadge}` : (r.installment ? r.installment.split('·')[0].trim() : '');
+  const title = `Đóng học phí ${r.semester}${instLabel ? ` (${instLabel})` : ''}`;
+
+  // Extract the latest DD/MM/YYYY date from installmentDate / installment as deadline
+  const rawDateStr = `${r.installmentDate || ''} ${r.installment || ''} ${(r.installmentMulti || []).join(' ')}`;
+  const allDates = [...rawDateStr.matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)];
+  let deadline = '';
+  if (allDates.length > 0) {
+    const last = allDates[allDates.length - 1];
+    deadline = `${last[3]}-${last[2].padStart(2, '0')}-${last[1].padStart(2, '0')}`;
+  }
+
+  const contentLines = [
+    r.installmentDate ? `Hạn đóng (${instLabel || 'Đợt'}): ${r.installmentDate}` : (r.installment ? `Đợt / Hạn đóng: ${r.installment}` : ''),
+    `Phải thu: ${fmtM(r.payable)} · Đã thu: ${fmtM(r.paid)}`,
+    `Còn phải đóng: ${fmtM(r.remaining)}${Number(r.carryOver) > 0 ? ` (Tồn nợ HK trước: ${fmtM(r.carryOver)})` : ''}`,
+  ].filter(Boolean);
+
+  const dup = tasks.find((t) => t.category === 'must' && t.title === title);
+  if (dup) {
+    if (typeof showToast === 'function') showToast(`"${title}" đã có sẵn trong nhóm Sống còn!`);
+    return;
+  }
+
+  const now = Date.now();
+  tasks.unshift({
+    id: `t_hp_${now}_${Math.random().toString(36).slice(2, 5)}`,
+    title,
+    content: contentLines.join('\n'),
+    hours: 1,
+    category: 'must',
+    deadline,
+    completed: false,
+    consequenceLevel: 'high',
+    consequence: 'Trễ hạn đóng học phí có thể bị khóa đăng ký học phần hoặc không đủ điều kiện dự thi cuối kỳ.',
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  if (typeof saveTasks === 'function') saveTasks();
+  if (typeof renderDashboard === 'function') renderDashboard();
+  if (typeof triggerHaptic === 'function') triggerHaptic(12);
+  if (typeof showToast === 'function') showToast(`Đã thêm "${title}" vào nhóm Sống còn!`);
+}
+window.addTuitionRowToMustKanban = addTuitionRowToMustKanban;
+
+function selectTuitionDetailRow(rowId) {
+  selectedTuitionDetailId = selectedTuitionDetailId === rowId ? '' : rowId;
+  renderTuitionTab();
+}
+window.selectTuitionDetailRow = selectTuitionDetailRow;
+
+function clearTimetableTuitionData() {
+  timetableTuitionState = { syncedAt: 0, updatedNote: '', rows: [] };
+  selectedTuitionDetailId = '';
+  saveTimetableTuition();
+  renderTuitionTab();
+  if (typeof showToast === 'function') showToast('Đã xóa dữ liệu học phí đã lưu.');
+}
+window.clearTimetableTuitionData = clearTimetableTuitionData;
+
+function importTuitionFromHutechPayload(payload) {
+  if (!payload || !Array.isArray(payload.rows) || payload.rows.length === 0) return false;
+  timetableTuitionState = {
+    syncedAt: Number(payload.syncedAt) || Date.now(),
+    updatedNote: String(payload.updatedNote || ''),
+    footerTotals: payload.footerTotals || null,
+    rows: payload.rows,
+  };
+  selectedTuitionDetailId = '';
+  saveTimetableTuition();
+  if (typeof switchTab === 'function') switchTab('tuition');
+  renderTuitionTab();
+  if (typeof showToast === 'function') {
+    showToast(`Đã đồng bộ Học phí từ HUTECH (${payload.rows.length} học kỳ/đợt)!`);
+  }
+  return true;
+}
+window.importTuitionFromHutechPayload = importTuitionFromHutechPayload;
+
+function renderTuitionTab() {
+  const wrap = document.getElementById('tuitionViewWrap');
+  if (!wrap) return;
+  wrap.innerHTML = renderTimetableTuitionCardHtml();
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+window.renderTuitionTab = renderTuitionTab;
+
+// ============================================================================
+// INTEGRATED CALENDAR VIEW (LỊCH TỔNG HỢP — ĐỒNG BỘ GIAO DIỆN WEB)
+// ============================================================================
+let calendarYear = new Date().getFullYear();
+let calendarMonth = new Date().getMonth(); // 0..11
+let calendarSelectedDate = '';
+
+function shiftCalendarMonth(delta) {
+  calendarMonth += delta;
+  if (calendarMonth < 0) {
+    calendarMonth = 11;
+    calendarYear -= 1;
+  } else if (calendarMonth > 11) {
+    calendarMonth = 0;
+    calendarYear += 1;
+  }
+  renderCalendarTab();
+}
+window.shiftCalendarMonth = shiftCalendarMonth;
+
+function goToCalendarToday() {
+  const now = new Date();
+  calendarYear = now.getFullYear();
+  calendarMonth = now.getMonth();
+  calendarSelectedDate = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '';
+  renderCalendarTab();
+}
+window.goToCalendarToday = goToCalendarToday;
+
+function selectCalendarDate(isoDate) {
+  calendarSelectedDate = isoDate;
+  renderCalendarTab();
+}
+window.selectCalendarDate = selectCalendarDate;
+
+function collectCalendarEventsForMonth(year, month) {
+  const map = {};
+  const addEvent = (iso, ev) => {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+    if (!map[iso]) map[iso] = [];
+    map[iso].push(ev);
+  };
+
+  // 1. Kanban tasks by deadline
+  if (typeof tasks !== 'undefined' && Array.isArray(tasks)) {
+    tasks.forEach((t) => {
+      if (!t || !t.deadline) return;
+      const cat = typeof KANO_CATEGORIES !== 'undefined' && KANO_CATEGORIES[t.category] ? KANO_CATEGORIES[t.category] : { name: 'Việc', colorHex: '#2563eb' };
+      addEvent(t.deadline, {
+        kind: 'task',
+        id: t.id,
+        title: t.title,
+        sub: `${cat.name} · ${t.hours || 0}h${t.completed ? ' (Đã xong)' : ''}`,
+        color: cat.colorHex || '#2563eb',
+        done: Boolean(t.completed),
+        action: `switchTab('dashboard')`,
+      });
+    });
+  }
+
+  // 2. Spaced Repetition study reviews
+  if (typeof studyLogs !== 'undefined' && Array.isArray(studyLogs)) {
+    studyLogs.forEach((log) => {
+      if (!log || log.mastered || !log.nextReviewDate) return;
+      addEvent(log.nextReviewDate, {
+        kind: 'study',
+        id: log.id,
+        title: `Ôn tập: ${log.topic}`,
+        sub: log.method || 'Lặp lại ngắt quãng',
+        color: '#7c3aed',
+        done: false,
+        action: `switchTab('study')`,
+      });
+    });
+  }
+
+  // 3. Exams
+  const examsPool = typeof examsState !== 'undefined' && Array.isArray(examsState)
+    ? examsState
+    : typeof window.getUpcomingExamsList === 'function'
+    ? window.getUpcomingExamsList()
+    : [];
+  examsPool.forEach((ex) => {
+    const rawDate = String(ex?.examDate || ex?.date || '').trim();
+    let iso = '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) iso = rawDate;
+    else {
+      const m = rawDate.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (m) iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    }
+    if (!iso) return;
+    addEvent(iso, {
+      kind: 'exam',
+      title: `Thi: ${ex.name || ex.subject || 'Môn thi'}`,
+      sub: `${ex.startTime ? ex.startTime + ' · ' : ''}${ex.room ? 'Phòng ' + ex.room : 'Lịch thi'}`,
+      color: '#e11d48',
+      done: false,
+      action: `switchTab('exams')`,
+    });
+  });
+
+  // 4. Weekly timetable classes mapped onto this month's days
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dt = new Date(year, month, d);
+    const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const vnDay = dt.getDay() === 0 ? 8 : dt.getDay() + 1;
+    const weekStart = typeof getWeekMondayIso === 'function' ? getWeekMondayIso(dt) : '';
+    const weekClasses = weekStart && timetableWeeks && Array.isArray(timetableWeeks[weekStart])
+      ? timetableWeeks[weekStart]
+      : Array.isArray(timetableState)
+      ? timetableState
+      : [];
+    weekClasses
+      .filter((c) => c && Number(c.day) === vnDay)
+      .forEach((c) => {
+        addEvent(iso, {
+          kind: 'class',
+          title: c.subject || 'Tiết học',
+          sub: `${c.room ? 'Phòng ' + c.room : 'Lịch học'}${c.startPeriod ? ` · Tiết ${c.startPeriod}-${c.endPeriod || c.startPeriod}` : ''}`,
+          color: '#0891b2',
+          done: false,
+          action: `switchTab('timetable')`,
+        });
+      });
+  }
+
+  return map;
+}
+
+function renderCalendarTab() {
+  const wrap = document.getElementById('calendarViewWrap');
+  if (!wrap) return;
+  const todayIso = typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : new Date().toISOString().slice(0, 10);
+  if (!calendarSelectedDate) calendarSelectedDate = todayIso;
+
+  const eventsMap = collectCalendarEventsForMonth(calendarYear, calendarMonth);
+  const firstDay = new Date(calendarYear, calendarMonth, 1);
+  const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+  const startOffset = (firstDay.getDay() + 6) % 7; // Monday = 0
+
+  const cells = [];
+  for (let i = 0; i < startOffset; i++) {
+    cells.push(`<div class="kano-calendar-day-cell rounded-xl bg-slate-50/50 border border-slate-100/70"></div>`);
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    const iso = `${calendarYear}-${String(calendarMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const dayEvents = eventsMap[iso] || [];
+    const isToday = iso === todayIso;
+    const isSelected = iso === calendarSelectedDate;
+    const pills = dayEvents
+      .slice(0, 2)
+      .map(
+        (ev) => `
+        <div class="truncate text-[10px] font-semibold px-1.5 py-0.5 rounded-md leading-tight"
+          style="background:${ev.color}18;color:${ev.color};">
+          ${escapeHtml(ev.title)}
+        </div>`
+      )
+      .join('');
+    const more = dayEvents.length > 2 ? `<div class="text-[10px] font-bold text-slate-400 px-1">+${dayEvents.length - 2} nữa</div>` : '';
+
+    cells.push(`
+      <button type="button" onclick="selectCalendarDate('${iso}')"
+        class="kano-calendar-day-cell p-1.5 sm:p-2 rounded-xl border text-left flex flex-col gap-1 transition ${
+          isSelected
+            ? 'border-blue-500 bg-blue-50/50 ring-2 ring-blue-500/20'
+            : isToday
+            ? 'border-blue-300 bg-white'
+            : 'border-slate-200/80 bg-white hover:border-slate-300'
+        }">
+        <div class="flex items-center justify-between w-full">
+          <span class="w-6 h-6 rounded-full text-xs font-extrabold inline-flex items-center justify-center tabular-nums ${
+            isToday ? 'theme-accent-gradient text-white' : 'text-slate-700'
+          }">${day}</span>
+          ${dayEvents.length > 0 ? `<span class="w-1.5 h-1.5 rounded-full" style="background:${dayEvents[0].color}"></span>` : ''}
+        </div>
+        <div class="space-y-0.5 w-full overflow-hidden hidden sm:block">${pills}${more}</div>
+        ${dayEvents.length > 0 ? `<div class="sm:hidden flex items-center gap-0.5 flex-wrap mt-auto">${dayEvents.slice(0, 4).map((ev) => `<span class="w-1.5 h-1.5 rounded-full" style="background:${ev.color}"></span>`).join('')}</div>` : ''}
+      </button>
+    `);
+  }
+
+  const selectedEvents = eventsMap[calendarSelectedDate] || [];
+  const selectedDisplay = calendarSelectedDate.split('-').reverse().join('/');
+
+  wrap.innerHTML = `
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div>
+            <h3 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+              <i data-lucide="calendar-days" class="w-5 h-5 text-purple-600"></i>
+              <span>Tháng ${calendarMonth + 1} / ${calendarYear}</span>
+            </h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">Đồng bộ tự động Công việc · Lịch thi · Lịch ôn tập · Thời khóa biểu</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="goToCalendarToday()"
+              class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">Hôm nay</button>
+            <button type="button" onclick="shiftCalendarMonth(-1)" aria-label="Tháng trước"
+              class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center transition">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            </button>
+            <button type="button" onclick="shiftCalendarMonth(1)" aria-label="Tháng sau"
+              class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center transition">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="kano-calendar-grid text-center text-[11px] font-extrabold text-slate-400 uppercase">
+          <div>T2</div><div>T3</div><div>T4</div><div>T5</div><div>T6</div><div>T7</div><div class="text-rose-500">CN</div>
+        </div>
+        <div class="kano-calendar-grid">${cells.join('')}</div>
+
+        <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-[11px] font-semibold text-slate-500">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-blue-600"></span>Công việc</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-600"></span>Lịch thi</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-violet-600"></span>Ôn tập tự học</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-cyan-600"></span>Lịch học</span>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-[11px] font-bold text-slate-400 uppercase">Chi tiết ngày</div>
+            <h4 class="text-sm sm:text-base font-extrabold text-slate-900">${escapeHtml(selectedDisplay)}</h4>
+          </div>
+          <button type="button" onclick="openQuickAddModal('${escapeHtml(calendarSelectedDate)}')"
+            class="theme-accent-gradient inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs hover:brightness-110 transition">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>Thêm việc</span>
+          </button>
+        </div>
+
+        ${
+          selectedEvents.length === 0
+            ? `<div class="py-10 px-4 text-center rounded-xl border border-dashed border-slate-300 text-xs text-slate-400">
+                Không có sự kiện nào trong ngày ${escapeHtml(selectedDisplay)}.
+              </div>`
+            : `<div class="kano-calendar-events-list space-y-2 overflow-y-auto study-scroll pr-1">
+                ${selectedEvents
+                  .map(
+                    (ev) => `
+                  <button type="button" onclick="${ev.action}"
+                    class="w-full p-3 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:border-blue-300 text-left flex items-start gap-2.5 transition">
+                    <span class="w-2.5 h-2.5 rounded-full mt-1 shrink-0" style="background:${ev.color}"></span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-xs sm:text-sm font-bold text-slate-800 break-words ${ev.done ? 'line-through opacity-60' : ''}">${escapeHtml(ev.title)}</div>
+                      <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(ev.sub)}</div>
+                    </div>
+                  </button>`
+                  )
+                  .join('')}
+              </div>`
+        }
+      </div>
+    </div>
+  `;
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+window.renderCalendarTab = renderCalendarTab;
+
+function renderTimetableTuitionCardHtml() {
+  loadTimetableTuition();
+  const rows = Array.isArray(timetableTuitionState.rows) ? timetableTuitionState.rows : [];
+  const fmtMoney = (n) => {
+    const val = Math.round(Number(n) || 0);
+    return `${val.toLocaleString('vi-VN')}đ`;
+  };
+
+  const fmtNum = (n) => Math.round(Number(n) || 0).toLocaleString('vi-VN');
+  const computedTotals = rows.reduce(
+    (acc, r) => {
+      acc.gross += Number(r.gross) || 0;
+      acc.discount += Number(r.discount) || 0;
+      acc.carryOver += Number(r.carryOver) || 0;
+      acc.payable += Number(r.payable) || 0;
+      acc.paid += Number(r.paid) || 0;
+      acc.remaining += Number(r.remaining) || 0;
+      return acc;
+    },
+    { gross: 0, discount: 0, carryOver: 0, payable: 0, paid: 0, remaining: 0 }
+  );
+  const totals = timetableTuitionState.footerTotals
+    ? {
+        gross: Number(timetableTuitionState.footerTotals.gross) || computedTotals.gross,
+        discount: Number(timetableTuitionState.footerTotals.discount) || computedTotals.discount,
+        carryOver: computedTotals.carryOver,
+        payable: Number(timetableTuitionState.footerTotals.payable) || computedTotals.payable,
+        paid: Number(timetableTuitionState.footerTotals.paid) || computedTotals.paid,
+        remaining: Number(timetableTuitionState.footerTotals.remaining) ?? computedTotals.remaining,
+      }
+    : computedTotals;
+
+  // Group consecutive rows sharing the same STT + semester so we can render HUTECH-style rowspan for Đợt A / Đợt B
+  const rowSpanMeta = rows.map(() => ({ skipGroupCols: false, span: 1 }));
+  for (let i = 0; i < rows.length; i++) {
+    if (rowSpanMeta[i].skipGroupCols) continue;
+    let span = 1;
+    for (let j = i + 1; j < rows.length; j++) {
+      if (rows[j].semester === rows[i].semester && String(rows[j].stt || '') === String(rows[i].stt || '')) {
+        span++;
+        rowSpanMeta[j].skipGroupCols = true;
+      } else {
+        break;
+      }
+    }
+    rowSpanMeta[i].span = span;
+  }
+
+  const renderInstallmentCell = (r) => {
+    if (r.installmentBadge) {
+      const isA = r.installmentBadge === 'A';
+      return `
+        <div class="flex flex-col items-center gap-1">
+          <span class="inline-flex items-center justify-center w-6 h-6 rounded-md text-[11px] font-extrabold ${
+            isA ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-slate-100 text-amber-800 border border-slate-200'
+          }">${escapeHtml(r.installmentBadge)}</span>
+          <span class="text-[11px] font-bold tabular-nums ${r.isUrgentInst || isA ? 'text-orange-600' : 'text-slate-600'}">${escapeHtml(r.installmentDate || '')}</span>
+        </div>
+      `;
+    }
+    if (Array.isArray(r.installmentMulti) && r.installmentMulti.length > 0) {
+      return `<div class="space-y-0.5 text-[11px] text-slate-500 tabular-nums text-center">${r.installmentMulti
+        .map((line) => {
+          const m = line.match(/^([A-Z]:)\s*(.*)$/i);
+          return m
+            ? `<div><strong class="text-slate-700">${escapeHtml(m[1])}</strong> ${escapeHtml(m[2])}</div>`
+            : `<div>${escapeHtml(line)}</div>`;
+        })
+        .join('')}</div>`;
+    }
+    if (r.installment) {
+      return `<span class="text-[11px] text-slate-600">${escapeHtml(r.installment)}</span>`;
+    }
+    return `<span class="text-slate-400">-</span>`;
+  };
+
+  const syncedTimeLabel = timetableTuitionState.syncedAt
+    ? new Date(timetableTuitionState.syncedAt).toLocaleString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+    : '';
+
+  const selectedRow = rows.find((r) => r.id === selectedTuitionDetailId) || null;
+  let detailDrawerHtml = '';
+  if (selectedRow) {
+    const details = Array.isArray(selectedRow.details) ? selectedRow.details : [];
+    const receipts = Array.isArray(selectedRow.receipts) ? selectedRow.receipts : [];
+    detailDrawerHtml = `
+      <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <div class="text-xs font-extrabold text-slate-900">Chi tiết học phí: ${escapeHtml(selectedRow.semester)}${selectedRow.installment ? ` · ${escapeHtml(selectedRow.installment)}` : ''}</div>
+            <div class="text-[11px] text-slate-500">Phải thu: <strong>${fmtMoney(selectedRow.payable)}</strong> · Đã thu: <strong class="text-emerald-700">${fmtMoney(selectedRow.paid)}</strong> · Còn nợ: <strong class="${selectedRow.remaining > 0 ? 'text-rose-600' : 'text-emerald-700'}">${fmtMoney(selectedRow.remaining)}</strong></div>
+          </div>
+          <button type="button" onclick="selectTuitionDetailRow('')"
+            class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-600">Đóng</button>
+        </div>
+        ${
+          details.length > 0
+            ? `<div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-slate-100/80 text-slate-600 text-[11px] font-bold">
+                      <th class="px-2.5 py-2">STT</th>
+                      <th class="px-2.5 py-2">Mã MH</th>
+                      <th class="px-2.5 py-2">Diễn giải</th>
+                      <th class="px-2.5 py-2 text-right">TCHP</th>
+                      <th class="px-2.5 py-2 text-right">Hệ số K</th>
+                      <th class="px-2.5 py-2 text-right">Số tiền</th>
+                      <th class="px-2.5 py-2 text-right">Miễn giảm</th>
+                      <th class="px-2.5 py-2 text-right">Phải thu</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${details
+                      .map(
+                        (d, i) => `
+                      <tr class="hover:bg-slate-50/70">
+                        <td class="px-2.5 py-2 tabular-nums text-slate-500">${i + 1}</td>
+                        <td class="px-2.5 py-2 font-mono font-bold text-slate-700">${escapeHtml(d.code || '—')}</td>
+                        <td class="px-2.5 py-2 font-medium text-slate-800">${escapeHtml(d.name || '')}</td>
+                        <td class="px-2.5 py-2 text-right tabular-nums">${d.credits || 0}</td>
+                        <td class="px-2.5 py-2 text-right tabular-nums">${d.factorK || 1}</td>
+                        <td class="px-2.5 py-2 text-right tabular-nums">${fmtMoney(d.amount)}</td>
+                        <td class="px-2.5 py-2 text-right tabular-nums text-emerald-700">${fmtMoney(d.discount)}</td>
+                        <td class="px-2.5 py-2 text-right tabular-nums font-bold text-slate-900">${fmtMoney(d.payable)}</td>
+                      </tr>`
+                      )
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>`
+            : `<div class="p-3 rounded-xl bg-white border border-dashed border-slate-200 text-xs text-slate-500">Không có danh sách học phần chi tiết trong học kỳ/đợt này (hoặc đồng bộ từ bảng tổng quan).</div>`
+        }
+        ${
+          receipts.length > 0
+            ? `<div class="space-y-1.5">
+                <div class="text-[11px] font-extrabold text-slate-600 uppercase">Phiếu thu đã đóng (${receipts.length})</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  ${receipts
+                    .map(
+                      (rc) => `
+                    <div class="px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
+                      <span class="font-semibold text-emerald-900">Phiếu ${escapeHtml(rc.no || '—')}${rc.date ? ` · ${escapeHtml(rc.date)}` : ''}</span>
+                      <strong class="tabular-nums text-emerald-700">${fmtMoney(rc.amount)}</strong>
+                    </div>`
+                    )
+                    .join('')}
+                </div>
+              </div>`
+            : ''
+        }
+      </div>
+    `;
+  }
+
+  return `
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h4 class="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="receipt" class="w-4 h-4 text-emerald-600"></i>
+            <span>Học phí sinh viên (Thu Học Phí)</span>
+          </h4>
+          <p class="text-[11px] text-slate-500 mt-0.5">
+            ${timetableTuitionState.updatedNote ? escapeHtml(timetableTuitionState.updatedNote) : syncedTimeLabel ? `Đồng bộ gần nhất: ${escapeHtml(syncedTimeLabel)}` : 'Đồng bộ trực tiếp từ cổng học vụ điện tử HUTECH (dùng chung Extension với Thời khóa biểu).'}
+          </p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" onclick="openSchoolPortalSyncModal('tuition')"
+            class="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Đồng bộ Học phí từ web</span>
+          </button>
+          ${
+            rows.length > 0
+              ? `<button type="button" onclick="clearTimetableTuitionData()" title="Xóa dữ liệu học phí đã đồng bộ"
+                  class="inline-flex items-center gap-1 min-h-[38px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 text-xs font-bold transition">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  <span>Xóa</span>
+                </button>`
+              : ''
+          }
+        </div>
+      </div>
+
+      ${
+        rows.length === 0
+          ? `<div class="py-12 px-4 text-center rounded-2xl border border-dashed border-slate-300 space-y-3">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center">
+                <i data-lucide="receipt" class="w-6 h-6"></i>
+              </div>
+              <div class="space-y-1">
+                <div class="text-sm font-bold text-slate-800">Chưa có dữ liệu Học phí</div>
+                <p class="text-xs text-slate-500 max-w-md mx-auto">Bấm <strong>Đồng bộ Học phí từ web</strong> để mở trang <code>hocvudientu.hutech.edu.vn/sinh-vien/hoc-phi</code> và đồng bộ tự động qua Extension Kano (dùng chung cơ chế với Thời khóa biểu).</p>
+              </div>
+              <button type="button" onclick="openSchoolPortalSyncModal('tuition')"
+                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition">
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                <span>Mở cổng Học phí HUTECH</span>
+              </button>
+            </div>`
+          : `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200/80">
+                <div class="text-[11px] font-bold text-blue-700">Tổng phải thu</div>
+                <div class="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums mt-0.5">${fmtMoney(totals.payable)}</div>
+              </div>
+              <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+                <div class="text-[11px] font-bold text-emerald-700">Tổng đã đóng</div>
+                <div class="text-base sm:text-lg font-extrabold text-emerald-700 tabular-nums mt-0.5">${fmtMoney(totals.paid)}</div>
+              </div>
+              <div class="p-3.5 rounded-xl ${totals.remaining > 0 ? 'bg-rose-50/70 border-rose-200/80' : 'bg-emerald-50/70 border-emerald-200/80'} border">
+                <div class="text-[11px] font-bold ${totals.remaining > 0 ? 'text-rose-700' : 'text-emerald-700'}">${totals.remaining > 0 ? 'Còn phải đóng' : totals.remaining < 0 ? 'Tồn dư / Bảo lưu' : 'Công nợ hiện tại'}</div>
+                <div class="text-base sm:text-lg font-extrabold tabular-nums mt-0.5 ${totals.remaining > 0 ? 'text-rose-700' : 'text-emerald-700'}">${fmtMoney(totals.remaining)}</div>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white">
+              <div class="px-4 py-2.5 bg-amber-50/80 border-b border-amber-200/70 flex items-center gap-2 text-xs sm:text-sm font-extrabold text-amber-900">
+                <i data-lucide="folder-open" class="w-4 h-4 text-amber-600"></i>
+                <span>Thu Học Phí</span>
+              </div>
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-50 text-slate-700 text-[11px] font-extrabold uppercase border-b border-slate-200/80">
+                    <th class="px-3 py-2.5 text-center border-r border-slate-200/60">STT</th>
+                    <th class="px-3 py-2.5 border-r border-slate-200/60">Niên học học kỳ</th>
+                    <th class="px-3 py-2.5 text-center border-r border-slate-200/60">Đợt / Hạn đóng</th>
+                    <th class="px-3 py-2.5 text-right border-r border-slate-200/60">HP chưa giảm</th>
+                    <th class="px-3 py-2.5 text-right border-r border-slate-200/60">Miễn giảm</th>
+                    <th class="px-3 py-2.5 text-right border-r border-slate-200/60">Tồn nợ HK trước</th>
+                    <th class="px-3 py-2.5 text-right border-r border-slate-200/60">Phải thu</th>
+                    <th class="px-3 py-2.5 text-right border-r border-slate-200/60">Đã thu</th>
+                    <th class="px-3 py-2.5 text-right border-r border-slate-200/60">Còn nợ</th>
+                    <th class="px-3 py-2.5 text-center">Chi tiết</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200/70">
+                  ${rows
+                    .map((r, i) => {
+                      const meta = rowSpanMeta[i];
+                      const groupCells = meta.skipGroupCols
+                        ? ''
+                        : `<td rowspan="${meta.span}" class="px-3 py-3 text-center tabular-nums font-bold text-slate-600 border-r border-slate-200/60 align-middle">${escapeHtml(r.stt || String(i + 1))}</td>
+                           <td rowspan="${meta.span}" class="px-3 py-3 font-semibold text-slate-800 border-r border-slate-200/60 align-middle">
+                             <div class="flex items-center gap-1.5">
+                               <i data-lucide="calendar" class="w-3.5 h-3.5 text-blue-600 shrink-0"></i>
+                               <span>${escapeHtml(r.semester)}</span>
+                             </div>
+                           </td>`;
+                      return `
+                    <tr class="hover:bg-slate-50/70 ${selectedTuitionDetailId === r.id ? 'bg-blue-50/50' : ''}">
+                      ${groupCells}
+                      <td class="px-3 py-2.5 text-center border-r border-slate-200/60">${renderInstallmentCell(r)}</td>
+                      <td class="px-3 py-2.5 text-right tabular-nums text-slate-800 border-r border-slate-200/60">${fmtNum(r.gross)}</td>
+                      <td class="px-3 py-2.5 text-right tabular-nums text-emerald-600 font-medium border-r border-slate-200/60">${fmtNum(r.discount)}</td>
+                      <td class="px-3 py-2.5 text-right tabular-nums border-r border-slate-200/60 ${Number(r.carryOver) > 0 ? 'text-rose-600 font-semibold' : 'text-slate-400'}">${fmtNum(r.carryOver)}</td>
+                      <td class="px-3 py-2.5 text-right tabular-nums font-semibold text-slate-900 border-r border-slate-200/60">${fmtNum(r.payable)}</td>
+                      <td class="px-3 py-2.5 text-right tabular-nums font-semibold text-blue-600 border-r border-slate-200/60">${fmtNum(r.paid)}</td>
+                      <td class="px-3 py-2.5 text-right tabular-nums font-extrabold border-r border-slate-200/60 ${Number(r.remaining) > 0 ? 'text-rose-600' : 'text-slate-700'}">${fmtNum(r.remaining)}</td>
+                      <td class="px-3 py-2.5 text-center whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1">
+                          <button type="button" onclick="selectTuitionDetailRow('${escapeHtml(r.id)}')"
+                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition ${selectedTuitionDetailId === r.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white hover:bg-blue-50 text-blue-700 border-blue-300'}">
+                            <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                            <span>${selectedTuitionDetailId === r.id ? 'Ẩn' : 'Xem'}</span>
+                          </button>
+                          <button type="button" onclick="addTuitionRowToMustKanban('${escapeHtml(r.id)}')"
+                            title="Đưa đợt học phí này vào nhóm Sống còn (Kanban)"
+                            class="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[11px] font-bold transition">
+                            <i data-lucide="plus" class="w-3 h-3"></i>
+                            <span>Sống còn</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>`;
+                    })
+                    .join('')}
+                </tbody>
+                <tfoot>
+                  <tr class="bg-rose-50/75 font-extrabold text-rose-700 border-t border-rose-200/80">
+                    <td colspan="3" class="px-3 py-3 text-center uppercase border-r border-rose-200/60">Tổng cộng</td>
+                    <td class="px-3 py-3 text-right tabular-nums border-r border-rose-200/60">${fmtNum(totals.gross)}</td>
+                    <td class="px-3 py-3 text-right tabular-nums border-r border-rose-200/60">${fmtNum(totals.discount)}</td>
+                    <td class="px-3 py-3 border-r border-rose-200/60"></td>
+                    <td class="px-3 py-3 text-right tabular-nums border-r border-rose-200/60">${fmtNum(totals.payable)}</td>
+                    <td class="px-3 py-3 text-right tabular-nums border-r border-rose-200/60">${fmtNum(totals.paid)}</td>
+                    <td class="px-3 py-3 text-right tabular-nums border-r border-rose-200/60">${fmtNum(totals.remaining)}</td>
+                    <td class="px-3 py-3 text-center">
+                      <span class="kano-help-tip">
+                        <button type="button" class="kano-help-tip-btn border-rose-300 text-rose-600" aria-label="Ý nghĩa số tiền học phí" aria-expanded="false">?</button>
+                        <span class="kano-help-tip-popover" role="tooltip"><strong>Số dương (+)</strong> là số tiền học phí còn phải đóng; <strong>Số âm (-)</strong> là số tiền tồn dư / bảo lưu cho học kỳ sau.</span>
+                      </span>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            ${detailDrawerHtml}`
+      }
+    </div>
+  `;
 }
 
 function setTimetableSemesterStatusFilter(statusVal) {
@@ -1512,7 +2227,7 @@ function renderTimetableView() {
 
         <!-- View Mode Switcher: Xem TKB Tuần / Xem TKB Học kỳ -->
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
-          <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/70 gap-1">
+          <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/70 gap-1 flex-wrap">
             <button type="button" onclick="setTimetableViewMode('weekly')"
               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition ${
                 !isSemesterMode
@@ -1642,8 +2357,9 @@ const SOUTHERN_VIETNAM_SCHOOLS = [
           timetable: 'https://hocvudientu.hutech.edu.vn/sinh-vien/thoi-khoa-bieu',
           grades: 'https://hocvudientu.hutech.edu.vn/sinh-vien/bang-diem',
           exams: 'https://hocvudientu.hutech.edu.vn/sinh-vien/lich-thi',
+          tuition: 'https://hocvudientu.hutech.edu.vn/sinh-vien/hoc-phi',
         },
-        note: 'Hỗ trợ đồng bộ trực tiếp Thời khóa biểu, Bảng điểm và Lịch thi qua Extension Kano.',
+        note: 'Hỗ trợ đồng bộ trực tiếp Thời khóa biểu, Học phí, Bảng điểm và Lịch thi qua Extension Kano.',
       },
       { id: 'hcmut', name: 'ĐH Bách khoa TP.HCM (HCMUT)', shortName: 'HCMUT', supported: false },
       { id: 'hcmus', name: 'ĐH Khoa học Tự nhiên TP.HCM (HCMUS)', shortName: 'HCMUS', supported: false },
@@ -1808,6 +2524,7 @@ function saveSchoolPortalPref(province, schoolId) {
 }
 
 function getSchoolPortalModeMeta(mode) {
+  if (mode === 'tuition') return { label: 'Học phí', btnHint: '💰 Đồng bộ Học phí → Kano' };
   if (mode === 'grades') return { label: 'Bảng điểm', btnHint: '📊 Đồng bộ Bảng điểm → Kano' };
   if (mode === 'exams') return { label: 'Lịch thi', btnHint: '📝 Đồng bộ Lịch thi → Kano' };
   return { label: 'Thời khóa biểu', btnHint: 'Đồng bộ TKB → Kano' };
@@ -2999,6 +3716,22 @@ async function renderTimetableQrSyncBody(scope = 'bundle') {
 
 async function checkTimetableHashImport() {
   const hash = window.location.hash || '';
+  if (hash.startsWith('#import-tuition=')) {
+    try {
+      const encoded = hash.slice('#import-tuition='.length);
+      const payload = await decodeTimetableHashToken(encoded);
+      importTuitionFromHutechPayload(payload);
+    } catch (err) {
+      if (typeof showToast === 'function') showToast('Không đọc được dữ liệu Học phí từ đường dẫn đồng bộ.');
+    } finally {
+      try {
+        history.replaceState(null, '', window.location.pathname + window.location.search + '#timetable');
+      } catch (e) {
+        window.location.hash = '#timetable';
+      }
+    }
+    return;
+  }
   if (!hash.startsWith('#import-tkb=')) return;
   try {
     const encoded = hash.slice('#import-tkb='.length);
@@ -3019,7 +3752,12 @@ function initTimetableSyncReceiver() {
   if (!timetableSyncListenerBound) {
     timetableSyncListenerBound = true;
     window.addEventListener('message', (event) => {
-      if (!event || !event.data || event.data.type !== 'KANO_IMPORT_TIMETABLE') return;
+      if (!event || !event.data) return;
+      if (event.data.type === 'KANO_IMPORT_TUITION') {
+        importTuitionFromHutechPayload(event.data.payload);
+        return;
+      }
+      if (event.data.type !== 'KANO_IMPORT_TIMETABLE') return;
       importTimetableFromHutechPayload(event.data.payload);
     });
     window.addEventListener('hashchange', checkTimetableHashImport);
@@ -3033,6 +3771,19 @@ function saveHealth() {
 
 function ensureHealthToday(today = getOffsetDateStr(0)) {
   if (!today || healthState.date === today) return false;
+  if (healthState.date && Array.isArray(healthState.history) && healthState.history.length > 0) {
+    if (!healthState.dailyArchive || typeof healthState.dailyArchive !== 'object') {
+      healthState.dailyArchive = {};
+    }
+    healthState.dailyArchive[healthState.date] = healthState.history.map((h) => ({
+      ...h,
+      date: h.date || healthState.date,
+    }));
+    const keys = Object.keys(healthState.dailyArchive).sort();
+    while (keys.length > 30) {
+      delete healthState.dailyArchive[keys.shift()];
+    }
+  }
   healthState.date = today;
   resetDailyHealthCounters();
   healthState.dailyReset = true;
@@ -3044,6 +3795,7 @@ function resetDailyHealthCounters() {
   healthState.sleepHours = 0;
   healthState.sleepUpdatedAt = 0;
   healthState.waterCups = 0;
+  healthState.mealsCount = 0;
   healthState.exerciseMins = 0;
   healthState.energyLevel = 0;
   healthState.rewardedToday = false;
@@ -3120,13 +3872,20 @@ function getHealthWaterCups(journalWater = getHealthJournalIntake().waterCups) {
   return (Number(healthState.waterCups) || 0) + journalWater;
 }
 
+function getHealthMealsCount(journalMeals = getHealthJournalIntake().meals) {
+  const fromJournal = journalMeals && typeof journalMeals.size === 'number' ? journalMeals.size : 0;
+  return (Number(healthState.mealsCount) || 0) + fromJournal;
+}
+
 function getLiveHealthNetScore() {
   const customList = Array.isArray(healthState.customMetrics) ? healthState.customMetrics : [];
   const sleepH = Math.max(0, Number(healthState.sleepHours) || 0);
   const sleepIsHarmful = sleepH > 0 && sleepH < 7;
+  const mealGoal = Math.max(1, Number(healthState.mealGoal) || 2);
   const ratios = [
     sleepIsHarmful ? 0 : Math.min(1, sleepH / 7),
     Math.min(1, getHealthWaterCups() / Math.max(1, Number(healthState.waterGoal) || 8)),
+    Math.min(1, getHealthMealsCount() / mealGoal),
     Math.min(1, Math.max(0, Number(healthState.exerciseMins) || 0) / Math.max(1, Number(healthState.exerciseGoal) || 30)),
   ];
   let penalty = sleepIsHarmful ? Math.min(20, Math.round((7 - sleepH) * 4)) : 0;
@@ -3286,6 +4045,7 @@ function updateHealthMetric(key, val, relative = false) {
     healthState.sleepUpdatedAt = Math.max(Date.now(), (Number(healthState.sleepUpdatedAt) || 0) + 1);
   }
   if (key === 'waterCups') healthState.waterCups = Math.max(0, Math.min(20, num));
+  if (key === 'mealsCount') healthState.mealsCount = Math.max(0, Math.min(2, num));
   if (key === 'exerciseMins') healthState.exerciseMins = Math.max(0, Math.min(240, num));
   if (key === 'energyLevel') healthState.energyLevel = Math.max(1, Math.min(5, num));
   if (healthState[key] !== prevVal || key === 'sleepHours') healthState.dailyReset = false;
@@ -3303,12 +4063,14 @@ function updateHealthMetric(key, val, relative = false) {
       );
     } else {
       const waterTotal = key === 'waterCups' ? getHealthWaterCups() : 0;
+      const mealsTotal = key === 'mealsCount' ? getHealthMealsCount() : 0;
       const labelMap = {
         waterCups: `Nước uống (${waterTotal} ly)`,
+        mealsCount: `Ăn uống (${mealsTotal} bữa)`,
         exerciseMins: `Vận động (${healthState.exerciseMins}p)`,
       };
       recordHealthHistoryEvent(labelMap[key] || 'Cập nhật sức khỏe', 'Khỏe mạnh', 'healthy', prevScore, key,
-        key === 'waterCups' ? waterTotal : healthState[key]);
+        key === 'waterCups' ? waterTotal : key === 'mealsCount' ? mealsTotal : healthState[key]);
     }
   }
 
@@ -3599,10 +4361,13 @@ function renderHealthTab() {
   const sleepIsHarmful = healthState.sleepHours > 0 && healthState.sleepHours < 7;
   const sleepPenalty = sleepIsHarmful ? Math.min(20, Math.round((7 - healthState.sleepHours) * 4)) : 0;
   const harmfulCount = harmfulList.reduce((sum, m) => sum + (Number(m.value) || 0), 0) + (sleepIsHarmful ? 1 : 0);
-  const totalHealthCats = 3 + healthyCustomCount;
+  const totalHealthCats = 4 + healthyCustomCount;
   const intake = getHealthJournalIntake();
   const waterCups = getHealthWaterCups(intake.waterCups);
   const waterPct = Math.min(100, Math.round((waterCups / healthState.waterGoal) * 100));
+  const mealGoal = 2;
+  const mealsCount = Math.min(mealGoal, getHealthMealsCount(intake.meals));
+  const mealsPct = Math.min(100, Math.round((mealsCount / mealGoal) * 100));
   const exPct = Math.min(100, Math.round((healthState.exerciseMins / healthState.exerciseGoal) * 100));
   const score = getLiveHealthScore();
   const netScore = getLiveHealthNetScore();
@@ -3747,7 +4512,7 @@ function renderHealthTab() {
             </h3>
             <span class="kano-help-tip">
               <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả biểu đồ sức khỏe" aria-expanded="false">?</button>
-              <span class="kano-help-tip-popover" role="tooltip">Tự động đi lên khi bạn thực hiện mục <strong>Khỏe mạnh (+)</strong> và đi xuống khi phát sinh mục <strong>Gây hại (-)</strong>.</span>
+              <span class="kano-help-tip-popover" role="tooltip">Tự động đi lên khi bạn thực hiện mục <strong>Khỏe mạnh (+)</strong> và đi xuống khi phát sinh mục <strong>Gây hại (-)</strong>.<br /><br />💡 <strong>Mẹo:</strong> Bấm vào nét/mốc của một ngày trên biểu đồ để xem chi tiết hoạt động sức khỏe ngày đó.</span>
             </span>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
@@ -3771,7 +4536,7 @@ function renderHealthTab() {
             }
           </div>
         </div>
-        <div class="relative w-full" style="height: clamp(220px, 30vh, 280px);">
+        <div class="relative w-full" style="height: clamp(240px, 34vh, 320px);">
           <canvas id="healthTrendCanvas"></canvas>
         </div>
       </div>
@@ -3782,7 +4547,7 @@ function renderHealthTab() {
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
             <h3 class="text-sm font-extrabold text-slate-900">Nhóm Khỏe mạnh (+)</h3>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 tabular-nums">${3 + healthyCustomList.length} mục</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 tabular-nums">${4 + healthyCustomList.length} mục</span>
           </div>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -3838,6 +4603,34 @@ function renderHealthTab() {
               class="flex-1 min-h-[36px] px-3 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700">+1 ly nước (250ml)</button>
           </div>
           ${intake.waterCups ? `<p class="text-[11px] text-slate-600">${intake.waterCups} ly từ Nhật ký</p>` : ''}
+        </div>
+
+        <!-- Meals Card (Goal: 2 meals/day) -->
+        <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 space-y-1">
+              <div class="text-xs font-extrabold text-amber-800 flex items-center gap-1.5">
+                <i data-lucide="utensils" class="w-4 h-4 shrink-0"></i>
+                <span class="truncate">Ăn uống</span>
+              </div>
+              <div>
+                <span class="inline-block px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">Khỏe mạnh</span>
+              </div>
+            </div>
+            <span class="text-sm font-extrabold text-slate-900 shrink-0 tabular-nums">${mealsCount} / ${mealGoal} bữa</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+            <div class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width:${mealsPct}%"></div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="updateHealthMetric('mealsCount', -1, true)" aria-label="Bớt một bữa nhập tay"
+              ${Number(healthState.mealsCount) > 0 ? '' : 'disabled'}
+              class="min-h-[36px] px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50">-1</button>
+            <button type="button" onclick="updateHealthMetric('mealsCount', 1, true)"
+              ${mealsCount >= mealGoal ? 'disabled' : ''}
+              class="flex-1 min-h-[36px] px-3 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed">${mealsCount >= mealGoal ? '✓ Đạt 2/2 bữa' : '+1 bữa ăn'}</button>
+          </div>
+          ${intake.meals.size ? `<p class="text-[11px] text-slate-600">${intake.meals.size} bữa từ Nhật ký</p>` : ''}
         </div>
 
         <!-- Exercise Card -->
@@ -3933,52 +4726,39 @@ function renderHealthTrendChart(currentScore) {
   const canvas = document.getElementById('healthTrendCanvas');
   if (!canvas || typeof Chart === 'undefined') return;
 
-  const hist = Array.isArray(healthState.history) ? healthState.history : [];
-  const points = [
-    {
-      label: 'Đầu ngày',
-      score: 0,
-      delta: 0,
-      title: 'Mốc đầu ngày',
-      detail: '',
-      impact: 'start',
-      time: '',
-    },
-  ];
-  if (hist.length > 0) {
-    hist.forEach((h) => {
-      points.push({
-        label: h.time || `#${points.length}`,
-        score: Math.max(-100, Math.min(100, Number(h.score) || 0)),
-        delta: Number(h.delta) || 0,
-        title: h.label || 'Cập nhật sức khỏe',
-        detail: h.detail || '',
-        impact: h.impact === 'harmful' ? 'harmful' : 'healthy',
-        time: h.time || '',
+  const today = healthState.date || (typeof getOffsetDateStr === 'function' ? getOffsetDateStr(0) : '');
+  const archivedEvents = [];
+  if (healthState.dailyArchive && typeof healthState.dailyArchive === 'object') {
+    Object.keys(healthState.dailyArchive)
+      .sort()
+      .forEach((dKey) => {
+        if (dKey === today) return;
+        const arr = healthState.dailyArchive[dKey];
+        if (Array.isArray(arr)) {
+          arr.forEach((h) => archivedEvents.push({ ...h, date: h.date || dKey }));
+        }
       });
-    });
-  } else {
-    points.push({
-      label: 'Hiện tại',
-      score: Math.max(-100, Math.min(100, Number(currentScore) || 0)),
-      delta: Number(currentScore) || 0,
-      title: 'Trạng thái hiện tại',
-      detail: currentScore > 0 ? 'Khỏe mạnh' : currentScore < 0 ? 'Gây hại' : '',
-      impact: currentScore > 0 ? 'healthy' : currentScore < 0 ? 'harmful' : 'start',
-      time: '',
-    });
   }
+  const todayEvents = (Array.isArray(healthState.history) ? healthState.history : []).map((h) => ({
+    ...h,
+    date: h.date || today,
+  }));
+  const allEvents = [...archivedEvents, ...todayEvents];
+
+  const points = typeof buildFinanceStyleScorePoints === 'function'
+    ? buildFinanceStyleScorePoints(allEvents, currentScore, currentScore > 0 ? 'Khỏe mạnh' : currentScore < 0 ? 'Gây hại' : '')
+    : [{ label: 'Khởi đầu', fullDateTime: '', score: 0, delta: 0, title: 'Mốc khởi đầu', detail: '', type: 'start', date: '' }];
 
   const minVal = Math.min(...points.map((p) => p.score), 0);
   const maxVal = Math.max(...points.map((p) => p.score), 0);
   const dark = typeof isDarkMode === 'function' ? isDarkMode() : false;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, canvas.parentElement?.clientHeight || 250);
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.parentElement?.clientHeight || 300);
   if (currentScore >= 0) {
     grad.addColorStop(0, dark ? 'rgba(16, 185, 129, 0.28)' : 'rgba(16, 185, 129, 0.22)');
     grad.addColorStop(1, 'rgba(16, 185, 129, 0.01)');
   } else {
-    grad.addColorStop(0, dark ? 'rgba(244, 63, 94, 0.26)' : 'rgba(244, 63, 94, 0.18)');
+    grad.addColorStop(0, dark ? 'rgba(244, 63, 94, 0.26)' : 'rgba(244, 63, 94, 0.20)');
     grad.addColorStop(1, 'rgba(244, 63, 94, 0.01)');
   }
 
@@ -4004,7 +4784,7 @@ function renderHealthTrendChart(currentScore) {
             },
           },
           pointBackgroundColor: points.map((p) =>
-            p.impact === 'harmful' ? '#f43f5e' : p.impact === 'healthy' ? '#10b981' : '#94a3b8'
+            p.type === 'negative' ? '#f43f5e' : p.type === 'positive' ? '#10b981' : '#94a3b8'
           ),
           pointBorderColor: dark ? '#0f172a' : '#ffffff',
           pointBorderWidth: points.map((_, i) => (i === lastIdx ? 2.5 : 1.5)),
@@ -4017,6 +4797,18 @@ function renderHealthTrendChart(currentScore) {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
+      onHover: (event, elements) => {
+        if (event?.native?.target) {
+          event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+        }
+      },
+      onClick: (event, _elements, chart) => {
+        const hits = chart.getElementsAtEventForMode(event, 'index', { intersect: false }, true);
+        if (!hits.length) return;
+        const p = points[hits[0].index];
+        const targetDate = p?.date || points.find((x) => x.date)?.date || today;
+        if (typeof openChartDayDetailModal === 'function') openChartDayDetailModal('health', targetDate);
+      },
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -4027,7 +4819,8 @@ function renderHealthTrendChart(currentScore) {
             title: (items) => {
               const p = points[items[0]?.dataIndex ?? 0];
               if (!p) return '';
-              return p.impact === 'start' ? p.title : `${p.title}${p.time ? ` (${p.time})` : ''}`;
+              if (p.type === 'start') return 'Mốc khởi đầu';
+              return `${p.title}${p.fullDateTime ? ` (${p.fullDateTime})` : ''}`;
             },
             label: (item) => {
               if (typeof isPrivacyModeEnabled === 'function' && isPrivacyModeEnabled()) {
@@ -4036,11 +4829,12 @@ function renderHealthTrendChart(currentScore) {
               const p = points[item.dataIndex];
               if (!p) return '';
               const lines = [];
-              if (p.impact !== 'start') {
+              if (p.type === 'positive' || p.type === 'negative') {
                 const sign = p.delta >= 0 ? '+' : '';
                 lines.push(` Biến động: ${sign}${p.delta}đ${p.detail ? ` · ${p.detail}` : ''}`);
               }
               lines.push(` Điểm sức khỏe: ${p.score}/100`);
+              if (p.date) lines.push(' 👆 Bấm để xem hoạt động ngày này');
               return lines;
             },
           },
@@ -4664,7 +5458,7 @@ function renderFinanceTab() {
               </h3>
               <span class="kano-help-tip">
                 <button type="button" class="kano-help-tip-btn" aria-label="Xem mô tả biểu đồ số dư" aria-expanded="false">?</button>
-                <span class="kano-help-tip-popover" role="tooltip">Tự động tăng khi thêm khoản thu và giảm khi thêm khoản chi theo trình tự giao dịch.</span>
+                <span class="kano-help-tip-popover" role="tooltip">Tự động tăng khi thêm khoản thu và giảm khi thêm khoản chi theo trình tự giao dịch.<br /><br />💡 <strong>Mẹo:</strong> Bấm vào nét/mốc của một ngày trên biểu đồ để xem chi tiết giao dịch ngày đó.</span>
               </span>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
@@ -5526,6 +6320,18 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
+      onHover: (event, elements) => {
+        if (event?.native?.target) {
+          event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+        }
+      },
+      onClick: (event, _elements, chart) => {
+        const hits = chart.getElementsAtEventForMode(event, 'index', { intersect: false }, true);
+        if (!hits.length) return;
+        const p = points[hits[0].index];
+        const targetDate = p?.date || points.find((x) => x.date)?.date || today;
+        if (typeof openChartDayDetailModal === 'function') openChartDayDetailModal('finance', targetDate);
+      },
       plugins: {
         legend: { display: false },
         tooltip: {
@@ -5552,6 +6358,7 @@ function renderFinanceBalanceChart(allCats, currentBalance) {
                 lines.push(` Biến động: ${sign}${formatVnd(Math.abs(p.delta))}${p.categoryName ? ` · ${p.categoryName}` : ''}`);
               }
               lines.push(` Số dư: ${formatVnd(p.balance)}`);
+              if (p.date) lines.push(' 👆 Bấm để xem giao dịch ngày này');
               return lines;
             },
           },

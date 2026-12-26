@@ -8,7 +8,9 @@
   window.__KANO_SWIPE_BOUND__ = true;
 
   let activeCard = null;
+  let activeShell = null;
   let activeTaskId = '';
+  let activePointerId = null;
   let startX = 0;
   let startY = 0;
   let swiping = false;
@@ -26,22 +28,23 @@
   }
 
   document.addEventListener(
-    'touchstart',
+    'pointerdown',
     (e) => {
-      if (e.touches.length !== 1) {
-        finishSwipe(false);
-        return;
-      }
-      if (e.target.closest('input, textarea, select, button, a, .kanban-drag-handle')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (activePointerId !== null) return;
+      // Allow normal text selection on task title & content; only swipe from empty card area
+      if (e.target.closest('input, textarea, select, button, a, .kanban-drag-handle, label.task-check-wrap, [data-scroll-name], .task-content-text, .name-marquee-track')) return;
       const card = e.target.closest('.task-card');
       if (!card) return;
       const taskId = extractTaskIdFromCard(card);
       if (!taskId) return;
 
       activeCard = card;
+      activeShell = card.closest('.task-swipe-shell');
       activeTaskId = taskId;
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
+      activePointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
       swiping = false;
       currentDx = 0;
     },
@@ -49,21 +52,15 @@
   );
 
   document.addEventListener(
-    'touchmove',
+    'pointermove',
     (e) => {
-      if (!activeCard || !e.touches || e.touches.length !== 1) return;
-      const dx = e.touches[0].clientX - startX;
-      const dy = e.touches[0].clientY - startY;
-
-      if (e.defaultPrevented && Math.abs(dy) >= 8) {
-        finishSwipe(false);
-        return;
-      }
+      if (!activeCard || e.pointerId !== activePointerId) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
 
       if (!swiping) {
         if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx)) {
-          // User is scrolling vertically — cancel swipe tracking cleanly
-          activeCard = null;
+          finishSwipe(false);
           return;
         }
         if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.45) {
@@ -72,10 +69,14 @@
       }
 
       if (!swiping) return;
-      currentDx = Math.max(-115, Math.min(115, dx));
+      currentDx = Math.max(-120, Math.min(120, dx));
       activeCard.style.transform = `translateX(${currentDx}px)`;
       const cue = currentDx > 24 ? 'complete' : currentDx < -24 ? 'delete' : 'pending';
       if (activeCard.dataset.taskSwipe !== cue) activeCard.dataset.taskSwipe = cue;
+      if (activeShell) {
+        if (cue === 'complete' || cue === 'delete') activeShell.dataset.swipeDir = cue;
+        else delete activeShell.dataset.swipeDir;
+      }
     },
     { passive: true }
   );
@@ -83,11 +84,14 @@
   function finishSwipe(commit) {
     if (!activeCard) return;
     const card = activeCard;
+    const shell = activeShell;
     const taskId = activeTaskId;
     const dx = currentDx;
     const wasSwiping = swiping;
     activeCard = null;
+    activeShell = null;
     activeTaskId = '';
+    activePointerId = null;
     swiping = false;
     currentDx = 0;
 
@@ -95,6 +99,7 @@
 
     card.style.transition = 'transform 0.2s ease';
     delete card.dataset.taskSwipe;
+    if (shell) delete shell.dataset.swipeDir;
     card.style.transform = '';
     setTimeout(() => {
       if (card) card.style.transition = '';
@@ -107,22 +112,28 @@
       toggleTaskComplete(taskId);
     } else if (dx <= -78 && typeof deleteTask === 'function') {
       if (typeof triggerHaptic === 'function') triggerHaptic(16);
-      deleteTask(taskId); // Automatically shows 5-second Undo bar!
+      deleteTask(taskId);
     }
   }
 
-  document.addEventListener('touchend', () => finishSwipe(true), { passive: true });
-  document.addEventListener('touchcancel', () => finishSwipe(false), { passive: true });
+  document.addEventListener('pointerup', (e) => {
+    if (e.pointerId === activePointerId) finishSwipe(true);
+  }, { passive: true });
+  document.addEventListener('pointercancel', (e) => {
+    if (e.pointerId === activePointerId) finishSwipe(false);
+  }, { passive: true });
 })();
 
 (function initSmartScroll() {
-  const GROUP_SELECTOR = '[data-smart-scroll]';
+  // Only intercept scroll inside groups explicitly opened via "Xem thêm" (.is-expanded)
+  // Normal long sections and collapsed groups scroll the page naturally without locking.
+  const GROUP_SELECTOR = '.kano-clamp-kanban.is-expanded, .kano-clamp-study.is-expanded';
   const INTENT_DISTANCE = 8;
   const SAMPLE_TIME = 80;
   const PARENT_LOCK_SPEED = 0.15; // CSS pixels per millisecond (catches gentle wheel & touch scrolling)
   const PARENT_REST_TIME = 320; // ms pause required before a child group can claim scroll
-  const EDGE_RELEASE_DISTANCE = 64;
-  const WHEEL_IDLE_TIME = 300;
+  const EDGE_RELEASE_DISTANCE = 40;
+  const WHEEL_IDLE_TIME = 550;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let gesture = null;
   let momentumFrame = 0;
@@ -389,16 +400,15 @@
       return;
     }
 
-    const atEdge = distance > 0
-      ? group.scrollTop + group.clientHeight >= group.scrollHeight - 1
-      : group.scrollTop <= 1;
-    if (!atEdge) {
+    // Scroll the expanded group synchronously so compositor lag & fractional DPI never swallow edge overscroll
+    event.preventDefault();
+    const leftover = scrollByDistance([group], distance);
+    if (Math.abs(leftover) < 1) {
       wheelGesture.edgeDistance = 0;
       wheelGesture.edgeDirection = 0;
       return;
     }
-    event.preventDefault();
-    const release = beyondEdge(wheelGesture, distance);
+    const release = beyondEdge(wheelGesture, leftover);
     if (release) {
       wheelGesture.escapedToParent = true;
       scrollByDistance(parents, release);

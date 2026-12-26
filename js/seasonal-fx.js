@@ -853,7 +853,8 @@
     if (typeof themePrefs !== 'undefined' && themePrefs) {
       themePrefs.seasonMode = mode;
       if (mode !== 'off') themePrefs.lastSeasonMode = mode;
-      if (typeof saveThemePackSettings === 'function') saveThemePackSettings();
+      if (typeof window.markKanoUiStateUpdated === 'function') window.markKanoUiStateUpdated(true);
+      else if (typeof saveThemePackSettings === 'function') saveThemePackSettings();
     }
     refreshSeasonalEffects();
     if (typeof renderThemeStudioModal === 'function') renderThemeStudioModal();
@@ -875,7 +876,8 @@
     if (!INTENSITY_MULT[level]) return;
     if (typeof themePrefs !== 'undefined' && themePrefs) {
       themePrefs.seasonIntensity = level;
-      if (typeof saveThemePackSettings === 'function') saveThemePackSettings();
+      if (typeof window.markKanoUiStateUpdated === 'function') window.markKanoUiStateUpdated(true);
+      else if (typeof saveThemePackSettings === 'function') saveThemePackSettings();
     }
     refreshSeasonalEffects();
     if (typeof renderThemeStudioModal === 'function') renderThemeStudioModal();

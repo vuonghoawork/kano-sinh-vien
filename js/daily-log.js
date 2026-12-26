@@ -44,7 +44,7 @@ const DAILY_LOG_CATEGORIES = {
     soft: 'bg-purple-50 border-purple-200/80',
   },
   other: {
-    label: 'Di chuyển & Khác',
+    label: 'Khác (Không nhóm)',
     color: '#64748b',
     planColor: 'rgba(100, 116, 139, 0.45)',
     badge: 'bg-slate-200 text-slate-700',
@@ -869,17 +869,74 @@ function setDailyLogGroups(groups, persist = true) {
   });
 }
 
+let dailyLogUserPickedCat = false;
+
 function getDailyLogHexCategory(category) {
+  if (!category || category === 'other') return 'other';
   if (Object.hasOwn(dailyLogHexGroups, category)) return category;
-  const legacy = { study: 'axis-study', health: 'axis-health', life: 'axis-health', leisure: 'axis-discipline', other: 'axis-time' };
-  return Object.hasOwn(legacy, category) ? legacy[category] : 'axis-time';
+  const legacy = { study: 'axis-study', health: 'axis-health', life: 'axis-health', leisure: 'axis-discipline', other: 'other' };
+  return Object.hasOwn(legacy, category) ? legacy[category] : 'other';
 }
 
-function syncDailyLogCategoryOptions(category = 'axis-time') {
+function inferDailyLogHexGroup(text) {
+  const raw = String(text || '').trim().toLowerCase();
+  if (!raw) return 'other';
+
+  // 1. Check custom user axes by label match
+  if (typeof getProfileCustomAxes === 'function') {
+    for (const ax of getProfileCustomAxes(false)) {
+      const lbl = String(ax?.label || '').trim().toLowerCase();
+      if (lbl && lbl.length >= 2 && raw.includes(lbl)) {
+        return `axis-${ax.key}`;
+      }
+    }
+  }
+
+  // 2. Match built-in hexagon groups by content keywords
+  const rules = [
+    ['axis-focus', /\b(deep\s*work|deepwork|pomodoro|tập trung|thiền|zen|sprint|không làm phiền|focus|làm dự án|hoàn thành dự án)\b/i],
+    ['axis-study', /\b(học|tự học|ôn tập|ôn thi|làm bài|bài tập|đọc sách|đề cương|tiểu luận|flashcard|ielts|toeic|ngoại ngữ|tiếng anh|lập trình|code|coding|lab|slide|bài giảng|nghiên cứu|giải đề|đồ án|môn học|trên lớp|giảng đường)\b/i],
+    ['axis-health', /\b(ngủ|ăn sáng|ăn trưa|ăn tối|ăn uống|bữa ăn|nấu ăn|thể dục|tập gym|gym|chạy bộ|bơi|yoga|uống nước|vscn|tắm|nghỉ trưa|đi bộ|khám bệnh|uống thuốc|thể thao|đá bóng|cầu lông|workout|sleep|lunch|dinner|breakfast)\b/i],
+    ['axis-finance', /\b(chi tiêu|tài chính|ngân sách|tiết kiệm|chuyển khoản|tiền trọ|học phí|lương|làm thêm|part[\s-]?time|mua sắm|đi chợ|thanh toán|hóa đơn|đầu tư|thu nhập|ghi sổ|chia tiền)\b/i],
+    ['axis-discipline', /\b(thói quen|kỷ luật|phản tư|nhật ký|dọn phòng|dọn dẹp|sắp xếp|chốt tuần|rèn luyện|check[\s-]?in|dậy sớm|chuẩn bị ngày mai|habit)\b/i],
+    ['axis-time', /\b(lập kế hoạch|kế hoạch|kanban|lịch học|thời khóa biểu|xếp lịch|deadline|lịch trình|quản lý thời gian|ưu tiên|họp nhóm|lịch thi|lịch tuần)\b/i],
+  ];
+  for (const [axisId, regex] of rules) {
+    if (regex.test(raw) && Object.hasOwn(dailyLogHexGroups, axisId)) {
+      return axisId;
+    }
+  }
+  return 'other';
+}
+
+function handleDailyLogCatChange() {
+  dailyLogUserPickedCat = true;
+  syncDailyLogQuickPick();
+}
+window.handleDailyLogCatChange = handleDailyLogCatChange;
+
+function autoClassifyDailyLogName() {
+  if (dailyLogUserPickedCat) return;
+  const nameEl = document.getElementById('dailyLogNameInput');
+  const select = document.getElementById('dailyLogCatSelect');
+  if (!nameEl || !select) return;
+  const detected = inferDailyLogHexGroup(nameEl.value);
+  if (select.value !== detected) {
+    select.value = detected;
+    syncDailyLogQuickPick();
+  }
+}
+window.autoClassifyDailyLogName = autoClassifyDailyLogName;
+
+function syncDailyLogCategoryOptions(category = 'other') {
   const select = document.getElementById('dailyLogCatSelect');
   if (!select) return;
   syncDailyLogHexGroups();
-  select.replaceChildren(...Object.entries(dailyLogHexGroups).map(([id, [label]]) => new Option(label, id)));
+  const options = [
+    new Option(DAILY_LOG_CATEGORIES.other.label, 'other'),
+    ...Object.entries(dailyLogHexGroups).map(([id, [label]]) => new Option(label, id)),
+  ];
+  select.replaceChildren(...options);
   select.value = getDailyLogHexCategory(category);
 }
 
@@ -917,9 +974,22 @@ function setDailyLogIcon(containerId, name) {
 function syncDailyLogQuickPick() {
   const list = document.getElementById('dailyLogPresetList');
   if (!list) return;
-  const category = document.getElementById('dailyLogCatSelect')?.value || 'axis-time';
-  const axisIcon = LIFE_PULSE_META[category.slice(5)]?.icon || 'activity';
+  const category = document.getElementById('dailyLogCatSelect')?.value || 'other';
+  const isOther = category === 'other';
+  const axisIcon = isOther ? 'tag' : (LIFE_PULSE_META[category.slice(5)]?.icon || 'activity');
   setDailyLogIcon('dailyLogAxisIcon', axisIcon);
+  const iconWrap = document.getElementById('dailyLogAxisIcon');
+  const catColor = DAILY_LOG_CATEGORIES[category]?.color || '#64748b';
+  if (iconWrap) {
+    iconWrap.style.color = catColor;
+    iconWrap.style.backgroundColor = `${catColor}1a`;
+  }
+  const axisHint = document.getElementById('dailyLogAxisHint');
+  if (axisHint) {
+    axisHint.textContent = isOther
+      ? 'Mặc định là Khác (không thuộc nhóm chỉ số). Hệ thống tự chuyển sang nhóm phù hợp khi nhận diện được tên hoạt động.'
+      : 'Hoạt động thực tế hôm nay cộng điểm cho chỉ số lục giác đã chọn.';
+  }
   const date = dailyLogSelectedDate || getDailyLogTodayStr();
   const categoryIcons = { study: '📚', health: '🌿', life: '🍚', other: '🛵', leisure: '🎮' };
   const existing = [
@@ -1567,8 +1637,9 @@ function openDailyLogAddModal(defaultType = 'actual') {
   if (!modal) return;
   const form = document.getElementById('dailyLogForm');
   if (form) form.reset();
+  dailyLogUserPickedCat = false;
   resetDailyLogQuickDuration();
-  syncDailyLogCategoryOptions();
+  syncDailyLogCategoryOptions('other');
   document.getElementById('dailyLogPlanPickList').replaceChildren();
   document.getElementById('dailyLogPresetList').replaceChildren();
   const editIdEl = document.getElementById('dailyLogEditId');
@@ -1585,7 +1656,7 @@ function openDailyLogAddModal(defaultType = 'actual') {
   modal.classList.remove('hidden');
   modal.classList.add('flex');
   setTimeout(() => {
-    const inp = document.getElementById('dailyLogCatSelect');
+    const inp = document.getElementById('dailyLogNameInput');
     if (inp) inp.focus();
   }, 60);
   lucide.createIcons();
@@ -1607,6 +1678,7 @@ function openEditDailyLogModal(id, type = 'actual') {
 
   if (editIdEl) editIdEl.value = item.id;
   if (typeEl) typeEl.value = isPlan ? 'plan' : 'actual';
+  dailyLogUserPickedCat = true;
   syncDailyLogCategoryOptions(item.category || 'other');
   syncDailyLogQuickPick();
   if (nameEl) nameEl.value = item.name || '';
@@ -1758,8 +1830,80 @@ function finishDailyLogEntry(id, finishMs = Date.now(), silent = false) {
       showToast(`Đã kết thúc "${item.name}" (${formatDurationSeconds(elapsedSec, elapsedSec < 60)})${healthStatus}`);
     }
   }
+  if (item.sourceTaskId && typeof window.pauseKanbanTaskFromDailyLog === 'function') {
+    window.pauseKanbanTaskFromDailyLog(item.sourceTaskId, endMs);
+  }
   return item;
 }
+
+function syncTaskStartToDailyLog(task) {
+  if (!task || !task.title) return { finishedNames: [], entry: null };
+  const cleanName = String(task.title).trim();
+  if (!cleanName) return { finishedNames: [], entry: null };
+
+  const now = new Date();
+  const startMs = Number(task.startedAt) || now.getTime();
+  const startDate = new Date(startMs);
+  const startTime = formatDateToHHMM(startDate);
+  const dateStr = getDailyLogTodayStr();
+
+  const finishedNames = [];
+  dailyLogEntries.forEach((entry) => {
+    if (isDailyLogActive(entry)) {
+      finishDailyLogEntry(entry.id, startMs, true);
+      finishedNames.push(entry.name);
+    }
+  });
+
+  const inferred = typeof inferDailyLogHexGroup === 'function'
+    ? inferDailyLogHexGroup(`${cleanName} ${task.content || ''}`)
+    : 'axis-time';
+  const category = inferred && inferred !== 'other' ? inferred : 'axis-time';
+
+  const newEntry = {
+    id: 'dl_' + startMs,
+    date: dateStr,
+    startTime,
+    startMs,
+    endTime: null,
+    endMs: null,
+    seconds: 0,
+    minutes: 0,
+    time: formatHHMMToAmPm(startTime),
+    name: cleanName,
+    category: getDailyLogHexCategory(category),
+    sourceTaskId: task.id,
+    kanoCategory: task.category || 'must',
+    updatedAt: startMs,
+  };
+  dailyLogEntries.unshift(newEntry);
+
+  saveDailyLogs();
+  dailyLogSelectedDate = dateStr;
+  dailyLogListTab = 'actual';
+  if (typeof renderDailyLogView === 'function') renderDailyLogView();
+  if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+  return { finishedNames, entry: newEntry };
+}
+window.syncTaskStartToDailyLog = syncTaskStartToDailyLog;
+
+function syncTaskStopToDailyLog(taskId, finishMs = Date.now()) {
+  if (!taskId) return false;
+  let stopped = false;
+  dailyLogEntries.forEach((entry) => {
+    if (isDailyLogActive(entry) && entry.sourceTaskId === taskId) {
+      finishDailyLogEntry(entry.id, finishMs, true);
+      stopped = true;
+    }
+  });
+  if (stopped) {
+    saveDailyLogs();
+    if (typeof renderDailyLogView === 'function') renderDailyLogView();
+    if (typeof syncProfileScoresLive === 'function') syncProfileScoresLive();
+  }
+  return stopped;
+}
+window.syncTaskStopToDailyLog = syncTaskStopToDailyLog;
 
 function startActivityFromPlan(planId) {
   const plan = dailyLogPlans.find((p) => p.id === planId);

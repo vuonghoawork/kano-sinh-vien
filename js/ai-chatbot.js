@@ -384,9 +384,10 @@
       </header>
       <div id="kanoAiChatBody" class="kano-ai-chat-body"></div>
       <form id="kanoAiChatForm" class="kano-ai-chat-footer" onsubmit="handleKanoAiChatSubmit(event)">
-        <textarea id="kanoAiChatInput" rows="1" maxlength="600"
+        <textarea id="kanoAiChatInput" rows="1" maxlength="1500"
           placeholder="Hỏi lịch học, ghi chi tiêu, xếp giờ ôn bài..."
           class="kano-ai-chat-input"
+          oninput="autoResizeKanoAiChatInput(this)"
           onkeydown="handleKanoAiChatKeydown(event)"></textarea>
         <button id="kanoAiChatSendBtn" type="submit" class="kano-ai-chat-send" aria-label="Gửi tin nhắn">
           <i data-lucide="send-horizontal" class="w-4 h-4"></i>
@@ -594,10 +595,49 @@
     sendKanoAiChatMessage(inputEl.value);
   }
 
+  let chatEnterArmedAt = 0;
+  let chatEnterArmTimer = null;
+
+  function resetChatEnterArm() {
+    chatEnterArmedAt = 0;
+    if (chatEnterArmTimer) {
+      clearTimeout(chatEnterArmTimer);
+      chatEnterArmTimer = null;
+    }
+    const sendBtn = document.getElementById('kanoAiChatSendBtn');
+    if (sendBtn) sendBtn.removeAttribute('data-enter-armed');
+  }
+
+  function autoResizeKanoAiChatInput(el) {
+    const inp = el || document.getElementById('kanoAiChatInput');
+    if (!inp) return;
+    resetChatEnterArm();
+    inp.style.height = 'auto';
+    inp.style.height = `${Math.min(180, Math.max(54, inp.scrollHeight))}px`;
+  }
+
   function handleKanoAiChatKeydown(e) {
     if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
-      handleKanoAiChatSubmit();
+      const inp = document.getElementById('kanoAiChatInput');
+      if (!inp || !inp.value.trim()) return;
+      const now = Date.now();
+      if (chatEnterArmedAt && now - chatEnterArmedAt <= 2500) {
+        resetChatEnterArm();
+        handleKanoAiChatSubmit();
+      } else {
+        chatEnterArmedAt = now;
+        const sendBtn = document.getElementById('kanoAiChatSendBtn');
+        if (sendBtn) sendBtn.setAttribute('data-enter-armed', '1');
+        if (typeof showToast === 'function') {
+          showToast('Nhấn Enter lần nữa để gửi tin nhắn');
+        }
+        if (chatEnterArmTimer) clearTimeout(chatEnterArmTimer);
+        chatEnterArmTimer = setTimeout(resetChatEnterArm, 2600);
+      }
+    } else if (chatEnterArmedAt && e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Alt') {
+      resetChatEnterArm();
     }
   }
 
@@ -663,6 +703,8 @@
   window.isKanoAiFabEnabled = () => isAiFabEnabled;
   window.sendKanoAiChatMessage = sendKanoAiChatMessage;
   window.handleKanoAiChatSubmit = handleKanoAiChatSubmit;
+  window.openKanoAiChatbot = openKanoAiChatbot;
+  window.autoResizeKanoAiChatInput = autoResizeKanoAiChatInput;
   window.handleKanoAiChatKeydown = handleKanoAiChatKeydown;
   window.executeKanoAiChatAction = executeKanoAiChatAction;
   window.clearKanoAiChatHistory = clearKanoAiChatHistory;

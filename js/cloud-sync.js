@@ -44,6 +44,7 @@
   let fbDb = null;
   let currentCloudUser = null;
   let currentUserRole = 'member'; // 'admin' | 'member'
+  let userRoleResolved = false;
   let activeDbRef = null;
   let activeDbListener = null;
   let backupConnectionRef = null;
@@ -70,7 +71,7 @@
   let storageHookBound = false;
   let currentAdminTab = 'broadcast';
 
-  // Keys represented in buildFullBackupPayload. UI-only preferences stay local.
+  // Keys represented in buildFullBackupPayload (including full UI appearance state).
   const BACKUP_STORAGE_KEYS = new Set([
     'kano_sv_tasks_v2', 'kano_sv_budget_v1', 'kano_sv_study_logs_v1',
     'kano_sv_weekly_history_v1', 'kano_sv_sync_tombstones_v1',
@@ -79,6 +80,7 @@
     'kano_sv_grades_v1', 'kano_sv_exams_v1', 'kano_sv_daily_log_v1',
     'kano_sv_daily_plan_v1', 'kano_sv_daily_log_groups_v1', 'kano_sv_profile_v1', 'kano_sv_profile_progress_v1',
     'kano_sv_daily_metrics_v1', 'kano_sv_theme_pack_v1', 'kano_sv_theme_prefs_v1',
+    'kano_sv_theme_v1', 'kano_sv_sidebar_collapsed_v1', 'kano_sv_sidebar_width_v1', 'kano_sv_tod_mode',
     'kano_sv_gamification_v1', 'kano_sv_reserves_v1',
   ]);
 
@@ -102,6 +104,10 @@
     DEVICE_ID_KEY,
     'kano_sv_theme_pack_v1',
     'kano_sv_theme_prefs_v1',
+    'kano_sv_theme_v1',
+    'kano_sv_sidebar_collapsed_v1',
+    'kano_sv_sidebar_width_v1',
+    'kano_sv_tod_mode',
     'kano_sv_privacy_mode_v1',
     // Both pending QR maps are strictly keyed by UID so each account keeps its own 48h QR across switches
     'kano_sv_pro_pending_orders_v1',
@@ -309,6 +315,7 @@
         currentCloudUser = user || null;
         primaryAuthResolved = true;
         currentUserRole = 'member';
+        userRoleResolved = !currentCloudUser;
         if (currentCloudUser) {
           // Strict account isolation: if browser previously held a different Gmail UID, wipe stale local data and reload cleanly
           try {
@@ -330,15 +337,24 @@
           ]);
           if (currentCloudUser !== user) return;
           currentUserRole = role;
+          userRoleResolved = true;
           if (typeof window.syncProUiAcrossApp === 'function') {
             window.syncProUiAcrossApp();
+          }
+          if (typeof window.reconcilePendingThemePack === 'function') {
+            window.reconcilePendingThemePack();
           }
           if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'jobs' && typeof window.renderStudentJobsView === 'function') {
             window.renderStudentJobsView();
           }
           updateMemberPresence(user);
-        } else if (typeof window.onKanoAuthChangedForPro === 'function') {
-          window.onKanoAuthChangedForPro();
+        } else {
+          if (typeof window.onKanoAuthChangedForPro === 'function') {
+            window.onKanoAuthChangedForPro();
+          }
+          if (typeof window.reconcilePendingThemePack === 'function') {
+            window.reconcilePendingThemePack();
+          }
         }
         renderFirebaseCloudPanel();
         renderGlobalAnnouncementBanner();
@@ -2343,11 +2359,20 @@
           transactions.some((tx) => !localTransactions.has(tx));
         const mergedHealth = mergeHealthBackupState(previous?.payload?.healthState, localHealth, deletedIds);
         reconcileHealth = Boolean(mergedHealth && JSON.stringify(mergedHealth) !== localHealthSnapshot);
+        const prevPayload = previous?.payload || {};
+        const prevUiTs = Math.max(Number(prevPayload.uiState?.updatedAt) || 0, Number(prevPayload.themePrefs?.uiUpdatedAt) || 0);
+        const locUiTs = Math.max(Number(localPayload.uiState?.updatedAt) || 0, Number(localPayload.themePrefs?.uiUpdatedAt) || 0);
+        const keepRemoteUi = prevUiTs > locUiTs && Boolean(prevPayload.activeThemePack || prevPayload.uiState);
         return {
           updatedAt: Math.max(nowTs, (Number(previous?.updatedAt) || 0) + 1),
           deviceId,
           payload: {
             ...localPayload,
+            ...(keepRemoteUi ? {
+              activeThemePack: prevPayload.activeThemePack || localPayload.activeThemePack,
+              themePrefs: { ...(localPayload.themePrefs || {}), ...(prevPayload.themePrefs || {}) },
+              ...(prevPayload.uiState ? { uiState: prevPayload.uiState } : {}),
+            } : {}),
             deletedIds,
             dailyLogs,
             ...(localFinance || remoteFinance ? { financeState: { ...(localFinance || remoteFinance), transactions } } : {}),
@@ -3343,14 +3368,70 @@
           </label>`;
       }).join('');
 
+      const modeRowsHtml = ADMIN_AI_MODES.map((item) => {
+        const keyInfo = adminAiConfigState.modeKeyMeta?.[item.id] || { hasKey: false, provider: '', masked: '' };
+        const selectedModeModel = adminAiConfigState.modeModels?.[item.id] || '';
+        const pendingClear = Boolean(adminAiConfigState.pendingClearModes?.[item.id]);
+        const providerBadge = keyInfo.hasKey && !pendingClear
+          ? `<span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold bg-emerald-100 text-emerald-800">✓ ${
+              keyInfo.provider === 'cloudflare' ? 'CF riêng' : keyInfo.provider === 'groq' ? 'Groq riêng' : 'Gemini riêng'
+            } (${escapeSafe(keyInfo.masked)})</span>`
+          : pendingClear
+          ? '<span class="px-1.5 py-0.5 rounded text-[9.5px] font-extrabold bg-rose-100 text-rose-700">Sẽ xóa về dùng chung</span>'
+          : '<span class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-slate-100 text-slate-500">Đang dùng chung</span>';
+        const modelOpts = [
+          `<option value="" ${!selectedModeModel ? 'selected' : ''}>Dùng chung theo model mặc định</option>`,
+          ...ADMIN_AI_MODELS.map((m) => `<option value="${m.id}" ${selectedModeModel === m.id ? 'selected' : ''}>${m.name}</option>`),
+        ].join('');
+        return `
+          <div class="p-2.5 rounded-xl border border-slate-200/80 bg-white space-y-1.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="text-[11.5px] font-extrabold text-slate-800">${item.icon} ${item.label}</div>
+              <div class="flex items-center gap-1.5">
+                ${providerBadge}
+                ${
+                  keyInfo.hasKey && !pendingClear
+                    ? `<button type="button" onclick="toggleClearAdminAiModeKey('${item.id}')"
+                        class="px-1.5 py-0.5 rounded text-[10px] font-bold text-rose-600 hover:bg-rose-50 border border-rose-200">Xóa key</button>`
+                    : pendingClear
+                    ? `<button type="button" onclick="toggleClearAdminAiModeKey('${item.id}')"
+                        class="px-1.5 py-0.5 rounded text-[10px] font-bold text-slate-600 hover:bg-slate-100 border border-slate-200">Hoàn tác</button>`
+                    : ''
+                }
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <input type="password" id="adminAiModeKey_${item.id}" autocomplete="off"
+                placeholder="${keyInfo.hasKey && !pendingClear ? 'Để trống = giữ nguyên key đã lưu' : 'Dán Gemini Key (AIza...) / Groq (gsk_...) / CF (accountId:token)'}"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/70 text-[11px] font-mono text-slate-700" />
+              <select id="adminAiModeModel_${item.id}"
+                class="w-full px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700">
+                ${modelOpts}
+              </select>
+            </div>
+          </div>`;
+      }).join('');
+
       panelHtml = `
         <form onsubmit="saveAdminAiConfig(event)" class="space-y-3">
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 leading-relaxed">
-            <strong>Hạn mức miễn phí Cloudflare Workers AI:</strong> <strong>10.000 Neurons / ngày</strong> (tự động reset lúc 07:00 sáng VN). Chọn model phù hợp lượng sinh viên đang dùng — Worker tự cập nhật sau tối đa 60 giây mà không cần deploy lại.
+            <strong>Hạn mức miễn phí Cloudflare Workers AI:</strong> <strong>10.000 Neurons / ngày</strong> (tự động reset lúc 07:00 sáng VN). Chọn model mặc định dùng chung bên dưới, hoặc gắn <strong>API Key riêng cho từng mục AI</strong> để tách hạn mức sang nhiều tài khoản khác nhau.
           </div>
-          <div class="space-y-2 max-h-[42vh] overflow-y-auto study-scroll pr-1">
+          <div class="space-y-2 max-h-[32vh] overflow-y-auto study-scroll pr-1">
             ${modelCardsHtml}
           </div>
+          <details class="rounded-xl border border-slate-200/80 bg-slate-50/80 p-3" open>
+            <summary class="text-xs font-extrabold text-slate-800 cursor-pointer select-none">
+              🔑 API Key &amp; Model riêng cho từng mục AI (tách hạn mức tài khoản)
+            </summary>
+            <p class="mt-1.5 text-[10.5px] text-slate-500 leading-relaxed">
+              Mỗi mục để trống sẽ tự động <strong>dùng chung</strong> tài khoản mặc định của Worker. Hỗ trợ 3 loại key:
+              <code>AIza...</code> (Google Gemini), <code>ACCOUNT_ID:API_TOKEN</code> (tài khoản Cloudflare khác), hoặc <code>gsk_...</code> (Groq). Key được lưu bảo mật qua Worker (không công khai).
+            </p>
+            <div class="mt-2.5 space-y-2 max-h-[34vh] overflow-y-auto study-scroll pr-1">
+              ${modeRowsHtml}
+            </div>
+          </details>
           <div class="grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
             <label class="space-y-1">
               <span class="block text-[11px] font-bold text-slate-600">Hạn mức Bản Thường (lượt/tuần)</span>
@@ -3489,6 +3570,16 @@
       desc: 'Phân tích GPA, kế hoạch học tập & tiếng Việt sâu sắc nhất. Phù hợp quy mô nhỏ hoặc ưu tiên chất lượng tối đa.',
     },
     {
+      id: '@cf/meta/llama-4-scout-17b-16e-instruct',
+      name: 'Meta Llama 4 Scout 17B (Vision · Đọc ảnh)',
+      badge: 'Đọc ảnh mạnh nhất CF',
+      badgeCls: 'bg-purple-100 text-purple-800',
+      neuronsPerCall: '~180 – 280',
+      estDailyCalls: '~35 – 55 lượt',
+      speedQuality: '2–4s · ★★★★★',
+      desc: 'Model đa phương thức mới nhất trên Cloudflare AI — chuyên đọc ảnh trang sách, slide, công thức & bảng biểu tiếng Việt cực chuẩn.',
+    },
+    {
       id: '@cf/google/gemma-3-12b-it',
       name: 'Google Gemma 3 12B',
       badge: 'Cân bằng nhất',
@@ -3530,15 +3621,41 @@
     },
   ];
 
+  const ADMIN_AI_MODES = [
+    { id: 'flashcards', icon: '🃏', label: 'Flashcard AI (Tạo thẻ ghi nhớ)' },
+    { id: 'quiz', icon: '✅', label: 'Bài tập Trắc nghiệm AI (Tự học)' },
+    { id: 'exam_pdf', icon: '📝', label: 'Ôn thi Trắc nghiệm PDF' },
+    { id: 'dayplan', icon: '📅', label: 'Nhật ký sinh hoạt — AI Lập lịch ngày' },
+    { id: 'dailylog', icon: '🕒', label: 'Nhật ký sinh hoạt — Tổng kết 24h' },
+    { id: 'study', icon: '📚', label: 'Tự học & Giải đề cương' },
+    { id: 'chat', icon: '💬', label: 'Trợ lý Chat AI' },
+    { id: 'kanban', icon: '🗂️', label: 'Phân tích Kanban & Thời gian' },
+    { id: 'finance', icon: '💰', label: 'Phân tích Tài chính' },
+    { id: 'health', icon: '💚', label: 'Phân tích Sức khỏe' },
+    { id: 'jobs', icon: '💼', label: 'Việc làm sinh viên (Đọc JD)' },
+    { id: 'academic', icon: '🎓', label: 'Cố vấn Học tập tổng quát' },
+  ];
+
+  const ADMIN_AI_KEYS_ENDPOINT = 'https://kano-sinh-vien-webhook.kanosinhvien.workers.dev/admin-ai-keys';
+
   let adminAiConfigState = {
     primaryModel: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
     freeWeeklyLimit: 2,
     proWeeklyLimit: 20,
+    modeModels: {},
+    modeKeyMeta: {},
+    pendingClearModes: {},
     loaded: false,
   };
 
   function selectAdminAiModelDraft(modelId) {
     adminAiConfigState.primaryModel = modelId;
+    renderAdminControlModalBody();
+  }
+
+  function toggleClearAdminAiModeKey(modeId) {
+    if (!adminAiConfigState.pendingClearModes) adminAiConfigState.pendingClearModes = {};
+    adminAiConfigState.pendingClearModes[modeId] = !adminAiConfigState.pendingClearModes[modeId];
     renderAdminControlModalBody();
   }
 
@@ -3549,13 +3666,29 @@
       const val = snap && typeof snap.val === 'function' ? snap.val() : null;
       if (val && typeof val === 'object') {
         adminAiConfigState = {
+          ...adminAiConfigState,
           primaryModel: String(val.primaryModel || adminAiConfigState.primaryModel),
           freeWeeklyLimit: Math.max(1, Math.min(100, Number(val.freeWeeklyLimit) || 2)),
           proWeeklyLimit: Math.max(1, Math.min(500, Number(val.proWeeklyLimit) || 20)),
+          modeModels: val.modeModels && typeof val.modeModels === 'object' ? { ...val.modeModels } : {},
           loaded: true,
         };
       } else {
         adminAiConfigState.loaded = true;
+      }
+      if (currentCloudUser && isCurrentUserSuperAdmin()) {
+        try {
+          const idToken = await currentCloudUser.getIdToken();
+          const resp = await fetch(ADMIN_AI_KEYS_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({ uid: currentCloudUser.uid, action: 'get' }),
+          });
+          const data = await resp.json().catch(() => null);
+          if (resp.ok && data?.ok && data.keys) {
+            adminAiConfigState.modeKeyMeta = data.keys;
+          }
+        } catch (_) {}
       }
       if (currentAdminTab === 'ai') renderAdminControlModalBody();
     } catch (_) {
@@ -3577,19 +3710,50 @@
     }
     const freeLimit = Math.max(1, Math.min(100, parseInt(document.getElementById('adminAiFreeLimit')?.value, 10) || 2));
     const proLimit = Math.max(1, Math.min(500, parseInt(document.getElementById('adminAiProLimit')?.value, 10) || 20));
+    const modeModels = {};
+    const newKeys = {};
+    const clearModes = [];
+    ADMIN_AI_MODES.forEach((item) => {
+      const selVal = String(document.getElementById(`adminAiModeModel_${item.id}`)?.value || '').trim();
+      if (selVal) modeModels[item.id] = selVal;
+      const keyVal = String(document.getElementById(`adminAiModeKey_${item.id}`)?.value || '').trim();
+      if (keyVal) newKeys[item.id] = keyVal;
+      else if (adminAiConfigState.pendingClearModes?.[item.id]) clearModes.push(item.id);
+    });
     const payload = {
       primaryModel: adminAiConfigState.primaryModel || '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
       freeWeeklyLimit: freeLimit,
       proWeeklyLimit: proLimit,
+      modeModels,
       updatedAt: Date.now(),
       updatedBy: currentCloudUser?.email || '',
     };
     try {
       await fbDb.ref('announcements/ai_config').set(payload);
-      adminAiConfigState = { ...payload, loaded: true };
+      let keySummary = adminAiConfigState.modeKeyMeta || {};
+      if (currentCloudUser && isCurrentUserSuperAdmin() && (Object.keys(newKeys).length > 0 || clearModes.length > 0)) {
+        const idToken = await currentCloudUser.getIdToken();
+        const resp = await fetch(ADMIN_AI_KEYS_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+          body: JSON.stringify({ uid: currentCloudUser.uid, action: 'save', keys: newKeys, clearModes }),
+        });
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok || !data?.ok) {
+          throw new Error(data?.error || 'Không lưu được API Key riêng lên Worker.');
+        }
+        if (data.keys) keySummary = data.keys;
+      }
+      adminAiConfigState = {
+        ...payload,
+        modeKeyMeta: keySummary,
+        pendingClearModes: {},
+        loaded: true,
+      };
       const chosen = ADMIN_AI_MODELS.find((m) => m.id === payload.primaryModel);
       const modelLabel = chosen ? chosen.name : payload.primaryModel;
-      if (typeof showToast === 'function') showToast(`🤖 Đã chuyển model AI sang ${modelLabel}!`);
+      if (typeof showToast === 'function') showToast(`🤖 Đã lưu cấu hình AI (${modelLabel}) & API Key riêng!`);
+      renderAdminControlModalBody();
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.innerHTML = origBtnText || 'Lưu cấu hình AI ngay';
@@ -3904,6 +4068,8 @@
   window.isCurrentUserSuperAdmin = isCurrentUserSuperAdmin;
   window.isCurrentUserSubAdmin = isCurrentUserSubAdmin;
   window.getCurrentUserRole = () => currentUserRole;
+  window.isKanoUserRoleResolved = () => primaryAuthResolved && (!currentCloudUser || userRoleResolved);
+  window.isKanoApplyingRemoteSync = () => isApplyingRemoteSync;
   window.getKanoSupportBankSettings = () => ({ ...supportSettings });
   window.renderKanoVietQrDataUrl = (amount, memo) => renderLocalVietQrDataUrl(supportSettings, amount, memo);
   window.openSupportDialog = openSupportDialog;
@@ -3930,6 +4096,7 @@
   window.toggleMemberAdminRole = toggleMemberAdminRole;
   window.adminSetMemberPro = adminSetMemberPro;
   window.selectAdminAiModelDraft = selectAdminAiModelDraft;
+  window.toggleClearAdminAiModeKey = toggleClearAdminAiModeKey;
   window.saveAdminAiConfig = saveAdminAiConfig;
 
   if (document.readyState === 'complete') {

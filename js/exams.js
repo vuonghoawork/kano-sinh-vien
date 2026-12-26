@@ -342,6 +342,11 @@ function renderExamsView() {
                                 <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-xs font-extrabold">
                                   <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> ${escapeHtml(r.room || 'Chưa xếp phòng')}
                                 </span>
+                                <button type="button" onclick="addExamToMustKanban('${escapeHtml(semKey).replace(/'/g, "\\'")}', '${escapeHtml(r.id)}')" title="Đưa môn thi này vào nhóm Sống còn (Kanban)"
+                                  class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[11px] font-bold transition">
+                                  <i data-lucide="plus" class="w-3 h-3"></i>
+                                  <span>Sống còn</span>
+                                </button>
                                 <button type="button" onclick="generateExamStudyPlan('${escapeHtml(semKey).replace(/'/g, "\\'")}', '${escapeHtml(r.id)}')" title="Tạo lộ trình ôn thi 14-7-3-1 ngày vào Kanban & Tự học"
                                   class="p-1.5 rounded-lg text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition">
                                   <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
@@ -390,6 +395,11 @@ function renderExamsView() {
                             <td class="px-3 py-2.5 text-xs font-medium text-slate-600 min-w-[110px] border-r border-slate-100">${escapeHtml(r.status)}</td>
                             <td class="px-2 py-2 text-center whitespace-nowrap">
                               <div class="inline-flex items-center gap-0.5">
+                                <button type="button" onclick="addExamToMustKanban('${escapeHtml(semKey).replace(/'/g, "\\'")}', '${escapeHtml(r.id)}')" title="Đưa môn thi này vào nhóm Sống còn (Kanban)"
+                                  class="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[10px] font-bold transition">
+                                  <i data-lucide="plus" class="w-3 h-3"></i>
+                                  <span>Sống còn</span>
+                                </button>
                                 <button type="button" onclick="generateExamStudyPlan('${escapeHtml(semKey).replace(/'/g, "\\'")}', '${escapeHtml(r.id)}')" title="Tạo lộ trình ôn thi 14-7-3-1 ngày vào Kanban & Tự học"
                                   class="p-1.5 rounded-lg text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition">
                                   <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
@@ -602,6 +612,52 @@ function openExamAddModal(prefillSem = '') {
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
+function addExamToMustKanban(semKey, rowId) {
+  const sem = examsState && examsState.semesters ? examsState.semesters[semKey] : null;
+  const r = sem && Array.isArray(sem.rows) ? sem.rows.find((x) => x.id === rowId) : null;
+  if (!r || typeof tasks === 'undefined' || !Array.isArray(tasks)) return;
+
+  const title = `Thi: ${r.name || r.code || 'Môn thi'}`;
+  let deadline = '';
+  const m = String(r.examDate || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) deadline = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(String(r.examDate || '').trim())) deadline = String(r.examDate).trim();
+
+  const contentLines = [
+    r.code ? `Mã học phần: ${r.code}${r.group ? ` · Nhóm ${r.group}` : ''}` : '',
+    `Ngày thi: ${r.examDate || 'Chưa rõ'} · Giờ: ${r.startTime || '--:--'}${r.duration ? ` (${r.duration} phút)` : ''}`,
+    `Phòng thi: ${r.room || 'Chưa xếp phòng'}${r.format ? ` · Hình thức: ${r.format}` : ''}`,
+    r.status ? `Ghi chú: ${r.status}` : '',
+  ].filter(Boolean);
+
+  const dup = tasks.find((t) => t.category === 'must' && t.title === title && t.deadline === deadline);
+  if (dup) {
+    if (typeof showToast === 'function') showToast(`"${title}" đã có sẵn trong nhóm Sống còn!`);
+    return;
+  }
+
+  const now = Date.now();
+  tasks.unshift({
+    id: `t_exam_${now}_${Math.random().toString(36).slice(2, 5)}`,
+    title,
+    content: contentLines.join('\n'),
+    hours: 2,
+    category: 'must',
+    deadline,
+    completed: false,
+    consequenceLevel: 'high',
+    consequence: 'Bỏ lỡ hoặc không chuẩn bị kịp kỳ thi sẽ bị 0 điểm học phần và phải học lại.',
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  if (typeof saveTasks === 'function') saveTasks();
+  if (typeof renderDashboard === 'function') renderDashboard();
+  if (typeof triggerHaptic === 'function') triggerHaptic(12);
+  if (typeof showToast === 'function') showToast(`Đã thêm "${title}" vào nhóm Sống còn!`);
+}
+window.addExamToMustKanban = addExamToMustKanban;
+
 function openEditExamModal(semKey, rowId) {
   const sem = examsState.semesters[semKey];
   if (!sem || !Array.isArray(sem.rows)) return;
@@ -777,7 +833,7 @@ function buildRevisionMilestonesForExam(row) {
       offset: 1,
       category: 'must',
       hours: 1,
-      consequenceLevel: 'critical',
+      consequenceLevel: 'high',
       consequence: `Nguy cơ quên giờ thi (${timeTxt}), phòng thi (${roomTxt}) hoặc giấy tờ dự thi môn ${name}!`,
       title: `[Ôn thi ${code}] Rà soát nhanh & chuẩn bị thi ${row.examDate} (${timeTxt} · ${roomTxt})`,
       steps: [

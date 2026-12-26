@@ -308,10 +308,11 @@
     }
   }
 
-  let fcSectionCollapsed = true;
+  let fcSectionCollapsed = !(typeof window.getSidebarOpenState === 'function' && window.getSidebarOpenState('studyFlashcardsOpen', false));
 
   function toggleStudyFcCollapsed(forceCollapsed) {
     fcSectionCollapsed = typeof forceCollapsed === 'boolean' ? forceCollapsed : !fcSectionCollapsed;
+    if (typeof window.setSidebarOpenState === 'function') window.setSidebarOpenState('studyFlashcardsOpen', !fcSectionCollapsed);
     renderStudyFlashcardsSection();
   }
 

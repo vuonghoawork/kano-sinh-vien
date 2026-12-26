@@ -55,6 +55,7 @@
   };
   let proSubRef = null;
   let proSubListener = null;
+  let proAuthCheckedOnce = false;
 
   let proModalStep = 'compare'; // 'compare' | 'payment'
   let proModalSelectedPlanId = 'lifetime';
@@ -161,9 +162,13 @@
       window.onKanoAuthChangedForBankFinance();
     }
 
-    // If user is no longer Pro and currently on a Pro-only theme, revert cleanly to default
-    if (!active && typeof activeThemePack !== 'undefined' && isKanoProTheme(activeThemePack)) {
-      if (typeof applyThemePack === 'function') applyThemePack('default', true);
+    // Only revert a Pro-only theme after auth, admin role, and Pro subscription have all resolved
+    const roleResolved = typeof window.isKanoUserRoleResolved !== 'function' || window.isKanoUserRoleResolved();
+    const proResolved = proAuthCheckedOnce && (proSubscriptionState.loaded || !getProSignedInUser());
+    if (active && typeof window.reconcilePendingThemePack === 'function') {
+      window.reconcilePendingThemePack();
+    } else if (!active && roleResolved && proResolved && typeof activeThemePack !== 'undefined' && isKanoProTheme(activeThemePack)) {
+      if (typeof applyThemePack === 'function') applyThemePack('default', true, { persist: true, deferLockCheck: false });
     }
 
     if (typeof renderThemeStudioModal === 'function') {
@@ -186,6 +191,7 @@
     detachProSubscriptionListener();
     detachProOrderListener();
     proActiveOrder = null;
+    proAuthCheckedOnce = true;
     const user = getProSignedInUser();
     if (!user || !user.uid) {
       proSubscriptionState = { uid: '', tier: 'free', planId: '', active: false, expiresAt: 0, loaded: true };
@@ -1147,6 +1153,7 @@
   }
 
   window.isKanoProActive = isKanoProActive;
+  window.isKanoProAuthResolved = () => proAuthCheckedOnce && (proSubscriptionState.loaded || !getProSignedInUser());
   window.confirmCancelKanoPro = confirmCancelKanoPro;
   window.downloadProPaymentQr = downloadProPaymentQr;
   window.isKanoProTheme = isKanoProTheme;
